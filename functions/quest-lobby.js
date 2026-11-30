@@ -4,7 +4,7 @@ const crypto = require("node:crypto");
 const PRODUCTS = require("./product-catalog");
 const {cleanName,renameQuestRecords,readQuestBoard,registerAttendance}=require("./quest-civic");
 const {createQuestChannels,CHANNEL_CAPACITY}=require("./quest-channels");
-const SESSION_TTL = 90000;
+const {SESSION_TTL}=require("./quest-roster-events");
 const INVITE_TTL = 60000;
 const PREPARATION_TTL = 600000;
 const STAMP_COOLDOWN = 2000;
@@ -170,13 +170,6 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
       throw error;
     }
     await notifyChannel(seat.channel);
-    // Also sweep a bounded number of stale pre-release or abruptly disconnected sessions.
-    const stale = await town.child("sessions").orderByChild("presence/at").endAt(now()-SESSION_TTL).limitToFirst(16).get();
-    const cleanup = [];
-    stale.forEach(item => {
-      cleanup.push(item.ref.transaction(old => old && !live(old) ? null : old));
-    });
-    await Promise.all(cleanup);
     return {name:presence.name,channel:seat.channel,channelSize:seat.channelCount,capacity:CHANNEL_CAPACITY};
   }
   async function leave(uid,data) {
@@ -186,15 +179,13 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
     const channel=previous?.channel ?? data.channel;
     if (previous?.channel)
       await ref.transaction(row=>row?.uid===uid && row.channel===channel && row.townSequence===previous.townSequence?null:row);
-    const removed=await channels.release(uid,sid,channel,previous?.townSequence);
-    if (removed || previous?.channel) await notifyChannel(channel);
+    await channels.release(uid,sid,channel,previous?.townSequence);
     const pointer=(await duels.child("players/"+uid).get()).val();
     if (pointer) {
       const inv=(await duels.child("requests/"+pointer).get()).val();
       if (inv?.state==="pending" && ((inv.fromUid===uid && inv.fromSession===sid) || (inv.toUid===uid && inv.toSession===sid)))
         await cancel(uid,pointer,true);
     }
-    if (previous?.seeking) await signal("seekerSignal");
     return {ok:true};
   }
   async function roster(uid, data) {
@@ -202,22 +193,29 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
     const occupants=await channels.occupants(own.channel);
     const reads=[];
     for (const [owner,sessionIds] of occupants) {
-      for (const id of sessionIds) reads.push(session(id).get().then(snapshot=>({id,owner,row:snapshot.val()})));
+      for (const id of sessionIds) {
+        reads.push(id===sid ? {id,owner,row:own} : session(id).get().then(snapshot=>({id,owner,row:snapshot.val()})));
+      }
     }
-    const newest=new Map();
+    const newest=new Map(),activeSessions=new Map();
     for (const {id,owner,row} of await Promise.all(reads)) {
       if (!live(row) || row.uid!==owner || row.channel!==own.channel) continue;
+      activeSessions.set(id,owner);
       if ((newest.get(owner)?.at ?? -1)<row.presence.at)
         newest.set(owner,{id,uid:owner,at:row.presence.at,viewers:row.viewers});
     }
     const peers=await playerSafety.filterVisible(uid,[...newest.values()].filter(p=>p.uid!==uid),p=>p.uid);
     await Promise.all(peers.map(async peer=>{
       const pair=playerSafety.pairIdFor(uid,peer.uid);
-      if (peer.viewers?.[uid]?.sid===sid && peer.viewers[uid].until>now()+45000) return;
+      const granted=peer.viewers?.[uid];
+      if (granted?.sessionBound && activeSessions.get(granted.sid)===uid) return;
       await session(peer.id).transaction(current=>{
         if (!live(current) || current.uid!==peer.uid || current.channel!==own.channel) return current;
-        const viewers=Object.fromEntries(Object.entries(current.viewers || {}).filter(([,grant])=>grant.until>now()));
-        viewers[uid]={sid,pair,until:now()+120000};
+        const viewers=Object.fromEntries(Object.entries(current.viewers || {}).filter(([viewer,grant])=>
+          grant.until>now() || (grant.sessionBound && activeSessions.get(grant.sid)===viewer)));
+        // Rules check both live seats, channel, viewer identity and contact gate
+        // on reads. The grant ends with either membership, even across tabs.
+        viewers[uid]={sid,pair,sessionBound:true,until:now()+120000};
         return {...current,viewers};
       });
     }));

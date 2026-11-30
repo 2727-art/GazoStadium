@@ -6,6 +6,8 @@ const diagnoseAccountOperation = createAccountDiagnostics();
 const { createEconomyInitializeRateLimiter } = require("./economy-rate-limit");
 const { createPlayerSafetyService } = require("./player-safety");
 const { createQuestLobbyService } = require("./quest-lobby");
+const { refreshQuestPopulation, expireAttendance, ensureQuestPopulation } = require("./quest-population");
+const { notifyTownDeparture, expireTownSessions } = require("./quest-roster-events");
 const { createPlayerSafetyContextResolver } = require("./player-safety-context");
 const { createPlayerSafetyComments } = require("./player-safety-comments");
 const { createPlayerSafetyStrategy } = require("./player-safety-strategy");
@@ -19,6 +21,7 @@ const {
 const { setGlobalOptions } = require("firebase-functions/v2");
 const { HttpsError, onCall } = require("firebase-functions/v2/https");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
+const { onValueWritten, onValueDeleted } = require("firebase-functions/v2/database");
 const { defineBoolean, defineSecret } = require("firebase-functions/params");
 const { initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
@@ -386,6 +389,23 @@ setGlobalOptions({ region: "us-central1", maxInstances: 20 });
 
 const firestore = getFirestore();
 const realtime = getDatabase();
+// The emulator dispatches RTDB events in us-central1; the live instance is in Singapore.
+const questDatabaseRegion = process.env.FUNCTIONS_EMULATOR === "true" ? "us-central1" : "asia-southeast1";
+const questDatabaseTrigger = {region: questDatabaseRegion, instance: new URL(runtimeDatabaseUrl()).hostname.split(".")[0], retry: true};
+exports.syncQuestPopulation = onValueWritten({
+  ...questDatabaseTrigger, ref: "/questTown/occupancy/{sid}/zone",
+}, () => refreshQuestPopulation(realtime));
+
+exports.questTownSessionRemoved = onValueDeleted({
+  ...questDatabaseTrigger, ref: "/questTown/sessions/{sid}",
+}, event => notifyTownDeparture(realtime, event.data.val(), event.id));
+
+exports.expireQuestPresence = onSchedule({
+  schedule: "every 1 minutes", timeZone: "Asia/Tokyo", region: "asia-southeast1", maxInstances: 1,
+}, async () => {
+  await Promise.all([expireAttendance(realtime), expireTownSessions(realtime)]);
+  await ensureQuestPopulation(realtime);
+});
 const consumeEconomyInitializeRate = createEconomyInitializeRateLimiter({ realtime, HttpsError });
 const playerSafetyResolver = createPlayerSafetyContextResolver({ firestore, realtime, HttpsError,
   resolveNoteOwner: (id) => danwakuNoteService.resolvePublicEntryOwner(id),

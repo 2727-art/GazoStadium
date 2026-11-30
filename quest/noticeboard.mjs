@@ -31,7 +31,7 @@ export function installTownNotices() {
     const serial=++boardRequest;
     $('board-status').textContent='掲示板を読み込んでいます…';$('board-records').hidden=true;$('board-retry').hidden=true;
     try {
-      const civic=await import('./civic-network.mjs?v=fishing-v1');
+      const civic=await import('./civic-network.mjs?v=town-presence-v2');
       const data=await civic.loadQuestBoard();
       if(!dialog.open || serial!==boardRequest)return;
       rankList('fish-ranking',data.fish,true);rankList('dungeon-ranking',data.dungeon,false);
@@ -48,7 +48,7 @@ export function installTownNotices() {
     if(attendance || connecting)return;
     connecting=true;
     try {
-      const civic=await import('./civic-network.mjs?v=fishing-v1');
+      const civic=await import('./civic-network.mjs?v=town-presence-v2');
       attendance=await civic.watchQuestCounts(population);
     } catch {population(null);setTimeout(connectCounts,10000);}
     finally {connecting=false;}

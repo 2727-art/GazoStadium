@@ -9,6 +9,7 @@ const {getFirestore}=require("firebase-admin/firestore");
 const {HttpsError}=require("firebase-functions/v2/https");
 const {createQuestLobbyService}=require("../quest-lobby");
 const {updateQuestZone}=require("../quest-civic");
+const {expireTownSessions,notifyTownDeparture}=require("../quest-roster-events");
 const id=()=>randomBytes(16).toString("hex");
 
 test("channel maps isolate movement and same-channel challenges while the town-wide opt-in directory preserves consent",
@@ -52,14 +53,24 @@ test("channel maps isolate movement and same-channel challenges while the town-w
     const local=people[0],remote=people[10];
     const firstMap=await call(local,"roster");
     assert.equal(firstMap.channelSize,10);assert.equal(firstMap.peers.length,9);
+    const visiblePeer=town.child("sessions/"+people[1].sid);
+    assert.equal((await visiblePeer.child("viewers/"+local.uid+"/sessionBound").get()).val(),true);
     assert.ok(!firstMap.peers.some(p=>p.id===remote.sid));
     assert.deepEqual((await call(remote,"roster")).peers,[]);
     assert.equal((await town.child("sessions/"+local.sid+"/viewers/"+remote.uid).get()).exists(),false);
     // A second tab occupies the same person's seat and the latest one represents them on the map.
     const tab={...local,sid:id()};at+=10;
     assert.equal((await join(tab)).channelSize,10);
+    await call(tab,"roster");
+    assert.equal((await visiblePeer.child("viewers/"+local.uid+"/sid").get()).val(),local.sid);
     const neighbors=await call(people[1],"roster");
     assert.equal(neighbors.peers.length,9);assert.ok(neighbors.peers.some(p=>p.id===tab.sid));
+    // If the tab named in the shared grant leaves, the surviving tab can
+    // take over without losing this user's seat or needing a timed refresh.
+    await call(local,"leave",{channel:1});
+    await call(tab,"roster");
+    assert.equal((await visiblePeer.child("viewers/"+local.uid+"/sid").get()).val(),tab.sid);
+    await join(local);
     await call(tab,"leave",{channel:1});
     await assert.rejects(send(remote,local),{code:"failed-precondition"});
     await assert.rejects(send(remote,local,"seeking"),{code:"failed-precondition"});
@@ -103,4 +114,15 @@ test("channel maps isolate movement and same-channel challenges while the town-w
     await town.child("sessions/"+legacy.sid).set({uid:legacy.uid,presence:{at,x:4,y:4,name:legacy.name}});
     const migrated=await call(legacy,"roster");
     assert.equal(migrated.channel,2);assert.ok(migrated.peers.some(p=>p.id===remote.sid));
+    // A suspended tab that misses its deadline drops out even if nobody enters.
+    await opt(remote,true);
+    const expired=town.child("sessions/"+remote.sid);
+    await expired.child("presence/at").set(at-90000);
+    const departing=(await expired.get()).val();
+    await expireTownSessions(realtime,()=>at);
+    assert.equal((await expired.get()).exists(),false);
+    assert.equal((await town.child("sessions/"+local.sid).get()).exists(),true);
+    await notifyTownDeparture(realtime,departing,"disconnect-event");
+    assert.equal((await town.child("channelSignals/2").get()).val(),"disconnect-event");
+    assert.equal((await town.child("seekerSignal").get()).val(),"disconnect-event");
   });
