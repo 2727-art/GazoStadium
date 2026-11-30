@@ -1,8 +1,9 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
 import {isHpInPeril} from './health-state.mjs';
-import {adventureProgress,maxHp,canUseQuestItem} from './game-core.mjs?v=cavern-ruins-v2';
-import {createForge,displayGear,renderBagGear} from './forge.mjs?v=shield-hp-v1';
+import {adventureProgress,maxHp,canUseQuestItem} from './game-core.mjs?v=guild-v1';
+import {createForge,displayGear,renderBagGear} from './forge.mjs?v=guild-v1';
 import {createFishing} from './fishing.mjs?v=town-fish-v1';
+import {createGuild} from './guild.mjs?v=guild-v1';
 
 const $=id=>document.getElementById(id);
 const herbHealing=10;
@@ -48,6 +49,14 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
   const forge=createForge({redraw(){if(!failed)note='';render();},trade:send});
   const locked=()=>busy || !view || failed || Boolean(pending);
   const fishing=createFishing({trade:send,locked,audio:fishingAudio});
+  const guildDialog=$('guild-dialog');
+  let guildReadNeeded=false;
+  function refreshGuild() {
+    guildReadNeeded=true;
+    return refresh();
+  }
+  const guild=createGuild({trade:send,redraw:render,refresh:refreshGuild});
+  guildDialog.addEventListener('close',()=>{guildReadNeeded=false;});
   function renderHealth() {
     const hp=maxHp(game),progress=adventureProgress(game.xp);
     document.documentElement.toggleAttribute('data-hp-peril',isHpInPeril(game.hp,hp));
@@ -63,6 +72,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     const visible=document.querySelector('dialog[open]');
     let hint='';
     if(visible?.id==='forge-dialog')hint=forge.render(view,disabled);
+    if(visible?.id==='guild-dialog')guild.render(view,disabled);
     if(visible?.id==='inn-dialog') {
       const rate=view?.prices.inn;
       const missingHp=Math.max(0,maxHp(game)-game.hp);
@@ -102,7 +112,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
         renderBagGear(view,disabled,chooseBagItem);
       }
     }
-    if(hint && view?.balance===0)hint+=' 通常1on1のミッションでPayを受け取れます。';
+    if(hint && view?.balance===0)hint+=' ギルドの依頼や通常1on1のミッションでPayを受け取れます。';
     document.querySelectorAll('[data-shop-balance]').forEach(el=>el.textContent=formatAnjuPay(view?.balance));
     const status=busy?'確認中…':note || hint;
     document.querySelectorAll('[data-trade-status]').forEach(el=>el.textContent=status);
@@ -114,6 +124,8 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
   function adopt(snapshot,command=null) {
     if(!Array.isArray(snapshot?.gear) || !snapshot.equipped)throw new Error('探索記録を読み取れません。');
     const previous=view;view=snapshot;
+    if(snapshot.guildDaily && snapshot.guildStorage)guildReadNeeded=false;
+    guild.receive(snapshot);
     fishing.receive(snapshot,command);
     onSnapshot(snapshot,previous,command);
   }
@@ -129,6 +141,11 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
   function finish(command,snapshot) {
     if(!command)return;
     switch(command.action) {
+      case 'claimDaily':note='依頼を達成。'+formatAnjuPay(command.expectedReward)+'を受け取りました。';break;
+      case 'guildBait':note=snapshot.event?'釣り餌を'+snapshot.event.quantity+'個受け取りました。':'支援の餌の受け取りを確認しました。';break;
+      case 'depositGear':note='装備を倉庫に預けました。';break;
+      case 'withdrawGear':note='装備を道具袋に戻しました。';break;
+      case 'expandStorage':note=snapshot.event?'倉庫が'+snapshot.event.capacity+'枠になりました。':'倉庫の拡張を確認しました。';break;
       case 'restInn': if(snapshot.event?.type==='inn')note='宿屋で休んでHPが'+snapshot.event.amount+'回復しました。';break;
       case 'use': if(!snapshot.run && snapshot.event?.type==='heal')note='薬草でHPが'+snapshot.event.amount+'回復しました。';break;
       case 'buy': note=items[command.item].name+'を1個買いました。';break;
@@ -156,15 +173,17 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     if(busy)return;
     busy=true;failed=false;note='';render();
     let network,uid,entry;
+    const query=()=>({action:guildDialog.open?'guild':'state',...legacyInfo(uid)});
     try {
       network=await import('./shop-network.mjs?v=expedition-v1');
       uid=await network.shopOwner();
-      const query={action:'state',...legacyInfo(uid)};
       if(view && view.ownerUid!==uid){view=null;pending=null;command=null;}
       entry=pending?.uid===uid?pending:storedOrder(uid);
       if(!entry && command && view)entry=remember(uid,command);
       pending=entry;
-      const snapshot=await network.requestShop(uid,entry?.data || query);
+      const request=entry?.data || query();
+      if(request.action==='guild')guildReadNeeded=false;
+      const snapshot=await network.requestShop(uid,request);
       adopt(snapshot,entry?.data);
       finish(entry?.data,snapshot);
       if(entry)clearPending(uid);
@@ -173,13 +192,16 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
       const code=String(error?.code || '').replace(/^functions\//,'');
       if(entry && definitive.has(code)) {
         clearPending(uid);note=error.message;
-        try {adopt(await network.requestShop(uid,{action:'state',...legacyInfo(uid)}));}
+        try {adopt(await network.requestShop(uid,query()));}
         catch {failed=true;}
       } else {
         failed=true;note=pending?'通信が中断しました。同じ操作を再確認してください。':'探索記録と残高を取得できません。接続を確認してください。';
       }
       onProblem(note);
-    } finally {busy=false;render();refreshAtSaleReset();}
+    } finally {
+      busy=false;render();refreshAtSaleReset();
+      if(guildReadNeeded && guildDialog.open && !failed && !view?.run)void synchronize();
+    }
   }
   function sendNow(command) {
     if(command.action==='castLine') {
@@ -248,5 +270,5 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     }
   }
   for(const button of retryButtons)button.addEventListener('click',()=>void synchronize());
-  return {refresh,send,flushWalk,locked,current:()=>view,openForge:forge.open,render,renderHealth};
+  return {refresh,send,flushWalk,locked,current:()=>view,openForge:forge.open,openGuild(){guild.open();return refreshGuild();},render,renderHealth};
 }

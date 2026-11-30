@@ -39,5 +39,6 @@ export function makeTownLight(period, width, height, scenery) {
 const lightSources={
   lamp:{dx:0,dy:-30,radius:46},
   cottage:{dx:-23,dy:-27,radius:29},
+  guild:{dx:-22,dy:-30,radius:25},
   smithy:{dx:31,dy:-8,radius:40},
 };

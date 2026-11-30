@@ -1,17 +1,17 @@
-import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest} from './game-core.mjs?v=cavern-ruins-v2';
-import {createBattle,lootText} from './battle.mjs?v=dungeon-sfx-v1';
+import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest} from './game-core.mjs?v=guild-v1';
+import {createBattle,lootText} from './battle.mjs?v=guild-v1';
 import {createDungeonSfx} from './dungeon-sfx.mjs?v=town-fish-v1';
-import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=cavern-ruins-v2';
-import {drawStair} from './dungeon-scenery.mjs?v=cavern-ruins-v2';
+import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=guild-v1';
+import {drawStair} from './dungeon-scenery.mjs?v=guild-v1';
 import {townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
 import {paintGlyph} from './glyphs.mjs?v=quest-music-v1';
 import {createBgmLibrary} from './bgm-cache.mjs';
 import {createDungeonMusic} from './dungeon-music.mjs?v=town-fish-v1';
 import {QUEST_MUSIC_TRACKS} from './quest-music-tracks.mjs?v=town-fish-v1';
-import {createTownLobby} from './town-lobby.mjs?v=cavern-ruins-v2';
-import {createQuestShop} from './quest-shop.mjs?v=town-fish-v1';
-import {createDungeonWalk} from './dungeon-walk.mjs?v=cavern-ruins-v2';
-import {displayGear,visualGear} from './forge.mjs?v=shield-hp-v1';
+import {createTownLobby} from './town-lobby.mjs?v=guild-v1';
+import {createQuestShop} from './quest-shop.mjs?v=guild-v1';
+import {createDungeonWalk} from './dungeon-walk.mjs?v=guild-v1';
+import {displayGear,visualGear} from './forge.mjs?v=guild-v1';
 import {installTownNotices} from './noticeboard.mjs?v=town-presence-v2';
 
 const $ = id => document.getElementById(id);
@@ -242,6 +242,7 @@ function renderPlaces() {
     {id:'inn',name:'広場の宿屋',detail:'泊まってHPを全回復',icon:'town/cottage'},
     {id:'shop',name:'道具屋',detail:'旅の道具・釣り餌・魚の買取',icon:'town/item-shop'},
     {id:'board',name:'街の掲示板',detail:'大物釣り・ダンジョン到達階',icon:'town/noticeboard'},
+    {id:'guild',name:'冒険者ギルド',detail:'今日の依頼・装備倉庫',icon:'town/guild'},
     {id:'ranch',name:'お貢ぎ牧場',detail:'街の南東にある牧場へ（18歳以上）',icon:'town/ranch-gate'},
     {id:'gate',name:'洞窟の入口',detail:'地下へ降りる',icon:'town/gate'},
   ]:[
@@ -322,6 +323,9 @@ function act(event,previous,time) {
     motion=null;openDialog(fishingDialog);$('fishing-invite').append(offer);commerce.render();
     void commerce.refresh();lobby?.publish();
     message('ここで釣りながら対戦相手を待てます。','街の川辺');
+  } else if(event.type==='guild') {
+    motion=null;openDialog($('guild-dialog'));void commerce.openGuild();
+    message('今日の依頼を確認したり、装備を倉庫に預けたりできる。','冒険者ギルド');
   } else if(event.type==='board') {
     motion=null;openDialog(boardDialog);void notices.readBoard();
     message('大物釣りと洞窟探検の記録が貼り出されている。','街の掲示板');
@@ -345,7 +349,7 @@ function act(event,previous,time) {
       if(event.reason==='scroll')text='帰還の巻物で、こもれびの街へ戻った。';
       if(event.reason==='exhausted') {
         const lastHit=event.name?event.name+'との戦いで倒れた。':'HPが尽きた。';
-        text=lastHit+'装備をすべて失った。冒険者レベル、経験値、Payと道具は残っている。';
+        text=lastHit+'持ち歩いていた装備を失った。倉庫の装備、経験値、Payと道具は残っている。';
       } else {
         const count=commerce.current()?.lastOutcome?.count || 0;
         if(count)text+=' 戦利品を'+count+'点持ち帰った。';
@@ -377,7 +381,7 @@ function townAction(operation,time) {
     const view=commerce.current();
     if(!view || commerce.locked()){message('探索記録を確認してから入場してください。');return;}
     if(!view.equipped.weapon || !view.equipped.shield) {
-      message(view.recovery?'洞窟に入るには剣と盾が必要です。西の鍛冶屋で再出発の支度をしましょう。':'洞窟に入るには剣と盾が必要です。道具袋で装備しましょう。','洞窟の入口');return;
+      message(view.recovery?'洞窟に入るには剣と盾が必要です。ギルドの倉庫か西の鍛冶屋で用意しましょう。':'洞窟に入るには剣と盾が必要です。道具袋で装備しましょう。','洞窟の入口');return;
     }
     if(view.adventure?.checkpointFloor>=10) {
       $('checkpoint-floor').max=view.adventure.checkpointFloor;
@@ -516,7 +520,7 @@ function adoptJourney(view,prior,command) {
   game.xp=view.adventure?.xp ?? 0;
   if(run) {
     if(zone==='town') {
-      for(const dialog of [forgeDialog,innDialog,$('shop-dialog'),fishingDialog,boardDialog,$('town-talk'),$('town-name-dialog')])if(dialog.open)dialog.close();
+      for(const dialog of [forgeDialog,innDialog,$('shop-dialog'),$('guild-dialog'),fishingDialog,boardDialog,$('town-talk'),$('town-name-dialog')])if(dialog.open)dialog.close();
     }
     restoreExpedition(game,run.snapshot);
     if(sameRun && floor===game.floor && (nextTurn || prior.run.revision===run.revision))game.path=tail;
@@ -549,7 +553,7 @@ function adoptJourney(view,prior,command) {
   else if(run && (!sameRun || floor!==game.floor)) {
     renderPlaces();message('地下'+game.floor+'階で中断した探索を再開した。');lobby?.syncZone();
   } else if(!run && (zone==='dungeon' || !prior && view.recovery)) {
-    renderPlaces();message(view.recovery?'全装備を失った。西の鍛冶屋で再出発の支度をしよう。':'街へ生還した。');lobby?.syncZone();
+    renderPlaces();message(view.recovery?'持ち歩いていた装備を失った。鍛冶屋かギルドの倉庫で再出発の支度をしよう。':'街へ生還した。');lobby?.syncZone();
   } else if(sameRun && !nextTurn && prior.run.revision!==run.revision)renderPlaces();
   else if(expected && command.action==='runTurn' && !walk)finishStep(null,time);
   if(!prior && !run && view.fishing?.cast) {
@@ -563,7 +567,7 @@ function adoptJourney(view,prior,command) {
   if(event?.type==='return' && view.adventure?.checkpointFloor>(prior?.adventure?.checkpointFloor || 1)) {
     message($('message').textContent+'　次回は地下'+view.adventure.checkpointFloor+'階からも出発できる。');
   }
-  $('expedition-risk').textContent=run?'未帰還の戦利品 '+run.finds.length+'点。死亡すると所持装備をすべて失います。':view.recovery?'全装備を失いました。鍛冶屋で再出発できます。':'洞窟で倒れると、予備や強化品を含むすべての剣と盾を失います。';
+  $('expedition-risk').textContent=run?'未帰還の戦利品 '+run.finds.length+'点。倒れると携行中の装備を失います。':view.recovery?'鍛冶屋かギルドの倉庫で再出発の装備を用意できます。':'洞窟で倒れると携行中の剣と盾を失います。ギルドの倉庫に預けた装備は残ります。';
   updateAction();
 }
 for(const dialog of document.querySelectorAll('dialog')) {

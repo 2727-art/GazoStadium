@@ -1,16 +1,16 @@
-import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, getFishingWater, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=cavern-ruins-v2';
-import {buildGround, drawWaterGlints} from './terrain.mjs?v=cavern-ruins-v2';
-import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=cavern-ruins-v2';
-import {makeTownLight} from './town-light.mjs?v=town-shadows-v1';
-import {makeTownShadowLayer,drawTownActorShadow} from './town-shadows.mjs?v=town-shadows-v1';
-import {receivePeerWalk,samplePeerWalk} from './peer-walk.mjs?v=cavern-ruins-v2';
+import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, getFishingWater, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=guild-v1';
+import {buildGround, drawWaterGlints} from './terrain.mjs?v=guild-v1';
+import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=guild-v1';
+import {makeTownLight} from './town-light.mjs?v=guild-v1';
+import {makeTownShadowLayer,drawTownActorShadow} from './town-shadows.mjs?v=guild-v1';
+import {receivePeerWalk,samplePeerWalk} from './peer-walk.mjs?v=guild-v1';
 import {getStamp} from '../stamps.js';
 
 const mapWidth = COLS * TILE;
 const mapHeight = ROWS * TILE;
 const actorRow = {down:0, left:1, right:2, up:3};
 const assetGroups = {
-  town: ['smithy','cottage','item-shop','gate','tree','pine','cart','fountain','noticeboard','ranch-gate','town-shadows'],
+  town: ['smithy','cottage','guild','item-shop','gate','tree','pine','cart','fountain','noticeboard','ranch-gate','town-shadows'],
   actors: ['hero-wood','hero-iron','heroine-wood','heroine-iron','blade-wood','blade-iron','wood','iron','smith','grade-travelers'],
   props: ['flowers','lamp','boulder'],
   dungeon: ['cavern'],
@@ -20,14 +20,14 @@ const seasonalSprites = {
   spring: ['tree-spring'],
   summer: [],
   autumn: ['tree-autumn','tree-autumn-gold'],
-  winter: ['tree-winter','pine-winter','smithy-winter','cottage-winter','item-shop-winter','ranch-gate-winter'],
+  winter: ['tree-winter','pine-winter','smithy-winter','cottage-winter','guild-winter','item-shop-winter','ranch-gate-winter'],
 };
 // Columns published by relics_source.py. Every column contains three strides.
 const relicBlades=['bronze-edge','hunting-saber','crystal-rapier','crescent-saber','ember-brand','frost-fang','star-ring','dawn-brand','marlin-sword'];
 const relicShields=['oak-round','rim-buckler','silver-wing','ore-kite','drake-scale','mirror-ice','astral-crown','sun-disc','pearl-shield'];
 
 async function loadSprite(images,directory,name) {
-  const version={weapons:'?v=fishing-v1',shields:'?v=fishing-v1',cavern:'?v=cavern-ruins-v2'}[name] || '';
+  const version={weapons:'?v=fishing-v1',shields:'?v=fishing-v1',cavern:'?v=cavern-ruins-v2','town-shadows':'?v=guild-v1'}[name] || '';
   const url=new URL('./assets/'+directory+'/'+name+'.png'+version,import.meta.url);
   const img = new Image();
   img.src=url;
@@ -153,7 +153,7 @@ function scenery(c, sprite, item) {
 function makeTownScenery() {
   const objects = TOWN_OBJECTS.map((obj,i) => {
     if(obj.kind !== 'tree') {
-      const sizes = {smithy:1.26, cottage:1.1, 'item-shop':1.12, gate:1.2, fountain:1.14, noticeboard:1, 'ranch-gate':1};
+      const sizes = {smithy:1.26, cottage:1.1, guild:1, 'item-shop':1.12, gate:1.2, fountain:1.14, noticeboard:1, 'ranch-gate':1};
       return {...obj, x:obj.x*TILE, y:obj.y*TILE, scale:sizes[obj.kind]};
     }
     return {...obj, kind:i%4===1 || i%7===0 ? 'pine':'tree', x:obj.x*TILE, y:obj.y*TILE, scale:.98+((i*7)%9)*.055, flip:i%2===1, gold:i%5<2};
@@ -183,6 +183,7 @@ function marker(c,x,y,width,text) {
 
 const signs = [
   {id:'inn',x:307,y:25,width:43,text:'宿屋'},
+  {id:'guild',x:432,y:20,width:57,text:'ギルド'},
   {id:'forge',x:176,y:82,width:51,text:'鍛冶屋'},
   {id:'shop',x:563,y:54,width:51,text:'道具屋'},
   {id:'gate',x:624,y:164,width:76,text:'洞窟の入口'},
@@ -327,7 +328,7 @@ export function makeField(canvas, images) {
       const sign=signs.find(s=>Math.abs(x-s.x)<=s.width/2 && y>=s.y && y<=s.y+18);
       if(sign) return TOWN_TARGETS[sign.id];
       for (const object of town) {
-        if(!['forge','shop','inn','gate','board','ranch'].includes(object.id)) continue;
+        if(!['forge','shop','inn','guild','gate','board','ranch'].includes(object.id)) continue;
         const w=images[object.kind].width*object.scale, h=images[object.kind].height*object.scale;
         if(Math.abs(x-object.x)<w*.44 && y>object.y-h*.85 && y<object.y) return TOWN_TARGETS[object.id];
       }

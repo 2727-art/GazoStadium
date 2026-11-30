@@ -2,6 +2,8 @@
 
 const {createHash} = require("node:crypto");
 const {FISHING_ACTIONS,parseFishing,applyFishing} = require("./quest-fishing");
+const {DAILY_ACTIONS,parseDaily,applyDaily}=require("./quest-guild-daily");
+const {STORAGE_ACTIONS,loadStorage,applyStorage} = require("./quest-guild-storage");
 const slots = ["weapon", "shield"];
 const materials = ["wood", "iron"];
 const items = ["herb", "scroll"];
@@ -60,11 +62,12 @@ function createQuestRules(core, catalog, HttpsError) {
     return invalid();
   }
   function parse(data) {
-    if (data?.action === "state" || data?.action === "fishJournal") return {action:data.action};
+    if (data?.action === "state" || data?.action === "fishJournal" || data?.action === "guild") return {action:data.action};
     if (typeof data?.requestId !== "string" || !requestPattern.test(data.requestId)) invalid();
     const action=data.action;
     const order={action};
-    if (FISHING_ACTIONS.has(action)) parseFishing(order,data,invalid,core.getFishingWater);
+    if (DAILY_ACTIONS.has(action))parseDaily(order,data,invalid);
+    else if (FISHING_ACTIONS.has(action)) parseFishing(order,data,invalid,core.getFishingWater);
     else if (action==="restInn") {
       if (!Number.isSafeInteger(data.expectedCost) || data.expectedCost<0 || data.expectedCost>prices.inn) invalid();
       order.expectedCost=data.expectedCost;
@@ -73,7 +76,8 @@ function createQuestRules(core, catalog, HttpsError) {
     else if (action === "buyGear" && slots.includes(data.slot) && materials.includes(data.gear)) {
       order.slot=data.slot;order.gear=data.gear;
     } else if (action === "upgrade" && materials.includes(data.shield)) order.shield=data.shield;
-    else if (["upgradeGear","equipGear","unequipShield","sellGear"].includes(action) && typeof data.itemId === "string" && instancePattern.test(data.itemId)) order.itemId=data.itemId;
+    else if (["upgradeGear","equipGear","unequipShield","sellGear","depositGear","withdrawGear"].includes(action) && typeof data.itemId === "string" && instancePattern.test(data.itemId)) order.itemId=data.itemId;
+    else if (action==="expandStorage" && Number.isSafeInteger(data.expectedCost) && data.expectedCost>0) order.expectedCost=data.expectedCost;
     else if (["buyKit","help"].includes(action) && typeof data.lossId === "string" && requestPattern.test(data.lossId)) {
       order.lossId=data.lossId;
       if (action === "help") {
@@ -113,6 +117,12 @@ function createQuestRules(core, catalog, HttpsError) {
       return [key,n];
     }));
   }
+  function validGear(g) {
+    return g && typeof g.id === "string" && instancePattern.test(g.id)
+      && Object.hasOwn(GEAR_CATALOG,g.gearId) && Number.isInteger(g.level) && g.level>=0 && g.level<=3
+      && (g.foundFloor===undefined || Number.isSafeInteger(g.foundFloor) && g.foundFloor>=1)
+      && catalog.validGearAbilities(g.gearId,g.abilities);
+  }
   function load(raw, hasLegacyIron, preferences, initialStartedAt = Date.now()) {
     const inventory=readCounts(raw.inventory,items,Number.MAX_SAFE_INTEGER);
     const adventure={xp:raw.adventure?.xp ?? raw.run?.snapshot?.xp ?? 0,checkpointFloor:raw.adventure?.checkpointFloor ?? 1,
@@ -129,14 +139,12 @@ function createQuestRules(core, catalog, HttpsError) {
     }
     if (raw.equipmentVersion === 1) {
       const {gear,equipped,run,recovery,lastOutcome,sequence,lastTurn} = raw;
-      requireState(Array.isArray(gear) && gear.every(g => g && typeof g.id === "string" && instancePattern.test(g.id)
-        && Object.hasOwn(GEAR_CATALOG,g.gearId) && Number.isInteger(g.level) && g.level>=0 && g.level<=3
-        && (g.foundFloor===undefined || Number.isSafeInteger(g.foundFloor) && g.foundFloor>=1)
-        && catalog.validGearAbilities(g.gearId,g.abilities))
+      requireState(Array.isArray(gear) && gear.every(validGear)
         && new Set(gear.map(g=>g.id)).size===gear.length && equipped && slots.every(slot=>equipped[slot]===null ||
           gear.some(g=>g.id===equipped[slot] && GEAR_CATALOG[g.gearId].slot===slot))
         && Number.isSafeInteger(sequence) && sequence>=0,"装備の保存状態を確認できません。");
-      return restoreHealth({gear,equipped,inventory,adventure,run,recovery,lastOutcome,sequence,lastTurn:lastTurn??null},raw.adventure?.hp);
+      const guildStorage=loadStorage(raw.guildStorage,gear,validGear,requireState);
+      return restoreHealth({gear,equipped,inventory,adventure,run,recovery,lastOutcome,sequence,lastTurn:lastTurn??null,guildStorage},raw.adventure?.hp);
     }
     requireState(raw.equipmentVersion == null,"新しいクエストの保存形式です。更新してから開いてください。");
     const levels=readCounts(raw.levels,materials,3);
@@ -149,7 +157,8 @@ function createQuestRules(core, catalog, HttpsError) {
       if (hasIron) gear.push(makeInstance("first",baseId(slot,"iron"),slot==="shield"?levels.iron:0));
       equipped[slot]="first-"+baseId(slot,hasIron && preferences?.[slot]==="iron"?"iron":"wood");
     }
-    return restoreHealth({gear,equipped,inventory,adventure,run:null,recovery:null,lastOutcome:null,sequence:0,lastTurn:null},raw.adventure?.hp);
+    const guildStorage=loadStorage(raw.guildStorage,gear,validGear,requireState);
+    return restoreHealth({gear,equipped,inventory,adventure,run:null,recovery:null,lastOutcome:null,sequence:0,lastTurn:null,guildStorage},raw.adventure?.hp);
   }
   function projection(state) {
     const owned={weapon:{wood:false,iron:false},shield:{wood:false,iron:false}}, levels={wood:0,iron:0};
@@ -264,6 +273,8 @@ function createQuestRules(core, catalog, HttpsError) {
   function apply(state,order,context) {
     const {requestId,seed,balance}=context;
     const {action}=order;
+    if (DAILY_ACTIONS.has(action))return applyDaily(state,order,context,requireState);
+    if (STORAGE_ACTIONS.has(action))return applyStorage(state,order,{balance,requireState,catalog:GEAR_CATALOG,townMaxHp});
     if (FISHING_ACTIONS.has(action))return applyFishing(state,order,{
       ...context,healTownHp:amount=>healTownHp(state,amount),
     },requireState);

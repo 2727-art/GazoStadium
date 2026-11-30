@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#131b28">
   <title>貼り合いクエスト｜貼り合いスタジアム</title>
-  <link rel="stylesheet" href="./quest.css?v=dungeon-sfx-v1">
+  <link rel="stylesheet" href="./quest.css?v=guild-v1">
 </head>
 <body>
   <div class="shell">
@@ -248,6 +248,33 @@
     </details>
     <p data-trade-status role="status" class="trade-status"></p><button type="button" data-trade-retry class="trade-retry" hidden>再確認する</button>
   </dialog>
+  <dialog id="guild-dialog" aria-labelledby="guild-title">
+    <div class="dialog-head"><div><span class="small-label">こもれびの街</span><h2 id="guild-title">冒険者ギルド</h2></div><button type="button" class="close" aria-label="ギルドを閉じる">×</button></div>
+    <div class="shop-wallet"><span>AnjuPay残高</span><strong data-shop-balance>—</strong></div>
+    <nav class="forge-categories" aria-label="ギルドの受付">
+      <button type="button" data-guild-tab="daily" aria-controls="guild-daily" aria-pressed="true">本日の依頼</button>
+      <button type="button" data-guild-tab="storage" aria-controls="guild-storage" aria-pressed="false">装備倉庫</button>
+    </nav>
+    <p data-trade-status role="status" class="trade-status"></p><button type="button" data-trade-retry class="trade-retry" hidden>再確認する</button>
+    <section id="guild-daily" aria-label="本日の依頼">
+      <p class="quest-rule">依頼の進み具合は自動で記録されます。達成したら日本時間の翌0時までにギルドで報酬を受け取ってください。</p>
+      <div id="guild-quests"></div>
+      <div id="guild-bait-aid" hidden><h3>釣りの再出発</h3><p class="quest-rule">残高・餌・魚籠が空の冒険者には、1日1回、釣り餌を配っています。</p><button type="button" id="guild-get-bait" class="item-button" disabled>餌を受け取る</button></div>
+    </section>
+    <section id="guild-storage" aria-label="装備倉庫" hidden>
+      <div class="guild-storage-head"><h3>倉庫の保管数</h3><strong id="guild-capacity">—</strong></div>
+      <p class="quest-rule">預けた装備は、洞窟で倒れても強化値・能力ごと残ります。出し入れは無料です。</p>
+      <div class="guild-expansion">
+        <button type="button" id="guild-expand" class="item-button" aria-expanded="false" aria-controls="guild-expand-review" disabled>倉庫を1枠増やす</button>
+        <div id="guild-expand-review" hidden>
+          <p id="guild-expand-question"></p>
+          <div class="sale-actions"><button class="item-button" type="button" id="guild-expand-cancel">やめる</button><button class="item-button" type="button" id="guild-expand-confirm">支払って拡張する</button></div>
+        </div>
+      </div>
+      <h3 class="bag-gear-title">倉庫から引き出す</h3><div id="guild-stored" class="gear-options" role="group" aria-label="倉庫の装備"></div>
+      <h3 class="bag-gear-title">持ち物から預ける</h3><div id="guild-carried" class="gear-options" role="group" aria-label="持ち歩いている装備"></div>
+    </section>
+  </dialog>
   <dialog id="board-dialog" aria-labelledby="board-title">
     <div class="dialog-head"><div><span class="small-label">こもれびの街</span><h2 id="board-title">街の掲示板</h2></div><button type="button" class="close" aria-label="掲示板を閉じる">×</button></div>
     <p id="board-status" class="trade-status" role="status"></p><button type="button" id="board-retry" class="trade-retry" hidden>読み込み直す</button>
@@ -288,7 +315,8 @@
       <dt>街でHPを回復する</dt><dd>階段や巻物で街に戻ると、残ったHPを引き継ぎます。薬草は1個5 PayでHPを最大10回復。広場北の宿屋は一泊15 Pay（薬草3個分）で全回復し、HPが31以上減っていれば宿の方が割安です。所持金が足りなければ手持ちの分で泊まれます。道具袋では川で釣れた回復魚も食べられます。ランクごとの回復量は釣り図鑑で確認できます。</dd>
       <dt>川辺で釣る</dt><dd>街の川岸で水面に向かって歩くと、釣りを選べます。どの岸でも魚の種類や釣れる確率は同じです。最初の餌は3個。浮きが沈んだら、魚が走る方向と逆のボタンか矢印キーを一度だけ押します。早合わせや時間切れでは餌を失います。道具屋で餌を買い、魚を売れます。釣りレベルが上がると、大物や釣り限定の剣・盾に出会えます。累計54,000匹で最高Lv.99になります。</dd>
       <dt>街の掲示板</dt><dd>広場の掲示板を調べると、大物釣りとダンジョン到達階の上位10人が分かります。通常1on1の申し込みは街にいる人同士でできます。</dd>
-      <dt>全ロストと再出発</dt><dd>死亡すると予備を含む全装備とその強化値を失います。AnjuPayと道具は残ります。鍛冶屋で木装備一式を10 Payで買い直せます。残高が0 Payなら、鍛冶屋を3工程手伝うと一式がもらえます。中断した探索は次に開くと再開します。</dd>
+      <dt>冒険者ギルド</dt><dd>掲示板の北にあるギルドで、その日の釣りと探索の依頼を確認し、達成報酬を受け取れます。依頼は日本時間0時に更新されます。装備倉庫は最初に2点を保管でき、AnjuPayで1枠ずつ増やせます。</dd>
+      <dt>全ロストと再出発</dt><dd>死亡すると持ち歩いていた装備とその強化値を失います。倉庫に預けた装備、AnjuPay、道具は残ります。倉庫から剣と盾を引き出して装備するか、鍛冶屋で木装備一式を10 Payで買い直せます。残高が0 Payなら、鍛冶屋を3工程手伝うと一式がもらえます。中断した探索は次に開くと再開します。</dd>
       <dt>音楽・効果音</dt><dd>BGMをオンにすると、街・洞窟・戦闘の曲がそれぞれループします。曲は初回利用時にこのブラウザに保存します。スピーカーボタンで効果音をオンにすると、魚を釣り上げたときや、洞窟でコマンドを選んだとき、剣が命中したときに音が鳴ります。</dd>
       <dt>モンスターと戦う</dt><dd>洞窟を歩くと魔物に遭遇します。相手の構えを見て、剣で攻撃・防御・薬草・逃げるから選んでください。深い階の魔物ほど勝利時の経験値が多く、冒険者レベルに比べて浅い階では少なくなります。冒険者はLv.99まで成長し、死亡しても経験値とレベルは残ります。</dd>
       <dt>剣の連撃とダメージ吸収</dt><dd>SSR・LRの剣には、攻撃で削った敵HPの一部を回復する「ダメージ吸収」が付きます。連撃が2枠あると、両方の発動で最大3回攻撃。それぞれの一撃に会心判定があります。吸収が2枠なら、両方の割合を足して全ヒット分をまとめて回復します。</dd>
@@ -297,6 +325,6 @@
     </dl>
   </dialog>
   <noscript>遊ぶにはJavaScriptを有効にしてください。</noscript>
-  <script type="module" src="./game.mjs?v=town-fish-v1"></script>
+  <script type="module" src="./game.mjs?v=guild-v1"></script>
 </body>
 </html>

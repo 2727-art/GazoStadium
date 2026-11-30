@@ -1,5 +1,5 @@
-import { COLS, ROWS, TILE, TOWN_OBJECTS, tileAt } from './game-core.mjs?v=cavern-ruins-v2';
-import {buildDungeonGround} from './dungeon-scenery.mjs?v=cavern-ruins-v2';
+import { COLS, ROWS, TILE, TOWN_OBJECTS, tileAt } from './game-core.mjs?v=guild-v1';
+import {buildDungeonGround} from './dungeon-scenery.mjs?v=guild-v1';
 
 const WIDTH = COLS * TILE;
 const HEIGHT = ROWS * TILE;

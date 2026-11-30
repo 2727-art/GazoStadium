@@ -234,6 +234,31 @@ dialog::backdrop { background: #101823ae; }
 [data-town-channel] { color:var(--gold); white-space:nowrap; }
 dialog .population { top:0; margin:5px 0 9px; font-size:11px; padding:3px 7px; }
 #fishing-dialog { width:min(430px,94vw); scroll-padding-top:34px; }
+#guild-dialog { width:min(455px,94vw); }
+#guild-dialog .trade-status:not(:empty) { padding:7px 9px; background:#202d35; border-left:2px solid var(--gold); }
+#guild-dialog h3 { margin:0; font-size:15px; }
+#guild-dialog .bag-gear-title { margin:15px 0 5px; }
+#guild-dialog .gear-options { font-size:13px; color:var(--muted); }
+#guild-dialog .collection-gear:disabled .shield-status { color:var(--muted); }
+#guild-quests { display:grid; gap:10px; margin-top:10px; }
+.guild-quest,#guild-bait-aid { padding:11px; background:#27373d; border:1px solid #576867; border-radius:3px; }
+.guild-quest[data-complete=true] { border-color:#709282; }
+.guild-job-head,.guild-job-progress,.guild-storage-head { display:flex; align-items:center; gap:9px; }
+.guild-job-head img { object-fit:contain; background:#1c2b32; border:1px solid #475655; border-radius:2px; }
+.guild-job-head p { margin:2px 0 0; font-size:13px; }
+.guild-job-progress { margin:8px 0 5px; color:var(--mint); font-size:12px; font-variant-numeric:tabular-nums; }
+.guild-job-progress progress { min-width:0; flex:1; height:8px; accent-color:var(--mint); }
+.guild-quest [data-budget] { margin:0; font-size:13px; }
+.guild-quest [data-terms] { display:block; margin-top:4px; line-height:1.55; font-size:12px; color:var(--muted); }
+.guild-quest [data-terms]:empty { display:none; }
+.guild-quest .item-button,#guild-bait-aid .item-button { margin-top:8px; min-height:38px; width:100%; }
+#guild-bait-aid { margin-top:10px; }
+.guild-storage-head { justify-content:space-between; margin-top:12px; }
+.guild-storage-head strong { color:var(--mint); }
+.guild-expansion { margin:10px 0; }
+#guild-expand { width:100%; }
+#guild-expand-review { padding:10px; background:#313b3d; border:1px solid #867450; }
+#guild-expand-review p { margin:0 0 9px; font-size:14px; line-height:1.6; }
 .river-scene { position:relative; overflow:hidden; margin:10px 0 0; aspect-ratio:320/104; border:1px solid #71908e; background:#295760 url('./assets/fishing/river.png') center / cover; image-rendering:pixelated; }
 .river-scene[data-period="morning"] { background-image:url('./assets/fishing/river-morning.png'); }
 .river-scene[data-period="night"] { background-image:url('./assets/fishing/river-night.png'); }

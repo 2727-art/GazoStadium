@@ -1,4 +1,4 @@
-import {townShadowFrame} from './town-shadow-frames.mjs?v=town-shadows-v1';
+import {townShadowFrame} from './town-shadow-frames.mjs?v=guild-v1';
 
 // For characters and small props without a baked mesh projection, derive the
 // support from the painted soles/posts rather than the transparent PNG margin.
