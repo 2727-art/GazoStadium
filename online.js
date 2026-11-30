@@ -442,6 +442,7 @@ const economyActionCallable = httpsCallable(functions, "economyAction");
 const redeemAchievementCodeCallable = httpsCallable(functions, "redeemAchievementCode");
 const soloFamiliarActionCallable = httpsCallable(functions, "soloFamiliarAction");
 const soloSessionActionCallable = httpsCallable(functions, "soloSessionAction");
+const questLobbyActionCallable = httpsCallable(functions, "questLobbyAction");
 const getP2pIceServersCallable = httpsCallable(functions, "getP2pIceServers");
 const reportP2pConnectivityCallable = httpsCallable(functions, "reportP2pConnectivity");
 const appRoot = document.querySelector("#app");
@@ -548,6 +549,10 @@ function loadOrCreateSoloSessionId() {
 
 const clientSoloSessionId = loadOrCreateSoloSessionId();
 const clientSoloLeaseToken = createOnlineSessionToken(window.crypto);
+const townDuelParam = new URLSearchParams(location.search).get("questDuel") || "";
+const townDuelId = /^[a-f0-9]{32}$/.test(townDuelParam) ? townDuelParam : "";
+let stopTownDuelWatch = null;
+let townDuelExpiryTimer = null;
 state = createOnlineState();
 
 function createOnlineState() {
@@ -566,8 +571,12 @@ function createOnlineState() {
   const soloReunionPreference = localStorage.getItem(SOLO_REUNION_PREFERENCE_KEY) === "1";
   return {
     screen: "setup",
+    questDuel: townDuelId,
+    questOpponent: null,
+    questDuelEnded: false,
     uid: "",
-    name: localStorage.getItem(PROFILE_NAME_KEY) || "PLAYER",
+    name: localStorage.getItem(PROFILE_NAME_KEY)
+      || (townDuelId && localStorage.getItem("hariai.quest.town-name")?.slice(0, 16)) || "PLAYER",
     profile: { wins: 0, losses: 0, draws: 0, streak: 0, bestStreak: 0, rating: INITIAL_RATING },
     overallProfile: null,
     authReady: false,
@@ -3697,10 +3706,62 @@ async function refreshLeaderboard(period = leaderboardPeriod, { force = false, k
   }
 }
 
+function closeTownDuelWatch() {
+  stopTownDuelWatch?.();
+  stopTownDuelWatch = null;
+  window.clearTimeout(townDuelExpiryTimer);
+  townDuelExpiryTimer = null;
+}
+
+function townDuelClosed() {
+  if (!active || !state.questDuel || state.roomId) return;
+  state.questDuelEnded = true;
+  if (state.screen === "matching") {
+    cancelMatching().catch(handleRecoverableError);
+  } else if (state.screen === "setup") {
+    render();
+  }
+}
+
+function watchTownDuel() {
+  closeTownDuelWatch();
+  const id = state.questDuel;
+  const uid = state.uid;
+  stopTownDuelWatch = onValue(ref(database, `questTown/duels/requests/${id}`), (snapshot) => {
+    if (!active || state.questDuel !== id || state.uid !== uid || state.roomId) return;
+    const duel = snapshot.val();
+    window.clearTimeout(townDuelExpiryTimer);
+    if (!duel || duel.state !== "accepted" || (duel.fromUid !== uid && duel.toUid !== uid)
+        || (!duel.roomId && duel.expiresAt <= serverNow())
+        || (duel.roomId && state.screen === "setup" && !state.matchmakingLaunchBusy)) {
+      townDuelClosed();
+      return;
+    }
+    const invited = duel.toUid === uid;
+    state.questOpponent = {
+      uid: invited ? duel.fromUid : duel.toUid,
+      name: invited ? duel.fromName : duel.toName,
+    };
+    if (!duel.roomId) {
+      townDuelExpiryTimer = window.setTimeout(townDuelClosed, Math.max(1, duel.expiresAt - serverNow()));
+    }
+    if (state.screen === "setup") render();
+  }, townDuelClosed);
+}
+
+function returnToQuestTown(targetState) {
+  closeTownDuelWatch();
+  const town = new URL("./quest/", location.href);
+  town.searchParams.set("questReturned", targetState.questDuel);
+  if (new URLSearchParams(location.search).has("firebaseEmulators")) town.searchParams.set("firebaseEmulators", "1");
+  location.replace(town.href);
+}
+
 async function ensureAuthenticated() {
   const credential = { user: await ensureHariaiUser() };
   if (!active) return;
   state.uid = credential.user.uid;
+  if (state.questDuel) watchTownDuel();
   const offsetPromise = new Promise((resolve) => {
     try {
       onValue(ref(database, ".info/serverTimeOffset"), (snapshot) => resolve(Number(snapshot.val() || 0)), () => resolve(0), { onlyOnce: true });
@@ -4213,6 +4274,13 @@ function renderSoloFamiliarBook() {
 }
 
 function renderSetup() {
+  if (state.questDuel && state.questDuelEnded) {
+    return renderStatusCard({
+      icon: "◇", eyebrow: "貼り合いクエスト", title: "この対戦の申し込みは終了しました",
+      body: "街へ戻ると、もう一度相手に話しかけられます。",
+      actions: '<button class="button button-primary" id="onlineBackHome">街に戻る</button>',
+    });
+  }
   const sampleCount = getDeckSampleCount();
   const realImageCount = state.deck.length - sampleCount;
   const startingHp = getStartingHp(sampleCount);
@@ -4264,9 +4332,9 @@ function renderSetup() {
   const profile = state.profile;
   return `<section class="screen">
     <div class="section-head">
-      <div><span class="eyebrow">ONLINE DECK SETUP</span><h1>オンライン対戦の準備</h1>
-        <p>画像を5枚選ぶと対戦できます。控えを3枚まで追加すると、各ラウンドで最大8枚から選べます。</p></div>
-      <button class="button button-ghost button-small" id="onlineBackHome">タイトルへ</button>
+      <div><span class="eyebrow">${state.questDuel ? "貼り合いクエスト" : "ONLINE DECK SETUP"}</span><h1>${state.questDuel ? "街で申し込んだ通常1on1" : "オンライン対戦の準備"}</h1>
+        <p>${state.questDuel && state.questOpponent ? `${escapeHtml(state.questOpponent.name)}さんとの対戦です。` : ""}画像を5枚選ぶと対戦できます。控えを3枚まで追加すると、各ラウンドで最大8枚から選べます。</p></div>
+      <button class="button button-ghost button-small" id="onlineBackHome">${state.questDuel ? "街に戻る" : "タイトルへ"}</button>
     </div>
     ${state.soloHiddenWaitStopped ? `<div class="solo-familiar-book-note" role="status">
       <div><strong>相手の検索を停止しました</strong>
@@ -4399,14 +4467,7 @@ function renderSetup() {
         </section>
         ${renderBattlePresenceCheck({ mode: "solo", phase: "setup" })}
         <div class="screen-actions setup-actions crown-matchmaking-actions" id="soloCrownMatchmakingActions">
-          ${renderCrownMatchmakingActions({
-            mode: "solo",
-            regularButtonId: "findOpponent",
-            regularLabel: "好みの近い対戦相手を探す",
-            crownButtonId: "soloCrownMatchmaking",
-            ready,
-            busy: state.matchmakingLaunchBusy,
-          })}
+          ${renderSoloCrownMatchmakingActions()}
         </div>
       </div>
     </div>
@@ -4735,6 +4796,13 @@ function renderPointShop() {
 }
 
 function renderMatching() {
+  if (state.questDuel) {
+    return renderStatusCard({
+      icon: "◇", eyebrow: "貼り合いクエスト", title: "ふたりの対戦を準備中",
+      body: `${state.questOpponent?.name || "相手"}さんの準備がそろうと、通常1on1が始まります。`,
+      actions: '<button class="button button-ghost" id="questCancelMatch">申し込みを取り消して街に戻る</button>',
+    });
+  }
   if (state.soloHiddenWaitStopError) {
     return renderStatusCard({
       icon: "◎",
@@ -5771,9 +5839,9 @@ function renderGameOver() {
     ${state.economyReady ? `<div class="gameover-missions"><div class="gameover-missions-head"><div><span class="eyebrow">DAILY PROGRESS</span><h2>デイリーミッション</h2></div><strong>AnjuPay ◆ ${formatAnjuPay(state.economy.points)}</strong></div>
       <div class="mission-grid compact">${dailyMissionsForDate(currentDailyDateKey()).map((mission) => renderMissionCard(mission, true)).join("")}</div></div>` : ""}
     ${state.playerSafetyStopped ? '<p role="status">この相手との交流を終了しました。確定済みの結果は残ります。</p>' : `${renderShareConsentAsk()}<div class="result-chat">${renderOnlineChat()}</div>${renderPostMatchTip({ mode: "solo", roomId: state.roomId, viewerUid: state.uid, recipients: state.players, balance: state.economy.points })}`}
-    <div class="gameover-actions">${shareButton}${state.playerSafetyStopped ? "" : '<button class="button button-ghost" type="button" id="onlineShareCard">名場面カードを作る</button>'}<button class="button button-primary" id="onlineNewMatch">別の相手を探す</button>
+    <div class="gameover-actions">${shareButton}${state.playerSafetyStopped ? "" : '<button class="button button-ghost" type="button" id="onlineShareCard">名場面カードを作る</button>'}${state.questDuel ? "" : '<button class="button button-primary" id="onlineNewMatch">別の相手を探す</button>'}
       <button class="button button-ghost" id="onlineGameoverMissions">ミッション・ショップ</button>
-      <button class="button button-ghost" id="onlineGameoverHome">タイトルへ戻る</button></div>
+      <button class="button ${state.questDuel ? "button-primary" : "button-ghost"}" id="onlineGameoverHome">${state.questDuel ? "街に戻る" : "タイトルへ戻る"}</button></div>
   </div></section>`;
 }
 
@@ -5963,7 +6031,7 @@ function renderNoContest() {
   return renderStatusCard({
     icon: "×", eyebrow: "NO CONTEST", title: state.playerSafetyStopped ? "交流を終了しました" : "ルームが破棄されました",
     body: state.playerSafetyStopped ? "画像・音声・チャットを閉じました。対戦結果はサーバーで確認済みの内容に従って扱われます。" : "この対戦は勝敗・勝率・連勝数に影響しません。画像とチャットへの参照を破棄しました。",
-    actions: `<button class="button button-primary" id="onlineNoContestAgain">別の相手を探す</button><button class="button button-ghost" id="onlineNoContestHome">タイトルへ</button>`,
+    actions: state.questDuel ? '<button class="button button-primary" id="onlineNoContestHome">街に戻る</button>' : '<button class="button button-primary" id="onlineNoContestAgain">別の相手を探す</button><button class="button button-ghost" id="onlineNoContestHome">タイトルへ</button>',
   });
 }
 
@@ -5971,7 +6039,7 @@ function renderError() {
   return renderStatusCard({
     icon: "!", eyebrow: "CONNECTION ERROR", title: "オンライン接続に失敗しました",
     body: state.errorMessage || "通信状態を確認して、もう一度お試しください。",
-    actions: `<button class="button button-primary" id="onlineRetry">もう一度試す</button><button class="button button-ghost" id="onlineErrorHome">タイトルへ</button>`,
+    actions: `<button class="button button-primary" id="onlineRetry">もう一度試す</button><button class="button button-ghost" id="onlineErrorHome">${state.questDuel ? "街に戻る" : "タイトルへ"}</button>`,
   });
 }
 
@@ -6088,6 +6156,7 @@ function bindScreenEvents() {
     document.querySelector("#retrySoloHiddenWaitStop")?.addEventListener("click", () => state.soloHiddenWaitGuard?.retry());
     document.querySelector("#expandMatchingScope")?.addEventListener("click", expandMatchmakingScope);
     document.querySelector("#cancelMatching")?.addEventListener("click", cancelMatching);
+    document.querySelector("#questCancelMatch")?.addEventListener("click", leaveToLanding);
   }
   if (state.screen === "select") bindSelectEvents();
   if (state.screen === "waitingImage") {
@@ -6435,6 +6504,7 @@ function bindAchievementEvents() {
 
 function bindSetupEvents() {
   document.querySelector("#onlineBackHome")?.addEventListener("click", leaveToLanding);
+  if (state.questDuelEnded) return;
   document.querySelector("#openSoloFamiliarBook")?.addEventListener("click", openSoloFamiliarBook);
   document.querySelector("#soloReunionPreference")?.addEventListener("change", (event) => {
     state.soloReunionPreference = event.currentTarget.checked === true;
@@ -6473,6 +6543,7 @@ function bindSetupEvents() {
 function isMatchmakingSetupReady() {
   return Boolean(
     state.authReady
+    && (!state.questDuel || (state.questOpponent && !state.questDuelEnded))
     && isOnlineDeckReady(state.deck.length)
     && state.name.trim()
     && normalizeImagePreference(state.imagePreference, ""),
@@ -6508,6 +6579,9 @@ function getStartingHp(sampleCount) {
 }
 
 function renderSoloCrownMatchmakingActions() {
+  if (state.questDuel) {
+    return `<button class="button button-primary" type="button" id="findOpponent" ${isMatchmakingSetupReady() && !state.matchmakingLaunchBusy ? "" : "disabled"}>準備を完了する</button>`;
+  }
   return renderCrownMatchmakingActions({
     mode: "solo",
     regularButtonId: "findOpponent",
@@ -8968,7 +9042,8 @@ async function beginMatchmaking({ automatic = false } = {}) {
       rating: Number(expectedState.profile.rating || INITIAL_RATING),
       ratingPreference: expectedState.imagePreference,
       allowPreferenceMismatch: false,
-      reunionPreference: soloServerMatchmakingEnabled() && expectedState.soloReunionPreference,
+      reunionPreference: !expectedState.questDuel && soloServerMatchmakingEnabled() && expectedState.soloReunionPreference,
+      ...(expectedState.questDuel ? { questDuel: expectedState.questDuel } : {}),
       sampleCount,
       startingHp,
       joinedAt,
@@ -8977,9 +9052,9 @@ async function beginMatchmaking({ automatic = false } = {}) {
       state: "waiting",
     });
     if (!isCurrentMatchmakingGeneration(generation)) return;
-    const presenceStarted = await startPublicPresence(generation);
+    const presenceStarted = expectedState.questDuel || await startPublicPresence(generation);
     if (!presenceStarted || !isCurrentMatchmakingGeneration(generation)) return;
-    if (expectedState.imagePreference !== "both") {
+    if (!expectedState.questDuel && expectedState.imagePreference !== "both") {
       expectedState.matchScopeTimer = window.setTimeout(() => {
         if (!isCurrentMatchmakingGeneration(generation) || expectedState.matchScopeExpanded) return;
         expectedState.matchScopeAvailable = true;
@@ -9191,6 +9266,10 @@ async function attemptSoloServerMatch(generation = state.matchmakingGeneration) 
     if (!isCurrentMatchmakingGeneration(generation) || state !== expectedState) return;
     const result = response.data || {};
     state.soloServerMatchErrorNotified = false;
+    if (result.outcome === "quest-closed" && expectedState.questDuel) {
+      townDuelClosed();
+      return;
+    }
     if (result.outcome === "join") {
       clearSoloServerMatchRetry(expectedState);
       const roomId = String(result.roomId || "");
@@ -9405,6 +9484,7 @@ async function adoptSoloServerHostedMatch(candidate, hosted) {
     }
     const room = roomSnapshot.val();
     if (!room
+        || (room.questDuel || "") !== (expectedState.questDuel || "")
         || room.protocolVersion !== ONLINE_SESSION_PROTOCOL_VERSION
         || room.signalingVersion !== ONLINE_SESSION_PROTOCOL_VERSION
         || room.hostUid !== state.uid
@@ -9483,6 +9563,7 @@ async function expireOffer(roomId, targetUid) {
 async function acceptOffer(roomId, offer) {
   if (!active || state.screen !== "matching" || state.roomId || state.acceptingOffer) return false;
   if (!offer
+      || (offer.questDuel || "") !== (state.questDuel || "")
       || offer.protocolVersion !== ONLINE_SESSION_PROTOCOL_VERSION
       || offer.toUid !== state.uid
       || offer.toSessionId !== state.clientSessionId
@@ -9586,6 +9667,8 @@ async function enterRoom(roomId) {
   const roomPlayers = room ? [room.players?.[room.hostUid], room.players?.[room.guestUid]] : [];
   const opponentUid = room?.hostUid === ownUid ? room?.guestUid : room?.hostUid;
   if (!room
+      || (room.questDuel || "") !== (expectedState.questDuel || "")
+      || (expectedState.questDuel && opponentUid !== expectedState.questOpponent?.uid)
       || room.protocolVersion !== ONLINE_SESSION_PROTOCOL_VERSION
       || room.signalingVersion !== ONLINE_SESSION_PROTOCOL_VERSION
       || !/^[-_0-9A-Za-z]{8,128}$/.test(String(room.connectionGeneration || ""))
@@ -9605,6 +9688,7 @@ async function enterRoom(roomId) {
   }
   state.playerSafetyStopped = false;
   state.roomId = roomId;
+  if (state.questDuel) closeTownDuelWatch();
   state.room = room;
   state.reunionMatch = room.reunion === true;
   state.opponentUid = opponentUid;
@@ -10152,6 +10236,11 @@ async function resetAfterP2pFailure(targetState, {
         || document.visibilityState !== "visible"
         || !navigator.onLine
       ))) return false;
+  if (targetState.questDuel) {
+    const reset = await resetOnlineState("noContest");
+    if (reset) showToast("通信を回復できませんでした。街から改めて対戦を申し込めます。");
+    return reset;
+  }
   const resetSucceeded = await resetOnlineState("setup");
   if (!resetSucceeded
       || !active
@@ -12612,7 +12701,8 @@ async function destroyRoom() {
         || !isOnlineStateTransitionCurrent(expectedState, transitionToken, state)) return;
     releaseAllImages();
     active = false;
-    window.HariaiApp?.returnHome();
+    if (expectedState.questDuel) returnToQuestTown(expectedState);
+    else window.HariaiApp?.returnHome();
     showToast("ルームを破棄しました。戦績には影響しません。");
   } finally {
     expectedState.destroyInFlight = false;
@@ -12692,6 +12782,8 @@ async function resetOnlineState(screen) {
   const deck = prepareDeckForRematch(expectedState.deck);
   const identity = {
     uid: expectedState.uid,
+    questOpponent: expectedState.questOpponent,
+    questDuelEnded: expectedState.questDuelEnded,
     profile: expectedState.profile,
     overallProfile: expectedState.overallProfile,
     authReady: expectedState.authReady,
@@ -12757,7 +12849,11 @@ async function leaveToLanding() {
   if (!isOnlineStateTransitionCurrent(expectedState, transitionToken, state)) return;
   releaseAllImages();
   active = false;
-  window.HariaiApp?.returnHome();
+  if (expectedState.questDuel && !expectedState.roomId && !expectedState.questDuelEnded) {
+    await questLobbyActionCallable({ action: "cancel", id: expectedState.questDuel }).catch(handleRecoverableError);
+  }
+  if (expectedState.questDuel) returnToQuestTown(expectedState);
+  else window.HariaiApp?.returnHome();
 }
 
 async function cleanupMatchmaking(keepActive, targetState = state) {

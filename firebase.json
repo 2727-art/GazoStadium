@@ -172,7 +172,28 @@
         ]
       },
       {
-        "source": "/assets/ranch/tribute-4RCF3FCG.js",
+        "source": "/account-transfer.html",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, follow"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "private, no-store"
+          },
+          {
+            "key": "Content-Security-Policy",
+            "value": "frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
+          },
+          {
+            "key": "X-Frame-Options",
+            "value": "DENY"
+          }
+        ]
+      },
+      {
+        "source": "/assets/ranch/tribute-3HIWJ7Y5.js",
         "headers": [
           {
             "key": "Cache-Control",
@@ -208,32 +229,11 @@
         ]
       },
       {
-        "source": "/assets/ranch/tribute-BXEA7FQE.js",
+        "source": "/assets/ranch/tribute-4RCF3FCG.js",
         "headers": [
           {
             "key": "Cache-Control",
             "value": "public, max-age=31536000, immutable"
-          }
-        ]
-      },
-      {
-        "source": "/account-transfer.html",
-        "headers": [
-          {
-            "key": "X-Robots-Tag",
-            "value": "noindex, follow"
-          },
-          {
-            "key": "Cache-Control",
-            "value": "private, no-store"
-          },
-          {
-            "key": "Content-Security-Policy",
-            "value": "frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
-          },
-          {
-            "key": "X-Frame-Options",
-            "value": "DENY"
           }
         ]
       }
@@ -279,6 +279,8 @@
       "**/node_modules/**",
       "scripts/**",
       "art/**",
+      "quest",
+      "quest/**",
       "market.js",
       "market.css",
       "market-transfer.mjs",

@@ -250,8 +250,9 @@ let stateRequest = null;
 let threadGeneration = 0;
 let markReadProgress = new Map();
 
-function createState() {
+function createState(fromQuestTown = false) {
   return {
+    fromQuestTown,
     screen: "loading",
     uid: "",
     fatalError: "",
@@ -460,12 +461,13 @@ function setChrome(statusLabel = "OMITSUGI RANCH") {
 // ───────────── 画面 ─────────────
 
 function frame(content, { title = "お貢ぎ牧場", screenClass = "" } = {}) {
+  const exitButton = `<button type="button" data-t="home">${state.fromQuestTown ? "街に戻る" : "トップへ"}</button>`;
   const nav = state.ageConfirmed
     ? `<nav class="tribute-nav" aria-label="お貢ぎ牧場の移動">
         ${NAV_ITEMS.map((item) => `<button type="button" data-t="nav" data-screen="${item.screen}" aria-current="${state.screen === item.screen ? "page" : "false"}">${escapeHtml(item.label)}${item.screen === "hub" && unreadTotal() ? `<b class="tribute-badge">${unreadTotal()}</b>` : ""}</button>`).join("")}
-        <button type="button" data-t="home">トップへ</button>
+        ${exitButton}
       </nav>`
-    : `<nav class="tribute-nav"><button type="button" data-t="home">トップへ</button></nav>`;
+    : `<nav class="tribute-nav">${exitButton}</nav>`;
   return `<section class="screen tribute-screen ${screenClass}" aria-busy="${state.busy ? "true" : "false"}">
     <header class="tribute-header">
       <div class="tribute-brand"><span class="tribute-brand-mark" aria-hidden="true">貢</span><div><small>OMITSUGI RANCH${previewScreen ? " / PREVIEW" : ""}</small><strong>${escapeHtml(title)}</strong></div></div>
@@ -499,7 +501,7 @@ function renderAge() {
       <label class="tribute-check"><input type="checkbox" name="adult" required /> <span>18歳以上です</span></label>
       <label class="tribute-check"><input type="checkbox" name="premise" required /> <span>上の前提を理解し、辛口の表現を含む遊びに同意します</span></label>
       <button class="button button-primary" type="submit" ${state.busy ? "disabled" : ""}>入場する</button>
-      <small>確認は自己申告です。いつでもトップへ戻れます。</small>
+      <small>確認は自己申告です。いつでも${state.fromQuestTown ? "街" : "トップ"}へ戻れます。</small>
     </form>
   </div>`, { title: "入場の確認", screenClass: "tribute-age-screen" });
 }
@@ -5600,7 +5602,7 @@ async function handleClick(target) {
       await loadMoreEndedContracts();
       return;
     case "home":
-      requestHome();
+      requestHome({ returnToTown: state.fromQuestTown });
       return;
     case "nav":
       navigate(target.dataset.screen);
@@ -5608,7 +5610,7 @@ async function handleClick(target) {
     case "retry":
       lifecycleGeneration += 1;
       active = false;
-      start();
+      start({ fromQuestTown: state.fromQuestTown });
       return;
     case "reload-page":
       if (state.screen === "error" && state.fatalReloadRequired) window.location.reload();
@@ -6447,7 +6449,7 @@ function subscribeWallet() {
   }, () => {});
 }
 
-async function start({ initialScreen = "", inviteManager = "" } = {}) {
+async function start({ initialScreen = "", inviteManager = "", fromQuestTown = false } = {}) {
   if (active) {
     if (inviteManager) openManager(inviteManager, { invited: true });
     else if (initialScreen) navigate(initialScreen);
@@ -6465,7 +6467,7 @@ async function start({ initialScreen = "", inviteManager = "" } = {}) {
   active = true;
   markRanchUrl(true);
   const generation = ++lifecycleGeneration;
-  state = createState();
+  state = createState(fromQuestTown);
   stateRequest = null;
   markReadProgress = new Map();
   setChrome("OMITSUGI RANCH / CONNECTING");
@@ -6520,7 +6522,7 @@ function isActive() {
   return active;
 }
 
-function requestHome() {
+function requestHome({ returnToTown = false } = {}) {
   pendingInvite = "";
   if (!active) return;
   active = false;
@@ -6536,6 +6538,18 @@ function requestHome() {
   state.sheet = null;
   state.receipt = null;
   layer.innerHTML = "";
+  if (state.fromQuestTown) {
+    const stadium = new URL(window.location.href);
+    if (returnToTown) {
+      const town = new URL("./quest/", stadium);
+      town.searchParams.set("fromRanch", "1");
+      if (stadium.searchParams.has("firebaseEmulators")) town.searchParams.set("firebaseEmulators", "1");
+      window.location.replace(town.href);
+      return;
+    }
+    stadium.searchParams.delete("questRanch");
+    window.history.replaceState(window.history.state, "", stadium.href);
+  }
   markRanchUrl(false);
   window.HariaiApp?.returnHome?.();
 }

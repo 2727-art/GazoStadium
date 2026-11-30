@@ -9,6 +9,36 @@ const vm = require("node:vm");
 const root = path.resolve(__dirname, "..", "..");
 const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), "utf8");
 
+test("a town participant can recover an unpublished reservation after its lock expires", async () => {
+  const source = read("functions/index.js");
+  const matcher = source.slice(source.indexOf("async function trySoloSessionV2Match"),
+    source.indexOf("function soloSessionV2ActiveMatchesRoom"));
+  const now = 1800000000000;
+  const claim = { sessionId: "s", leaseToken: "l", generation: "g", expiresAt: now + 10000 };
+  const entry = { ...claim, questDuel: "a".repeat(32), state: "reserved", roomId: "r", attemptId: "a" };
+  const reference = value => ({ get: async () => ({ val: () => value, exists: () => value != null }) });
+  for (const [storedRoom, lockExpiry, expectedRestores] of [
+    [null, now - 1, 1], [null, now + 1, 0], [{ status: "offered" }, now - 1, 0],
+  ]) {
+    let restores = 0;
+    const run = vm.runInNewContext(matcher + "\ntrySoloSessionV2Match", {
+      Date: { now: () => now }, soloSessionClaimRef: () => reference(claim),
+      normalizeClaim: value => value, liveLegacySoloRoom: async () => null,
+      loadExistingSoloSessionV2Match: async () => null, soloSessionQueueRef: () => reference(entry),
+      queueEntryMatchesClaim: () => false, resourceFenceMatches: () => true,
+      realtime: { ref: key => reference(key.includes("/rooms/") ? storedRoom : { expiresAt: lockExpiry }) },
+      soloSessionV2QueueIndex: { remove: async () => {} },
+      restoreSoloSessionV2Queue: async (row, resources) => {
+        assert.equal(row, entry);
+        assert.equal(resources.hostLock.attemptId, entry.attemptId);
+        restores++;
+      },
+    });
+    assert.equal((await run("uid", claim)).outcome, "waiting");
+    assert.equal(restores, expectedRestores);
+  }
+});
+
 test("soloSessionAction is a dedicated App-Check-enforced callable", () => {
   const rollout = require("../app-check-rollout");
   const source = read("functions/index.js");

@@ -1,0 +1,233 @@
+import {onDisconnect, onValue, ref, remove, serverTimestamp, set}
+  from "../assets/firebase/firebase-database-W4EXZUO6.js";
+import {httpsCallable} from "../assets/firebase/firebase-functions-TFNFZUKR.js";
+import {database, functions} from "../firebase-services.js?v=app-check-v3-remove-royale-v1-retire-team-v1-ai-text-training-v1-roulette-training-v1-lazy-loading-v1-mobile-loading-v1";
+import {ensureHariaiUser, assertHariaiUser} from "../auth-session.js?v=auth-session-v1-lazy-loading-v1-mobile-loading-v1";
+
+const action = httpsCallable(functions, "questLobbyAction");
+const town = path => ref(database, "questTown/"+path);
+const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,"0")).join("");
+const clock = () => Date.now();
+const avatarKind = value => value === "heroine" ? "heroine" : "hero";
+const gearLevel = (gear,level) => gear!=="none" && Number.isInteger(level) && level>=0 && level<=3 ? level : 0;
+const displayName = name => String(name ?? "").replace(/[\u0000-\u001f\u007f]/g,"").trim().slice(0,16);
+
+export async function connectTownLobby({self, resumeDuelId="", onPeers=()=>{}, onInvite=()=>{}, onStatus=()=>{}, onStamp=()=>{}}) {
+  onStatus("connecting");
+  const {uid} = await ensureHariaiUser();
+  const sid=randomId();
+  const session=town("sessions/"+sid);
+  const position=town("sessions/"+sid+"/presence");
+  const visitors=new Map(), watchers=new Map(), teardown=[];
+  let ownerName=displayName(self?.name);
+  if (!ownerName) {
+    try {ownerName=displayName(localStorage.getItem("hariai-stadium-online-name-v1"));} catch {}
+  }
+  if (!ownerName) ownerName="旅人"+uid.replace(/[^a-z0-9]/gi,"").slice(-3).toUpperCase();
+  let local={x:self.x,y:self.y,facing:self.facing,shield:self.shield,weapon:self.weapon || 'wood',
+    shieldLevel:gearLevel(self.shield,self.shieldLevel),weaponLevel:gearLevel(self.weapon,self.weaponLevel),
+    fishing:self.fishing===true,name:ownerName,avatar:avatarKind(self.avatar)};
+  let closed=false, connected=false, ready=false, generation=0, serverOffset=0;
+  let rosterBusy=false, refreshAgain=false, refreshTimer, moveTimer, retryTimer, expireTimer, lastWrite=0;
+  let requestId="", requestStop=null, currentInvite=null, disconnectJob=null;
+  const emitPeers=()=>{if(!closed)onPeers([...visitors.values()]);};
+  const requireOwner=()=>{
+    if(closed || assertHariaiUser().uid!==uid) throw new Error("街への接続が変わりました。");
+  };
+  async function call(data) {
+    requireOwner();
+    return (await action(data)).data;
+  }
+  function announce(invite) {
+    if (closed) return;
+    currentInvite=invite;
+    onInvite(invite);
+  }
+  function pendingGone(peerId) {
+    if (currentInvite?.state==="pending" && currentInvite.peerId===peerId) {
+      void call({action:"cancel",id:currentInvite.id,pendingOnly:true}).catch(()=>{});
+    }
+  }
+  async function flush() {
+    clearTimeout(moveTimer);moveTimer=null;
+    if(!ready || closed) return;
+    requireOwner();
+    lastWrite=clock();
+    await set(position,{...local,at:serverTimestamp()});
+  }
+  function update(patch) {
+    let changed=false;
+    for(const key of ["x","y","facing","shield","weapon","shieldLevel","weaponLevel","fishing","name","avatar"]) {
+      if(patch[key]===undefined) continue;
+      let value=patch[key];
+      if(key==="name") value=displayName(value) || ownerName;
+      if(key==="avatar") value=avatarKind(value);
+      if(key==="shieldLevel") value=gearLevel(local.shield,value);
+      if(key==="weaponLevel") value=gearLevel(local.weapon,value);
+      if(value!==local[key]) {
+        local[key]=value;changed=true;
+        if(key==="shield" || key==="weapon") local[key+"Level"]=0;
+        if(key==="name" && ready)void call({action:"rename",sid,name:value}).catch(()=>{});
+      }
+    }
+    if(ready && !closed && changed && !moveTimer) {
+      moveTimer=setTimeout(()=>{void flush().catch(()=>{});},Math.max(0,110-(clock()-lastWrite)));
+    }
+  }
+  function forgetPeer(id) {
+    watchers.get(id)?.();watchers.delete(id);
+    onStamp(id,null,0);
+    if(visitors.delete(id)) emitPeers();
+  }
+  function receiveStamp(sender,stamp) {
+    const remaining=stamp && Math.min(stamp.expiresAt-stamp.sentAt,stamp.expiresAt-(clock()+serverOffset));
+    if(Number.isFinite(remaining) && remaining>0)onStamp(sender,stamp,remaining);
+    else onStamp(sender,null,0);
+  }
+  function watchPeer(id) {
+    if(watchers.has(id)) return;
+    let stopPresence,stopStamp;
+    const stop=()=>{stopPresence?.();stopStamp?.();};
+    const gone=()=>{
+      if(closed || watchers.get(id)!==stop) return;
+      forgetPeer(id);pendingGone(id);
+    };
+    watchers.set(id,stop);
+    stopPresence=onValue(town("sessions/"+id+"/presence"),snapshot=>{
+      const row=snapshot.val();
+      if(closed || watchers.get(id)!==stop) return;
+      if(!row || row.at<clock()+serverOffset-90000) {gone();return;}
+      visitors.set(id,{id,name:row.name,x:row.x,y:row.y,facing:row.facing,shield:row.shield,weapon:row.weapon || 'wood',
+        shieldLevel:gearLevel(row.shield,row.shieldLevel),weaponLevel:gearLevel(row.weapon,row.weaponLevel),
+        fishing:row.fishing===true,avatar:avatarKind(row.avatar)});emitPeers();
+      if(!stopStamp)stopStamp=onValue(town("sessions/"+id+"/stamp"),s=>{
+        if(!closed && watchers.get(id)===stop)receiveStamp(id,s.val());
+      },()=>{if(!closed && watchers.get(id)===stop)onStamp(id,null,0);});
+    },gone);
+    if(watchers.get(id)!==stop)stop();
+  }
+  function scheduleRoster() {
+    if(closed || !ready) return;
+    if(rosterBusy) {refreshAgain=true;return;}
+    clearTimeout(refreshTimer);
+    refreshTimer=setTimeout(refreshRoster,120);
+  }
+  async function refreshRoster() {
+    if(closed || !ready || rosterBusy) return;
+    rosterBusy=true;
+    const expected=generation;
+    try {
+      let after="";
+      const people=new Map();
+      do {
+        const page=await call({action:"roster",sid,after});
+        if(closed || !ready || expected!==generation) return;
+        for(const peer of page.peers) {
+          if(!people.has(peer.actor) || people.get(peer.actor).at<peer.at) people.set(peer.actor,peer);
+        }
+        after=page.after;
+      } while(after);
+      const active=new Set([...people.values()].map(p=>p.id));
+      for(const id of watchers.keys()) {
+        if(!active.has(id)) {forgetPeer(id);pendingGone(id);}
+      }
+      active.forEach(watchPeer);
+    } catch {
+      if(!closed && ready) {
+        clearTimeout(refreshTimer);
+        refreshTimer=setTimeout(refreshRoster,3000);
+      }
+    } finally {
+      rosterBusy=false;
+      if(refreshAgain) {refreshAgain=false;scheduleRoster();}
+    }
+  }
+  function watchInvite(id) {
+    // The pointer is cleared in the same transaction as the terminal event.
+    // Keep the leaf subscription long enough to receive that final event.
+    if(!id || id===requestId || closed) return;
+    clearTimeout(expireTimer);requestStop?.();requestId=id;
+    requestStop=onValue(town("duels/requests/"+id),snapshot=>{
+      const row=snapshot.val();
+      if(!row || closed || id!==requestId) return;
+      const outgoing=row.fromUid===uid;
+      const resumed=id===resumeDuelId && row.state!=="pending";
+      if((outgoing?row.fromSession:row.toSession)!==sid && !resumed) return;
+      const invite={id,direction:outgoing?"outgoing":"incoming",name:outgoing?row.toName:row.fromName,
+        peerId:outgoing?row.toSession:row.fromSession,state:row.state,expiresAt:row.expiresAt};
+      clearTimeout(expireTimer);
+      if(row.roomId) {announce(null);return;}
+      if(row.expiresAt<=clock()+serverOffset) {announce({...invite,state:"expired"});return;}
+      if(row.state==="pending" || row.state==="accepted") {
+        expireTimer=setTimeout(()=>announce({...invite,state:"expired"}),Math.max(0,row.expiresAt-(clock()+serverOffset)));
+      }
+      announce(invite);
+    },()=>{
+      if(!closed && currentInvite?.id===id && currentInvite.state==="pending") announce({...currentInvite,state:"expired"});
+    });
+  }
+  async function enter(expected) {
+    try {
+      await call({action:"join",sid,...local});
+      if(closed) {await remove(session).catch(()=>{});return;}
+      if(expected!==generation || !connected) return;
+      const job=onDisconnect(session);
+      await job.remove();
+      if(closed) {await remove(session).catch(()=>{});return;}
+      if(expected!==generation || !connected) return;
+      disconnectJob=job;
+      ready=true;await flush();
+      if(closed || expected!==generation) return;
+      onStatus("online");scheduleRoster();
+    } catch {
+      if(closed || expected!==generation) return;
+      ready=false;onStatus("offline");
+      if(connected) {clearTimeout(retryTimer);retryTimer=setTimeout(()=>enter(expected),4500);}
+    }
+  }
+  teardown.push(onValue(ref(database,".info/serverTimeOffset"),s=>{serverOffset=Number(s.val())||0;}));
+  teardown.push(onValue(town("arrival"),scheduleRoster));
+  teardown.push(onValue(ref(database,"online/playerSafetyEvents/"+uid),scheduleRoster));
+  teardown.push(onValue(town("duels/players/"+uid),snapshot=>watchInvite(snapshot.val())));
+  if(/^[a-f0-9]{32}$/.test(resumeDuelId)) watchInvite(resumeDuelId);
+  teardown.push(onValue(ref(database,".info/connected"),snapshot=>{
+    if(closed) return;
+    connected=snapshot.val()===true;ready=false;generation++;
+    clearTimeout(retryTimer);
+    if(connected) {onStatus("connecting");void enter(generation);}
+    else {for(const id of watchers.keys()) forgetPeer(id);onStatus("offline");}
+  }));
+  const heartbeat=setInterval(()=>{if(ready)void flush().catch(()=>{});},22000);
+  const audit=setInterval(scheduleRoster,45000);
+  function close() {
+    if(closed) return;
+    if(ready && currentInvite?.state==="pending") void call({action:"cancel",id:currentInvite.id,pendingOnly:true}).catch(()=>{});
+    closed=true;ready=false;generation++;
+    clearTimeout(refreshTimer);clearTimeout(moveTimer);clearTimeout(retryTimer);clearTimeout(expireTimer);
+    clearInterval(heartbeat);clearInterval(audit);
+    teardown.forEach(stop=>stop());requestStop?.();
+    for(const stop of watchers.values()) stop();
+    watchers.clear();visitors.clear();window.removeEventListener("pagehide",close);
+    if(connected) void remove(session).then(()=>disconnectJob?.cancel()).catch(()=>{});
+  }
+  window.addEventListener("pagehide",close);
+  function checkReady() {
+    if(!ready) throw new Error("街への接続を待ってから、もう一度お試しください。");
+  }
+  return {
+    update,close,
+    async loadOwnedStamps() {
+      checkReady();
+      return (await call({action:"stampList",sid})).stampIds;
+    },
+    async sendStamp(stampId) {
+      checkReady();
+      const expected=generation;
+      const {stamp}=await call({action:"sendStamp",sid,stampId,id:randomId()});
+      if(!closed && ready && generation===expected)receiveStamp("self",stamp);
+    },
+    async invite(target) {checkReady();await flush();return call({action:"invite",sid,target,id:randomId()});},
+    async respond(id,accept) {checkReady();await flush();return call({action:"respond",sid,id,accept});},
+    cancel:id=>call({action:"cancel",id}),
+  };
+}

@@ -1,0 +1,247 @@
+import {formatAnjuPay} from '../anju-pay-format.mjs';
+import {adventureProgress,maxHp,canUseQuestItem} from './game-core.mjs?v=adventure-xp-v2';
+import {createForge,displayGear,renderBagGear} from './forge.mjs?v=shield-hp-v1';
+import {createFishing} from './fishing.mjs?v=river-fishing-v1';
+
+const $=id=>document.getElementById(id);
+const herbHealing=10;
+const items={
+  herb:{name:'薬草',description:'街でも洞窟でもHPを最大'+herbHealing+'回復。'},
+  scroll:{name:'帰還の巻物',description:'装備を持ち帰り、街へ帰還。'},
+};
+const definitive=new Set(['invalid-argument','failed-precondition','already-exists','out-of-range']);
+const orderKey=uid=>'hariai.quest.shop.pending.'+uid;
+function storedOrder(uid) {
+  try {
+    const entry=JSON.parse(sessionStorage.getItem(orderKey(uid)));
+    return entry?.uid===uid && entry.data?.requestId?entry:null;
+  } catch {return null;}
+}
+function itemRow(id,mode) {
+  const row=document.createElement('div');
+  row.className='item-row';
+  row.innerHTML='<img alt=""><div><h3></h3><p class="item-description"></p><small>所持 <b data-count></b> 個</small></div><button class="item-button" type="button" disabled></button>';
+  row.querySelector('img').src='./assets/items/'+id+'.png';
+  row.querySelector('h3').textContent=items[id].name;
+  row.querySelector('p').textContent=items[id].description;
+  row.querySelector('[data-count]').dataset.count=id;
+  row.querySelector('button').dataset[mode]=id;
+  return row;
+}
+
+export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBattle,takeWalk}) {
+  let view=null,busy=false,failed=false,note='',pending=null;
+  let activeWalk=null;
+  let saleRefreshTimer;
+  const forgeDialog=$('forge-dialog');
+  forgeDialog.addEventListener('close',()=>clearTimeout(saleRefreshTimer));
+  function refreshAtSaleReset() {
+    clearTimeout(saleRefreshTimer);
+    const sale=view?.gearSale;
+    if(failed || !forgeDialog.open || !sale || sale.remaining===sale.limit)return;
+    const delay=sale.resetsAt-sale.serverNow;
+    if(Number.isFinite(delay) && delay>=0)
+      saleRefreshTimer=setTimeout(()=>void synchronize(),Math.min(delay+100,2147483647));
+  }
+  const retryButtons=document.querySelectorAll('[data-trade-retry]');
+  const forge=createForge({redraw(){if(!failed)note='';render();},trade:send});
+  const locked=()=>busy || !view || failed || Boolean(pending);
+  const fishing=createFishing({trade:send,locked});
+  function renderHealth() {
+    const hp=maxHp(game),progress=adventureProgress(game.xp);
+    document.querySelectorAll('[data-hp]').forEach(el=>el.textContent=game.hp+' / '+hp);
+    $('hp-meter').max=hp;$('hp-meter').value=game.hp;$('field-hp').hidden=game.zone==='town' && game.hp===hp;
+    document.querySelectorAll('[data-adventure-level]').forEach(el=>el.textContent=progress.level);
+    $('adventure-next').textContent=progress.nextLevelXp===null?'最高レベル':'次まで '+(progress.nextLevelXp-progress.xp).toLocaleString('ja-JP')+' EXP';
+    $('adventure-meter').max=progress.nextLevelXp===null?1:progress.nextLevelXp-progress.levelStartXp;
+    $('adventure-meter').value=progress.nextLevelXp===null?1:progress.xp-progress.levelStartXp;
+  }
+  function render() {
+    const disabled=locked();
+    const visible=document.querySelector('dialog[open]');
+    let hint='';
+    if(visible?.id==='forge-dialog')hint=forge.render(view,disabled);
+    if(visible?.id==='inn-dialog') {
+      const rate=view?.prices.inn;
+      const missingHp=Math.max(0,maxHp(game)-game.hp);
+      const full=missingHp===0;
+      const cost=rate==null?null:Math.min(rate,view.balance);
+      let description='宿泊料金を確認中…';
+      if(rate!=null) {
+        const herbPrice=view.prices.herb;
+        description='一泊'+formatAnjuPay(rate)+'（薬草'+(rate/herbPrice)+'個分）で全回復します。';
+        if(missingHp>0) {
+          const herbs=Math.ceil(missingHp/herbHealing);
+          description+='今のけが（HP'+missingHp+'）を薬草で治すなら、'+herbs+'個で'+formatAnjuPay(herbs*herbPrice)+'です。';
+        }
+        if(cost<rate)description+='手持ちが足りないときは、今ある分で泊まれます。';
+      }
+      $('inn-rate').textContent=description;
+      $('inn-rest').textContent=full && view?'HPは満タンです':cost===null?'宿泊する':cost===0?'無料で泊まる':formatAnjuPay(cost)+'で泊まる';
+      $('inn-rest').disabled=disabled || cost===null || full || Boolean(view?.run);
+    }
+    if(visible?.id==='fishing-dialog')fishing.paint();
+    if(visible?.id==='battle-dialog')renderBattle(disabled,view);
+    if(visible?.id==='shop-dialog')fishing.market(disabled);
+    if(visible?.id==='shop-dialog' || visible?.id==='bag-dialog') {
+      for(const id of Object.keys(items)) {
+        const count=view?.inventory[id],price=view?.prices[id];
+        document.querySelectorAll('[data-count="'+id+'"]').forEach(el=>el.textContent=count??'—');
+        const buy=$('shop-items').querySelector('[data-buy="'+id+'"]');
+        buy.textContent=price==null?'確認中':formatAnjuPay(price)+'で買う';
+        buy.disabled=disabled || view.balance<price;
+        const use=$('bag-items').querySelector('[data-use="'+id+'"]');
+        use.textContent='使う';use.disabled=disabled || !count || !canUseQuestItem(game,id);
+      }
+      if(visible.id==='shop-dialog' && view && view.balance<view.prices.herb)hint='薬草にはあと'+formatAnjuPay(view.prices.herb-view.balance)+'必要です。';
+      if(visible.id==='bag-dialog') {
+        $('bag-hint').textContent=game.hp===maxHp(game)?'HPは満タンです。':!view?.run?'街では薬草や回復魚でHPを回復できます。':'';
+        fishing.meals(game.zone==='town',disabled || game.hp>=maxHp(game));
+        renderBagGear(view,disabled,send);
+      }
+    }
+    if(hint && view?.balance===0)hint+=' 通常1on1のミッションでPayを受け取れます。';
+    document.querySelectorAll('[data-shop-balance]').forEach(el=>el.textContent=formatAnjuPay(view?.balance));
+    const status=busy?'確認中…':note || hint;
+    document.querySelectorAll('[data-trade-status]').forEach(el=>el.textContent=status);
+    $('sync-notice').hidden=!failed;
+    $('sync-text').textContent=failed?note:'';
+    for(const b of retryButtons){b.hidden=!failed || busy;b.disabled=busy;}
+    renderHealth();
+  }
+  function adopt(snapshot,command=null) {
+    if(!Array.isArray(snapshot?.gear) || !snapshot.equipped)throw new Error('探索記録を読み取れません。');
+    const previous=view;view=snapshot;
+    fishing.receive(snapshot,command);
+    onSnapshot(snapshot,previous,command);
+  }
+  function clearPending(uid) {
+    pending=null;
+    try {sessionStorage.removeItem(orderKey(uid));}catch{}
+  }
+  function remember(uid,data) {
+    pending={uid,data:{...data,requestId:crypto.randomUUID().replaceAll('-','')}};
+    try {sessionStorage.setItem(orderKey(uid),JSON.stringify(pending));}catch{}
+    return pending;
+  }
+  function finish(command,snapshot) {
+    if(!command)return;
+    switch(command.action) {
+      case 'restInn': if(snapshot.event?.type==='inn')note='宿屋で休んでHPが'+snapshot.event.amount+'回復しました。';break;
+      case 'use': if(!snapshot.run && snapshot.event?.type==='heal')note='薬草でHPが'+snapshot.event.amount+'回復しました。';break;
+      case 'buy': note=items[command.item].name+'を1個買いました。';break;
+      case 'buyBait': note='基本の餌を'+(command.quantity || 5)+'個買いました。';break;
+      case 'sellFish': note=(snapshot.event?.fish?.name || '魚')+'を売却し、'+formatAnjuPay(command.expectedPrice)+'を受け取りました。';break;
+      case 'eatFish': {
+        const meal=snapshot.event;
+        if(meal?.type==='fishMeal')note=meal.fish.name+'を食べてHPが'+meal.amount+'回復しました。';
+        break;
+      }
+      case 'buyGear': note='装備を購入しました。';break;
+      case 'sellGear': {
+        const sale=snapshot.event?.type==='sale'?snapshot.event:null;
+        note=(sale?displayGear(sale):'装備1点')+'を売却し、'+formatAnjuPay(sale?.price ?? command.expectedPrice)+'を受け取りました。';
+        break;
+      }
+      case 'upgradeGear': note='強化に成功しました。';break;
+      case 'equipGear': note='装備を持ち替えました。';break;
+      case 'unequipShield': note='盾を外しました。';break;
+      case 'buyKit': case 'help':
+        note=snapshot.recovery?'手伝いが進みました。':'木の剣と木の盾を装備しました。洞窟へ向かえます。';break;
+    }
+  }
+  async function synchronize(command) {
+    if(busy)return;
+    busy=true;failed=false;note='';render();
+    let network,uid,entry;
+    try {
+      network=await import('./shop-network.mjs?v=expedition-v1');
+      uid=await network.shopOwner();
+      const query={action:'state',...legacyInfo(uid)};
+      if(view && view.ownerUid!==uid){view=null;pending=null;command=null;}
+      entry=pending?.uid===uid?pending:storedOrder(uid);
+      if(!entry && command && view)entry=remember(uid,command);
+      pending=entry;
+      const snapshot=await network.requestShop(uid,entry?.data || query);
+      adopt(snapshot,entry?.data);
+      finish(entry?.data,snapshot);
+      if(entry)clearPending(uid);
+      return snapshot;
+    } catch(error) {
+      const code=String(error?.code || '').replace(/^functions\//,'');
+      if(entry && definitive.has(code)) {
+        clearPending(uid);note=error.message;
+        try {adopt(await network.requestShop(uid,{action:'state',...legacyInfo(uid)}));}
+        catch {failed=true;}
+      } else {
+        failed=true;note=pending?'通信が中断しました。同じ操作を再確認してください。':'探索記録と残高を取得できません。接続を確認してください。';
+      }
+      onProblem(note);
+    } finally {busy=false;render();refreshAtSaleReset();}
+  }
+  function sendNow(command) {
+    if(command.action==='castLine') {
+      const {x,y,facing}=game.player;
+      command={...command,shore:{x,y,facing}};
+    }
+    if(view.run && ['runTurn','use','equipGear','unequipShield'].includes(command.action)) {
+      command={...command,runId:view.run.id,revision:view.run.revision};
+    }
+    void synchronize(command);return true;
+  }
+  function flushWalk() {
+    if(locked() || !view.run || activeWalk)return false;
+    const command=takeWalk();
+    if(!command)return false;
+    const {ownerUid,run}=view;
+    const walk={...command,runId:run.id,revision:run.revision};
+    // Persist the request ID before any await, including a flush as the page is hidden.
+    remember(ownerUid,walk);
+    const flight={next:null,done:null};
+    activeWalk=flight;
+    flight.done=synchronize(walk).then(snapshot=>{
+      activeWalk=null;
+      const next=flight.next;
+      const saved=snapshot?.run?.snapshot;
+      if(next && snapshot?.ownerUid===ownerUid && snapshot.run?.id===run.id &&
+        snapshot.run.revision===run.revision+1 && saved.floor===next.floor &&
+        saved.player.x===next.player.x && saved.player.y===next.player.y && saved.player.facing===next.player.facing &&
+        !saved.battle && (!snapshot.event || (snapshot.event.type==='move' && snapshot.event.damage===undefined))) {
+        sendNow(next.command);
+      }
+      return snapshot;
+    });
+    return true;
+  }
+  function send(command) {
+    if(activeWalk || flushWalk()) {
+      if(activeWalk.next)return false;
+      // An interaction belongs to the tile and facing from which the player requested it.
+      activeWalk.next={command,floor:game.floor,player:{...game.player}};
+      return true;
+    }
+    return !locked() && sendNow(command);
+  }
+  function refresh() {
+    if(activeWalk || flushWalk())return activeWalk.done;
+    return synchronize();
+  }
+  $('inn-rest').addEventListener('click',()=>{
+    if(view && !view.run && Number.isSafeInteger(view.prices.inn))
+      send({action:'restInn',expectedCost:Math.min(view.prices.inn,view.balance)});
+  });
+  for(const id of Object.keys(items)) {
+    for(const [list,mode] of [[$('shop-items'),'buy'],[$('bag-items'),'use']]) {
+      const row=itemRow(id,mode);
+      row.querySelector('button').addEventListener('click',event=>{
+        if(event.detail>1 || !view)return;
+        const command={action:mode,item:id};
+        if(mode==='buy')command.expectedCost=view.prices[id];
+        send(command);
+      });
+      list.append(row);
+    }
+  }
+  for(const button of retryButtons)button.addEventListener('click',()=>void synchronize());
+  return {refresh,send,flushWalk,locked,current:()=>view,openForge:forge.open,render,renderHealth};
+}

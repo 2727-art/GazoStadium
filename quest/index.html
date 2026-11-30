@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#131b28">
+  <title>貼り合いクエスト｜貼り合いスタジアム</title>
+  <link rel="stylesheet" href="./quest.css?v=grade-avatars-v1">
+</head>
+<body>
+  <div class="shell">
+    <header class="mast">
+      <div class="brand">
+        <canvas class="crest" data-glyph="crest" width="32" height="32" aria-hidden="true"></canvas>
+        <div><p class="wordmark" lang="en">HARIAI QUEST</p><h1>貼り合いクエスト</h1></div>
+      </div>
+      <nav class="top-actions" aria-label="ゲームメニュー">
+        <a class="menu-button back" href="../"><span aria-hidden="true">‹</span><span>スタジアムへ</span></a>
+        <button class="menu-button" id="sound" type="button" aria-pressed="false"><canvas data-glyph="mute" aria-hidden="true"></canvas><span>効果音</span></button>
+        <button class="menu-button" id="help" type="button"><canvas data-glyph="book" aria-hidden="true"></canvas><span>操作方法</span></button>
+      </nav>
+    </header>
+    <div id="population" class="population" aria-label="同時に遊んでいる冒険者"><span>街にいる人 <b data-pop-town>—</b>人</span><span>探索中 <b data-pop-dungeon>—</b>人</span></div>
+    <main class="layout">
+      <section class="field-section" aria-label="ゲームフィールド">
+        <div class="map-frame">
+          <div class="map-window" id="map-window">
+            <canvas id="field" tabindex="0" width="768" height="512" aria-label="街のフィールド。矢印キーで移動、Enterで調べる。案内板からも目的地へ移動できます。"></canvas>
+            <div id="town-stamp-layer" aria-live="polite" aria-relevant="additions"></div>
+            <div class="location"><canvas data-glyph="pin" aria-hidden="true"></canvas><span id="location">こもれびの街</span><span id="town-period" title="日本時間" hidden></span></div>
+            <div class="compass" aria-hidden="true"><b>N</b><canvas data-glyph="compass"></canvas></div>
+            <div id="field-hp" class="field-hp" hidden>HP <strong data-hp>20 / 20</strong></div>
+            <button id="town-stamps" type="button" aria-haspopup="dialog" aria-controls="town-stamp-dialog" hidden disabled><span aria-hidden="true" class="stamp-chat-icon">···</span>スタンプ</button>
+            <div id="loading" class="loading" role="status">フィールドを読み込み中…</div>
+          </div>
+          <b class="corner tl" aria-hidden="true"></b><b class="corner tr" aria-hidden="true"></b><b class="corner bl" aria-hidden="true"></b><b class="corner br" aria-hidden="true"></b>
+        </div>
+        <div class="message-panel">
+          <div class="message-emblem"><canvas id="message-icon" data-glyph="feather" aria-hidden="true"></canvas></div>
+          <div class="message-copy" role="status"><strong id="message-source">旅の手帳</strong><p id="message">広場の西に鍛冶屋がある。盾を替えに行ってみよう。</p></div>
+          <button id="interact" class="action-button" type="button" hidden>調べる</button>
+        </div>
+        <div id="sync-notice" role="status" hidden><span id="sync-text"></span> <button class="trade-retry" type="button" data-trade-retry>再確認する</button></div>
+        <div class="touch-pad" aria-label="タッチ操作">
+          <div class="dpad"><button data-dir="up" aria-label="上へ">▲</button><button data-dir="left" aria-label="左へ">◀</button><i aria-hidden="true"></i><button data-dir="right" aria-label="右へ">▶</button><button data-dir="down" aria-label="下へ">▼</button></div>
+          <button type="button" id="touch-action">調べる</button>
+        </div>
+        <div class="control-strip"><span><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> 移動</span><span><kbd>Enter</kbd> 調べる</span><span><canvas data-glyph="cursor" aria-hidden="true"></canvas> 地面をクリックして移動</span></div>
+      </section>
+      <aside class="journal" aria-label="冒険の手帳">
+        <section class="panel town-panel" id="town-panel" aria-labelledby="town-heading">
+          <h2 id="town-heading"><canvas data-glyph="people" aria-hidden="true"></canvas>街の冒険者 <small id="town-count">接続中</small></h2>
+          <div class="town-self"><span><b id="town-self-name">旅人</b><small>あなた</small></span><button type="button" id="town-name-edit">名前を変更</button></div>
+          <p id="town-status" role="status">街に接続しています…</p>
+          <div id="town-peers"></div>
+          <div id="town-offer" aria-live="polite" hidden>
+            <p id="town-offer-message"></p>
+            <div class="town-actions"><button type="button" id="town-accept" hidden>申し込みを受ける</button><button type="button" id="town-decline" hidden>見送る</button><button type="button" id="town-cancel" hidden>取り消す</button><button type="button" id="town-resume" hidden>対戦準備へ</button></div>
+          </div>
+          <button id="town-retry" type="button" class="town-retry" hidden>再接続</button>
+        </section>
+        <section class="panel equipment">
+          <h2><canvas data-glyph="shield" aria-hidden="true"></canvas>冒険者の装備</h2>
+          <div class="loadout">
+            <div class="portrait"><canvas id="portrait" width="60" height="62" aria-label="装備を身につけた冒険者"></canvas></div>
+            <div class="gear-loadout"><span class="small-label">武器</span><strong id="weapon-name">木の剣</strong><span class="small-label">盾</span><strong id="shield-name">木の盾</strong></div>
+          </div>
+          <div class="hp-line"><span>HP</span><meter id="hp-meter" min="0" max="20" value="20" aria-label="冒険者のHP"></meter><strong id="quest-hp" data-hp>20 / 20</strong></div>
+          <div class="adventure-level"><b>冒険者 Lv.<span data-adventure-level>—</span></b><small id="adventure-next"></small></div>
+          <meter id="adventure-meter" min="0" max="1" value="0" aria-label="次の冒険者レベルまでの経験値"></meter>
+          <div class="equipment-actions"><button class="change-character" type="button" id="character-button" aria-haspopup="dialog" disabled>キャラクター変更</button><button class="change-character bag-button" type="button" id="bag-button" aria-haspopup="dialog" disabled>道具袋</button></div>
+        </section>
+        <section class="panel waypoints">
+          <h2><canvas data-glyph="sign" aria-hidden="true"></canvas><span id="waypoint-title">街の案内板</span></h2>
+          <div id="destinations"></div>
+          <p id="expedition-risk" class="quest-rule">洞窟で倒れると、予備や強化品を含むすべての剣と盾を失います。</p>
+        </section>
+        <section class="panel progress">
+          <h2><canvas data-glyph="book" aria-hidden="true"></canvas>冒険の記録 <small id="count">0 / 2</small></h2>
+          <ul><li id="mark-forge"><i></i>鍛冶屋で盾を替える</li><li id="mark-cave"><i></i>ダンジョンに入る</li></ul>
+        </section>
+      </aside>
+    </main>
+  </div>
+  <dialog id="battle-dialog" aria-labelledby="battle-name">
+    <div class="dialog-head"><div><span class="small-label" id="battle-location"></span><h2 id="battle-name"></h2></div><span id="battle-turn"></span></div>
+    <div id="battle-scene" class="battle-scene"><img id="battle-monster" width="80" height="80" alt=""></div>
+    <div class="battle-health">
+      <div><span>魔物 HP</span><b id="battle-enemy-hp"></b><meter id="battle-enemy-meter" min="0" max="1" value="1" aria-label="魔物のHP"></meter></div>
+      <div><span>あなた Lv.<b data-adventure-level>—</b></span><b data-hp></b><meter id="battle-hero-meter" min="0" max="1" value="1" aria-label="冒険者のHP"></meter></div>
+    </div>
+    <p id="battle-intent"></p>
+    <div id="battle-log" role="status" aria-live="polite"></div>
+    <div id="battle-actions"><button data-battle="attack" type="button">剣で攻撃</button><button data-battle="guard" type="button">防御</button><button data-battle="herb" type="button">薬草 <small></small></button><button data-battle="flee" type="button">逃げる</button></div>
+    <button type="button" class="primary" id="battle-continue" hidden>探索に戻る</button>
+    <p data-trade-status role="status" class="trade-status"></p><button type="button" data-trade-retry class="trade-retry" hidden>再確認する</button>
+  </dialog>
+  <dialog id="entry-dialog" aria-labelledby="entry-title">
+    <div class="dialog-head"><h2 id="entry-title">洞窟の入口</h2><button type="button" class="close" aria-label="入口を閉じる">×</button></div>
+    <form id="checkpoint-form"><label for="checkpoint-floor">出発する節目の階</label><input type="number" id="checkpoint-floor" min="10" step="10" required><p id="checkpoint-hint" class="quest-rule"></p><button type="submit" class="primary">この階から探索する</button></form>
+    <button id="entry-first" type="button" class="change-character">地下1階から探索する</button>
+  </dialog>
+  <dialog id="town-stamp-dialog" aria-labelledby="town-stamp-title">
+    <div class="dialog-head"><h2 id="town-stamp-title">スタンプを送る</h2><button type="button" class="close" aria-label="スタンプを閉じる">×</button></div>
+    <p id="town-stamp-status" role="status"></p>
+    <div id="town-stamp-list" role="group" aria-label="購入済みのスタンプ"></div>
+    <button id="town-stamp-retry" type="button" class="town-retry" hidden>読み込み直す</button>
+  </dialog>
+  <dialog id="character-dialog" aria-labelledby="character-title">
+    <div class="dialog-head"><h2 id="character-title">冒険者を選ぶ</h2><button type="button" class="close" aria-label="キャラクター選択を閉じる">×</button></div>
+    <div class="character-options" role="group" aria-labelledby="character-title">
+      <button type="button" class="character-option" data-avatar="hero" aria-pressed="false">
+        <canvas width="60" height="62" aria-hidden="true"></canvas><strong>男性の冒険者</strong>
+      </button>
+      <button type="button" class="character-option" data-avatar="heroine" aria-pressed="false">
+        <canvas width="60" height="62" aria-hidden="true"></canvas><strong>女性の冒険者</strong>
+      </button>
+    </div>
+    <button type="button" class="primary" id="character-apply">この冒険者で遊ぶ</button>
+    <details id="grade-appearance">
+      <summary>昇級後の姿を見る</summary>
+      <div class="grade-preview-controls">
+        <label>称号<select id="appearance-grade">
+          <option value="1" data-outfit="緑の旅装に鉢巻を結び、革の鞄を背負う。">正規冒険者</option>
+          <option value="2" data-outfit="羽根を挿したつば広帽。背には丸めた毛布をくくりつけている。">熟練冒険者</option>
+          <option value="3" data-outfit="赤い飾りの兜に青鋼の肩当てを合わせている。">精鋭冒険者</option>
+          <option value="4" data-outfit="紫のフードをかぶり、胸元を白い肩掛けで包んでいる。">勇者候補</option>
+          <option value="5" data-outfit="翼飾りの金冠を戴き、背中の深紅のマントには金の太陽が輝く。">勇者</option>
+        </select></label>
+        <label>向き<select id="appearance-facing">
+          <option value="down">正面</option><option value="left">左向き</option><option value="right">右向き</option><option value="up">後ろ姿</option>
+        </select></label>
+      </div>
+      <div class="grade-previews">
+        <figure><canvas data-grade-avatar="hero" width="72" height="80" aria-hidden="true"></canvas><figcaption>男性</figcaption></figure>
+        <figure><canvas data-grade-avatar="heroine" width="72" height="80" aria-hidden="true"></canvas><figcaption>女性</figcaption></figure>
+      </div>
+      <p id="grade-outfit" aria-live="polite"></p>
+    </details>
+  </dialog>
+  <dialog id="inn-dialog" aria-labelledby="inn-title">
+    <div class="dialog-head"><div><span class="small-label">こもれびの街</span><h2 id="inn-title">広場の宿屋</h2></div><button type="button" class="close" aria-label="宿屋を閉じる">×</button></div>
+    <div class="smith-line"><img src="./assets/town/cottage.png" width="56" height="48" alt=""><p>「一泊していくかい？　ゆっくり休めば、HPは満タンになるよ。」</p></div>
+    <div class="bag-vitals"><span>冒険者のHP</span><strong data-hp>—</strong></div>
+    <div class="shop-wallet"><span>AnjuPay残高</span><strong data-shop-balance>—</strong></div>
+    <p id="inn-rate" class="quest-rule"></p><button id="inn-rest" type="button" class="primary" disabled>宿泊する</button>
+    <p data-trade-status class="trade-status" role="status"></p><button type="button" data-trade-retry class="trade-retry" hidden>再確認する</button>
+    <div id="inn-invite"></div>
+  </dialog>
+  <dialog id="forge-dialog" aria-labelledby="forge-title">
+    <div class="dialog-head"><div><span class="small-label">こもれびの街</span><h2 id="forge-title">街の鍛冶屋</h2></div><button type="button" class="close" aria-label="鍛冶屋を閉じる">×</button></div>
+    <div class="smith-line"><img src="./assets/actors/smith.png" width="44" height="49" alt=""><p>「余った剣や盾は買い取るぞ。腕が上がったら、深い階の品も見せてくれ。」</p></div>
+    <div class="shop-wallet"><span>AnjuPay残高</span><strong data-shop-balance>—</strong></div>
+    <section id="forge-restart" class="upgrade-box" hidden><strong>再出発の支度</strong><p id="kit-description"></p><button id="kit-buy" class="primary" type="button" disabled>木装備一式を買う</button><button id="kit-help" class="primary" type="button" hidden>鍛冶屋を手伝う</button></section>
+    <div id="forge-stock"><p id="forge-sale-rules" class="quest-rule"></p><div class="forge-categories" role="group" aria-label="装備の種類"><button type="button" data-forge-slot="shield" aria-pressed="true">盾</button><button type="button" data-forge-slot="weapon" aria-pressed="false">武器</button></div>
+    <div id="shield-options" class="gear-options" role="group" aria-label="盾を選ぶ"></div>
+    <div id="weapon-options" class="gear-options" role="group" aria-label="武器を選ぶ" hidden></div>
+    <button type="button" id="buy-gear" class="primary" hidden disabled>購入する</button>
+    <button id="equip" class="change-character" type="button">この装備で店を出る</button>
+    <div class="upgrade-box" id="upgrade-box"><strong id="upgrade-name">盾の強化</strong><p id="upgrade-effect"></p>
+      <button id="upgrade-shield" class="primary" type="button" disabled>強化料金を確認中…</button>
+    </div>
+    <section id="sale-box" class="sale-box" aria-label="装備の買取" hidden>
+      <div class="sale-price"><span>買取額</span><strong id="sale-price"></strong></div>
+      <p id="sale-equipped-hint" hidden></p>
+      <button type="button" id="sell-gear" class="item-button" aria-controls="sale-review" aria-expanded="false">売却する</button>
+      <div id="sale-review" role="group" aria-labelledby="sale-question" hidden>
+        <p id="sale-question"></p>
+        <div class="sale-actions"><button type="button" id="sale-cancel" class="item-button">やめる</button><button type="button" id="sale-confirm" class="primary">売却を確定</button></div>
+      </div>
+    </section>
+    </div>
+    <p data-trade-status role="status" class="trade-status"></p><button type="button" data-trade-retry class="trade-retry" hidden>再確認する</button>
+  </dialog>
+  <dialog id="shop-dialog" aria-labelledby="shop-title">
+    <div class="dialog-head"><div><span class="small-label">こもれびの街</span><h2 id="shop-title">街の道具屋</h2></div><button type="button" class="close" aria-label="道具屋を閉じる">×</button></div>
+    <div class="shop-wallet"><span>AnjuPay残高</span><strong data-shop-balance>—</strong></div>
+    <div id="shop-items" class="item-list"></div>
+    <div class="bait-shop"><img src="./assets/items/bait.png" width="40" height="40" alt=""><div><strong>釣り餌</strong><small>所持 <b data-bait>—</b> 個</small></div><div class="bait-prices"><button class="item-button" type="button" id="buy-bait" disabled>1個買う</button><button class="item-button" type="button" id="buy-bait-pack" disabled>5個買う</button></div></div>
+    <h3 class="bag-gear-title">魚の買取</h3><p class="quest-rule">魚種と体長で値が決まります。川辺で釣り図鑑を開くと、大物に値が付く体長を確認できます。</p><div id="fish-market"></div>
+    <p data-trade-status role="status" class="trade-status"></p><button type="button" data-trade-retry class="trade-retry" hidden>再確認する</button>
+  </dialog>
+  <dialog id="fishing-dialog" aria-labelledby="fishing-title">
+    <div class="dialog-head"><div><span class="small-label">こもれびの街</span><h2 id="fishing-title">川釣り</h2></div><button type="button" class="close" aria-label="川釣りを閉じる">×</button></div>
+    <div id="fishing-invite"></div>
+    <div class="river-scene" id="river-scene" aria-hidden="true"><i class="float-line"></i><i class="river-float"></i><i class="river-ripple"></i></div>
+    <div class="angling-stats"><span>釣り Lv.<b id="angler-level">—</b><small id="angler-cap"></small></span><span>餌 <b data-bait>—</b> 個</span></div>
+    <div class="angler-progress"><meter id="angler-meter" min="0" max="1" value="0" aria-label="釣り経験値"></meter><small id="angler-progress-text"></small></div>
+    <p id="next-fish" class="quest-rule" hidden></p>
+    <p id="rod-prompt" role="status">浮きが沈んだら、魚が走る方向と逆に引こう。</p>
+    <div id="rod-controls" class="rod-controls" hidden><button type="button" data-reel="left">← 左に引く</button><button type="button" data-reel="right">右に引く →</button></div>
+    <button type="button" class="primary" id="cast-line" disabled>餌を1個使って投げる</button>
+    <div role="status" aria-atomic="true">
+      <div id="catch-result" class="catch-result" hidden>
+        <div class="catch-summary">
+          <img id="catch-image" width="64" height="48" alt="">
+          <div><strong id="catch-title"></strong><small id="catch-reward"></small><small id="catch-healing" hidden></small><small id="catch-unlock" hidden></small></div>
+        </div>
+        <div id="catch-journal" hidden>
+          <b id="catch-journal-title"></b>
+          <div id="catch-sizes" hidden>
+            <div><small>前の記録</small><b data-previous-size></b></div>
+            <span aria-hidden="true">→</span>
+            <div><small>今回</small><b data-current-size></b></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p id="fish-basket-note" class="quest-rule"></p>
+    <details id="fish-unlocks" hidden><summary>釣り図鑑 <small id="fish-unlocks-count"></small></summary>
+      <p class="journal-note">売った魚や食べた魚も、釣った数と最大サイズの記録に残ります。</p>
+      <p class="quest-rule" id="healing-fish-guide" hidden></p>
+      <div class="journal-filters" role="group" aria-label="図鑑の絞り込み">
+        <button type="button" data-journal-filter="all" aria-pressed="true">すべて</button>
+        <button type="button" data-journal-filter="caught" aria-pressed="false">釣獲済み</button>
+        <button type="button" data-journal-filter="missing" aria-pressed="false">未発見</button>
+      </div>
+      <p id="journal-status" role="status" class="journal-note" hidden></p>
+      <button type="button" id="journal-retry" class="trade-retry" hidden>集計を再開する</button>
+      <ul id="fish-species-list" aria-label="魚種別の釣果"></ul>
+      <template id="fish-journal-entry">
+        <li><img width="48" height="36" alt=""><div class="journal-entry">
+          <div class="journal-heading"><strong data-fish-name></strong><span class="journal-badge"></span></div>
+          <dl class="journal-stats"><div><dt>釣った数</dt><dd data-fish-count></dd></div><div><dt>最大サイズ</dt><dd data-fish-max></dd></div></dl>
+          <small class="journal-guide"><span data-fish-level></span> · <span data-fish-price></span> <span data-fish-trophy></span></small>
+        </div></li>
+      </template>
+      <p class="quest-rule">釣り限定装備の抽選は釣り成功時に1回。真珠貝の盾はLv.3から15万分の1、カジキの剣はLv.5から30万分の1です。</p>
+    </details>
+    <p data-trade-status role="status" class="trade-status"></p><button type="button" data-trade-retry class="trade-retry" hidden>再確認する</button>
+  </dialog>
+  <dialog id="board-dialog" aria-labelledby="board-title">
+    <div class="dialog-head"><div><span class="small-label">こもれびの街</span><h2 id="board-title">街の掲示板</h2></div><button type="button" class="close" aria-label="掲示板を閉じる">×</button></div>
+    <p id="board-status" class="trade-status" role="status"></p><button type="button" id="board-retry" class="trade-retry" hidden>読み込み直す</button>
+    <div id="board-records" hidden><section><h3>大物釣り <small>TOP 10</small></h3><ol id="fish-ranking"></ol></section><section><h3>ダンジョン到達階 <small>TOP 10</small></h3><ol id="dungeon-ranking"></ol></section></div>
+  </dialog>
+  <dialog id="bag-dialog" aria-labelledby="bag-title">
+    <div class="dialog-head"><h2 id="bag-title">道具袋</h2><button type="button" class="close" aria-label="道具袋を閉じる">×</button></div>
+    <div class="bag-vitals"><span>冒険者のHP</span><strong data-hp>20 / 20</strong></div>
+    <div id="bag-items" class="item-list"></div>
+    <p id="bag-hint" class="trade-status"></p>
+    <section id="bag-healing-fish" hidden><h3 class="bag-gear-title">回復魚</h3><div id="fish-meals"></div></section>
+    <h3 class="bag-gear-title">所持装備</h3><p id="bag-gear-hint" class="quest-rule"></p>
+    <div id="bag-gear" class="gear-options"></div>
+    <p data-trade-status role="status" class="trade-status"></p><button type="button" data-trade-retry class="trade-retry" hidden>再確認する</button>
+  </dialog>
+  <dialog id="town-talk" aria-labelledby="town-talk-name">
+    <div class="dialog-head"><div><span class="small-label">こもれびの街</span><h2 id="town-talk-name">冒険者</h2></div><button type="button" class="close" aria-label="会話を閉じる">×</button></div>
+    <div class="smith-line"><canvas id="town-talk-portrait" width="60" height="62" aria-hidden="true"></canvas><div><strong id="town-talk-gear"></strong><p>この冒険者に通常1on1を申し込みます。相手が受けると、ふたりで対戦準備に進みます。</p></div></div>
+    <button id="town-invite" class="primary" type="button">通常1on1を申し込む</button>
+  </dialog>
+  <dialog id="town-name-dialog" aria-labelledby="town-name-title">
+    <form id="town-name-form">
+      <div class="dialog-head"><h2 id="town-name-title">街での名前</h2><button type="button" class="close" aria-label="名前の変更を閉じる">×</button></div>
+      <label for="town-name">ほかの冒険者に表示する名前</label>
+      <input id="town-name" type="text" maxlength="16" required autocomplete="off">
+      <button id="town-name-save" type="submit" class="primary">保存する</button>
+    </form>
+  </dialog>
+  <dialog id="help-dialog" aria-labelledby="help-title">
+    <div class="dialog-head"><h2 id="help-title">操作方法</h2><button type="button" class="close" aria-label="操作方法を閉じる">×</button></div>
+    <dl class="help-list">
+      <dt>歩く・調べる</dt><dd>矢印キー・WASD・画面の方向ボタンで移動します。地面や案内板から行き先を選ぶこともできます。施設のそばで Enter・スペース・「調べる」を押してください。</dd>
+      <dt>冒険者と話す</dt><dd>街で相手の姿か名前を選ぶと、そばへ歩いて通常1on1を申し込めます。</dd>
+      <dt>街の時間帯</dt><dd>街と川釣りの景色は、日本時間の5時に朝、10時に昼、18時に夜へ切り替わります。今の時間帯は街の名前の横に表示されます。</dd>
+      <dt>宝箱を探す</dt><dd>宝箱を見つけたら、上下左右の隣まで歩き、箱の方を向いてEnterか「宝箱を開ける」を押します。隣から箱を直接タップしても開けられます。出現率は地下1階の10%から1階ごとに10ポイント上がり、地下10階で100%になります。地下11階から同じ周期を繰り返します。</dd>
+      <dt>装備を拾って持ち帰る</dt><dd>宝箱と魔物からR・SR・SSR・LRの剣や盾が手に入ります。道具袋で持ち替えられ、街に生還すると戦利品が確定します。鍛冶屋では所持している剣・盾を個別に+3まで強化できます。装備中の剣や盾の縁は、+1で銀色、+2で金色、+3で紫色に輝きます。</dd>
+      <dt>戦利品を売る</dt><dd>洞窟から持ち帰った剣や盾は初日から鍛冶屋で売れます。通常査定は1点1〜3 Pay、日本時間の1日につき合計15 Payまでです。冒険者Lv.、生還済みの階、拾った階がすべて50・70・90の各段階に届くと、通常枠を使わず深層価格で売れます。装備中の品は先に持ち替えてください。</dd>
+      <dt>街でHPを回復する</dt><dd>階段や巻物で街に戻ると、残ったHPを引き継ぎます。薬草は1個5 PayでHPを最大10回復。広場北の宿屋は一泊15 Pay（薬草3個分）で全回復し、HPが31以上減っていれば宿の方が割安です。所持金が足りなければ手持ちの分で泊まれます。道具袋では川で釣れた回復魚も食べられます。ランクごとの回復量は釣り図鑑で確認できます。</dd>
+      <dt>川辺で釣る</dt><dd>街の川岸で水面に向かって歩くと、釣りを選べます。どの岸でも魚の種類や釣れる確率は同じです。最初の餌は3個。浮きが沈んだら、魚が走る方向と逆のボタンか矢印キーを一度だけ押します。早合わせや時間切れでは餌を失います。道具屋で餌を買い、魚を売れます。釣りレベルが上がると、大物や釣り限定の剣・盾に出会えます。累計54,000匹で最高Lv.99になります。</dd>
+      <dt>街の掲示板</dt><dd>広場の掲示板を調べると、大物釣りとダンジョン到達階の上位10人が分かります。通常1on1の申し込みは街にいる人同士でできます。</dd>
+      <dt>全ロストと再出発</dt><dd>死亡すると予備を含む全装備とその強化値を失います。AnjuPayと道具は残ります。鍛冶屋で木装備一式を10 Payで買い直せます。残高が0 Payなら、鍛冶屋を3工程手伝うと一式がもらえます。中断した探索は次に開くと再開します。</dd>
+      <dt>モンスターと戦う</dt><dd>洞窟を歩くと魔物に遭遇します。相手の構えを見て、剣で攻撃・防御・薬草・逃げるから選んでください。深い階の魔物ほど勝利時の経験値が多く、冒険者レベルに比べて浅い階では少なくなります。冒険者はLv.99まで成長し、死亡しても経験値とレベルは残ります。</dd>
+      <dt>剣の連撃とダメージ吸収</dt><dd>SSR・LRの剣には、攻撃で削った敵HPの一部を回復する「ダメージ吸収」が付きます。連撃が2枠あると、両方の発動で最大3回攻撃。それぞれの一撃に会心判定があります。吸収が2枠なら、両方の割合を足して全ヒット分をまとめて回復します。</dd>
+      <dt>深層への再入場</dt><dd>10階ごとの節目に到達して生還すると、次回はその階からも出発できます。</dd>
+      <dt>ダンジョンを探索する</dt><dd>紫の結晶壁を調べると剣で近道を開けます。オレンジ色の結晶床を踏むとHPが減ります。探索中は出発階の上り階段か、道具袋の帰還の巻物で街に戻れます。戦闘から退くときは「逃げる」を選んでください。</dd>
+    </dl>
+  </dialog>
+  <noscript>遊ぶにはJavaScriptを有効にしてください。</noscript>
+  <script type="module" src="./game.mjs?v=grade-avatars-v1"></script>
+</body>
+</html>

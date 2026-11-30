@@ -1,0 +1,187 @@
+import {abilityValues,gearPower} from './gear-catalog.mjs?v=shield-hp-v1';
+
+// Saved accounts store raw XP. Keep these original level thresholds stable
+// and tune future victory rewards independently.
+const WIN_TARGETS=[[1,0],[2,3],[10,60],[30,360],[50,900],[70,1560],[90,2340],[99,2700]];
+function victoryExperience(floor,level) {
+  const base=8+Math.round((floor-1)*.93);
+  const fullRewardThroughLevel=2*floor+10;
+  return Math.max(1,Math.round(base*Math.min(1,fullRewardThroughLevel/level)));
+}
+const xpTable=[0];
+for(let i=1;i<WIN_TARGETS.length;i++) {
+  const [start,wins]=WIN_TARGETS[i-1], [end,goal]=WIN_TARGETS[i];
+  const winsAt=level=>wins+Math.round((goal-wins)*(level-start)/(end-start));
+  for(let level=start;level<end;level++)
+    xpTable.push(xpTable.at(-1)+(winsAt(level+1)-winsAt(level))*(8+2*(level-1)));
+}
+export const MAX_ADVENTURE_XP=xpTable.at(-1);
+export const MAX_HP=20;
+export function baseMaxHp(level) {
+  return MAX_HP+2*(level-1);
+}
+export function adventureProgress(value=0) {
+  const xp=Number.isSafeInteger(value)?Math.max(0,Math.min(MAX_ADVENTURE_XP,value)):0;
+  const index=xpTable.findLastIndex(n=>n<=xp);
+  return {xp,level:index+1,maxLevel:99,levelStartXp:xpTable[index],nextLevelXp:xpTable[index+1]??null};
+}
+
+// The family determines its attack pattern. Depth and its visible color tier
+// determine power; old families return as stronger variants in later bands.
+export const MONSTERS={
+  gel:{name:'しずくスライム',maxHp:4,attack:5,armor:0,pattern:['attack']},
+  bat:{name:'洞窟コウモリ',maxHp:5,attack:4,armor:0,pattern:['attack','attack','heavy']},
+  rat:{name:'大ネズミ',maxHp:6,attack:4,armor:0,pattern:['attack','poison']},
+  toadstool:{name:'毒キノコ',maxHp:8,attack:3,armor:1,pattern:['poison','attack']},
+  spider:{name:'洞窟グモ',maxHp:7,attack:5,armor:0,pattern:['attack','poison','heavy']},
+  beetle:{name:'鉄殻甲虫',maxHp:8,attack:5,armor:3,pattern:['attack','heavy']},
+  wolf:{name:'灰色オオカミ',maxHp:9,attack:6,armor:0,pattern:['attack','heavy','attack']},
+  skeleton:{name:'骸骨兵',maxHp:9,attack:6,armor:2,pattern:['attack','attack','heavy']},
+  golem:{name:'石のゴーレム',maxHp:12,attack:7,armor:3,pattern:['attack','heavy']},
+  mage:{name:'洞窟魔導士',maxHp:7,attack:6,armor:0,pattern:['magic','attack','magic']},
+  wyvern:{name:'飛竜',maxHp:11,attack:7,armor:1,pattern:['attack','heavy','magic'],dragon:true},
+  dragon:{name:'古竜',maxHp:14,attack:8,armor:2,pattern:['heavy','magic','attack'],dragon:true},
+};
+const families=Object.keys(MONSTERS), colors=['','蒼紋の','紅蓮の','宵闇の'];
+export function createEncounter(floor,roll) {
+  const available=Math.min(families.length,2+Math.floor((floor-1)/2));
+  const index=roll(available), kind=families[index], family=MONSTERS[kind];
+  const firstFloor=1+2*Math.max(0,index-1);
+  const top=Math.min(3,Math.floor((floor-firstFloor)/9));
+  const variant=top>0 && roll(4)===0?top-1:top;
+  const depth=floor-1, maxHp=Math.ceil((family.maxHp+2.3*depth)*(1+.09*variant));
+  return {kind,variant,name:colors[variant]+family.name,hp:maxHp,maxHp,
+    attack:family.attack+Math.floor(.72*depth)+2*variant,armor:family.armor+Math.floor(.21*depth)+variant,
+    intent:family.pattern[0],turn:0,enemyPoison:0,playerPoison:0,riposte:false};
+}
+export function maxHp(game) {
+  const shield=abilityValues(game.gearLoadout?.shield);
+  const base=baseMaxHp(adventureProgress(game.xp).level);
+  return base+shield.maxHp+Math.floor(base*shield.maxHpPercent/100);
+}
+export function surviveHit(game,damage) {
+  if(!damage)return false;
+  game.hp=Math.max(0,game.hp-damage);
+  if(game.hp || game.endureUsed || !abilityValues(game.gearLoadout?.shield).endure)return false;
+  game.endureUsed=true;game.hp=1;return true;
+}
+function strikeEnemy(game,battle,roll,messages) {
+  const gear=game.gearLoadout?.weapon, effects=abilityValues(gear);
+  const level=adventureProgress(game.xp).level;
+  const power=(gear?gearPower(gear.gearId,gear.level):game.weapon==='iron'?4:2)+Math.floor(.85*(level-1))+effects.attack;
+  const armor=battle.armor*(1-effects.pierce/100);
+  const base=Math.max(1,power-armor);
+  let bonus=100;
+  if(game.hp<=maxHp(game)*.3)bonus+=effects.lastStandAttack;
+  if(MONSTERS[battle.kind].dragon)bonus+=effects.dragonBane;
+  if(battle.riposte)bonus+=effects.riposte;
+  battle.riposte=false;
+  const [firstChance=0,secondChance=0]=(gear?.abilities || [])
+    .filter(ability=>ability.id==='multiHit').map(ability=>ability.value);
+  // Keep the first roll even at 0% so older saved battles replay the same turn.
+  let hits=1;
+  if(roll(100)<firstChance)hits++;
+  if(secondChance && roll(100)<secondChance)hits++;
+  if(hits===2)messages.push('連撃！');
+  if(hits===3)messages.push('連撃！ 2枠とも発動。');
+  const hpBeforeStrikes=battle.hp;
+  for(let i=0;i<hits && battle.hp>0;i++) {
+    const critical=roll(100)<5+effects.critRate;
+    const multiplier=critical?1.5+effects.critDamage/100:1;
+    const damage=Math.max(1,Math.round(base*(bonus+(battle.enemyPoison?effects.poisonBane:0))/100*multiplier));
+    battle.hp=Math.max(0,battle.hp-damage);
+    messages.push((critical?'会心！ ':'')+damage+'ダメージ。');
+    if(battle.hp && effects.poisonStrike && roll(100)<effects.poisonStrike) {
+      if(!battle.enemyPoison)messages.push('魔物に毒が回った。');
+      battle.enemyPoison=3;
+    }
+  }
+  if(effects.lifeSteal) {
+    const actualDamage=hpBeforeStrikes-battle.hp;
+    const recovery=Math.min(maxHp(game)-game.hp,Math.floor(actualDamage*effects.lifeSteal/100));
+    if(recovery>0) {
+      game.hp+=recovery;
+      messages.push('ダメージ吸収でHPが'+recovery+'回復。');
+    }
+  }
+}
+function enemyAttack(game,battle,guard,roll,messages) {
+  const item=game.gearLoadout?.shield, effects=abilityValues(item);
+  const magic=battle.intent==='magic', heavy=battle.intent==='heavy';
+  const armor=item?gearPower(item.gearId,item.level):(game.shield==='iron'?1:0)+(game.shieldLevels[game.shield] || 0);
+  const defense=armor+effects.defense+Math.floor(.47*(adventureProgress(game.xp).level-1));
+  const blocked=Boolean(item || game.shield) && roll(100)<5+effects.blockRate;
+  let damage=Math.max(1,battle.attack*(heavy?1.7:1)-defense*(magic?0.5:1));
+  if(guard)damage*=.45;
+  if(heavy)damage*=1-effects.heavyResist/100;
+  if(magic)damage*=1-effects.magicResist/100;
+  if(blocked)damage*=Math.max(.1,.65-effects.blockPower/100);
+  const cap=maxHp(game);
+  if(game.hp<=cap*.3)damage*=1-effects.lastStandDefense/100;
+  damage=Math.max(1,Math.round(damage));
+  const attackName={attack:'攻撃',heavy:'強打',magic:'魔法',poison:'毒攻撃'}[battle.intent];
+  messages.push((blocked?'盾受け！ ':'')+battle.name+'の'+attackName+'。'+damage+'ダメージ。');
+  const endured=surviveHit(game,damage);
+  if(endured)messages.push('踏みとどまってHP1で耐えた！');
+  if(!game.hp)return damage;
+  if(blocked) {
+    battle.riposte=true;
+    if(effects.blockHeal) {
+      const before=game.hp;
+      game.hp=Math.min(cap,game.hp+Math.max(1,Math.round(cap*effects.blockHeal/100)));
+      messages.push('盾受けでHPが'+(game.hp-before)+'回復。');
+    }
+  }
+  if(battle.intent==='poison' && roll(100)<65*(1-effects.poisonResist/100)) {
+    battle.playerPoison=3;messages.push('毒を受けた。');
+  }
+  if(battle.playerPoison && !endured) {
+    const tick=Math.max(1,Math.ceil(cap*.035));
+    messages.push('毒で'+tick+'ダメージ。');
+    if(surviveHit(game,tick))messages.push('踏みとどまってHP1で耐えた！');
+    battle.playerPoison--;
+  }
+  return damage;
+}
+
+// Commands have already been checked against inventory and run revision by the
+// service. A turn cannot continue after a kill or escape.
+export function battleTurn(game,action,roll) {
+  const battle=game.battle;
+  if(!battle || !['attack','guard','herb','flee'].includes(action))return null;
+  const messages=[];
+  const event={type:'battle',action,kind:battle.kind,name:battle.name,outcome:'ongoing',messages,xpGain:0};
+  battle.turn++;
+  if(action==='flee') {
+    if(roll(100)<70) {
+      game.battle=null;event.outcome='escaped';messages.push('魔物から逃げ切った。');return event;
+    }
+    messages.push('回り込まれた！');
+  } else if(action==='guard')messages.push(game.shield?'盾を構えた。':'身を守った。');
+  else if(action==='herb') {
+    const amount=Math.min(10,maxHp(game)-game.hp);
+    game.hp+=amount;messages.push('薬草でHPを'+amount+'回復。');
+  } else strikeEnemy(game,battle,roll,messages);
+  if(battle.hp && battle.enemyPoison) {
+    const damage=Math.max(1,Math.ceil(.07*battle.maxHp));
+    battle.enemyPoison--;battle.hp=Math.max(0,battle.hp-damage);messages.push('毒で魔物に'+damage+'ダメージ。');
+  }
+  if(!battle.hp) {
+    game.battle=null;event.outcome='victory';
+    const before=adventureProgress(game.xp);
+    game.xp=Math.min(MAX_ADVENTURE_XP,game.xp+victoryExperience(game.floor,before.level));
+    event.xpGain=game.xp-before.xp;
+    const after=adventureProgress(game.xp);
+    messages.push(battle.name+'を倒した！ 経験値＋'+event.xpGain+'。');
+    if(after.level>before.level) {
+      game.hp=Math.min(maxHp(game),game.hp+2*(after.level-before.level));
+      messages.push('冒険者Lv.'+after.level+'に上がった！');
+    }
+    return event;
+  }
+  const damage=enemyAttack(game,battle,action==='guard',roll,messages);
+  if(!game.hp)return {type:'return',reason:'exhausted',kind:battle.kind,name:battle.name,damage,messages};
+  const pattern=MONSTERS[battle.kind].pattern;
+  battle.intent=pattern[battle.turn%pattern.length];
+  return event;
+}

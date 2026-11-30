@@ -413,6 +413,7 @@ function normalizedPairParticipants(value) {
 function selectSoloSessionV2Match({
   requesterUid,
   queue,
+  questDuel = null,
   activeUids = [],
   lockedUids = [],
   familiarPairs = [],
@@ -422,6 +423,7 @@ function selectSoloSessionV2Match({
 } = {}) {
   const requester = queue?.[requesterUid];
   if (!requester || requester.uid !== requesterUid) return null;
+  if ((requester.questDuel || null) !== (questDuel?.id || null)) return null;
   const active = new Set(activeUids);
   const locked = new Set(lockedUids);
   if (active.has(requesterUid) || locked.has(requesterUid)) return null;
@@ -437,11 +439,13 @@ function selectSoloSessionV2Match({
   let candidates = Object.values(queue)
     .filter((candidate) => (
       candidate.uid !== requesterUid
+      && (candidate.questDuel || null) === (questDuel?.id || null)
+      && (!questDuel || candidate.uid === questDuel.opponentUid)
       && !active.has(candidate.uid)
       && !locked.has(candidate.uid)
     ))
     .map((candidate) => {
-      const preferenceTier = soloQueuePreferenceTier(requester, candidate);
+      const preferenceTier = questDuel ? 0 : soloQueuePreferenceTier(requester, candidate);
       if (!Number.isFinite(preferenceTier)) return null;
       const pairId = soloFamiliarPairId(requesterUid, candidate.uid);
       if (blocked.has(pairId)) return null;
@@ -476,6 +480,7 @@ function selectSoloSessionV2Match({
 function reselectSoloSessionV2Match({
   requesterUid,
   queue,
+  questDuel = null,
   host,
   candidate,
   familiarPairs = [],
@@ -498,6 +503,7 @@ function reselectSoloSessionV2Match({
   const selection = selectSoloSessionV2Match({
     requesterUid,
     queue: canonicalQueue,
+    questDuel,
     familiarPairs,
     blockedPairIds,
     lockedUids,

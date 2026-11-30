@@ -1,0 +1,803 @@
+import {GEAR_CATALOG,LOOT_GEARS,gearPower,rollGearAbilities} from './gear-catalog.mjs?v=shield-hp-v1';
+import {MAX_HP,MONSTERS,adventureProgress,baseMaxHp,battleTurn,createEncounter,maxHp,surviveHit} from './dungeon-battle.mjs?v=adventure-xp-v2';
+export {MAX_HP,MONSTERS,adventureProgress,maxHp};
+
+export const COLS = 24;
+export const ROWS = 16;
+export const TILE = 32;
+export const VEIN_HP = 4;
+
+const DELTAS = {
+  up: [0, -1],
+  down: [0, 1],
+  left: [-1, 0],
+  right: [1, 0],
+};
+
+// The sprite anchors are bottom-center world positions, measured in tile units.
+const treeAnchors = [
+  [0.5, 2.3], [1.7, 1.8], [2.6, 2.2], [3.6, 1.5], [4.8, 1.9],
+  [6.0, 1.65], [7.4, 2.15], [8.5, 1.65], [10.2, 1.65],
+  [11.6, 1.9], [13.1, 1.55], [14.3, 2.0], [15.5, 1.6],
+  [17.0, 1.75], [18.4, 1.6], [20.15, 2.0], [21.3, 1.95], [22.6, 1.85],
+  [23.7, 2.55], [0.55, 4.1], [1.7, 5.4], [0.55, 6.8],
+  [22.9, 3.6], [23.6, 5.25], [22.4, 5.65], [23.55, 7.1],
+  [22.85, 10.5], [23.7, 11.6], [22.8, 12.6], [21.8, 14.2],
+  [23.2, 14.8], [20.55, 15.6], [19.25, 14.7], [17.9, 15.6],
+  [15.65, 15.25], [13.9, 15.7], [1.1, 13.2], [2.5, 14.65], [0.5, 15.4],
+];
+
+export const TOWN_OBJECTS = [
+  { id: 'forge', kind: 'smithy', x: 5.5, y: 6.75 },
+  { id: 'inn', kind: 'cottage', x: 9.6, y: 3.95 },
+  { id: 'shop', kind: 'item-shop', x: 17.6, y: 4.85 },
+  { id: 'gate', kind: 'gate', x: 19.5, y: 8.75 },
+  { id: 'fountain', kind: 'fountain', x: 11.5, y: 8.3 },
+  { id: 'board', kind: 'noticeboard', x: 13.5, y: 6.45 },
+  { id: 'ranch', kind: 'ranch-gate', x: 16.5, y: 12.85 },
+  ...treeAnchors.map(([x, y], index) => ({ id: `tree-${index}`, kind: 'tree', x, y })),
+];
+
+export const TOWN_TARGETS = {
+  inn: { x: 9, y: 4, label: '宿屋に入る' },
+  forge: { x: 5, y: 7, label: '鍛冶屋と話す' },
+  shop: { x: 17, y: 5, label: '道具屋と話す' },
+  gate: { x: 19, y: 8, label: 'ダンジョンに入る' },
+  fountain: { x: 11, y: 9, label: '噴水を調べる' },
+  board: { x: 13, y: 7, label: '掲示板を読む' },
+  ranch: { x: 16, y: 12, label: 'お貢ぎ牧場に入る' },
+};
+
+function inBounds(x, y) {
+  return Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < COLS && y < ROWS;
+}
+
+function rectangle(x, y, left, top, right, bottom) {
+  return x >= left && x <= right && y >= top && y <= bottom;
+}
+
+const creekRanges = [[0, 1], [0, 3], [1, 5], [3, 7], [4, 8], [6, 9], [7, 10]];
+
+function townTile(x, y) {
+  const creek = creekRanges[y - 9];
+  if (creek && x >= creek[0] && x <= creek[1]) return x === 5 ? 'bridge' : 'water';
+
+  // Cut the corners of the stone plaza before joining the four approach paths.
+  const plazaRadius = y === 6 || y === 10 ? 2 : 3;
+  if (y >= 6 && y <= 10 && Math.abs(x - 11.5) < plazaRadius + 0.1) return 'plaza';
+  if (rectangle(x, y, 3, 7, 9, 8) || rectangle(x, y, 14, 9, 20, 9)) return 'path';
+  if (rectangle(x, y, 5, 7, 5, 15) || rectangle(x, y, 19, 8, 19, 10)) return 'path';
+  if (rectangle(x, y, 9, 4, 9, 7) || rectangle(x, y, 16, 5, 17, 6)) return 'path';
+  if (rectangle(x, y, 14, 6, 17, 6) || rectangle(x, y, 14, 6, 14, 9)) return 'path';
+  if (x === TOWN_TARGETS.ranch.x && y >= 10 && y <= TOWN_TARGETS.ranch.y) return 'path';
+  return 'grass';
+}
+
+const treeTrunks = new Set(treeAnchors.map(([x, y]) => Math.floor(y - 0.2) * COLS + Math.floor(x)));
+
+function solidTownObject(x, y) {
+  return treeTrunks.has(y * COLS + x)
+    || rectangle(x, y, 4, 4, 7, 6)
+    || rectangle(x, y, 8, 2, 10, 3)
+    || rectangle(x, y, 16, 3, 18, 4)
+    || rectangle(x, y, 18, 6, 20, 7)
+    || (x === 13 && y === 6)
+    || (y === 8 && (x === 18 || x === 20))
+    || (y === TOWN_TARGETS.ranch.y && Math.abs(x - TOWN_TARGETS.ranch.x) === 1)
+    || (x === 11 && (y === 7 || y === 8));
+}
+
+function numberGenerator(seed, floor) {
+  let state = (seed ^ Math.imul(floor, 0x9e3779b1)) >>> 0;
+  return (limit) => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed);
+    return Math.floor(((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296 * limit);
+  };
+}
+
+function carveCorridor(grid, a, b, horizontalFirst) {
+  let { x, y } = a;
+  const across = () => {
+    while (x !== b.x) {
+      x += Math.sign(b.x - x);
+      grid[y][x] = 'floor';
+    }
+  };
+  const vertical = () => {
+    while (y !== b.y) {
+      y += Math.sign(b.y - y);
+      grid[y][x] = 'floor';
+    }
+  };
+  if (horizontalFirst) { across(); vertical(); }
+  else { vertical(); across(); }
+}
+
+// Cut optional passages between existing floors, leaving a breakable wall at
+// the entrance. Both ends are ordinary floor, so opening one never forces damage.
+function addCrystalPassages(grid, up, random) {
+  const passages = [];
+  for (let y = 1; y < ROWS - 1; y++) {
+    for (let x = 1; x < COLS - 1; x++) {
+      if (grid[y][x] !== 'floor') continue;
+      for (const [dx, dy] of [[1, 0], [0, 1]]) {
+        const walls = [];
+        let nx = x + dx, ny = y + dy;
+        while (nx < COLS - 1 && ny < ROWS - 1 && grid[ny][nx] === 'wall') {
+          walls.push({x:nx, y:ny});
+          nx += dx; ny += dy;
+        }
+        if (!walls.length || grid[ny][nx] !== 'floor') continue;
+        const start = distance({x,y},up), end = distance({x:nx,y:ny},up);
+        if (end < start) walls.reverse();
+        const score = Math.min(start,end) + walls.length + random(100)/100;
+        passages.push({walls,score});
+      }
+    }
+  }
+  // Put the first wall near the entrance and space out the second.
+  let first = null;
+  for (const {walls} of passages.sort((a,b)=>a.score-b.score)) {
+    const mouth = walls[0];
+    if (first && (distance(first,mouth) < 6 || walls.some(p=>grid[p.y][p.x] !== 'wall'))) continue;
+    for (const p of walls) grid[p.y][p.x] = 'floor';
+    grid[mouth.y][mouth.x] = 'vein';
+    if (first) break;
+    first = mouth;
+  }
+}
+
+// Count the floor reachable without stepping on a hazard or passing through stairs.
+function safeFloor(grid, up, blocked) {
+  const start = up.y * COLS + up.x;
+  const seen = new Set([start]);
+  const queue = [up];
+  for (const {x,y} of queue) {
+    for (const [dx,dy] of Object.values(DELTAS)) {
+      const nx=x+dx, ny=y+dy, key=ny*COLS+nx;
+      if (grid[ny]?.[nx]!=='floor' || blocked.has(key) || seen.has(key)) continue;
+      seen.add(key);
+      queue.push({x:nx,y:ny});
+    }
+  }
+  return seen;
+}
+
+// Preserve the two old side alcoves so a returning player standing in one has
+// the same floor geometry when loading a save from before random encounters.
+function carveAlcoves(grid,up,down,random) {
+  const candidates=[];
+  for (let y=1;y<ROWS-1;y++) {
+    for (let x=1;x<COLS-1;x++) {
+      if (grid[y][x]!=='wall') continue;
+      const open=Object.values(DELTAS).map(([dx,dy])=>({x:x+dx,y:y+dy})).filter(p=>grid[p.y][p.x]!=='wall');
+      if (open.length!==1) continue;
+      const mouth=open[0];
+      if (grid[mouth.y][mouth.x]!=='floor' || distance(mouth,up)<3 || distance(mouth,down)<3) continue;
+      if (Object.values(DELTAS).some(([dx,dy])=>isCrystalWall(grid[mouth.y+dy]?.[mouth.x+dx]))) continue;
+      candidates.push({x,y,mouth,score:distance(mouth,up)+random(300)/100});
+    }
+  }
+  candidates.sort((a,b)=>a.score-b.score);
+  const alcoves=[], blocked=new Set();
+  let reachable=safeFloor(grid,up,blocked);
+  for (const p of candidates) {
+    if (alcoves.some(other=>distance(other,p)<5)) continue;
+    const mouthKey=p.mouth.y*COLS+p.mouth.x;
+    if (!reachable.has(mouthKey)) continue;
+    // Only guard a side pocket whose entrance can be bypassed. Removing its
+    // threatened tile must keep every other accessible tile connected.
+    blocked.add(mouthKey);
+    const remaining=safeFloor(grid,up,blocked);
+    if (remaining.size!==reachable.size-1) {blocked.delete(mouthKey);continue;}
+    alcoves.push({x:p.x,y:p.y});
+    grid[p.y][p.x]='floor';
+    blocked.add(p.y*COLS+p.x);
+    reachable=remaining;
+    if (alcoves.length===2) break;
+  }
+  return alcoves;
+}
+
+// Keep this niche in the terrain even on an empty floor, so the spawn roll
+// cannot change passage geometry or invalidate a saved player position.
+function carveChestNiche(grid,up,down,alcoves,random) {
+  const blocked=new Set();
+  for(const m of alcoves) {
+    blocked.add(m.y*COLS+m.x);
+    for(const [dx,dy] of Object.values(DELTAS)) blocked.add((m.y+dy)*COLS+m.x+dx);
+  }
+  const reachable=safeFloor(grid,up,blocked);
+  let best=null, bestScore=Infinity;
+  for(let y=1;y<ROWS-1;y++) {
+    for(let x=1;x<COLS-1;x++) {
+      if(grid[y][x]!=='wall' || distance({x,y},up)<3 || distance({x,y},down)<3)continue;
+      const neighbors=Object.values(DELTAS).map(([dx,dy])=>({x:x+dx,y:y+dy}));
+      if(!neighbors.some(p=>reachable.has(p.y*COLS+p.x) && grid[p.y][p.x]==='floor'))continue;
+      const score=Math.abs(distance({x,y},up)-7)+random(64)/16+neighbors.filter(p=>grid[p.y][p.x]!=='wall').length;
+      if(score<bestScore) {best={x,y,opened:false};bestScore=score;}
+    }
+  }
+  if(best)grid[best.y][best.x]='floor';
+  return best;
+}
+
+// The same seed, floor and source always yield the same item on retries or re-entry.
+export function gearDrop(seed,floor,source) {
+  let salt=103;
+  if(source!=='chest')for(const ch of source)salt=Math.imul(salt,31)+ch.charCodeAt(0);
+  const random=numberGenerator(seed^Math.imul(salt,0x85ebca6b),floor);
+  const roll=random(1000);
+  const lr=floor>=6?Math.min(90,(floor-5)*8):0;
+  const ssr=floor>=3?Math.min(200,35+floor*6):0;
+  const sr=Math.min(350,150+floor*10);
+  const rank=roll<lr?'LR':roll<lr+ssr?'SSR':roll<lr+ssr+sr?'SR':'R';
+  const choices=LOOT_GEARS.filter(gear=>gear.rank===rank);
+  const gearId=choices[random(choices.length)].id, abilities=rollGearAbilities(gearId,random);
+  return {source:floor+':'+source,gearId,...(abilities.length?{abilities}:{})};
+}
+
+export function chestSpawnChance(floor) {
+  return (((floor-1)%10)+1)*10;
+}
+
+export function generateDungeon(seed, floor, preserveChest=false) {
+  const random = numberGenerator(seed, floor);
+  const grid = Array.from({ length: ROWS }, () => Array(COLS).fill('wall'));
+  const rooms = [];
+  for (let row = 0; row < 2; row++) {
+    for (let col = 0; col < 3; col++) {
+      const width = 4 + random(3);
+      const height = 3 + random(3);
+      const left = 1 + col * 7 + random(8 - width);
+      const top = 1 + row * 7 + random(8 - height);
+      for (let y = top; y < top + height; y++) grid[y].fill('floor', left, left + width);
+      rooms.push({ x: left + Math.floor(width / 2), y: top + Math.floor(height / 2) });
+    }
+  }
+
+  // A randomized spanning tree guarantees that both stairwells are reachable.
+  const edges = [[0, 1], [1, 2], [3, 4], [4, 5], [0, 3], [1, 4], [2, 5]];
+  for (let n = edges.length - 1; n > 0; n--) {
+    const j = random(n + 1);
+    [edges[n], edges[j]] = [edges[j], edges[n]];
+  }
+  const groups = rooms.map((_, i) => i);
+  for (const [a, b] of edges) {
+    if (groups[a] === groups[b]) continue;
+    const previous = groups[b];
+    for (let i = 0; i < groups.length; i++) if (groups[i] === previous) groups[i] = groups[a];
+    carveCorridor(grid, rooms[a], rooms[b], random(2) === 0);
+  }
+  const start = random(rooms.length);
+  const up = rooms[start];
+  const down = rooms[5 - start];
+  grid[up.y][up.x] = 'up';
+  grid[down.y][down.x] = 'down';
+  // Put a crystal patch beside each room centre. The eight surrounding tiles
+  // stay open, so both stairs can always be reached without taking damage.
+  for (const room of rooms) {
+    const candidates = Object.values(DELTAS).map(([dx, dy]) => ({
+      x: room.x + dx, y: room.y + dy,
+    })).filter(({x, y}) => grid[y][x] === 'floor'
+      && [-1, 0, 1].every(dy => [-1, 0, 1].every(dx => grid[y+dy][x+dx] !== 'wall')));
+    if (candidates.length) {
+      const patch = candidates[random(candidates.length)];
+      grid[patch.y][patch.x] = 'shards';
+    }
+  }
+  addCrystalPassages(grid, up, random);
+  const alcoves=carveAlcoves(grid,up,down,random);
+  const niche=carveChestNiche(grid,up,down,alcoves,random);
+  const chestRoll=numberGenerator(seed^0x6a09e667,floor)(100);
+  let chest=null;
+  if(preserveChest || chestRoll<chestSpawnChance(floor)) {
+    chest=niche;
+    if(!chest) {
+      // If no new niche fits, use a leaf of the walkable BFS tree. The other
+      // walkways are still connected and the chest can be opened from its parent.
+      const key=[...safeFloor(grid,up,new Set())].at(-1);
+      chest={x:key%COLS,y:Math.floor(key/COLS),opened:false};
+    }
+  }
+  return { grid, up, down, monsters:[], chest, revision:0 };
+}
+
+export function normalizeAvatar(avatar) {
+  return avatar === 'heroine' ? 'heroine' : 'hero';
+}
+
+export function createGame({ shield = 'wood', weapon = 'wood', avatar, seed, xp=0 } = {}) {
+  const progress=adventureProgress(xp);
+  return {
+    zone: 'town', floor: 0, shield: shield === 'iron' ? 'iron' : 'wood', avatar: normalizeAvatar(avatar),
+    hp: baseMaxHp(progress.level), xp:progress.xp,
+    battle:null,encounterSerial:0,stepsToEncounter:0,endureUsed:false,entryFloor:1,legacyChestFloor:0,
+    shieldLevels: {wood:0,iron:0}, weapon:weapon === 'iron' ? 'iron' : 'wood',
+    minedFloors: new Map(), lootedSources:new Set(), gearLoadout:null,
+    seed: (Number.isFinite(seed) ? seed : Math.random() * 4294967296) >>> 0,
+    player: { x: 11, y: 10, facing: 'down' }, path: [], dungeon: null,
+  };
+}
+
+function upgradeLevel(value) {
+  return Number.isInteger(value) ? Math.min(3, Math.max(0, value)) : 0;
+}
+
+export function setShieldLevels(game, levels) {
+  game.shieldLevels = {wood:upgradeLevel(levels?.wood), iron:upgradeLevel(levels?.iron)};
+}
+
+export function setGearLoadout(game,{weapon,shield}) {
+  game.gearLoadout={weapon:null,shield:null};
+  for(const [slot,item] of [['weapon',weapon],['shield',shield]]) {
+    const definition=GEAR_CATALOG[item?.gearId];
+    if(definition?.slot===slot) {
+      game.gearLoadout[slot]={id:item.id,gearId:item.gearId,level:upgradeLevel(item.level),...(item.abilities?.length?{abilities:item.abilities}:{})};
+      game[slot]=definition.material;
+    } else game[slot]=null;
+  }
+  game.hp=Math.min(game.hp,maxHp(game));
+}
+
+export function getEquippedGear(game,slot) {
+  return game.gearLoadout ? game.gearLoadout[slot] : game[slot];
+}
+
+function mitigation(shield,level) {
+  if(shield && typeof shield==='object')return gearPower(shield.gearId,shield.level);
+  return (shield==='iron'?1:0)+upgradeLevel(level);
+}
+
+export function shardDamage(shield, level) {
+  return Math.max(1,5-mitigation(shield,level));
+}
+
+export function monsterDamage(kind,shield,level,floor=1) {
+  return Math.max(1,MONSTERS[kind].attack+Math.floor(.72*(floor-1))-mitigation(shield,level));
+}
+
+function returnToTown(game,exhausted=false) {
+  game.zone = 'town';
+  game.floor = 0;
+  game.dungeon = null;
+  game.minedFloors.clear();
+  game.battle=null;
+  game.lootedSources.clear();
+  if(exhausted && game.gearLoadout)setGearLoadout(game,{});
+  game.path.length = 0;
+  game.player = {x:19, y:9, facing:'down'};
+  if (exhausted) game.hp=1;
+}
+
+export function canUseQuestItem(game, item) {
+  if (item==='herb') return game.hp<maxHp(game);
+  return item==='scroll' && game.zone==='dungeon' && !game.battle;
+}
+
+export function applyQuestItem(game, item) {
+  if (!canUseQuestItem(game, item)) return null;
+  if (item === 'scroll') {
+    returnToTown(game);
+    return {type:'return', reason:'scroll'};
+  }
+  if(game.battle)return playBattleTurn(game,'herb');
+  const amount = Math.min(10, maxHp(game) - game.hp);
+  game.hp += amount;
+  return {type:'heal', amount};
+}
+
+export function setShield(game, shield) {
+  if (shield !== 'wood' && shield !== 'iron') return false;
+  game.shield = shield;
+  return true;
+}
+
+export function setWeapon(game, weapon) {
+  if (weapon !== 'wood' && weapon !== 'iron') return false;
+  game.weapon = weapon;
+  return true;
+}
+
+export function weaponAttack(weapon) {
+  if(weapon && typeof weapon==='object')return gearPower(weapon.gearId,weapon.level);
+  if(!weapon)return 0;
+  return weapon === 'iron' ? 4 : 2;
+}
+
+export function isCrystalWall(tile) {
+  return tile === 'vein' || tile === 'vein-cracked';
+}
+
+export function tileAt(game, x, y) {
+  if (!inBounds(x, y)) return 'wall';
+  return game.zone === 'town' ? townTile(x, y) : game.dungeon.grid[y][x];
+}
+
+export function isWalkable(game, x, y) {
+  const tile = tileAt(game, x, y);
+  const chest=game.dungeon?.chest;
+  return tile !== 'wall' && tile !== 'water' && !isCrystalWall(tile) && !(chest?.x===x && chest.y===y)
+    && (game.zone !== 'town' || !solidTownObject(x, y));
+}
+
+const distance = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+
+const townMap = {zone:'town'};
+export function getFishingWater(player) {
+  if (typeof player?.facing !== 'string' || !Object.hasOwn(DELTAS, player.facing)) return null;
+  if (!isWalkable(townMap, player.x, player.y)) return null;
+  const [dx,dy] = DELTAS[player.facing];
+  const x = player.x + dx, y = player.y + dy;
+  return tileAt(townMap, x, y) === 'water' ? {x,y} : null;
+}
+
+export function resumeFishingShore(shore) {
+  if (getFishingWater(shore)) return {x:shore.x,y:shore.y,facing:shore.facing};
+  // Casts saved on the removed pier, or before shore positions were saved, resume on the adjoining bridge.
+  return {x:5,y:12,facing:'right'};
+}
+
+function targets(game) {
+  if (game.zone === 'town') return TOWN_TARGETS;
+  return {
+    up: { ...game.dungeon.up, label: game.floor === game.entryFloor ? '街へ戻る' : 'ひとつ上の階へ' },
+    down: { ...game.dungeon.down, label: 'ひとつ下の階へ' },
+  };
+}
+
+export function getInteraction(game) {
+  if(game.battle)return null;
+  if(game.zone==='town' && getFishingWater(game.player))return {id:'fishing',label:'川で釣る'};
+  const [dx, dy] = DELTAS[game.player.facing];
+  const front = { x: game.player.x + dx, y: game.player.y + dy };
+  const nearbyVeins = game.zone === 'dungeon' ? Object.values(DELTAS)
+    .map(([ox,oy]) => ({x:game.player.x + ox,y:game.player.y + oy}))
+    .filter(p => isCrystalWall(tileAt(game,p.x,p.y))) : [];
+  const facingVein = nearbyVeins.find(p=>p.x === front.x && p.y === front.y);
+  const veinAction = p=>({id:'vein',label:'結晶壁を砕く',x:p.x,y:p.y});
+  if (facingVein) return veinAction(facingVein);
+  const chest=game.dungeon?.chest;
+  const nearChest=chest && !chest.opened && distance(game.player,chest)===1;
+  const chestAction=()=>({id:'chest',label:'宝箱を開ける',x:chest.x,y:chest.y});
+  if(nearChest && front.x===chest.x && front.y===chest.y)return chestAction();
+  let best = null;
+  for (const [id, target] of Object.entries(targets(game))) {
+    const dist = distance(game.player, target);
+    if (dist > 1) continue;
+    const rank = dist === 0 ? 0 : distance(front, target) === 0 ? 1 : 2;
+    if (!best || rank < best.rank) best = { id, label: target.label, rank };
+  }
+  if (best) return { id: best.id, label: best.label };
+  if(nearChest && !nearbyVeins.length)return chestAction();
+  return nearbyVeins.length ? veinAction(nearbyVeins[0]) : null;
+}
+
+function collectGear(game,source) {
+  const loot=gearDrop(game.seed,game.floor,source);
+  if(game.lootedSources.has(loot.source))return null;
+  game.lootedSources.add(loot.source);
+  return loot;
+}
+
+function openChest(game,x,y) {
+  const chest=game.dungeon?.chest;
+  if(!chest || chest.opened || chest.x!==x || chest.y!==y || distance(game.player,chest)!==1)return null;
+  chest.opened=true;
+  game.player.facing=Object.keys(DELTAS).find(dir=>game.player.x+DELTAS[dir][0]===x && game.player.y+DELTAS[dir][1]===y);
+  return {type:'loot',x,y,loot:collectGear(game,'chest')};
+}
+
+function terrainRevision(game) {
+  const changed=game.minedFloors.get(game.floor);
+  return changed?.size ? [...changed].map(([key,tile])=>key+':'+tile).join('|') : 0;
+}
+
+function strike(game,x,y) {
+  const tile = tileAt(game,x,y);
+  if (!isCrystalWall(tile) || distance(game.player,{x,y}) !== 1) return null;
+  const facing = Object.entries(DELTAS).find(([, [dx,dy]])=>game.player.x + dx === x && game.player.y + dy === y);
+  game.player.facing = facing[0];
+  const damage = weaponAttack(getEquippedGear(game,'weapon'));
+  if(!damage)return null;
+  const health = tile === 'vein' ? VEIN_HP : VEIN_HP - weaponAttack('wood');
+  const remaining = Math.max(0,health - damage);
+  const nextTile = remaining ? 'vein-cracked' : 'floor';
+  game.dungeon.grid[y][x] = nextTile;
+  if (!game.minedFloors.has(game.floor)) game.minedFloors.set(game.floor,new Map());
+  game.minedFloors.get(game.floor).set(y * COLS + x,nextTile);
+  game.dungeon.revision=terrainRevision(game);
+  return {type:'strike',weapon:game.weapon,damage,remaining,x,y};
+}
+
+function encounterRandom(game,salt) {
+  return numberGenerator(game.seed^Math.imul(game.encounterSerial,0x85ebca6b)^salt,game.floor);
+}
+function resetDistance(game) {
+  game.stepsToEncounter=7+encounterRandom(game,0x165667b1)(17);
+}
+function playBattleTurn(game,action) {
+  const roll=encounterRandom(game,Math.imul(game.battle.turn+1,0x27d4eb2d));
+  const event=battleTurn(game,action,roll);
+  if(event?.type==='return')returnToTown(game,true);
+  else if(event?.outcome==='victory' && roll(100)<8) {
+    // A new encounter always has a unique serial, even when walking back to a
+    // previously cleared floor. Only chests need a persistent claimed set.
+    event.loot=gearDrop(game.seed,game.floor,'battle-'+game.encounterSerial);
+  }
+  return event;
+}
+
+function loadFloor(game) {
+  const opened=game.lootedSources.has(game.floor+':chest');
+  game.dungeon=generateDungeon(game.seed,game.floor,opened || game.legacyChestFloor===game.floor);
+  for(const [key,tile] of game.minedFloors.get(game.floor) || []) {
+    game.dungeon.grid[Math.floor(key/COLS)][key%COLS]=tile;
+  }
+  if(game.dungeon.chest)game.dungeon.chest.opened=opened;
+  game.dungeon.revision=terrainRevision(game);
+}
+
+// Persist only changed cells and the active battle. Plain objects can be stored
+// directly in Firestore and do not contain any client-provided equipment.
+export function serializeExpedition(game) {
+  if(game.zone!=='dungeon')return null;
+  const pack=floors=>Object.fromEntries([...floors].map(([floor,changes])=>[floor,Object.fromEntries(changes)]));
+  return {seed:game.seed,floor:game.floor,hp:game.hp,xp:game.xp,player:{...game.player},
+    entryFloor:game.entryFloor,legacyChestFloor:game.legacyChestFloor,battle:game.battle?{...game.battle}:null,encounterSerial:game.encounterSerial,
+    stepsToEncounter:game.stepsToEncounter,endureUsed:game.endureUsed,mined:pack(game.minedFloors),looted:[...game.lootedSources]};
+}
+
+export function restoreExpedition(game,snapshot) {
+  if(!snapshot || !Number.isSafeInteger(snapshot.floor) || snapshot.floor<1 || !Number.isSafeInteger(snapshot.seed)
+    || !Number.isSafeInteger(snapshot.hp) || snapshot.hp<1
+    || !inBounds(snapshot.player?.x,snapshot.player?.y) || !Object.hasOwn(DELTAS,snapshot.player.facing)) {
+    throw new Error('探索の記録を読み込めません。');
+  }
+  const unpack=(floors,keyType)=>new Map(Object.entries(floors || {}).map(([floor,changes])=>
+    [Number(floor),new Map(Object.entries(changes).map(([id,value])=>[keyType(id),value]))]));
+  game.zone='dungeon';game.floor=snapshot.floor;game.seed=snapshot.seed>>>0;game.hp=snapshot.hp;
+  game.player={...snapshot.player};game.path.length=0;
+  game.xp=adventureProgress(snapshot.xp??game.xp).xp;
+  game.entryFloor=snapshot.entryFloor??1;
+  // Before probabilistic chests, players could already see their current
+  // floor's coffer. Honor it through reloads and revisits of this expedition.
+  game.legacyChestFloor=snapshot.legacyChestFloor??snapshot.floor;
+  game.encounterSerial=snapshot.encounterSerial??0;
+  game.battle=snapshot.battle?{...snapshot.battle}:null;
+  game.endureUsed=snapshot.endureUsed===true;
+  if(snapshot.stepsToEncounter==null)resetDistance(game);
+  else game.stepsToEncounter=snapshot.stepsToEncounter;
+  game.minedFloors=unpack(snapshot.mined,Number);
+  game.lootedSources=new Set(snapshot.looted || []);
+  loadFloor(game);
+  return game;
+}
+
+export function beginExpedition(game,seed,startFloor=1) {
+  if(game.zone!=='town')return null;
+  if(!Number.isSafeInteger(startFloor) || startFloor<1)return null;
+  game.seed=seed>>>0;
+  return perform(game,'gate',startFloor);
+}
+
+function perform(game, id, startFloor=1) {
+  game.path.length = 0;
+  if (id==='fishing') return {type:'fishing'};
+  if (['forge','shop','inn','fountain','board','ranch'].includes(id)) {
+    game.player.facing = id==='ranch'?'down':'up';
+    return { type: id };
+  }
+  if (id === 'up' && game.floor === game.entryFloor) {
+    returnToTown(game);
+    return { type: 'return' };
+  }
+
+  const entering = id === 'gate';
+  if(entering && game.gearLoadout && (!game.gearLoadout.weapon || !game.gearLoadout.shield))return {type:'needsGear'};
+  const ascending = id === 'up';
+  game.floor = entering ? startFloor : game.floor + (ascending ? -1 : 1);
+  if(entering) {
+    game.entryFloor=startFloor;game.legacyChestFloor=0;game.encounterSerial=0;game.endureUsed=false;game.battle=null;
+    resetDistance(game);
+  }
+  game.zone = 'dungeon';
+  loadFloor(game);
+  game.player = { ...(ascending ? game.dungeon.down : game.dungeon.up), facing: 'down' };
+  return { type: entering ? 'enter' : ascending ? 'ascend' : 'descend' };
+}
+
+export function interact(game) {
+  const interaction = getInteraction(game);
+  if(interaction?.id==='chest')return openChest(game,interaction.x,interaction.y);
+  if (interaction?.id === 'vein') return strike(game,interaction.x,interaction.y);
+  return interaction ? perform(game, interaction.id) : null;
+}
+
+function doorAt(game, x, y) {
+  if (game.zone === 'town') return x === TOWN_TARGETS.gate.x && y === TOWN_TARGETS.gate.y ? 'gate' : null;
+  const tile = tileAt(game, x, y);
+  return tile === 'up' || tile === 'down' ? tile : null;
+}
+
+function advance(game, direction) {
+  const delta = DELTAS[direction];
+  if (!delta || game.battle) return null;
+  const x = game.player.x + delta[0];
+  const y = game.player.y + delta[1];
+  game.player.facing = direction;
+  if (!isWalkable(game, x, y)) {
+    if (game.zone==='town' && getFishingWater(game.player)) return perform(game,'fishing');
+    return null;
+  }
+  game.player.x = x;
+  game.player.y = y;
+  const moved={type:'move'};
+  if (tileAt(game,x,y) === 'shards') {
+    const damage=shardDamage(getEquippedGear(game,'shield'),game.shieldLevels[game.shield]);
+    moved.damage=damage;
+    if(surviveHit(game,damage))moved.endured=true;
+    if (game.hp <= 0) {
+      returnToTown(game,true);
+      return {type:'return', reason:'exhausted', damage};
+    }
+  }
+  const door = doorAt(game, x, y);
+  if (door) return perform(game,door);
+  if(game.zone==='dungeon' && --game.stepsToEncounter<=0) {
+    game.encounterSerial++;
+    game.battle=createEncounter(game.floor,encounterRandom(game,0x9e3779b9));
+    game.path.length=0;resetDistance(game);
+    return {...moved,type:'encounter',kind:game.battle.kind,name:game.battle.name};
+  }
+  return moved;
+}
+
+export function step(game, direction) {
+  game.path.length = 0;
+  return advance(game, direction);
+}
+
+// Queued commands are short enough to recompute on each tap, including on mobile.
+function route(game, x, y) {
+  if (!isWalkable(game, x, y)) return null;
+  const startKey = game.player.y * COLS + game.player.x;
+  const goalKey = y * COLS + x;
+  const queue = [startKey];
+  const parents = new Map([[startKey, null]]);
+  for (let i = 0; i < queue.length && !parents.has(goalKey); i++) {
+    const at = queue[i];
+    for (const [direction, [dx, dy]] of Object.entries(DELTAS)) {
+      const nx = at % COLS + dx;
+      const ny = Math.floor(at / COLS) + dy;
+      const next = ny * COLS + nx;
+      if (parents.has(next) || !isWalkable(game, nx, ny)) continue;
+      if (next !== goalKey && (doorAt(game, nx, ny) || tileAt(game,nx,ny) === 'shards')) continue;
+      parents.set(next, { previous: at, direction });
+      queue.push(next);
+    }
+  }
+  if (!parents.has(goalKey)) return null;
+  const path = [];
+  for (let at = goalKey; at !== startKey; at = parents.get(at).previous) path.push(parents.get(at).direction);
+  return path.reverse();
+}
+
+export function walkToLandmark(game, id) {
+  game.path.length = 0;
+  if(game.battle)return false;
+  const target = targets(game)[id];
+  if (!target) return false;
+  const path = route(game, target.x, target.y);
+  if (!path) return false;
+  game.path.push(...path, 'interact');
+  return true;
+}
+
+// Approach a live avatar without activating any building or staircase en route.
+export function approachPlayer(game, peer) {
+  game.path.length = 0;
+  if (game.zone !== 'town' || !inBounds(peer.x, peer.y)) return false;
+  if (distance(game.player, peer) <= 1) return true;
+  let shortest = null;
+  for (const [dx, dy] of Object.values(DELTAS)) {
+    const x = peer.x + dx, y = peer.y + dy;
+    if (doorAt(game, x, y)) continue;
+    const path = route(game, x, y);
+    if (path && (!shortest || path.length < shortest.length)) shortest = path;
+  }
+  if (!shortest) return false;
+  game.path.push(...shortest);
+  return true;
+}
+
+// Start at the tapped water and expand across the river until a bank is reachable.
+// For banks equally close to the tap, prefer the shortest walk from the player.
+function walkToWater(game, x, y) {
+  let water = [{x,y}];
+  const visited = new Set([y*COLS+x]);
+  while (water.length) {
+    let shortest = null;
+    const next = [];
+    for (const tile of water) {
+      for (const [direction,[dx,dy]] of Object.entries(DELTAS)) {
+        const bx = tile.x-dx, by = tile.y-dy;
+        if (tileAt(game,bx,by)==='water') {
+          const key = by*COLS+bx;
+          if (!visited.has(key)) {visited.add(key);next.push({x:bx,y:by});}
+          continue;
+        }
+        if (doorAt(game,bx,by)) continue;
+        const path = route(game,bx,by);
+        if (path && (!shortest || path.length+1 < shortest.length)) shortest = [...path,direction];
+      }
+    }
+    if (shortest) {game.path.push(...shortest);return true;}
+    water = next;
+  }
+  return false;
+}
+
+export function walkTo(game, x, y) {
+  game.path.length = 0;
+  if (game.battle || !inBounds(x, y)) return false;
+  const chest=game.dungeon?.chest;
+  if(chest?.x===x && chest.y===y) {
+    if(chest.opened || distance(game.player,chest)!==1)return false;
+    game.path.push({type:'chest',x,y});
+    return true;
+  }
+  if (isCrystalWall(tileAt(game,x,y))) {
+    let shortest = null;
+    for (const [dx,dy] of Object.values(DELTAS)) {
+      const nx = x + dx, ny = y + dy;
+      const onPlayer = nx === game.player.x && ny === game.player.y;
+      if (!onPlayer && tileAt(game,nx,ny) !== 'floor') continue;
+      const path = route(game,nx,ny);
+      if (path && (!shortest || path.length < shortest.length)) shortest = path;
+    }
+    if (!shortest) return false;
+    game.path.push(...shortest,{type:'strike',x,y});
+    return true;
+  }
+  if (game.zone === 'town') {
+    if (tileAt(game,x,y)==='water') return walkToWater(game,x,y);
+    if (y===TOWN_TARGETS.ranch.y && Math.abs(x-TOWN_TARGETS.ranch.x)<=1) return walkToLandmark(game,'ranch');
+    if (rectangle(x,y,8,2,10,3) || (x===TOWN_TARGETS.inn.x && y===TOWN_TARGETS.inn.y)) return walkToLandmark(game,'inn');
+    if (x===13 && (y===5 || y===6 || y===7)) return walkToLandmark(game,'board');
+    if (rectangle(x, y, 3, 3, 7, 6) || (x === 5 && y === 7)) return walkToLandmark(game, 'forge');
+    if (rectangle(x, y, 16, 3, 18, 4) || (x === 17 && y === 5)) return walkToLandmark(game, 'shop');
+    if (rectangle(x, y, 18, 6, 20, 8)) return walkToLandmark(game, 'gate');
+    if (rectangle(x, y, 11, 7, 12, 8)) return walkToLandmark(game, 'fountain');
+  }
+  const door = doorAt(game, x, y);
+  if (door) return walkToLandmark(game, door);
+  const path = route(game, x, y);
+  if (!path) return false;
+  game.path.push(...path);
+  return true;
+}
+
+export function tickPath(game) {
+  const command = game.path.shift();
+  if (!command) return null;
+  if (command === 'interact') return interact(game);
+  if (typeof command === 'object') return replayCommand(game,command);
+  return advance(game, command);
+}
+
+// Only primitive dungeon inputs cross the network. Recheck adjacency and the
+// specific target at execution so stale clicks cannot hit another encounter.
+export function replayCommand(game,command) {
+  if(game.zone!=='dungeon' || !command || typeof command!=='object')return null;
+  if(game.battle)return command.type==='battle' && ['attack','guard','flee'].includes(command.action)?playBattleTurn(game,command.action):null;
+  if(command.type==='step')return Object.hasOwn(DELTAS,command.direction)?advance(game,command.direction):null;
+  if(command.type==='interact')return interact(game);
+  const {x,y}=command;
+  if(!inBounds(x,y) || distance(game.player,{x,y})!==1)return null;
+  if(command.type==='strike')return strike(game,x,y);
+  if(command.type==='chest')return openChest(game,x,y);
+  return null;
+}

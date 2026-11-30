@@ -23,7 +23,7 @@ function queueIndexEntryMatchesFence(value, expected) {
 
 function indexedSoloSessionV2QueueEntry(uid, sessionId, entry, claim, now) {
   const normalizedClaim = normalizeClaim(claim);
-  if (!isSafeUid(uid)
+  if (entry?.questDuel || !isSafeUid(uid)
       || !queueEntryMatchesClaim(uid, sessionId, entry, normalizedClaim, now)) {
     return null;
   }

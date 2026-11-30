@@ -90,6 +90,9 @@ function sanitizeDetails(value) {
     publicSellerId: 32,
     listingTitle: 30,
     facility: 16,
+    questItem: 16,
+    questGearName: 32,
+    questGearRank: 3,
   };
   for (const [field, maximumLength] of Object.entries(textFields)) {
     const text = cleanText(source[field], maximumLength);
@@ -100,6 +103,9 @@ function sanitizeDetails(value) {
   }
   if (Number.isSafeInteger(Number(source.facilityLevel))) {
     details.facilityLevel = boundedInteger(source.facilityLevel, 0, 100, 0);
+  }
+  if (Number.isSafeInteger(source.shieldLevel)) {
+    details.shieldLevel = boundedInteger(source.shieldLevel, 1, 3, 1);
   }
   if (Array.isArray(source.tierIds)) {
     const tierIds = [...new Set(source.tierIds

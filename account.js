@@ -95,6 +95,20 @@ const ANJU_PAY_LABELS = Object.freeze({
   anju_pay_stadium_revenue: "マイスタジアムの売上を回収",
   stadium_build: "マイスタジアムの施設を建設",
   anju_pay_stadium_build: "マイスタジアムの施設を建設",
+  quest_shield_upgrade: "貼り合いクエストの盾を強化",
+  anju_pay_quest_shield_upgrade: "貼り合いクエストの盾を強化",
+  quest_weapon_upgrade: "貼り合いクエストの剣を強化",
+  anju_pay_quest_weapon_upgrade: "貼り合いクエストの剣を強化",
+  quest_item_purchase: "貼り合いクエストの道具を購入",
+  anju_pay_quest_item_purchase: "貼り合いクエストの道具を購入",
+  quest_gear_purchase: "貼り合いクエストの装備を購入",
+  anju_pay_quest_gear_purchase: "貼り合いクエストの装備を購入",
+  quest_gear_sale: "貼り合いクエストの装備を売却",
+  quest_fish_sale: "貼り合いクエストの魚を売却",
+  quest_inn_stay: "貼り合いクエストの宿泊料",
+  anju_pay_quest_inn_stay: "貼り合いクエストの宿泊料",
+  anju_pay_quest_fish_sale: "貼り合いクエストの魚を売却",
+  anju_pay_quest_gear_sale: "貼り合いクエストの装備を売却",
 });
 const STADIUM_FACILITY_LABELS = Object.freeze({
   stand: "スタンド",
@@ -307,6 +321,10 @@ function normalizeHistoryEntry(value, index = 0) {
         listingTitle: String(source.details.listingTitle || "").slice(0, 80),
         facility: String(source.details.facility || "").slice(0, 16),
         facilityLevel: finiteInteger(source.details.facilityLevel, null),
+        questItem: String(source.details.questItem || "").slice(0, 16),
+        questGearName: String(source.details.questGearName || "").slice(0, 32),
+        questGearRank: String(source.details.questGearRank || "").slice(0, 3),
+        shieldLevel: finiteInteger(source.details.shieldLevel, null),
       }
       : {},
     delta,
@@ -364,6 +382,15 @@ function historyDetail(entry) {
   if (details.mode === "stadium" && STADIUM_FACILITY_LABELS[details.facility]) {
     const level = Number.isSafeInteger(details.facilityLevel) ? ` Lv${details.facilityLevel}` : "";
     parts.push(`${STADIUM_FACILITY_LABELS[details.facility]}${level}`);
+  }
+  if (details.mode === "quest") {
+    const items = {wood: "木の盾", iron: "鉄の盾", woodSword: "木の剣", ironSword: "鉄の剣", herb: "薬草", scroll: "帰還の巻物"};
+    const name=details.questGearName || (Object.hasOwn(items,details.questItem)?items[details.questItem]:"");
+    if (name) {
+      const level = Number.isSafeInteger(details.shieldLevel) ? ` +${details.shieldLevel}` : "";
+      const rank = ["R","SR","SSR","LR"].includes(details.questGearRank) ? `【${details.questGearRank}】` : "";
+      parts.push(rank + name + level);
+    }
   }
   if (details.mode === "tribute" && details.role === "payer") parts.push("預ける側");
   if (details.mode === "tribute" && details.role === "manager") parts.push("管理する側");

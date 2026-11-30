@@ -35,8 +35,17 @@
 /assets/fonts/dela-landing.34071422ca2b.woff2
   Cache-Control: public, max-age=31536000, immutable
 
+
+/account-transfer.html
+  X-Robots-Tag: noindex, follow
+  Cache-Control: private, no-store
+
+/account-transfer
+  X-Robots-Tag: noindex, follow
+  Cache-Control: private, no-store
+
 # BEGIN GENERATED RANCH CACHE
-/assets/ranch/tribute-4RCF3FCG.js
+/assets/ranch/tribute-3HIWJ7Y5.js
   Cache-Control: public, max-age=31536000, immutable
 
 /assets/ranch/ranch-IMUPCMEV.js
@@ -48,14 +57,6 @@
 /assets/ranch/details-ac8f12cc44949036.css
   Cache-Control: public, max-age=31536000, immutable
 
-/assets/ranch/tribute-BXEA7FQE.js
+/assets/ranch/tribute-4RCF3FCG.js
   Cache-Control: public, max-age=31536000, immutable
 # END GENERATED RANCH CACHE
-
-/account-transfer.html
-  X-Robots-Tag: noindex, follow
-  Cache-Control: private, no-store
-
-/account-transfer
-  X-Robots-Tag: noindex, follow
-  Cache-Control: private, no-store

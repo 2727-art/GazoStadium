@@ -13,6 +13,11 @@ const immutableRules = () => [imagePath,
   "assets/fonts/" + JSON.parse(read("assets/fonts/landing-subset.json")).file,
   ...JSON.parse(read("assets/ranch/manifest.json")).files.map(file => file.file),
 ].map(file => ({ source: `/${file}`, value: "public, max-age=31536000, immutable" }));
+function assertCacheRules(rules, privatePaths) {
+  assert.deepEqual(rules.filter(rule => !privatePaths.includes(rule.source)), immutableRules());
+  assert.deepEqual(rules.filter(rule => privatePaths.includes(rule.source)),
+    privatePaths.map(source => ({source, value: "private, no-store"})));
+}
 const heroExample = () => {
   const app = read("app.js");
   const start = app.indexOf('<div class="vl-hero-thread"');
@@ -52,7 +57,7 @@ test("immutable Hosting caching is limited to exact fingerprinted asset paths", 
       .filter((header) => header.key.toLowerCase() === "cache-control")
       .map((header) => ({ source: rule.source, value: header.value })),
   );
-  assert.deepEqual(cacheRules, immutableRules(), "HTML and mutable assets must not inherit immutable caching");
+  assertCacheRules(cacheRules, ["/account-transfer.html"]);
 });
 
 test("the homepage loads the updated hero markup and image styling cache versions", () => {
@@ -68,6 +73,6 @@ test("Cloudflare sets the same fingerprint-only cache policy and Firebase does n
     if (line.startsWith("/")) source = line;
     if (/^\s+Cache-Control:/i.test(line)) rules.push({ source, value: line.trim().slice("Cache-Control:".length).trim() });
   }
-  assert.deepEqual(rules, immutableRules());
+  assertCacheRules(rules, ["/account-transfer.html", "/account-transfer"]);
   assert.ok(JSON.parse(read("firebase.json")).hosting.ignore.includes("_headers"));
 });

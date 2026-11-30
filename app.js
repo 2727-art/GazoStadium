@@ -608,6 +608,7 @@
       <section class="vl-others" aria-labelledby="landingOthersTitle">
         <h2 id="landingOthersTitle">ほかの遊び方</h2>
         <div class="vl-others-grid">
+          <a class="vl-tile vl-tile-quest" href="./quest/"><small>街で対戦を申し込み、洞窟や釣りへ</small><span>貼り合いクエスト</span></a>
           <button class="vl-tile vl-tile-market vl-tile-tribute" id="tributeButton" type="button"><small>会わない前提で、AnjuPayを差し出す</small><span>お貢ぎ牧場</span></button>
           <button class="vl-tile vl-tile-ai" id="aiTextTrainingButton" type="button"><small>AIと対戦しよう</small><span>文字コラトレーニング</span></button>
           <button class="vl-tile vl-tile-roulette" id="rouletteTrainingButton" type="button"><small>縦ドラムでテンポ・メニュー・回数が変化</small><span>ルーレットトレーニング</span></button>
@@ -1975,7 +1976,12 @@
   let recoverAccount = initialParams.get("account") === "1"
     || ["/account-transfer.html", "/account-transfer"].includes(location.pathname);
   try { recoverAccount ||= sessionStorage.getItem("hariai-open-account-recovery-v1") === "1"; } catch {}
-  if (initialParams.has("ranch") || initialParams.get("open") === "ranch") {
+  const townDuel = initialParams.get("questDuel");
+  if (/^[a-f0-9]{32}$/.test(townDuel || "")) {
+    startOnlineBattle();
+  } else if (initialParams.get("questRanch") === "1" && !initialParams.has("ranch") && !initialParams.has(FREE_TABLE_INVITE_QUERY_KEY)) {
+    startTribute({ fromQuestTown: true });
+  } else if (initialParams.has("ranch") || initialParams.get("open") === "ranch") {
     launchFeature("tribute", () => window.HariaiTribute.openRequestedLink());
   } else if (recoverAccount) {
     launchFeature("account", () => window.HariaiAccount.openRequestedLink());

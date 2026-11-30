@@ -1663,6 +1663,21 @@ a:focus-visible,
   line-height: 1.35;
 }
 
+.vl-tile-quest {
+  --tile-accent: 170, 202, 133;
+  text-decoration: none;
+}
+
+.vl-tile-quest::before {
+  top: 8px;
+  width: 34px;
+  height: 29px;
+  background: url("./quest/assets/town/smithy.png") center / contain no-repeat;
+  image-rendering: pixelated;
+  -webkit-mask: none;
+  mask: none;
+}
+
 .vl-tile-market {
   --tile-accent: 230, 193, 122;
   --tile-icon: var(--vs-icon-gem);
