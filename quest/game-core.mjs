@@ -26,6 +26,11 @@ const treeAnchors = [
   [15.65, 15.25], [13.9, 15.7], [1.1, 13.2], [2.5, 14.65], [0.5, 15.4],
 ];
 
+const townRelics = [
+  { id: 'relicSword', kind: 'doll-liberator-sword-ground', relic:'sword', x: 1.97, y: 14.97 },
+  { id: 'relicShield', kind: 'doll-liberator-shield-ground', relic:'shield', x: 3.12, y: 14.97 },
+];
+
 export const TOWN_OBJECTS = [
   { id: 'forge', kind: 'smithy', x: 5.5, y: 6.75 },
   { id: 'inn', kind: 'cottage', x: 9.6, y: 3.95 },
@@ -36,8 +41,7 @@ export const TOWN_OBJECTS = [
   { id: 'ranch', kind: 'ranch-gate', x: 16.5, y: 12.85 },
   ...treeAnchors.map(([x, y], index) => ({ id: `tree-${index}`, kind: 'tree', x, y })),
   { id: 'guild', kind: 'guild', x: 13.5, y: 3.92 },
-  { id: 'relicSword', kind: 'doll-liberator-sword-ground', relic:'sword', x: 11.28, y: 5.43 },
-  { id: 'relicShield', kind: 'doll-liberator-shield-ground', relic:'shield', x: 12.15, y: 5.43 },
+  ...townRelics,
 ];
 
 export const TOWN_TARGETS = {
@@ -48,7 +52,7 @@ export const TOWN_TARGETS = {
   fountain: { x: 11, y: 9, label: '噴水を調べる' },
   board: { x: 13, y: 7, label: '掲示板を読む' },
   guild: { x: 13, y: 4, label: 'ギルドに入る' },
-  relics: { x: 12, y: 6, label: 'ギルド前の遺物を調べる' },
+  relics: { x: 2, y: 15, label: '川辺の遺物を調べる' },
   ranch: { x: 16, y: 12, label: 'お貢ぎ牧場に入る' },
 };
 
@@ -738,7 +742,8 @@ export function walkTo(game, x, y) {
     if (y===TOWN_TARGETS.ranch.y && Math.abs(x-TOWN_TARGETS.ranch.x)<=1) return walkToLandmark(game,'ranch');
     if (rectangle(x,y,8,2,10,3) || (x===TOWN_TARGETS.inn.x && y===TOWN_TARGETS.inn.y)) return walkToLandmark(game,'inn');
     if (rectangle(x,y,12,2,14,3) || (x===TOWN_TARGETS.guild.x && y===TOWN_TARGETS.guild.y)) return walkToLandmark(game,'guild');
-    if ((y===5 && (x===11 || x===12)) || (x===TOWN_TARGETS.relics.x && y===TOWN_TARGETS.relics.y)) return walkToLandmark(game,'relics');
+    if ((x===TOWN_TARGETS.relics.x && y===TOWN_TARGETS.relics.y) ||
+      townRelics.some(relic=>Math.floor(relic.x)===x && Math.floor(relic.y)===y)) return walkToLandmark(game,'relics');
     if (x===13 && (y===5 || y===6 || y===7)) return walkToLandmark(game,'board');
     if (rectangle(x, y, 3, 3, 7, 6) || (x === 5 && y === 7)) return walkToLandmark(game, 'forge');
     if (rectangle(x, y, 16, 3, 18, 4) || (x === 17 && y === 5)) return walkToLandmark(game, 'shop');

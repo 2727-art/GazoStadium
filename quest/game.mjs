@@ -243,7 +243,7 @@ function renderPlaces() {
     {id:'shop',name:'道具屋',detail:'旅の道具・釣り餌・魚の買取',icon:'town/item-shop'},
     {id:'board',name:'街の掲示板',detail:'大物釣り・ダンジョン到達階',icon:'town/noticeboard'},
     {id:'guild',name:'冒険者ギルド',detail:'今日の依頼・装備倉庫',icon:'town/guild'},
-    {id:'relics',name:'ギルド前の遺物',detail:'地面に刺さった剣と盾を調べる',icon:'gear/doll-liberator-sword'},
+    {id:'relics',name:'川辺の遺物',detail:'橋の南西にある剣と盾を調べる',icon:'gear/doll-liberator-sword'},
     {id:'ranch',name:'お貢ぎ牧場',detail:'街の南東にある牧場へ（18歳以上）',icon:'town/ranch-gate'},
     {id:'gate',name:'洞窟の入口',detail:'地下へ降りる',icon:'town/gate'},
   ]:[
