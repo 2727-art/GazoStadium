@@ -1,4 +1,5 @@
 import {abilityValues,gearPower} from './gear-catalog.mjs?v=shield-hp-v1';
+import {isHpInPeril} from './health-state.mjs';
 
 // Saved accounts store raw XP. Keep these original level thresholds stable
 // and tune future victory rewards independently.
@@ -72,7 +73,7 @@ function strikeEnemy(game,battle,roll,messages) {
   const armor=battle.armor*(1-effects.pierce/100);
   const base=Math.max(1,power-armor);
   let bonus=100;
-  if(game.hp<=maxHp(game)*.3)bonus+=effects.lastStandAttack;
+  if(isHpInPeril(game.hp,maxHp(game)))bonus+=effects.lastStandAttack;
   if(MONSTERS[battle.kind].dragon)bonus+=effects.dragonBane;
   if(battle.riposte)bonus+=effects.riposte;
   battle.riposte=false;
@@ -121,7 +122,7 @@ function enemyAttack(game,battle,guard,roll,messages) {
   if(magic)damage*=1-effects.magicResist/100;
   if(blocked)damage*=Math.max(.1,.65-effects.blockPower/100);
   const cap=maxHp(game);
-  if(game.hp<=cap*.3)damage*=1-effects.lastStandDefense/100;
+  if(isHpInPeril(game.hp,cap))damage*=1-effects.lastStandDefense/100;
   damage=Math.max(1,Math.round(damage));
   const attackName={attack:'攻撃',heavy:'強打',magic:'魔法',poison:'毒攻撃'}[battle.intent];
   messages.push((blocked?'盾受け！ ':'')+battle.name+'の'+attackName+'。'+damage+'ダメージ。');

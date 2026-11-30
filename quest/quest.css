@@ -40,6 +40,13 @@ canvas[data-glyph] { flex: none; }
 .field-section { min-width: 0; }
 .map-frame { padding: 5px; border: 1px solid #a0946b; background: #394344; box-shadow: inset 0 0 0 2px #142128, 0 5px 0 #0e1620; position: relative; }
 .map-window { position: relative; overflow: hidden; aspect-ratio: 3/2; background: #314542; }
+:root[data-hp-peril] .map-frame { border-color: #be8379; background: #653d43; }
+:root[data-hp-peril] .map-frame .corner { border-color: #efab97; }
+:root[data-hp-peril] .map-window::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse farthest-side, transparent 76%, #682d391a 91%, #64293255 112%, #491f2d7a 141%);
+  box-shadow: inset 0 0 0 2px #914c5680;
+}
 #field { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: manipulation; }
 #field:focus-visible { outline-offset: -3px; }
 #town-stamp-layer { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
@@ -172,6 +179,18 @@ dialog::backdrop { background: #101823ae; }
 .hp-line { margin-top:12px; color:var(--mint); font:700 12px/1.35 Consolas,monospace; }
 .hp-line meter { min-width:12px; flex:1; height:9px; accent-color:#a3cf9b; }
 .field-hp { position:absolute; bottom:10px; left:10px; padding:5px 9px; font:700 12px/1.3 Consolas,monospace; color:#dbf4ce; background:#192c2ae8; border:1px solid #82987c; pointer-events:none; }
+.hp-peril-label { display:none; }
+:root[data-hp-peril] { --peril-ink:#ffd3be; --peril-fill:#e98978; }
+:root[data-hp-peril] .hp-peril-label {
+  display:inline-block; vertical-align:middle; white-space:nowrap; padding:1px 4px;
+  font:700 11px/1.25 "Yu Gothic",Meiryo,sans-serif; letter-spacing:.04em;
+  color:var(--peril-ink); background:#552e35; border:1px solid #b7756e;
+}
+:root[data-hp-peril] .field-hp { background:#35232bec; color:var(--peril-ink); border-color:#bd8179; }
+:root[data-hp-peril] :is(.hp-line,.battle-player-health [data-hp]) { color:var(--peril-ink); }
+:root[data-hp-peril] :is(#hp-meter,#battle-hero-meter) { accent-color:var(--peril-fill); }
+:root[data-hp-peril] :is(#hp-meter,#battle-hero-meter)::-webkit-meter-optimum-value { background:var(--peril-fill); }
+:root[data-hp-peril] :is(#hp-meter,#battle-hero-meter)::-moz-meter-bar { background:var(--peril-fill); }
 .equipment-actions { display:flex; gap:6px; flex-wrap:wrap; }.equipment-actions .change-character { flex:1 0 auto; width:auto; }.equipment-actions .bag-button { color:var(--gold); }
 .shop-wallet,.bag-vitals { justify-content:space-between; margin:14px 0 12px; border:1px solid #575c53; border-radius:3px; background:#202b32; padding:9px 11px; font-size:13px; }
 .shop-wallet strong { color:var(--gold); font-size:16px; }.bag-vitals strong { color:var(--mint); }
@@ -260,6 +279,12 @@ dialog .population { top:0; margin:5px 0 9px; font-size:11px; padding:3px 7px; }
 #battle-dialog h2 { font-size:clamp(19px,4.5vw,25px); }
 #battle-turn { color:var(--mint); font-size:12px; white-space:nowrap; }
 .battle-scene { position:relative; width:100%; aspect-ratio:12 / 5; isolation:isolate; overflow:hidden; border:1px solid #52605a; background:#14191f url('./assets/bestiary/ruined-hall.png') center / cover; image-rendering:pixelated; }
+:root[data-hp-peril] .battle-scene { border-color:#b6766d; }
+:root[data-hp-peril] .battle-scene::after {
+  content:''; position:absolute; inset:0; pointer-events:none;
+  background:radial-gradient(ellipse farthest-side at center,transparent 66%,#812c3836 88%,#661e2c99 113%,#421828db 141%);
+  box-shadow:inset 0 0 0 2px #ad686280;
+}
 .battle-subject { position:absolute; left:50%; top:0; height:100%; aspect-ratio:1; transform:translateX(-50%); }
 .battle-subject::before { content:''; position:absolute; top:81.5%; left:51%; width:var(--shadow-width,36%); height:5%; transform:translateX(-50%); border-radius:50%; background:radial-gradient(ellipse,#080b0de0 12%,#10131584 53%,transparent 73%); }
 .battle-subject:has([data-species="bat"],[data-species="wyvern"])::before { opacity:.5; }

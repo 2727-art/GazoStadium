@@ -1,4 +1,5 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
+import {isHpInPeril} from './health-state.mjs';
 import {adventureProgress,maxHp,canUseQuestItem} from './game-core.mjs?v=cavern-ruins-v2';
 import {createForge,displayGear,renderBagGear} from './forge.mjs?v=shield-hp-v1';
 import {createFishing} from './fishing.mjs?v=river-fishing-v1';
@@ -49,6 +50,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
   const fishing=createFishing({trade:send,locked});
   function renderHealth() {
     const hp=maxHp(game),progress=adventureProgress(game.xp);
+    document.documentElement.toggleAttribute('data-hp-peril',isHpInPeril(game.hp,hp));
     document.querySelectorAll('[data-hp]').forEach(el=>el.textContent=game.hp+' / '+hp);
     $('hp-meter').max=hp;$('hp-meter').value=game.hp;$('field-hp').hidden=game.zone==='town' && game.hp===hp;
     document.querySelectorAll('[data-adventure-level]').forEach(el=>el.textContent=progress.level);

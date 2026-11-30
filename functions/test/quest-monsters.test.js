@@ -119,6 +119,23 @@ test("victories give full XP at training depth, taper on trivial floors and stop
   assert.equal(win(98),0);
 });
 
+test("peril tracks the equipped maximum and includes exactly thirty percent of living HP",async()=>{
+  const q=await core,{isHpInPeril}=await import("../../quest/health-state.mjs");
+  const game=start(q,42);
+  for(const [hp,expected] of [[0,false],[1,true],[6,true],[7,false],[20,false]]) {
+    assert.equal(isHpInPeril(hp,q.maxHp(game)),expected);
+  }
+  game.hp=7;
+  const shield={id:"s",gearId:"ore-kite",level:0,abilities:[{id:"maxHp",value:5}]};
+  q.setGearLoadout(game,{weapon:levelOne.weapon,shield});
+  assert.equal(q.maxHp(game),25);
+  assert.equal(isHpInPeril(game.hp,q.maxHp(game)),true);
+  assert.equal(isHpInPeril(8,q.maxHp(game)),false);
+  q.setGearLoadout(game,levelOne);
+  assert.equal(game.hp,7);
+  assert.equal(isHpInPeril(game.hp,q.maxHp(game)),false);
+});
+
 test("a shield's percentage HP scales with level while a victory grants only the usual level-up healing",async()=>{
   const q=await core,{battleTurn,createEncounter}=await combat;
   const shield={id:"s",gearId:"drake-scale",level:0,abilities:[{id:"maxHp",value:12},{id:"maxHpPercent",value:9}]};
