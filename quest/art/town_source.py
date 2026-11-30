@@ -257,6 +257,31 @@ def cottage():
     barrel(1.28,-.65,.8)
 
 
+def guild_hall():
+    # A teal guild pennant and a brass compass distinguish the hall from the inn.
+    box("Stone foundation",0,.05,.15,3.19,2.05,.30,"#a39c85")
+    box("Guildhall plaster",0,.06,.99,3.04,1.89,1.63,"#efce98")
+    for x in (-1.43,-.48,.48,1.43):
+        box("Oak frame",x,-.91,.98,.14,.16,1.62,DEEP_WOOD)
+    for z in (.26,1.67):
+        box("Facade rail",0,-.93,z,3.06,.17,.13,WARM_WOOD)
+    for side in (-1,1):
+        beam("Diagonal timber",(side*.54,-.965,.32),(side*1.38,-.965,1.52),.066,WARM_WOOD)
+    door(0,-.98,1.26)
+    window(-.98,-1.00,.94,.54)
+    box("Banner staff",.94,-1.03,1.55,1.00,.12,.08,GOLD)
+    pennant=[(-.35,0),(-.35,-.65),(0,-.90),(.35,-.65),(.35,0)]
+    plank_face("Guild pennant",.94,-1.10,1.51,pennant,.06,"#255950")
+    star=[(0,.25),(.065,.055),(.245,0),(.065,-.055),(0,-.25),(-.065,-.055),(-.245,0),(-.065,.055)]
+    plank_face("Compass rose",.94,-1.16,1.14,star,.03,"#eec779")
+    box("Entrance stair",0,-1.20,.065,1.07,.44,.13,"#c8b79b")
+    roof=["#335951","#44756a","#538579","#41695e","#679081","#81a397"]
+    shingled_roof(0,.07,1.82,3.58,2.38,1.04,roof,rows=5,cols=9)
+    box("Gable mast",.95,.09,3.12,.080,.08,.86,DEEP_WOOD)
+    plank_face("Swallowtail flag",.95,.09,3.50,
+               [(0,0),(.81,-.045),(.53,-.22),(.76,-.38),(0,-.34)],.045,"#c4954d")
+
+
 def item_shop():
     box("Mossy foundation",0,0,.12,3.05,1.85,.24,"#a6a18a")
     box("Cream plaster",0,.05,.88,2.95,1.72,1.38,"#efd8a5")
@@ -775,7 +800,7 @@ models = [
         ("tree-autumn",49,64,lambda: seasonal_crown("maple")),
         ("tree-autumn-gold",49,64,lambda: seasonal_crown("gold")),
         ("tree-winter",49,64,lambda: spreading_boughs(snow=True)),
-        ("pine-winter",49,64,lambda: pine(snow=True))]
+        ("pine-winter",49,64,lambda: pine(snow=True)),("guild",101,94,guild_hall)]
 for index,(name,width,height,builder) in enumerate(models):
     collection=bpy.data.collections.new(name.title())
     scene.collection.children.link(collection)

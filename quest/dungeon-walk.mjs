@@ -1,4 +1,4 @@
-import {step} from './game-core.mjs?v=cavern-ruins-v2';
+import {step} from './game-core.mjs?v=guild-v1';
 
 const maxSteps=5;
 const idleMs=450;

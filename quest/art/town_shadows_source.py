@@ -24,7 +24,7 @@ PERIODS = ("morning", "day", "night")
 # by the maximum shadow opacity. The light points the same way on mirrored art.
 SUN = {"morning": (-.90, .34, 48), "day": (.38, .14, 40)}
 MODELS = ("smithy", "cottage", "item-shop", "gate", "ranch-gate", "fountain", "cart",
-          "tree", "tree-spring", "tree-autumn", "tree-autumn-gold", "tree-winter", "pine", "pine-winter")
+          "tree", "tree-spring", "tree-autumn", "tree-autumn-gold", "tree-winter", "pine", "pine-winter","guild")
 
 
 def geometry(collection):

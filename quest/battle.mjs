@@ -1,4 +1,4 @@
-import {canUseQuestItem,maxHp} from './game-core.mjs?v=cavern-ruins-v2';
+import {canUseQuestItem,maxHp} from './game-core.mjs?v=guild-v1';
 import {GEAR_CATALOG,abilityText} from './gear-catalog.mjs?v=shield-hp-v1';
 import {createBattleEffects} from './battle-effects.mjs?v=dungeon-sfx-v1';
 

@@ -1,0 +1,132 @@
+import {formatAnjuPay} from '../anju-pay-format.mjs';
+import {gearCard} from './forge.mjs?v=guild-v1';
+
+const $=id=>document.getElementById(id);
+const quests={
+  fishing:{name:'川の釣り依頼',image:'fishing/goby',goal:n=>'魚を'+n+'匹釣る',unit:'匹',supply:'餌'},
+  dungeon:{name:'洞窟の討伐依頼',image:'bestiary/gel',goal:n=>'魔物に'+n+'回勝利する',unit:'勝',supply:'薬草'},
+};
+
+export function createGuild({trade,redraw,refresh}) {
+  const dialog=$('guild-dialog');
+  const tabs=[...dialog.querySelectorAll('[data-guild-tab]')];
+  const cards={};
+  let tab='daily',view=null,quote=null,deadline=null,timer;
+
+  for(const [id,def] of Object.entries(quests)) {
+    const row=document.createElement('article');
+    row.className='guild-quest';row.dataset.quest=id;
+    row.innerHTML='<div class="guild-job-head"><img width="44" height="40" alt="" loading="lazy"><div><h3></h3><p data-goal></p></div></div><div class="guild-job-progress"><progress></progress><span data-progress></span></div><p data-budget></p><small data-terms></small><button type="button" class="item-button" data-claim disabled></button>';
+    row.querySelector('img').src='./assets/'+def.image+'.png';
+    row.querySelector('h3').textContent=def.name;
+    row.querySelector('progress').setAttribute('aria-label',def.name+'の達成度');
+    row.querySelector('[data-claim]').addEventListener('click',()=>{
+      const day=view?.guildDaily,q=day?.quests[id];
+      if(q)trade({action:'claimDaily',quest:id,day:day.day,expectedReward:q.payable});
+    });
+    $('guild-quests').append(row);cards[id]=row;
+  }
+  for(const button of tabs)button.addEventListener('click',()=>{
+    tab=button.dataset.guildTab;quote=null;redraw();
+  });
+  $('guild-get-bait').addEventListener('click',()=>{
+    if(view?.guildDaily)trade({action:'guildBait',day:view.guildDaily.day});
+  });
+  $('guild-expand').addEventListener('click',()=>{
+    if(view?.guildStorage?.nextCost==null)return;
+    quote={owner:view.ownerUid,cost:view.guildStorage.nextCost};
+    redraw();$('guild-expand-cancel').focus();
+  });
+  $('guild-expand-cancel').addEventListener('click',()=>{quote=null;redraw();$('guild-expand').focus();});
+  $('guild-expand-confirm').addEventListener('click',()=>{
+    if(!quote)return;
+    const expectedCost=quote.cost;quote=null;
+    trade({action:'expandStorage',expectedCost});
+  });
+
+  function scheduleReset() {
+    clearTimeout(timer);
+    if(!dialog.open || document.hidden || deadline===null)return;
+    timer=setTimeout(()=>{
+      deadline=null;
+      if(dialog.open && !document.hidden)void refresh();
+    },Math.max(0,deadline-performance.now()+100));
+  }
+  function receive(snapshot) {
+    const daily=snapshot.guildDaily;
+    deadline=daily?performance.now()+Math.max(0,daily.resetsAt-daily.serverNow):null;
+    scheduleReset();
+  }
+  dialog.addEventListener('close',()=>{clearTimeout(timer);quote=null;});
+  document.addEventListener('visibilitychange',scheduleReset);
+
+  function paintDaily(locked) {
+    const day=view?.guildDaily;
+    $('guild-quests').hidden=!day;
+    const aid=day?.starterBait;
+    const needsBait=view?.balance===0 && view.fishing?.bait===0 && !view.fishing?.fish?.length;
+    $('guild-bait-aid').hidden=!aid || !(aid.available || aid.claimed && needsBait);
+    if(aid) {
+      $('guild-get-bait').textContent=aid.claimed?'本日分は配布済み':'餌を'+aid.quantity+'個受け取る';
+      $('guild-get-bait').disabled=locked || !aid.available;
+    }
+    if(!day)return;
+    for(const [id,def] of Object.entries(quests)) {
+      const row=cards[id],q=day.quests[id];
+      const ready=q.progress>=q.target;
+      row.querySelector('[data-goal]').textContent=def.goal(q.target);
+      const meter=row.querySelector('progress');
+      meter.max=q.target;meter.value=q.progress;
+      row.querySelector('[data-progress]').textContent=q.progress+' / '+q.target+' '+def.unit;
+      row.querySelector('[data-budget]').textContent='今日の'+def.supply+'代を最大'+formatAnjuPay(q.reward)+'まで補助';
+      const label=q.claimed?'本日分は受取済み':q.payable>0?formatAnjuPay(q.payable)+'を受け取る':'購入費の記録待ち';
+      const button=row.querySelector('[data-claim]');
+      button.textContent=label;button.setAttribute('aria-label',def.name+'　'+label);
+      button.disabled=locked || q.claimed || !ready || q.payable<=0;
+      row.dataset.complete=String(q.claimed);
+      row.querySelector('[data-terms]').textContent=q.claimed?'':q.payable===0?'道具屋で'+def.supply+'を買うと、購入費が受取額に反映されます。':
+        ready && q.payable<q.reward?'今日の受け取りは1回です。先に'+def.supply+'を買い足すと受取額が増えます。':'';
+    }
+  }
+
+  function paintStorage(locked) {
+    const storage=view?.guildStorage;
+    const expand=$('guild-expand');
+    const cost=storage?.nextCost;
+    const full=storage && storage.gear.length>=storage.capacity;
+    if(quote && (!storage || quote.owner!==view.ownerUid || quote.cost!==cost))quote=null;
+    $('guild-capacity').textContent=storage?storage.gear.length+' / '+storage.capacity+' 枠':'—';
+    const max=storage && cost==null;
+    expand.textContent=max?'最大の'+storage.capacity+'枠です':cost==null?'倉庫を1枠増やす':
+      (storage.capacity+1)+'枠に拡張　'+formatAnjuPay(cost);
+    expand.disabled=locked || cost==null || view.balance<cost;
+    expand.hidden=Boolean(quote);expand.setAttribute('aria-expanded',String(Boolean(quote)));
+    $('guild-expand-review').hidden=!quote;
+    if(quote) {
+      $('guild-expand-question').textContent=formatAnjuPay(cost)+'を支払い、倉庫を'+storage.capacity+'枠から'+(storage.capacity+1)+'枠に増やしますか？';
+      $('guild-expand-confirm').disabled=expand.disabled;
+    }
+    for(const carried of [false,true]) {
+      const list=$(carried?'guild-carried':'guild-stored'),rows=[];
+      const items=storage?(carried?view.gear:storage.gear):[];
+      for(const item of items) {
+        const equipped=carried && (view.equipped.weapon===item.id || view.equipped.shield===item.id);
+        const label=carried?(full?'倉庫が満杯':equipped?'装備を外して預ける':'預ける'):'引き出す';
+        const action=carried?'depositGear':'withdrawGear';
+        const row=gearCard(item,label,()=>trade({action,itemId:item.id}));
+        row.disabled=locked || Boolean(carried && full);
+        rows.push(row);
+      }
+      if(rows.length)list.replaceChildren(...rows);
+      else list.textContent=!storage?'装備を確認中…':carried?'持ち歩いている装備はありません。':'倉庫は空です。';
+    }
+  }
+  function render(snapshot,locked) {
+    view=snapshot;
+    $('guild-daily').hidden=tab!=='daily';$('guild-storage').hidden=tab!=='storage';
+    for(const b of tabs)b.setAttribute('aria-pressed',String(b.dataset.guildTab===tab));
+    if(tab==='daily')paintDaily(locked);
+    else paintStorage(locked);
+  }
+  return {open(){tab='daily';quote=null;},receive,render};
+}

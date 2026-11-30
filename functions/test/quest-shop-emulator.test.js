@@ -66,6 +66,70 @@ async function createGuest(t,opening) {
   return {act,uid,inventory,wallet,legacy};
 }
 
+test("guild warehouse transfers and paid expansion commit once under concurrent requests",emulatorOnly,async t=>{
+  const {act,inventory}=await createGuest(t,1499);
+  const order=(action,data={})=>({action,requestId:randomUUID(),...data});
+  const rejected={code:"FAILED_PRECONDITION"};
+  const first=await act({action:"guild"});
+  assert.deepEqual(first.guildStorage,{capacity:2,maxCapacity:30,nextCost:500,gear:[]});
+  const {weapon,shield}=first.equipped;
+  const deposit=order("depositGear",{itemId:weapon});
+  const copies=await Promise.all([act(deposit),act(deposit)]);
+  assert.deepEqual(copies.map(v=>v.replayed).sort(),[false,true]);
+  await act(order("depositGear",{itemId:shield}));
+  const duplicate=await act(deposit);
+  assert.deepEqual(duplicate.guildStorage.gear.map(g=>g.id),[weapon,shield]);
+  assert.deepEqual(duplicate.gear,[]);
+  assert.deepEqual(duplicate.equipped,{weapon:null,shield:null});
+  assert.equal(duplicate.balance,1499);
+
+  const expand=order("expandStorage",{expectedCost:500});
+  const expansions=await Promise.allSettled([act(expand),act(order("expandStorage",{expectedCost:500}))]);
+  assert.equal(expansions.filter(x=>x.status==="fulfilled").length,1);
+  assert.ok(expansions.some(x=>x.reason?.code===rejected.code));
+  const latest=await act({action:"guild"});
+  assert.equal(latest.balance,999);
+  assert.equal(latest.guildStorage.capacity,3);
+  assert.equal(latest.guildStorage.nextCost,1000);
+  await assert.rejects(act(order("expandStorage",{expectedCost:1000})),rejected);
+  const history=await act({action:"get_anju_pay_wallet"},true,"economyAction");
+  const charges=history.entries.filter(row=>row.kind==="quest_storage_expansion");
+  assert.equal(charges.length,1);
+  assert.equal(charges[0].delta,-500);
+  assert.equal(charges[0].balanceAfter,999);
+
+  const back=order("withdrawGear",{itemId:weapon});
+  await act(back);
+  const replay=await act(back);
+  assert.ok(replay.replayed);
+  assert.equal(replay.gear.filter(item=>item.id===weapon).length,1);
+  assert.deepEqual(replay.guildStorage.gear.map(g=>g.id),[shield]);
+  await assert.rejects(act(order("withdrawGear",{itemId:weapon})),rejected);
+  assert.equal((await act({action:"state"})).guildStorage,undefined);
+  await act(order("depositGear",{itemId:weapon}));
+  for(const slot of ["weapon","shield"]) {
+    const bought=await act(order("buyGear",{slot,gear:"iron"}));
+    const item=bought.gear.find(g=>g.gearId===(slot==="weapon"?"iron-sword":"iron-shield"));
+    await act(order("equipGear",{itemId:item.id}));
+  }
+  const expedition=await act(order("startRun"));
+  assert.ok(expedition.run);
+  await assert.rejects(act(order("withdrawGear",{itemId:shield})),rejected);
+  const {createEncounter}=await import("../quest-engine/dungeon-battle.mjs");
+  await seedRunSnapshot(inventory,{...expedition.run.snapshot,hp:1,battle:createEncounter(100,()=>0)});
+  const wiped=await act(order("runTurn",{runId:expedition.run.id,revision:0,command:{type:"battle",action:"guard"}}));
+  assert.equal(wiped.lastOutcome.kind,"lost");assert.equal(wiped.lastOutcome.count,2);
+  assert.deepEqual(wiped.gear,[]);
+  const preserved=await act({action:"guild"});
+  assert.equal(preserved.guildStorage.capacity,3);
+  assert.deepEqual(preserved.guildStorage.gear.map(item=>item.id).sort(),[weapon,shield].sort());
+  for(const itemId of [weapon,shield]) {
+    await act(order("withdrawGear",{itemId}));
+    await act(order("equipGear",{itemId}));
+  }
+  assert.ok((await act(order("startRun"))).run);
+});
+
 async function catchOne(act) {
   const {fishing:{cast}}=await act({action:"castLine",requestId:randomUUID()});
   const pull={action:"reelLine",requestId:randomUUID(),castId:cast.id,direction:cast.direction==="left"?"right":"left"};
@@ -142,6 +206,9 @@ test("bait, timed fishing, durable records and one fish sale share the real acco
   const catches=await Promise.all([act(pull),act(pull)]);
   assert.ok(catches.every(v=>v.fishing.xp===1 && v.fishing.fish.length===1 && !v.fishing.cast));
   const fish=catches[0].event.fish;
+  const {guildDaily}=await act({action:"guild"});
+  assert.equal(guildDaily.quests.fishing.progress,1);
+  assert.equal(guildDaily.quests.fishing.spent,5);
   assert.equal(fish.price,1);
   const journal={[fish.speciesId]:{count:1,maxLengthMm:fish.lengthMm}};
   for(const view of catches) {
@@ -648,6 +715,7 @@ test("battle victories persist once, safe returns unlock departure floors and de
   view=await act(request("use",{...current(),item:"scroll"}));
   assert.equal(view.lastOutcome.kind,"safe");
   assert.deepEqual(view.adventure,{xp:earned,checkpointFloor:10,startedAt,hp:7});
+  assert.equal((await act({action:"guild"})).guildDaily.quests.dungeon.progress,1);
   view=await act(request("startRun",{floor:10}));
   assert.equal(view.run.snapshot.floor,10);
   assert.equal(view.run.snapshot.xp,earned);
@@ -936,4 +1004,67 @@ test("the smith buys on day one, enforces the daily ordinary budget and pays dee
     assert.equal(row.details.questGearName,design.name);
     assert.equal(row.details.questGearRank,design.rank);
   }
+});
+
+test("guild daily claims settle once across concurrent reports, survive replay and never pay more than actual purchases",emulatorOnly,async t=>{
+  const {act,inventory,legacy}=await createGuest(t,1000);
+  const order=(action,data={})=>({action,requestId:randomUUID(),...data});
+  const guild=()=>act({action:"guild"});
+  const first=await guild(),day=first.guildDaily.day;
+  assert.equal(first.guildDaily.quests.fishing.progress,0);
+  assert.equal(first.guildDaily.quests.dungeon.spent,0);
+  assert.equal((await act({action:"state"})).guildDaily,undefined);
+  const fishingClaim=order("claimDaily",{quest:"fishing",day,expectedReward:5});
+  await assert.rejects(act({...fishingClaim,progress:100,spent:500}),{code:"FAILED_PRECONDITION"});
+  // Prepare an already-active angler one catch away from completion. The
+  // final catch, expenses, receipts and both AnjuPay payments use the callable.
+  const url=new URL(inventory);url.searchParams.set("updateMask.fieldPaths","guildDaily");
+  const restored={day,starterClaimed:false,
+    fishing:{progress:9,spent:0,claimed:false},dungeon:{progress:3,spent:0,claimed:false}};
+  const seeded=await fetch(url,{method:"PATCH",headers:{...adminHeaders,"Content-Type":"application/json"},
+    body:JSON.stringify({fields:{guildDaily:firestoreValue(restored)}})});
+  assert.ok(seeded.ok);
+  await assert.rejects(act(order("claimDaily",{day,quest:"dungeon",expectedReward:5})),{code:"FAILED_PRECONDITION"});
+  await act(order("buyBait",{quantity:5,expectedCost:5}));await act(order("buy",{item:"herb"}));
+  await catchOne(act);
+  await assert.rejects(act({...fishingClaim,expectedReward:30}),{code:"FAILED_PRECONDITION"});
+  await assert.rejects(act({...fishingClaim,day:"2000-01-01"}),{code:"FAILED_PRECONDITION"});
+  const competing=[fishingClaim,{...fishingClaim,requestId:randomUUID()}];
+  const replies=await Promise.allSettled(competing.map(cmd=>act(cmd)));
+  const winner=replies.findIndex(r=>r.status==="fulfilled");
+  assert.ok(winner>=0 && replies[1-winner].reason?.code==="FAILED_PRECONDITION");
+  assert.equal(replies[winner].value.balance,995);
+  const replay=await act(competing[winner]);
+  assert.ok(replay.replayed);assert.equal(replay.guildDaily.quests.fishing.claimed,true);
+  await act(order("buyBait",{quantity:1,expectedCost:1}));
+  assert.equal((await guild()).guildDaily.quests.fishing.payable,5);
+  const dungeonClaim=order("claimDaily",{day,quest:"dungeon",expectedReward:5});
+  const paid=await act(dungeonClaim);
+  assert.equal(paid.balance,999);
+  assert.equal(paid.guildDaily.quests.dungeon.claimed,true);
+  assert.equal((await (await fetch(legacy,{headers:adminHeaders})).json()).points,999);
+  const wallet=await act({action:"get_anju_pay_wallet"},true,"economyAction");
+  assert.deepEqual(wallet.entries.filter(e=>e.kind.startsWith("quest_daily_")).map(e=>[e.kind,e.delta]).sort(),
+    [["quest_daily_dungeon",5],["quest_daily_fishing",5]]);
+  await act(order("startRun"));
+  const away=await guild();
+  assert.ok(away.run);assert.equal(away.guildDaily,undefined);assert.equal(away.guildStorage,undefined);
+  await assert.rejects(act({...dungeonClaim,requestId:randomUUID()}),{code:"FAILED_PRECONDITION"});
+});
+
+test("the guild can restart fishing at zero Pay, with one supply per day and no reimbursement for the grant",emulatorOnly,async t=>{
+  const {act,inventory}=await createGuest(t,0);
+  const {guildDaily}=await act({action:"guild"});
+  const order={action:"guildBait",day:guildDaily.day,requestId:randomUUID()};
+  await assert.rejects(act(order),{code:"FAILED_PRECONDITION"}); // Initial three bait remain.
+  const url=new URL(inventory);url.searchParams.set("updateMask.fieldPaths","fishing.bait");
+  const empty=await fetch(url,{method:"PATCH",headers:{...adminHeaders,"Content-Type":"application/json"},
+    body:JSON.stringify({fields:{fishing:firestoreValue({bait:0})}})});
+  assert.ok(empty.ok);
+  assert.equal((await act({action:"guild"})).guildDaily.starterBait.available,true);
+  const grants=await Promise.all([act(order),act(order)]);
+  assert.deepEqual(grants.map(v=>v.replayed).sort(),[false,true]);
+  assert.ok(grants.every(v=>v.fishing.bait===3 && v.guildDaily.starterBait.claimed &&
+    v.balance===0 && v.guildDaily.quests.fishing.spent===0));
+  await assert.rejects(act({...order,requestId:randomUUID()}),{code:"FAILED_PRECONDITION"});
 });

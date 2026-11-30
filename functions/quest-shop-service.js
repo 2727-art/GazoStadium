@@ -6,6 +6,8 @@ const {createQuestRules, fingerprint} = require("./quest-expedition");
 const {FISHING_ACTIONS,initialFishing,initializeFishingJournal,recordJournalFish,catchMilestone,
   fishingView,expireCast,refundCast} = require("./quest-fishing");
 const {stageQuestRecords,updateQuestZone}=require("./quest-civic");
+const {DAILY_ACTIONS,recordDailyActivity,dailyView}=require("./quest-guild-daily");
+const {STORAGE_ACTIONS,storageView}=require("./quest-guild-storage");
 const ARMORY_CUTOVER = Date.parse("2026-11-29T12:40:00Z");
 const JOURNAL_PAGE_SIZE = 400;
 
@@ -90,11 +92,13 @@ function createQuestShopService({
     const walletDoc=walletRef(uid);
     const questDoc=firestore.collection("questInventories").doc(uid);
     const stateRequest=order.action==="state", journalRequest=order.action==="fishJournal", turn=order.action==="runTurn";
-    const readOnly=stateRequest || journalRequest;
+    const guildRequest=order.action==="guild";
+    const guildResponse=guildRequest || DAILY_ACTIONS.has(order.action) || STORAGE_ACTIONS.has(order.action);
+    const readOnly=stateRequest || journalRequest || guildRequest;
     const receipt=readOnly || turn ? null : questDoc.collection("operations").doc(data.requestId);
     const signature=fingerprint(order);
     const seed=order.action==="startRun"?randomBytes(4).readUInt32LE():0;
-    const usesWallet=["buyGear","buyKit","upgradeGear","upgrade","buy","sellGear","sellFish","buyBait","restInn"].includes(order.action);
+    const usesWallet=["buyGear","buyKit","upgradeGear","upgrade","buy","sellGear","sellFish","buyBait","restInn","expandStorage","claimDaily"].includes(order.action);
     let authCreatedAt;
 
     async function transact(tx) {
@@ -105,9 +109,11 @@ function createQuestShopService({
       const wallet=readWallet(walletSnapshot), raw=questSnapshot.data() || {};
       const migrating=raw.equipmentVersion==null;
       let legacyIron=false;
-      // An old browser can surface its original local save after the account
-      // migrated on another device. The original kit never exists after a wipe.
-      const originalKit=migrating || (!raw.run && Array.isArray(raw.gear) && raw.gear.some(g=>g.id==="first-wood-sword"));
+      // A first sword can now be in storage, even after losing the carried kit.
+      // Keep the historical iron-shield migration available only until the first wipe.
+      const hasFirstSword=items=>Array.isArray(items) && items.some(g=>g.id==="first-wood-sword");
+      const originalKit=migrating || (!raw.originalKitLost && raw.lastOutcome?.kind!=="lost" && !raw.run &&
+        (hasFirstSword(raw.gear) || hasFirstSword(raw.guildStorage?.gear)));
       if (originalKit && stateRequest && data.legacyIron===true && !raw.owned?.shield?.iron) {
         const createdAt=walletSnapshot.createTime.toMillis();
         if (createdAt>0 && createdAt<ARMORY_CUTOVER) legacyIron=true;
@@ -119,17 +125,19 @@ function createQuestShopService({
       // First quest use, including older town visitors, is independent of wallet and account age.
       const initialStartedAt=Math.floor(questSnapshot.createTime?.toMillis() ?? receivedAt);
       const state=engine.load(raw,legacyIron,data.legacyLoadout,initialStartedAt);
+      state.guildDaily=raw.guildDaily;
       state.fishing=raw.fishing ?? initialFishing();
       const initializedJournal=initializeFishingJournal(state.fishing,state.sequence);
       const restoringJournal=journalRequest && Boolean(state.fishing.journalMigration);
       if (restoringJournal) await restoreJournalPage(tx,questDoc,state.fishing);
-      const grantLateLegacy=!migrating && legacyIron && !state.gear.some(g=>g.gearId==="iron-shield");
+      const grantLateLegacy=!migrating && legacyIron && !state.gear.some(g=>g.gearId==="iron-shield") &&
+        !state.guildStorage.gear.some(g=>g.gearId==="iron-shield");
       if (grantLateLegacy) {
         state.gear.push({id:"first-iron-shield",gearId:"iron-shield",level:0});
         state.sequence++;
       }
       const prior=!readOnly && (receiptSnapshot?.data() || (state.lastTurn?.requestId===data.requestId ? state.lastTurn : null));
-      const finishExpired=(stateRequest || order.action==="startRun") && expireCast(state.fishing,receivedAt);
+      const finishExpired=(stateRequest || guildRequest || order.action==="startRun") && expireCast(state.fishing,receivedAt);
       let event=null, balanceChanged=false;
       if (prior) {
         if (prior.fingerprint ? prior.fingerprint!==signature : !engine.matchesLegacy(prior,order)) {
@@ -138,6 +146,7 @@ function createQuestShopService({
         if (prior.sequence===state.sequence || (order.action==="reelLine" && prior.event?.type==="catch")) event=prior.event ?? null;
       } else if (!readOnly) {
         const result=engine.apply(state,order,{requestId:data.requestId,seed,balance:wallet.balance,receivedAt,now:Date.now()});
+        recordDailyActivity(state,order,result,receivedAt);
         event=result.event;
         if (event?.journalMilestone && state.fishing.journalMigration) {
           event.journalMilestone=await reconcileCatchMilestone(tx,questDoc,event);
@@ -160,11 +169,15 @@ function createQuestShopService({
       const records=raw.questRecords || {};
       const recordImproved=floor>(records.floor || 0) || fish && fish.lengthMm>(records.lengthMm || 0);
       const {owned,levels}=engine.projection(state);
-      const fishingChanged=!raw.fishing || initializedJournal || restoringJournal || finishExpired || (!prior && FISHING_ACTIONS.has(order.action));
+      const fishingChanged=!raw.fishing || initializedJournal || restoringJournal || finishExpired ||
+        (!prior && (FISHING_ACTIONS.has(order.action) || order.action==="guildBait"));
       if (migrating || raw.adventure?.startedAt==null || raw.adventure?.hp!==adventure.hp || grantLateLegacy || fishingChanged || recordImproved || (!readOnly && !prior)) {
         const fields={equipmentVersion:1,gear,equipped,inventory,adventure,run,recovery,lastOutcome,sequence,lastTurn,
           owned,levels,updatedAt:Date.now()};
+        if (lastOutcome?.kind==="lost" && !raw.originalKitLost)fields.originalKitLost=true;
         if (fishingChanged)fields.fishing=state.fishing;
+        if (state.guildDaily!==raw.guildDaily)fields.guildDaily=state.guildDaily;
+        if (!prior && STORAGE_ACTIONS.has(order.action))fields.guildStorage=state.guildStorage;
         if (recordImproved) {
           fields.questRecords=stageQuestRecords(tx,firestore,uid,{records,name:raw.questDisplayName,floor,
             fish:fish?{fishName:fish.name,lengthMm:fish.lengthMm}:null,at:Date.now()});
@@ -175,6 +188,10 @@ function createQuestShopService({
       const view={ownerUid:uid,balance:wallet.balance,gear,equipped,inventory,adventure,run,recovery,lastOutcome,
         gearSale:engine.gearSale(state,receivedAt),
         sequence,owned,levels,prices:engine.prices,event,replayed:Boolean(prior),fishing:fishingView(state.fishing,Date.now(),!turn)};
+      if (guildResponse && !run) {
+        view.guildDaily=dailyView(state,wallet.balance,Date.now());
+        view.guildStorage=storageView(state.guildStorage);
+      }
       return {view,balanceChanged};
     }
 

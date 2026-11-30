@@ -35,6 +35,7 @@ export const TOWN_OBJECTS = [
   { id: 'board', kind: 'noticeboard', x: 13.5, y: 6.45 },
   { id: 'ranch', kind: 'ranch-gate', x: 16.5, y: 12.85 },
   ...treeAnchors.map(([x, y], index) => ({ id: `tree-${index}`, kind: 'tree', x, y })),
+  { id: 'guild', kind: 'guild', x: 13.5, y: 3.92 },
 ];
 
 export const TOWN_TARGETS = {
@@ -44,6 +45,7 @@ export const TOWN_TARGETS = {
   gate: { x: 19, y: 8, label: 'ダンジョンに入る' },
   fountain: { x: 11, y: 9, label: '噴水を調べる' },
   board: { x: 13, y: 7, label: '掲示板を読む' },
+  guild: { x: 13, y: 4, label: 'ギルドに入る' },
   ranch: { x: 16, y: 12, label: 'お貢ぎ牧場に入る' },
 };
 
@@ -68,6 +70,7 @@ function townTile(x, y) {
   if (rectangle(x, y, 5, 7, 5, 15) || rectangle(x, y, 19, 8, 19, 10)) return 'path';
   if (rectangle(x, y, 9, 4, 9, 7) || rectangle(x, y, 16, 5, 17, 6)) return 'path';
   if (rectangle(x, y, 14, 6, 17, 6) || rectangle(x, y, 14, 6, 14, 9)) return 'path';
+  if (rectangle(x,y,13,4,13,5) || (x===14 && y===5)) return 'path';
   if (x === TOWN_TARGETS.ranch.x && y >= 10 && y <= TOWN_TARGETS.ranch.y) return 'path';
   return 'grass';
 }
@@ -78,6 +81,7 @@ function solidTownObject(x, y) {
   return treeTrunks.has(y * COLS + x)
     || rectangle(x, y, 4, 4, 7, 6)
     || rectangle(x, y, 8, 2, 10, 3)
+    || rectangle(x, y, 12, 2, 14, 3)
     || rectangle(x, y, 16, 3, 18, 4)
     || rectangle(x, y, 18, 6, 20, 7)
     || (x === 13 && y === 6)
@@ -564,7 +568,7 @@ export function beginExpedition(game,seed,startFloor=1) {
 function perform(game, id, startFloor=1) {
   game.path.length = 0;
   if (id==='fishing') return {type:'fishing'};
-  if (['forge','shop','inn','fountain','board','ranch'].includes(id)) {
+  if (['forge','shop','inn','fountain','board','guild','ranch'].includes(id)) {
     game.player.facing = id==='ranch'?'down':'up';
     return { type: id };
   }
@@ -730,6 +734,7 @@ export function walkTo(game, x, y) {
     if (tileAt(game,x,y)==='water') return walkToWater(game,x,y);
     if (y===TOWN_TARGETS.ranch.y && Math.abs(x-TOWN_TARGETS.ranch.x)<=1) return walkToLandmark(game,'ranch');
     if (rectangle(x,y,8,2,10,3) || (x===TOWN_TARGETS.inn.x && y===TOWN_TARGETS.inn.y)) return walkToLandmark(game,'inn');
+    if (rectangle(x,y,12,2,14,3) || (x===TOWN_TARGETS.guild.x && y===TOWN_TARGETS.guild.y)) return walkToLandmark(game,'guild');
     if (x===13 && (y===5 || y===6 || y===7)) return walkToLandmark(game,'board');
     if (rectangle(x, y, 3, 3, 7, 6) || (x === 5 && y === 7)) return walkToLandmark(game, 'forge');
     if (rectangle(x, y, 16, 3, 18, 4) || (x === 17 && y === 5)) return walkToLandmark(game, 'shop');

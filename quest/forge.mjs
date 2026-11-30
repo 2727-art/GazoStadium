@@ -25,7 +25,7 @@ function stats(item) {
   const label=GEAR_CATALOG[item.gearId].slot==='weapon'?'基礎攻撃力':'基礎守備力';
   return label+' '+gearPower(item.gearId,item.level);
 }
-function gearCard(item,detail,action) {
+export function gearCard(item,detail,action) {
   const def=GEAR_CATALOG[item.gearId], row=document.createElement('button');
   row.type='button';row.className='shield-option collection-gear';row.dataset.gearId=item.gearId;row.dataset.instance=item.id || '';
   row.innerHTML='<span class="shield-icon"><img alt=""></span><span class="gear-info"><span class="gear-line"><b class="gear-rank"></b><strong></strong></span><small></small></span><span class="shield-status"></span>';
@@ -66,7 +66,7 @@ export function renderBagGear(view,locked,trade) {
     row.disabled=locked || Boolean(view.run?.snapshot.battle) || (worn && !removable);
     list.append(row);
   }
-  $('bag-gear-hint').textContent=!view?'装備を確認中…':!gear.length?'所持している装備はありません。':view.run?'ここで持ち替えられます。死亡すると予備を含む全装備を失います。':'所持 '+gear.length+' 点。持ち替えは無料です。';
+  $('bag-gear-hint').textContent=!view?'装備を確認中…':!gear.length?'所持している装備はありません。':view.run?'ここで持ち替えられます。死亡すると持ち歩いている装備をすべて失います。':'所持 '+gear.length+' 点。持ち替えは無料です。';
 }
 export function createForge({redraw,trade}) {
   let slot='shield', selected='', snapshot=null, saleQuote=null;

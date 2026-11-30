@@ -76,6 +76,22 @@ test("the shop building and entrance lead to the shop without crossing the cave 
   assert.equal(arrive(q,game,"gate").type, "enter");
 });
 
+test("the guild north of the noticeboard and the board each have their own reachable entrance", async () => {
+  const q=await core, game=q.createGame();
+  assert.ok(q.TOWN_TARGETS.guild.y<q.TOWN_TARGETS.board.y);
+  for(const [x,y,id] of [[13,3,"guild"],[13,4,"guild"],[13,6,"board"],[13,7,"board"]]) {
+    assert.ok(q.walkTo(game,x,y));
+    let event;
+    while(game.path.length)event=q.tickPath(game);
+    assert.equal(event.type,id);
+    assert.equal(q.getInteraction(game).id,id);
+  }
+  assert.equal(arrive(q,game,"guild").type,"guild");
+  assert.equal(q.isWalkable(game,13,3),false);
+  assert.equal(arrive(q,game,"gate").type,"enter");
+  assert.equal(q.walkToLandmark(game,"guild"),false);
+});
+
 test("the north inn can be reached from its building, town guide, or doorstep", async () => {
   const q=await core, game=q.createGame();
   assert.ok(q.walkTo(game,9,3));
