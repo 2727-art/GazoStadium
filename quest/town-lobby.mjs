@@ -1,11 +1,13 @@
 import {approachPlayer, isWalkable, TOWN_TARGETS} from './game-core.mjs?v=adventure-xp-v2';
 import {createTownStamps} from './town-stamps.mjs?v=town-stamps-v1';
+import {createTownMatchList} from './town-match-list.mjs?v=town-channels-v1';
 import {GEAR_CATALOG} from './gear-catalog.mjs?v=shield-hp-v1';
 
 const $ = id => document.getElementById(id);
 const nameKey='hariai.quest.town-name';
 const handoffKey='hariai.quest.duel-handoff';
 const returnKey='hariai.quest.return-position';
+const returnChannelKey='hariai.quest.return-channel';
 const duelIdPattern=/^[a-f0-9]{32}$/;
 const cleanName=value=>String(value||'').replace(/[\u0000-\u001f\u007f]/g,'').trim().slice(0,16);
 function stored(key, tab=false) {
@@ -43,11 +45,16 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
   const peerButtons=new Map();
   const talk=$('town-talk'), nameDialog=$('town-name-dialog');
   const stamps=createTownStamps({openDialog,loadOwned:()=>network.loadOwnedStamps(),sendStamp:id=>network.sendStamp(id)});
+  const matchList=createTownMatchList({canInvite,invite:id=>void perform(c=>c.invite(id,'seeking'))});
+  const channelLabels=[...document.querySelectorAll('[data-town-channel]')];
+  let channelNumber=0,channelText='';
   const startURL=new URL(location.href);
   // Use the isolated demo backend when opening the local prototype directly.
   if(['localhost','127.0.0.1'].includes(startURL.hostname)) startURL.searchParams.set('firebaseEmulators','');
   const returned=startURL.searchParams.get('questReturned');
   const returnedFromRanch=startURL.searchParams.get('fromRanch')==='1';
+  let returning=duelIdPattern.test(returned || '') || Boolean(stored(returnChannelKey,true));
+  let preferredChannel=Number(stored(returnChannelKey,true)) || undefined;
   if(duelIdPattern.test(returned||'')) {
     store(handoffKey,returned,true);
     try {
@@ -67,6 +74,28 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
     document.querySelector('.back').href=stadium.href;
   }
   function self() {return {name,x:game.player.x,y:game.player.y,facing:game.player.facing,...equipment(),avatar:game.avatar};}
+  function rememberReturn() {
+    returning=true;
+    preferredChannel=channelNumber || preferredChannel;
+    store(returnChannelKey,String(preferredChannel || 'auto'),true);
+  }
+  function showChannel(info) {
+    if(info) {
+      channelNumber=info.channel;
+      if(returning && !leaving) {
+        returning=false;preferredChannel=undefined;
+        store(returnChannelKey,'',true);
+      }
+    }
+    const text=info?'Ch.'+info.channel+'　'+info.channelSize+'/'+info.capacity+'人':'';
+    if(text===channelText)return;
+    channelText=text;
+    for(const label of channelLabels) {
+      label.hidden=!info;
+      label.textContent=text;
+      if(info)label.setAttribute('aria-label','現在地 チャンネル'+info.channel+' 定員'+info.capacity+'人中'+info.channelSize+'人');
+    }
+  }
   function canInvite() {return game.zone==='town' && network && status==='online' && !activeInvite(invite) && !sending;}
   function nearby() {
     if(game.zone!=='town' || !canInvite()) return null;
@@ -96,7 +125,7 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
     stamps.setAvailable(game.zone==='town',online && Boolean(network));
     $('town-self-name').textContent=name;
     $('town-count').textContent=online?'オンライン':status==='connecting'?'接続中':'オフライン';
-    $('town-status').textContent=online?(peers.size?'相手を選んで話しかける':'ほかの冒険者が来るのを待っています。'):
+    $('town-status').textContent=online?(peers.size?'相手を選んで話しかける':'このチャンネルにはほかの冒険者が見当たりません。全チャンネルの対戦希望者を探せます。'):
       status==='connecting'?'街に接続しています…':'街との通信が切れました。探索は続けられます。';
     $('town-retry').hidden=status!=='offline';
     const list=$('town-peers');
@@ -126,11 +155,13 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
       button.disabled=!canInvite();
       button.dataset.x=peer.x;button.dataset.y=peer.y;
     }
+    matchList(online && running?network:null);
     paintOffer();onChange();
   }
   function handoff() {
     if(leaving || invite?.state!=='accepted' || !duelIdPattern.test(invite.id)) return;
     leaving=true;
+    rememberReturn();
     store(handoffKey,invite.id,true);
     store(returnKey,JSON.stringify({id:invite.id,x:game.player.x,y:game.player.y}),true);
     const url=new URL('../',location.href);
@@ -202,9 +233,10 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
     const token=++generation;
     joining=true;status='connecting';paintRoster();
     try {
-      const {connectTownLobby}=await import('./lobby-network.mjs?v=gear-appearance-v1');
+      const {connectTownLobby}=await import('./lobby-network.mjs?v=town-channels-v1');
       if(token!==generation)return;
-      const connection=await connectTownLobby({self:self(),resumeDuelId:stored(handoffKey,true),
+      const connection=await connectTownLobby({self:self(),resumeDuelId:stored(handoffKey,true),returning,preferredChannel,
+        onChannel:info=>{if(token===generation)showChannel(info);},
         onPeers:items=>{
           if(token!==generation)return;
           const old=peers;
@@ -253,13 +285,13 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
     generation++;joining=false;clearTimeout(retryTimer);
     const old=network;network=null;lastSent='';
     if(old)void Promise.resolve(old.close()).catch(()=>{});
-    invite=null;sending=false;losePeers();
+    invite=null;sending=false;losePeers();showChannel(null);matchList(null);
   }
   function syncZone() {
     const inTown=game.zone==='town';
     stamps.setAvailable(inTown,inTown && status==='online' && Boolean(network));
     $('town-panel').hidden=!inTown;
-    if(!inTown) {if(running)leave();running=false;return;}
+    if(!inTown) {rememberReturn();if(running)leave();running=false;return;}
     if(!running) {running=true;void join();}
   }
   async function perform(operation) {

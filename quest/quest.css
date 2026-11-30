@@ -128,6 +128,16 @@ kbd { min-width: 19px; min-height: 19px; display: inline-grid; place-content: ce
 .town-self button { flex:none; color:#e5d4ac; }
 #town-status { margin:10px 0 0; color:var(--muted); font-size:12px; line-height:1.6; }
 #town-peers { max-height:150px; overflow:auto; }
+#town-match-list { margin-top:12px; border-top:1px solid var(--line); padding-top:7px; color:var(--cream); font-size:13px; }
+#town-match-list summary { padding:5px 0; color:var(--gold); font-weight:700; cursor:pointer; }
+#town-match-list p { margin:6px 0; line-height:1.5; }
+#town-seek-status { color:var(--muted); }
+#town-seeking,#town-seekers button { padding:6px 9px; border:1px solid #647d76; border-radius:3px; background:#293b3d; color:var(--cream); }
+#town-seeking[aria-pressed=true] { border-color:var(--mint); color:var(--mint); }
+#town-seekers { list-style:none; padding:0; margin:0; max-height:190px; overflow:auto; }
+#town-seekers li { padding:6px 0; border-top:1px solid var(--line); display:flex; align-items:center; gap:7px; }
+#town-seekers li span { flex:1; overflow-wrap:anywhere; }
+#town-seekers small { display:block; color:var(--mint); }
 .town-peer { width:100%; padding:5px 8px; margin-top:5px; color:var(--cream); background:#293b3d; border:1px solid #49615d; border-radius:3px; text-align:left; }
 .town-peer:hover,.town-actions button:hover,.town-self button:hover { background:#3c514e; }
 .town-peer canvas { width:28px; height:29px; }.town-peer span { flex:1; font-size:13px; overflow-wrap:anywhere; }
@@ -199,6 +209,8 @@ dialog::backdrop { background: #101823ae; }
 .gear-loadout { min-width:0; }.gear-loadout strong { overflow-wrap:anywhere; }
 .population { position:sticky; top:0; z-index:3; display:flex; justify-content:flex-end; gap:16px; width:fit-content; margin:0 0 8px auto; border:1px solid var(--line); border-radius:3px; padding:5px 10px; background:#1c2936; color:#dce4d9; font-size:12px; font-variant-numeric:tabular-nums; }
 .population b { color:var(--mint); }
+.population { max-width:100%; flex-wrap:wrap; gap:3px 12px; }
+[data-town-channel] { color:var(--gold); white-space:nowrap; }
 dialog .population { top:0; margin:5px 0 9px; font-size:11px; padding:3px 7px; }
 #fishing-dialog { width:min(430px,94vw); scroll-padding-top:34px; }
 .river-scene { position:relative; overflow:hidden; margin:10px 0 0; aspect-ratio:320/104; border:1px solid #71908e; background:#295760 url('./assets/fishing/river.png') center / cover; image-rendering:pixelated; }

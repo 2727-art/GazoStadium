@@ -1,6 +1,7 @@
 "use strict";
 
 const {createHash}=require("node:crypto");
+const {createQuestChannels}=require("./quest-channels");
 const LEASE_MS=90000;
 const boardNames={fish:"questFishRecords",dungeon:"questDungeonRecords"};
 const cleanName=name=>String(name || "旅人").replace(/[\u0000-\u001f\u007f]/g,"").trim().slice(0,16) || "旅人";
@@ -47,9 +48,10 @@ function setLeaseZone(ref,actor,zone,sequence) {
 async function updateQuestZone(realtime,uid,zone,sequence) {
   const actor=actorKey(uid);
   const active=realtime.ref("questTown/occupancy");
-  const [leases,previousTown]=await Promise.all([
+  const [leases,previousTown,releasedChannel]=await Promise.all([
     active.orderByChild("actor").equalTo(actor).get(),
     zone==="dungeon"?realtime.ref("questTown/sessions").orderByChild("uid").equalTo(uid).get():null,
+    zone==="dungeon"?createQuestChannels({realtime}).releaseForDungeon(uid,sequence):null,
   ]);
   const updates=[];
   leases.forEach(row=>{updates.push(setLeaseZone(row.ref,actor,zone,sequence));});
@@ -60,6 +62,10 @@ async function updateQuestZone(realtime,uid,zone,sequence) {
     }));
   });
   await Promise.all(updates);
+  if(releasedChannel) await realtime.ref("questTown/channelSignals/"+releasedChannel).set(Date.now());
+  if(Object.values(previousTown?.val() || {}).some(row=>row.seeking)) {
+    await realtime.ref("questTown/seekerSignal").set(Date.now());
+  }
 }
 
 async function registerAttendance({realtime,firestore,HttpsError,now},uid,sid) {

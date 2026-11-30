@@ -337,5 +337,5 @@ async function run() {
     if (players.some(player=>player.errors.length)) process.exitCode=1;
   }
 }
-module.exports={openPlayer,probeSdk,origin};
+module.exports={openPlayer,probeSdk,setupMatch,finishMatch,origin};
 if(require.main===module) run().then(()=>process.exit(process.exitCode || 0),error=>{console.error(error);process.exit(1);});
