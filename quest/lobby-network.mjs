@@ -1,5 +1,5 @@
-import {createWalkSender} from './walk-sender.mjs?v=town-walk-v1';
-import {onDisconnect, onValue, ref, remove, serverTimestamp, set, update as updateDatabase}
+import {createAudienceWalkSender} from './walk-sender.mjs?v=town-solo-v1';
+import {onDisconnect, onValue, ref, remove, serverTimestamp, update as updateDatabase}
   from "../assets/firebase/firebase-database-W4EXZUO6.js";
 import {httpsCallable} from "../assets/firebase/firebase-functions-TFNFZUKR.js";
 import {database, functions} from "../firebase-services.js?v=app-check-v3-remove-royale-v1-retire-team-v1-ai-text-training-v1-roulette-training-v1-lazy-loading-v1-mobile-loading-v1";
@@ -33,6 +33,7 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
   let requestId="", requestStop=null, currentInvite=null, disconnectJob=null;
   let channel=0, seat=null, seatJob=null, stopChannel=null, notifySeekers=null;
   let lastRenewal=0,renewing=false,walkSender=null,walkSequence=0;
+  let legacyNotice=null,legacyRetry;
   const emitPeers=()=>{if(!closed)onPeers([...visitors.values()]);};
   const requireOwner=()=>{
     if(closed || assertHariaiUser().uid!==uid) throw new Error("街への接続が変わりました。");
@@ -52,6 +53,7 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
     }
   }
   function resetWalk() {
+    setLegacyObservers(false);
     walkSender?.close();walkSender=null;
   }
   async function flushWalk() {
@@ -59,6 +61,23 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
     if(!ready || !walkSender)throw new Error('街への接続を確認してください。');
     await walkSender.flush();
     if(closed || !ready || expected!==generation)throw new Error('街への接続が変わりました。');
+  }
+  function setLegacyObservers(enabled) {
+    if(!enabled) {
+      clearTimeout(legacyRetry);legacyNotice=null;return;
+    }
+    if(legacyNotice)return;
+    const notice={};
+    legacyNotice=notice;
+    async function notify() {
+      try {
+        await flushWalk();
+        if(legacyNotice===notice)await call({action:"poseReady",sid});
+      } catch {
+        if(legacyNotice===notice)legacyRetry=setTimeout(notify,3000);
+      }
+    }
+    void notify();
   }
   async function keepAlive() {
     if(!ready || closed || renewing) return;
@@ -109,12 +128,24 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
     const gone=()=>{
       if(closed || watchers.get(id)!==stop) return;
       forgetPeer(id);pendingGone(id);
+      if(!watchers.size) {
+        walkSender?.setAudience(false);
+        setLegacyObservers(false);
+      }
     };
     watchers.set(id,stop);
     stopPresence=onValue(town("sessions/"+id+"/presence"),snapshot=>{
       const row=snapshot.val();
       if(closed || watchers.get(id)!==stop) return;
       if(!row || row.at<clock()+serverOffset-90000) {gone();return;}
+      if(row.sharing===false) {
+        // The listener stays attached so even a stationary neighbor becomes
+        // visible as soon as their current tile has been published.
+        if(visitors.delete(id)) {
+          stopStamp?.();stopStamp=null;onStamp(id,null,0);emitPeers();
+        }
+        return;
+      }
       visitors.set(id,{id,name:row.name,x:row.x,y:row.y,facing:row.facing,walk:row.walk,shield:row.shield,weapon:row.weapon || 'wood',
         shieldLevel:gearLevel(row.shield,row.shieldLevel),weaponLevel:gearLevel(row.weapon,row.weaponLevel),
         fishing:row.fishing===true,avatar:avatarKind(row.avatar)});emitPeers();
@@ -135,13 +166,14 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
     rosterBusy=true;
     const expected=generation;
     try {
-      let after="";
+      let after="",hasLegacyObservers=false;
       const people=new Map();
       do {
-        const page=await call({action:"roster",sid,after});
+        const page=await call({action:"roster",sid,after,soloWalk:true});
         if(closed || !ready || expected!==generation) return;
         if(page.channel!==channel){rejoin();return;}
         if(!after)onChannel(page);
+        if(page.hasLegacyObservers)hasLegacyObservers=true;
         for(const peer of page.peers) {
           if(!people.has(peer.actor) || people.get(peer.actor).at<peer.at) people.set(peer.actor,peer);
         }
@@ -152,6 +184,8 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
         if(!active.has(id)) {forgetPeer(id);pendingGone(id);}
       }
       active.forEach(watchPeer);
+      walkSender?.setAudience(watchers.size>0);
+      setLegacyObservers(watchers.size>0 && hasLegacyObservers);
     } catch(error) {
       if(expected!==generation)return;
       if(error?.code==='functions/failed-precondition' || error?.code==='functions/not-found') {
@@ -208,7 +242,8 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
   async function enter(expected) {
     try {
       const choice=channel || preferredChannel;
-      const result=await call({action:"join",sid,...local,returning,
+      const admitted={...local};
+      const result=await call({action:"join",sid,...admitted,returning,soloWalk:true,
         ...(choice?{preferredChannel:choice}:{})});
       const claimed=town('channelSeats/ch'+result.channel+'/'+uid+'/'+sid);
       if(closed) {await removeClaim(claimed);return;}
@@ -220,8 +255,7 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
       if(expected!==generation || !connected) return;
       disconnectJob=job;seatJob=claimJob;returning=false;
       lastRenewal=clock();lastWrite=lastRenewal;ready=true;
-      const initial={...local};
-      walkSender=createWalkSender(initial,{
+      walkSender=createAudienceWalkSender(admitted,{
         nextSequence:()=>++walkSequence,
         async write(patch) {
           requireOwner();
@@ -230,9 +264,9 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
         },
         onError:()=>{if(expected===generation)rejoin();},
       });
-      // A fresh or restored session starts at the actual tile, with no replay.
-      await set(position,{...initial,at:serverTimestamp()});
-      if(closed || expected!==generation) return;
+      // Join already stored the dormant presence. Keep any movement during
+      // admission local and publish only cosmetics until a neighbor appears.
+      walkSender.update(local);
       onChannel(result);
       stopChannel?.();
       stopChannel=onValue(town('channelSignals/'+channel),scheduleRoster);

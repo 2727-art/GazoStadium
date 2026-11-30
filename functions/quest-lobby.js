@@ -116,8 +116,11 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
     if (!seats.every(Boolean)) fail("failed-precondition","相手はすでに街を離れています。");
     if (remote && !b.seeking) fail("failed-precondition","相手は対戦希望を取り下げました。");
     if (!remote && a.channel!==b.channel) fail("failed-precondition","同じチャンネルの相手に話しかけてください。");
-    if (!remote && requireNearby && Math.abs(a.presence.x-b.presence.x)+Math.abs(a.presence.y-b.presence.y)>2) {
-      fail("failed-precondition", "相手の近くまで歩いてから話しかけてください。");
+    if (!remote && requireNearby) {
+      if (a.presence.sharing===false || b.presence.sharing===false) fail("failed-precondition","街の位置を同期しています。");
+      if (Math.abs(a.presence.x-b.presence.x)+Math.abs(a.presence.y-b.presence.y)>2) {
+        fail("failed-precondition", "相手の近くまで歩いてから話しかけてください。");
+      }
     }
   }
   async function join(uid, data) {
@@ -150,6 +153,7 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
     const presence = {name, x:data.x,y:data.y, fishing:data.fishing===true,
       facing:["up","down","left","right"].includes(data.facing) ? data.facing : "down",
       shield:appearance("shield"),weapon:appearance("weapon"),shieldLevel,weaponLevel,avatar,at:now()};
+    if (data.soloWalk===true) presence.sharing=false;
     const previous=(await session(sid).get()).val();
     if (previous && previous.uid!==uid) fail("already-exists","街への接続をやり直してください。");
     const resume=live(previous) && previous.channel && await channels.isMember(uid,sid,previous.channel);
@@ -197,20 +201,30 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
         reads.push(id===sid ? {id,owner,row:own} : session(id).get().then(snapshot=>({id,owner,row:snapshot.val()})));
       }
     }
-    const newest=new Map(),activeSessions=new Map();
+    const newest=new Map(),activeSessions=new Map(),legacyOwners=new Set();
     for (const {id,owner,row} of await Promise.all(reads)) {
       if (!live(row) || row.uid!==owner || row.channel!==own.channel) continue;
       activeSessions.set(id,owner);
+      if (row.presence.sharing===undefined) legacyOwners.add(owner);
       if ((newest.get(owner)?.at ?? -1)<row.presence.at)
-        newest.set(owner,{id,uid:owner,at:row.presence.at,viewers:row.viewers});
+        newest.set(owner,{id,uid:owner,at:row.presence.at,sharing:row.presence.sharing,viewers:row.viewers});
     }
     const peers=await playerSafety.filterVisible(uid,[...newest.values()].filter(p=>p.uid!==uid),p=>p.uid);
-    await Promise.all(peers.map(async peer=>{
+    const soloWalk=data.soloWalk===true;
+    const listed=await Promise.all(peers.map(async peer=>{
       const pair=playerSafety.pairIdFor(uid,peer.uid);
       const granted=peer.viewers?.[uid];
-      if (granted?.sessionBound && activeSessions.get(granted.sid)===uid) return;
-      await session(peer.id).transaction(current=>{
+      if ((soloWalk || peer.sharing!==false) && granted?.sessionBound && activeSessions.get(granted.sid)===uid) return peer;
+      const noticeId=crypto.randomBytes(8).toString("hex");
+      const result=await session(peer.id).transaction(current=>{
         if (!live(current) || current.uid!==peer.uid || current.channel!==own.channel) return current;
+        // A legacy browser draws every returned pose. Let other peers appear
+        // immediately, then notify this channel when the dormant peer is ready.
+        if (!soloWalk && current.presence.sharing===false) {
+          // A previous wake may still be finishing. A fresh token keeps that
+          // caller from clearing the notice for this admission.
+          return {...current,legacyPosePending:noticeId};
+        }
         const viewers=Object.fromEntries(Object.entries(current.viewers || {}).filter(([viewer,grant])=>
           grant.until>now() || (grant.sessionBound && activeSessions.get(grant.sid)===viewer)));
         // Rules check both live seats, channel, viewer identity and contact gate
@@ -218,9 +232,23 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
         viewers[uid]={sid,pair,sessionBound:true,until:now()+120000};
         return {...current,viewers};
       });
+      const row=result.snapshot.val();
+      return live(row) && row.uid===peer.uid && row.channel===own.channel && (soloWalk || row.presence.sharing!==false) ? peer : null;
     }));
-    return {peers:peers.map(({id,uid:peerUid,at})=>({id,at,actor:peerKey(sid,peerUid)})),
+    return {peers:listed.filter(Boolean).map(({id,uid:peerUid,at})=>({id,at,actor:peerKey(sid,peerUid)})),
+      ...(soloWalk && peers.some(peer=>legacyOwners.has(peer.uid))?{hasLegacyObservers:true}:{}),
       after:"",channel:own.channel,channelSize:newest.size,capacity:CHANNEL_CAPACITY};
+  }
+  async function poseReady(uid,data) {
+    const sid=validateId(data.sid),own=await requireSession(uid,sid);
+    const notice=own.legacyPosePending;
+    if (notice && own.presence.sharing===true) {
+      // Reusing the same token coalesces retries. Keep it pending if notifying
+      // fails; compare before clearing so a later admission keeps its signal.
+      await town.update({["channelSignals/"+own.channel]:notice,arrival:notice});
+      await session(sid).child("legacyPosePending").transaction(token=>token===notice?null:token);
+    }
+    return {ok:true};
   }
   function peerKey(sid,uid) {
     return crypto.createHash("sha256").update(JSON.stringify([sid,uid])).digest("hex").slice(0,32);
@@ -409,6 +437,7 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
       case "stampList":return stampList(uid,data);
       case "sendStamp":return sendStamp(uid,data);
       case "roster":return roster(uid,data);
+      case "poseReady":return poseReady(uid,data);
       case "invite":return invite(uid,data);
       case "respond":return respond(uid,data);
       case "cancel":return cancel(uid,data.id,data.pendingOnly===true);

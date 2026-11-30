@@ -68,3 +68,43 @@ export function createWalkSender(initial,{write,onError,nextSequence,now=()=>per
   function close() {closed=true;clearTimer();trail='';}
   return {update,flush,close};
 }
+
+// A quiet session keeps its real tile locally. Its last published tile is
+// hidden until the first visible neighbor and the fresh pose are ready.
+export function createAudienceWalkSender(initial,options) {
+  let latest={...initial},walking=null,pending=Promise.resolve(),closed=false;
+  function write(patch) {
+    pending=options.write(patch);
+    return pending;
+  }
+  function publish(patch) {write(patch).catch(options.onError);}
+  function setAudience(hasNeighbors) {
+    if(closed || Boolean(walking)===hasNeighbors)return;
+    if(hasNeighbors) {
+      walking=createWalkSender(latest,{...options,write});
+      publish({...latest,walk:null,sharing:true});
+    } else {
+      walking.close();walking=null;
+      publish({sharing:false});
+    }
+  }
+  function update(next) {
+    if(closed)return;
+    const previous=latest;
+    latest={...next};
+    if(walking) {walking.update(latest);return;}
+    // Other features, including the cross-channel seeker's name, still use
+    // appearance data. A cosmetic change must not also publish a quiet tile.
+    const patch={};
+    for(const key of Object.keys(latest)) {
+      if(key!=='x' && key!=='y' && key!=='facing' && latest[key]!==previous[key])patch[key]=latest[key];
+    }
+    if(Object.keys(patch).length)publish(patch);
+  }
+  function flush() {
+    walking?.flush();
+    return pending;
+  }
+  function close() {closed=true;walking?.close();walking=null;}
+  return {update,setAudience,flush,close};
+}
