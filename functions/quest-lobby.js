@@ -3,6 +3,7 @@
 const crypto = require("node:crypto");
 const PRODUCTS = require("./product-catalog");
 const {cleanName,renameQuestRecords,readQuestBoard,registerAttendance}=require("./quest-civic");
+const {createQuestChannels,CHANNEL_CAPACITY}=require("./quest-channels");
 const SESSION_TTL = 90000;
 const INVITE_TTL = 60000;
 const PREPARATION_TTL = 600000;
@@ -14,6 +15,7 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
   const town = realtime.ref("questTown");
   const session = id => town.child("sessions/" + id);
   const duels = town.child("duels");
+  const channels = createQuestChannels({realtime,now});
   const fail = (code, message) => {throw new HttpsError(code, message);};
   const validateId = id => {
     if (typeof id !== "string" || !ID.test(id)) fail("invalid-argument", "街の接続情報を確認できません。");
@@ -38,9 +40,33 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
   }
   const live = data => data?.uid && data.presence?.at > now() - SESSION_TTL;
   const paidStamp = id => typeof id === "string" && Object.hasOwn(PRODUCTS,id) && PRODUCTS[id].type === "stamp";
-  async function requireSession(uid,sid) {
-    const own=(await session(sid).get()).val();
+  // Signals carry no names, session IDs or coordinates. Old browser tabs still
+  // use the global arrival signal; new tabs watch only their channel and an open directory.
+  const signal = path => town.child(path).set(crypto.randomBytes(8).toString("hex"));
+  async function notifyChannel(channel) {
+    await Promise.all([signal("channelSignals/"+channel),signal("arrival")]);
+  }
+  async function requireSession(uid,sid,renew=false) {
+    const ref=session(sid), own=(await ref.get()).val();
     if (!live(own) || own.uid!==uid) fail("failed-precondition","街に入り直してください。");
+    // Already-open clients keep sending roster requests using their pre-release session.
+    if (!own.channel) {
+      const sequence=await requireTown(uid);
+      const {channel}=await channels.assign(uid,sid,undefined,sequence);
+      const migrated=(await ref.transaction(current=>{
+        if (!live(current) || current.uid!==uid || current.channel) return current;
+        return {...current,channel,townSequence:sequence,viewers:null};
+      })).snapshot.val();
+      if (migrated?.channel!==channel || migrated.uid!==uid) {
+        await channels.release(uid,sid,channel,sequence);
+        fail("failed-precondition","街に入り直してください。");
+      }
+      await notifyChannel(channel);
+      return migrated;
+    }
+    const seated=renew?await channels.touch(uid,sid,own.channel):await channels.isMember(uid,sid,own.channel);
+    if (!seated) fail("failed-precondition","街に入り直してください。");
+    return own;
   }
   async function stampList(uid,data) {
     await Promise.all([requireSession(uid,validateId(data.sid)),requireTown(uid)]);
@@ -84,9 +110,13 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
     }
     return {stamp};
   }
-  function checkPlayers(a, b, uid, requireNearby) {
+  async function checkPlayers(a, b, uid, sid, target, remote, requireNearby) {
     if (!live(a) || a.uid !== uid || !live(b) || b.uid === uid) fail("failed-precondition", "相手はすでに街を離れています。");
-    if (requireNearby && Math.abs(a.presence.x-b.presence.x)+Math.abs(a.presence.y-b.presence.y)>2) {
+    const seats=await Promise.all([channels.isMember(uid,sid,a.channel),channels.isMember(b.uid,target,b.channel)]);
+    if (!seats.every(Boolean)) fail("failed-precondition","相手はすでに街を離れています。");
+    if (remote && !b.seeking) fail("failed-precondition","相手は対戦希望を取り下げました。");
+    if (!remote && a.channel!==b.channel) fail("failed-precondition","同じチャンネルの相手に話しかけてください。");
+    if (!remote && requireNearby && Math.abs(a.presence.x-b.presence.x)+Math.abs(a.presence.y-b.presence.y)>2) {
       fail("failed-precondition", "相手の近くまで歩いてから話しかけてください。");
     }
   }
@@ -120,53 +150,131 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
     const presence = {name, x:data.x,y:data.y, fishing:data.fishing===true,
       facing:["up","down","left","right"].includes(data.facing) ? data.facing : "down",
       shield:appearance("shield"),weapon:appearance("weapon"),shieldLevel,weaponLevel,avatar,at:now()};
-    const entry = await session(sid).transaction(old => old && old.uid !== uid ? old : {...old,uid,presence,townSequence});
-    if (entry.snapshot.val()?.uid !== uid) fail("already-exists", "街への接続をやり直してください。");
-    try {await requireTown(uid);}
-    catch(error) {await session(sid).remove();throw error;}
-    // New joins wake current visitors without broadcasting identities or coordinates.
-    await town.child("arrival").set(sid);
-    // A tab can close between the callable and registration of onDisconnect.
+    const previous=(await session(sid).get()).val();
+    if (previous && previous.uid!==uid) fail("already-exists","街への接続をやり直してください。");
+    const resume=live(previous) && previous.channel && await channels.isMember(uid,sid,previous.channel);
+    const preference=data.preferredChannel ?? (data.returning===true?true:undefined);
+    const seat=await channels.assign(uid,sid,preference,townSequence);
+    try {
+      const entry=await session(sid).transaction(old=>{
+        if (old && (old.uid!==uid || old.townSequence>townSequence)) return old;
+        return {...(resume && old?.channel===seat.channel?old:{}),uid,presence,townSequence,channel:seat.channel};
+      });
+      if (entry.snapshot.val()?.uid!==uid || entry.snapshot.val()?.townSequence!==townSequence) {
+        fail("failed-precondition","街への接続をやり直してください。");
+      }
+      await requireTown(uid);
+    } catch(error) {
+      await Promise.all([channels.release(uid,sid,seat.channel,townSequence),
+        session(sid).transaction(row=>row?.uid===uid && row.townSequence===townSequence && row.channel===seat.channel?null:row)]);
+      throw error;
+    }
+    await notifyChannel(seat.channel);
+    // Also sweep a bounded number of stale pre-release or abruptly disconnected sessions.
     const stale = await town.child("sessions").orderByChild("presence/at").endAt(now()-SESSION_TTL).limitToFirst(16).get();
     const cleanup = [];
     stale.forEach(item => {
       cleanup.push(item.ref.transaction(old => old && !live(old) ? null : old));
     });
     await Promise.all(cleanup);
-    return {name:presence.name};
+    return {name:presence.name,channel:seat.channel,channelSize:seat.channelCount,capacity:CHANNEL_CAPACITY};
+  }
+  async function leave(uid,data) {
+    const sid=validateId(data.sid), ref=session(sid);
+    const previous=(await ref.get()).val();
+    if (previous && previous.uid!==uid) fail("permission-denied","街への接続を確認できません。");
+    const channel=previous?.channel ?? data.channel;
+    if (previous?.channel)
+      await ref.transaction(row=>row?.uid===uid && row.channel===channel && row.townSequence===previous.townSequence?null:row);
+    const removed=await channels.release(uid,sid,channel,previous?.townSequence);
+    if (removed || previous?.channel) await notifyChannel(channel);
+    const pointer=(await duels.child("players/"+uid).get()).val();
+    if (pointer) {
+      const inv=(await duels.child("requests/"+pointer).get()).val();
+      if (inv?.state==="pending" && ((inv.fromUid===uid && inv.fromSession===sid) || (inv.toUid===uid && inv.toSession===sid)))
+        await cancel(uid,pointer,true);
+    }
+    if (previous?.seeking) await signal("seekerSignal");
+    return {ok:true};
   }
   async function roster(uid, data) {
-    const sid = validateId(data.sid);
-    await requireSession(uid,sid);
-    const peers = [];
-    let query=town.child("sessions").orderByKey();
-    if(data.after) query=query.startAfter(validateId(data.after));
-    const list=await query.limitToFirst(49).get();
-    let read=0, cursor="", more=false;
-    list.forEach(row => {
-      if(++read>48) {more=true;return;}
-      cursor=row.key;
-      const p = row.val();
-      if (p.uid !== uid && live(p)) peers.push({id:row.key,uid:p.uid,...p.presence});
-    });
-    const visible = await playerSafety.filterVisible(uid,peers,p=>p.uid);
-    // Only the latest tab per player appears on the map.
-    const unique = [...new Map(visible.sort((a,b)=>a.at-b.at).map(p=>[p.uid,p])).values()];
-    await Promise.all(unique.map(async peer=>{
-      const pair = playerSafety.pairIdFor(uid,peer.uid);
-      const ref = session(peer.id);
-      const state = list.child(peer.id).val();
-      if (state.viewers?.[uid]?.sid === sid && state.viewers[uid].until > now()+45000) return;
-      await ref.transaction(current => {
-        if (!live(current) || current.uid !== peer.uid) return current;
-        const viewers = Object.fromEntries(Object.entries(current.viewers || {}).filter(([,grant])=>grant.until>now()));
+    const sid=validateId(data.sid),own=await requireSession(uid,sid,true);
+    const occupants=await channels.occupants(own.channel);
+    const reads=[];
+    for (const [owner,sessionIds] of occupants) {
+      for (const id of sessionIds) reads.push(session(id).get().then(snapshot=>({id,owner,row:snapshot.val()})));
+    }
+    const newest=new Map();
+    for (const {id,owner,row} of await Promise.all(reads)) {
+      if (!live(row) || row.uid!==owner || row.channel!==own.channel) continue;
+      if ((newest.get(owner)?.at ?? -1)<row.presence.at)
+        newest.set(owner,{id,uid:owner,at:row.presence.at,viewers:row.viewers});
+    }
+    const peers=await playerSafety.filterVisible(uid,[...newest.values()].filter(p=>p.uid!==uid),p=>p.uid);
+    await Promise.all(peers.map(async peer=>{
+      const pair=playerSafety.pairIdFor(uid,peer.uid);
+      if (peer.viewers?.[uid]?.sid===sid && peer.viewers[uid].until>now()+45000) return;
+      await session(peer.id).transaction(current=>{
+        if (!live(current) || current.uid!==peer.uid || current.channel!==own.channel) return current;
+        const viewers=Object.fromEntries(Object.entries(current.viewers || {}).filter(([,grant])=>grant.until>now()));
         viewers[uid]={sid,pair,until:now()+120000};
         return {...current,viewers};
       });
     }));
-    return {peers:unique.map(({id,uid:peerUid,at})=>({id,at,
-      actor:crypto.createHash("sha256").update(JSON.stringify([sid,peerUid])).digest("hex").slice(0,32)})),
-      after:more?cursor:""};
+    return {peers:peers.map(({id,uid:peerUid,at})=>({id,at,actor:peerKey(sid,peerUid)})),
+      after:"",channel:own.channel,channelSize:newest.size,capacity:CHANNEL_CAPACITY};
+  }
+  function peerKey(sid,uid) {
+    return crypto.createHash("sha256").update(JSON.stringify([sid,uid])).digest("hex").slice(0,32);
+  }
+  async function setSeeking(uid,data) {
+    const sid=validateId(data.sid);
+    if (typeof data.enabled!=="boolean") fail("invalid-argument","対戦希望を選んでください。");
+    const [own]=await Promise.all([requireSession(uid,sid),requireTown(uid)]);
+    let changed=false;
+    const result=await session(sid).transaction(row=>{
+      changed=false;
+      if (!live(row) || row.uid!==uid || row.channel!==own.channel || (row.seeking===true)===data.enabled) return row;
+      changed=true;
+      return {...row,seeking:data.enabled || null,seekingAt:data.enabled?now():null};
+    });
+    const current=result.snapshot.val();
+    if (!live(current) || current.uid!==uid || current.channel!==own.channel)
+      fail("failed-precondition","街に入り直してください。");
+    if (!data.enabled) {
+      const pending=(await duels.child("players/"+uid).get()).val();
+      if (pending) {
+        const inv=(await duels.child("requests/"+pending).get()).val();
+        if (inv?.mode==="seeking" && inv.toSession===sid && inv.state==="pending") await cancel(uid,pending,true);
+      }
+    }
+    if (changed) await signal("seekerSignal");
+    return {enabled:data.enabled};
+  }
+  async function seekers(uid,data) {
+    const sid=validateId(data.sid);
+    const [own]=await Promise.all([requireSession(uid,sid),requireTown(uid)]);
+    let query=town.child("sessions").orderByChild("seeking");
+    query=data.after?query.startAfter(true,validateId(data.after)):query.startAt(true);
+    const list=await query.endAt(true).limitToFirst(25).get();
+    let count=0,after="",more=false;
+    const candidates=[];
+    list.forEach(item=>{
+      if (++count>24) {more=true;return;}
+      after=item.key;
+      const row=item.val();
+      if (live(row) && row.uid!==uid && row.seeking===true)
+        candidates.push({id:item.key,uid:row.uid,name:row.presence.name,channel:row.channel,at:row.presence.at});
+    });
+    const safe=await playerSafety.filterVisible(uid,candidates,p=>p.uid);
+    const active=await Promise.all(safe.map(async peer=>{
+      if (!await channels.isMember(peer.uid,peer.id,peer.channel)) return null;
+      const pointer=(await duels.child("players/"+peer.uid).get()).val();
+      const invite=pointer && (await duels.child("requests/"+pointer).get()).val();
+      if (invite && invite.expiresAt>now() && ["pending","accepted"].includes(invite.state)) return null;
+      return {id:peer.id,name:peer.name,channel:peer.channel,at:peer.at,actor:peerKey(sid,peer.uid)};
+    }));
+    return {enabled:own.seeking===true,peers:active.filter(Boolean),after:more?after:""};
   }
   function clearPointers(state, invite, id) {
     for (const uid of [invite.fromUid,invite.toUid]) {
@@ -195,16 +303,25 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
   async function invite(uid, data) {
     const sid=validateId(data.sid), target=validateId(data.target), id=validateId(data.id);
     const [a,b]=await Promise.all([session(sid).get(),session(target).get()]).then(values=>values.map(v=>v.val()));
-    checkPlayers(a,b,uid,true);
+    const remote=data.mode==="seeking";
+    await checkPlayers(a,b,uid,sid,target,remote,true);
     await Promise.all([requireTown(uid),requireTown(b.uid),playerSafety.assertAllowed(uid,b.uid)]);
     await mutate(id,(state,at)=>{
       const existing=state.requests[id];
       if (existing?.fromUid===uid && existing?.toSession===target) return;
       if (existing || state.players[uid] || state.players[b.uid]) fail("failed-precondition","いまは別の対戦申込があります。");
       state.requests[id]={fromUid:uid,toUid:b.uid,fromSession:sid,toSession:target,fromName:a.presence.name,toName:b.presence.name,
-        state:"pending",expiresAt:at+INVITE_TTL};
+        ...(remote?{mode:"seeking"}:{}),state:"pending",expiresAt:at+INVITE_TTL};
       state.players[uid]=id; state.players[b.uid]=id;
     });
+    if (remote) {
+      const latest=(await session(target).get()).val();
+      if (!live(latest) || latest.uid!==b.uid || !latest.seeking) {
+        await cancel(uid,id,true);
+        fail("failed-precondition","相手は対戦希望を取り下げました。");
+      }
+    }
+    if (remote || a.seeking || b.seeking) await signal("seekerSignal");
     return {id};
   }
   async function getDuel(uid,id) {
@@ -218,32 +335,45 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
     if (row.toUid!==uid || row.toSession!==sid || typeof data.accept!=="boolean") fail("permission-denied","この対戦申込には応答できません。");
     if (data.accept && row.state!=="accepted") {
       const [a,b]=await Promise.all([session(sid).get(),session(row.fromSession).get()]).then(values=>values.map(v=>v.val()));
-      checkPlayers(a,b,uid,false);
-      if (b.uid!==row.fromUid) fail("failed-precondition","対戦を申し込んだ相手は街を離れました。");
+      if (a?.uid!==uid || b?.uid!==row.fromUid) fail("failed-precondition","対戦を申し込んだ相手は街を離れました。");
+      await checkPlayers(b,a,row.fromUid,row.fromSession,sid,row.mode==="seeking",false);
       await Promise.all([requireTown(uid),requireTown(row.fromUid),playerSafety.assertAllowed(uid,row.fromUid)]);
     }
+    let changed=false;
     const response=await mutate(id,(state,at)=>{
+      changed=false;
       const inv=state.requests[id];
       if (inv?.state === (data.accept?"accepted":"declined")) return;
       if (inv?.state!=="pending" || inv.toUid!==uid || inv.toSession!==sid) fail("failed-precondition","この対戦申込は終了しました。");
+      changed=true;
       state.requests[id]={...inv,state:data.accept?"accepted":"declined",...(data.accept?{acceptedAt:at}:{}),expiresAt:at+(data.accept?PREPARATION_TTL:15000)};
       if (!data.accept) clearPointers(state,inv,id);
     });
-    if(data.accept && response?.acceptedAt && onDuelAccepted) {
-      await onDuelAccepted([response.fromUid,response.toUid],{id,acceptedAt:response.acceptedAt});
+    if (data.accept && response?.acceptedAt) {
+      const clearListing=(id,owner)=>session(id).transaction(row=>
+        row?.uid===owner && row.seeking && row.seekingAt<=response.acceptedAt?{...row,seeking:null,seekingAt:null}:row);
+      await Promise.all([
+        onDuelAccepted?.([response.fromUid,response.toUid],{id,acceptedAt:response.acceptedAt}),
+        clearListing(response.fromSession,response.fromUid),clearListing(response.toSession,response.toUid),
+      ]);
     }
+    if (changed) await signal("seekerSignal");
     return {id};
   }
   async function cancel(uid,id,pendingOnly=false) {
     validateId(id);
+    let changed=false;
     await mutate(id,(state,at)=>{
+      changed=false;
       const inv=state.requests[id];
       if (!inv) return;
       if (inv.fromUid!==uid && inv.toUid!==uid) fail("permission-denied","この対戦申込は操作できません。");
       if (inv.roomId || (pendingOnly && inv.state!=="pending") || !["pending","accepted"].includes(inv.state)) return;
+      changed=true;
       state.requests[id]={...inv,state:"cancelled",expiresAt:at+15000};
       clearPointers(state,inv,id);
     });
+    if (changed) await signal("seekerSignal");
     return {id};
   }
   async function accepted(uid,id) {
@@ -275,6 +405,9 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
         await requireTown(uid,nameOf(data.name));return {ok:true};
       }
       case "join":return join(uid,data);
+      case "leave":return leave(uid,data);
+      case "seeking":return setSeeking(uid,data);
+      case "seekers":return seekers(uid,data);
       case "stampList":return stampList(uid,data);
       case "sendStamp":return sendStamp(uid,data);
       case "roster":return roster(uid,data);

@@ -4,6 +4,15 @@
     ".write": false,
     "questTown": {
       "arrival": { ".read": "auth != null" },
+      "channelSignals": { "$channel": { ".read": "auth != null" } },
+      "seekerSignal": { ".read": "auth != null" },
+      "channelSeats": {
+        "$room": {
+          "$uid": {
+            "$sid": { ".write": "auth != null && auth.uid === $uid && !newData.exists()" }
+          }
+        }
+      },
       "occupancy": {
         ".indexOn": ["at","actor"],
         ".read": "auth != null && query.orderByChild === 'at'",
@@ -15,15 +24,15 @@
         }
       },
       "sessions": {
-        ".indexOn": ["presence/at","uid"],
+        ".indexOn": ["presence/at","uid","seeking"],
         "$sid": {
           ".write": "auth != null && !newData.exists() && (!data.exists() || data.child('uid').val() === auth.uid)",
           "stamp": {
-            ".read": "auth != null && (data.parent().child('uid').val() === auth.uid || (data.parent().child('viewers').child(auth.uid).child('until').val() > now && root.child('questTown/sessions').child(data.parent().child('viewers').child(auth.uid).child('sid').val()).child('uid').val() === auth.uid && root.child('online/contactGates').child(data.parent().child('viewers').child(auth.uid).child('pair').val()).child('blocked').val() !== true))"
+            ".read": "auth != null && (data.parent().child('uid').val() === auth.uid || (data.parent().child('viewers').child(auth.uid).child('until').val() > now && root.child('questTown/sessions').child(data.parent().child('viewers').child(auth.uid).child('sid').val()).child('uid').val() === auth.uid && ((data.parent().child('channel').val() === root.child('questTown/sessions').child(data.parent().child('viewers').child(auth.uid).child('sid').val()).child('channel').val()) && (!data.parent().child('channel').exists() || (root.child('questTown/channelSeats').child('ch' + data.parent().child('channel').val()).child(auth.uid).child(data.parent().child('viewers').child(auth.uid).child('sid').val()).child('until').val() > now && root.child('questTown/channelSeats').child('ch' + data.parent().child('channel').val()).child(data.parent().child('uid').val()).child($sid).child('until').val() > now))) && root.child('online/contactGates').child(data.parent().child('viewers').child(auth.uid).child('pair').val()).child('blocked').val() !== true))"
           },
           "presence": {
-            ".read": "auth != null && (data.parent().child('uid').val() === auth.uid || (data.parent().child('viewers').child(auth.uid).child('until').val() > now && root.child('questTown/sessions').child(data.parent().child('viewers').child(auth.uid).child('sid').val()).child('uid').val() === auth.uid && root.child('online/contactGates').child(data.parent().child('viewers').child(auth.uid).child('pair').val()).child('blocked').val() !== true))",
-            ".write": "auth != null && data.parent().child('uid').val() === auth.uid && newData.exists()",
+            ".read": "auth != null && (data.parent().child('uid').val() === auth.uid || (data.parent().child('viewers').child(auth.uid).child('until').val() > now && root.child('questTown/sessions').child(data.parent().child('viewers').child(auth.uid).child('sid').val()).child('uid').val() === auth.uid && ((data.parent().child('channel').val() === root.child('questTown/sessions').child(data.parent().child('viewers').child(auth.uid).child('sid').val()).child('channel').val()) && (!data.parent().child('channel').exists() || (root.child('questTown/channelSeats').child('ch' + data.parent().child('channel').val()).child(auth.uid).child(data.parent().child('viewers').child(auth.uid).child('sid').val()).child('until').val() > now && root.child('questTown/channelSeats').child('ch' + data.parent().child('channel').val()).child(data.parent().child('uid').val()).child($sid).child('until').val() > now))) && root.child('online/contactGates').child(data.parent().child('viewers').child(auth.uid).child('pair').val()).child('blocked').val() !== true))",
+            ".write": "auth != null && data.parent().child('uid').val() === auth.uid && newData.exists() && (!data.parent().child('channel').exists() || root.child('questTown/channelSeats').child('ch' + data.parent().child('channel').val()).child(auth.uid).child($sid).child('until').val() > now)",
             ".validate": "newData.hasChildren(['name','x','y','facing','shield','at']) && (newData.child('shield').val() !== 'none' || !newData.child('shieldLevel').exists() || newData.child('shieldLevel').val() === 0) && (!newData.child('weaponLevel').exists() || newData.child('weaponLevel').val() === 0 || (newData.child('weapon').exists() && newData.child('weapon').val() !== 'none'))",
             "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16 && !newData.val().contains('\\n') && !newData.val().contains('\\r')" },
             "x": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 23 && newData.val() % 1 === 0" },

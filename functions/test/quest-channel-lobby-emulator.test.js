@@ -1,0 +1,106 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {randomBytes}=require("node:crypto");
+const {initializeApp,deleteApp}=require("firebase-admin/app");
+const {getDatabase}=require("firebase-admin/database");
+const {getFirestore}=require("firebase-admin/firestore");
+const {HttpsError}=require("firebase-functions/v2/https");
+const {createQuestLobbyService}=require("../quest-lobby");
+const {updateQuestZone}=require("../quest-civic");
+const id=()=>randomBytes(16).toString("hex");
+
+test("channel maps isolate movement and same-channel challenges while the town-wide opt-in directory preserves consent",
+  {skip:process.env.RUN_QUEST_CHANNELS_EMULATOR!=="1",timeout:90000},async t=>{
+    for (const key of ["FIREBASE_DATABASE_EMULATOR_HOST","FIRESTORE_EMULATOR_HOST"])
+      assert.match(process.env[key] || "",/^127\.0\.0\.1:\d+$/,"This test runs only on loopback emulators.");
+    const project="demo-qch-"+id().slice(0,10);
+    const rules=await fetch("http://"+process.env.FIREBASE_DATABASE_EMULATOR_HOST+"/.settings/rules.json?ns="+project+"-default-rtdb",{
+      method:"PUT",headers:{Authorization:"Bearer owner","Content-Type":"application/json"},
+      body:JSON.stringify(require("../../database.rules.json")),
+    });
+    assert.equal(rules.ok,true,await rules.text());
+    const app=initializeApp({projectId:project,databaseURL:"https://"+project+"-default-rtdb.firebaseio.com"},project);
+    const realtime=getDatabase(app),firestore=getFirestore(app),town=realtime.ref("questTown");
+    let at=Date.now(),blocked=false;
+    const blockedPair=(a,b)=>blocked && [a,b].sort().join(":")==="u0:u10";
+    const playerSafety={
+      pairIdFor:(a,b)=>[a,b].sort().join("-"),
+      filterVisible:async(uid,peers,owner)=>peers.filter(p=>!blockedPair(uid,owner(p))),
+      assertAllowed:async(a,b)=>{if(blockedPair(a,b))throw new HttpsError("permission-denied","blocked");},
+    };
+    const lobby=createQuestLobbyService({realtime,firestore,playerSafety,HttpsError,now:()=>at});
+    const people=Array.from({length:11},(_,n)=>({uid:"u"+n,sid:id(),name:"旅人"+n}));
+    const call=(user,action,data={})=>lobby.action(user.uid,{action,sid:user.sid,...data});
+    const join=(user,extra)=>call(user,"join",{name:user.name,x:10,y:10,...extra});
+    const send=(from,to,mode)=>call(from,"invite",{target:to.sid,id:id(),mode});
+    const respond=(user,duel,accept)=>call(user,"respond",{id:duel.id,accept});
+    const opt=(user,enabled)=>call(user,"seeking",{enabled});
+    t.after(async()=>{
+      await town.remove();
+      await Promise.all(people.map(p=>firestore.collection("questInventories").doc(p.uid).delete()));
+      await firestore.terminate();
+      await deleteApp(app);
+    });
+    for (const [i,user] of people.entries()) {
+      const joined=await join(user);
+      assert.equal(joined.channel,i<10?1:2);
+      assert.equal(joined.channelSize,i<10?i+1:1);
+      assert.equal(joined.capacity,10);
+    }
+    const local=people[0],remote=people[10];
+    const firstMap=await call(local,"roster");
+    assert.equal(firstMap.channelSize,10);assert.equal(firstMap.peers.length,9);
+    assert.ok(!firstMap.peers.some(p=>p.id===remote.sid));
+    assert.deepEqual((await call(remote,"roster")).peers,[]);
+    assert.equal((await town.child("sessions/"+local.sid+"/viewers/"+remote.uid).get()).exists(),false);
+    // A second tab occupies the same person's seat and the latest one represents them on the map.
+    const tab={...local,sid:id()};at+=10;
+    assert.equal((await join(tab)).channelSize,10);
+    const neighbors=await call(people[1],"roster");
+    assert.equal(neighbors.peers.length,9);assert.ok(neighbors.peers.some(p=>p.id===tab.sid));
+    await call(tab,"leave",{channel:1});
+    await assert.rejects(send(remote,local),{code:"failed-precondition"});
+    await assert.rejects(send(remote,local,"seeking"),{code:"failed-precondition"});
+    await opt(local,true);
+    const listing=await call(remote,"seekers");
+    assert.equal(listing.peers.length,1);
+    assert.equal(listing.peers[0].name,local.name);assert.equal(listing.peers[0].channel,1);
+    assert.equal(listing.peers[0].uid,undefined);assert.equal(listing.peers[0].x,undefined);
+    assert.equal((await town.child("sessions/"+local.sid+"/viewers/"+remote.uid).get()).exists(),false);
+    blocked=true;
+    assert.deepEqual((await call(remote,"seekers")).peers,[]);
+    await assert.rejects(send(remote,local,"seeking"),{code:"permission-denied"});blocked=false;
+    const withdrawn=await send(remote,local,"seeking");
+    await opt(local,false);
+    await assert.rejects(respond(local,withdrawn,true),{code:"failed-precondition"});
+    await opt(local,true);
+    const declined=await send(remote,local,"seeking");await respond(local,declined,false);
+    await opt(remote,true);
+    const accepted=await send(local,remote,"seeking");await respond(remote,accepted,true);
+    assert.equal((await town.child("duels/requests/"+accepted.id+"/state").get()).val(),"accepted");
+    assert.equal((await call(remote,"seekers")).enabled,false);
+    assert.equal((await call(local,"seekers")).enabled,false);
+    // Handoff pagehide can run on both participants before normal matchmaking binds the room.
+    await Promise.all([call(local,"leave",{channel:1}),call(remote,"leave",{channel:2})]);
+    assert.equal((await lobby.bindRoom(local.uid,accepted.id,"one-normal-room")).roomId,"one-normal-room");
+    assert.equal((await join(remote,{returning:true})).channel,2);
+    assert.equal((await join(local,{returning:true})).channel,1);
+    // The server transfers a player out of town and revokes a pending remote invitation.
+    await opt(local,true);
+    const departed=await send(remote,local,"seeking");
+    const inventory=firestore.collection("questInventories").doc(local.uid);
+    await inventory.set({sequence:1,run:{id:"expedition"}},{merge:true});
+    await updateQuestZone(realtime,local.uid,"dungeon",1);
+    assert.deepEqual((await call(remote,"seekers")).peers,[]);
+    await assert.rejects(respond(local,departed,true),{code:"failed-precondition"});
+    await call(remote,"cancel",{id:departed.id});
+    await inventory.set({sequence:2,run:null},{merge:true});
+    assert.equal((await join(local,{returning:true})).channel,1);
+    // A page left open before this release acquires a seat via its existing roster heartbeat.
+    const legacy={uid:"legacy-"+id(),sid:id(),name:"旧版"};
+    await town.child("sessions/"+legacy.sid).set({uid:legacy.uid,presence:{at,x:4,y:4,name:legacy.name}});
+    const migrated=await call(legacy,"roster");
+    assert.equal(migrated.channel,2);assert.ok(migrated.peers.some(p=>p.id===remote.sid));
+  });

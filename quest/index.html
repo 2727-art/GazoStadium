@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#131b28">
   <title>貼り合いクエスト｜貼り合いスタジアム</title>
-  <link rel="stylesheet" href="./quest.css?v=grade-avatars-v1">
+  <link rel="stylesheet" href="./quest.css?v=town-channels-v1">
 </head>
 <body>
   <div class="shell">
@@ -20,7 +20,7 @@
         <button class="menu-button" id="help" type="button"><canvas data-glyph="book" aria-hidden="true"></canvas><span>操作方法</span></button>
       </nav>
     </header>
-    <div id="population" class="population" aria-label="同時に遊んでいる冒険者"><span>街にいる人 <b data-pop-town>—</b>人</span><span>探索中 <b data-pop-dungeon>—</b>人</span></div>
+    <div id="population" class="population" aria-label="同時に遊んでいる冒険者"><span>街にいる人 <b data-pop-town>—</b>人</span><span>探索中 <b data-pop-dungeon>—</b>人</span><span data-town-channel hidden></span></div>
     <main class="layout">
       <section class="field-section" aria-label="ゲームフィールド">
         <div class="map-frame">
@@ -53,6 +53,14 @@
           <div class="town-self"><span><b id="town-self-name">旅人</b><small>あなた</small></span><button type="button" id="town-name-edit">名前を変更</button></div>
           <p id="town-status" role="status">街に接続しています…</p>
           <div id="town-peers"></div>
+          <details id="town-match-list">
+            <summary>全チャンネルの対戦希望者</summary>
+            <p>希望を出すと、街のどのチャンネルからも通常1on1の申し込みが届きます。</p>
+            <button type="button" id="town-seeking" aria-pressed="false" disabled>対戦を希望する</button>
+            <p id="town-seek-status" role="status"></p>
+            <ul id="town-seekers" aria-label="対戦希望者"></ul>
+            <button type="button" id="town-seek-retry" class="town-retry" hidden>一覧を再読み込み</button>
+          </details>
           <div id="town-offer" aria-live="polite" hidden>
             <p id="town-offer-message"></p>
             <div class="town-actions"><button type="button" id="town-accept" hidden>申し込みを受ける</button><button type="button" id="town-decline" hidden>見送る</button><button type="button" id="town-cancel" hidden>取り消す</button><button type="button" id="town-resume" hidden>対戦準備へ</button></div>
@@ -277,6 +285,6 @@
     </dl>
   </dialog>
   <noscript>遊ぶにはJavaScriptを有効にしてください。</noscript>
-  <script type="module" src="./game.mjs?v=grade-avatars-v1"></script>
+  <script type="module" src="./game.mjs?v=town-channels-v1"></script>
 </body>
 </html>
