@@ -1,4 +1,4 @@
-import {COLS, ROWS, TILE} from './game-core.mjs?v=cavern-v1';
+import {COLS, ROWS, TILE} from './game-core.mjs?v=cavern-ruins-v2';
 
 const WIDTH = COLS * TILE, HEIGHT = ROWS * TILE;
 // The silhouette and lighting are sampled on the same two-pixel grid as the town.
@@ -47,17 +47,22 @@ function rockProfile(grid, seed) {
         const gy = Math.floor((y-CELL/2)/CELL), fy = weights[(y+CELL/2)%CELL];
         const above = rock(gx,gy)*(1-fx) + rock(gx+1,gy)*fx;
         const below = rock(gx,gy+1)*(1-fx) + rock(gx+1,gy+1)*fx;
-        const rough = ((hash(x>>2,y>>2,seed)>>>26)-31)/590;
-        solid = above*(1-fy) + below*fy > .5 + rough;
+        const rough = ((hash(x>>2,y>>2,seed)>>>26)-31)/450;
+        const fracture = ((hash(x>>3,y>>3,seed^0x7b12)>>>26)-26)/240;
+        solid = above*(1-fy) + below*fy > .5 + rough + fracture;
       }
       if (solid && start < 0) start = y;
       if (solid || start < 0) continue;
       const top = Math.max(0, start-NEAR_LIP);
-      const front = y === H ? H : Math.max(top+1, y-FACE_HEIGHT);
+      // A weathered ledge can lose part of its upper courses. Its toe still
+      // meets the original wall boundary; the middle of a passage stays clear.
+      const course = hash(x>>3,y>>3,seed^0x81f3)>>>26;
+      const height = FACE_HEIGHT-(course<13?4:course<28?2:0);
+      const front = y === H ? H : Math.max(top+1, y-height);
       for (let row = top; row < y; row++) {
         const i = row*W+x;
         surface[i] = row < front ? WALL : FACE;
-        faceY[i] = Math.max(0,row-front);
+        faceY[i] = Math.max(0,Math.floor((row-front)*FACE_HEIGHT/height));
         if (start && row < start) lip[i] = 1;
       }
       start = -1;
@@ -83,54 +88,75 @@ function wallDecorations(game, profile, seed) {
   const placed = [];
   const apart = (a,b) => Math.abs(a.x-b.x) + Math.abs(a.y-b.y);
   const available = (s,space) => placed.every(p=>apart(s,p)>=space);
-  // One light near each staircase, then small separate pools across the map.
+  // Separated wall lights leave whole rooms in their natural darkness.
+  const lampLimit = 3+(seed & 1);
   for (const stair of [up,down]) {
-    const nearby = sites.filter(s=>available(s,4) && apart(s,stair)<=5);
+    const nearby = sites.filter(s=>available(s,5) && apart(s,stair)<=5);
     nearby.sort((a,b)=>apart(a,stair)-apart(b,stair));
     if (nearby.length) placed.push({...nearby[0],kind:'sconce'});
   }
   for (const s of sites) {
-    if (placed.length >= 5) break;
-    if (available(s,5)) placed.push({...s,kind:'sconce'});
+    if (placed.length >= lampLimit) break;
+    if (available(s,6)) placed.push({...s,kind:'sconce'});
   }
-  const frames = ['niche','roots','relief'];
-  let count = 0;
-  for (const s of sites) {
-    if (count >= 5) break;
-    if (s.wide && available(s,3)) placed.push({...s,kind:frames[count++%frames.length]});
+  const lamps=placed.slice();
+  function ruin(site,kind) {
+    if (!site.wide && kind==='ivyCanopy') kind='ivyTrail';
+    if (!site.wide && kind==='collapse') kind='brokenPier';
+    placed.push({...site,kind,flip:(site.rank&1)===1});
   }
-  return placed;
+  // Put some surviving masonry and ivy at the edge of a torch's light.
+  // Place the rest on unused wall sections, including the unlit rooms.
+  lamps.forEach((lamp,i)=>{
+    const near=sites.filter(s=>s.y===lamp.y && Math.abs(s.x-lamp.x)<=2 && available(s,1));
+    near.sort((a,b)=>apart(lamp,a)-apart(lamp,b));
+    if(near.length)ruin(near[0],i%2?'collapse':'ivyCanopy');
+  });
+  const remains=['collapse','ivyCanopy','ivyTrail','brokenPier','ivyCanopy','niche','collapse','roots','relief'];
+  let count=0;
+  for(const s of sites) {
+    if(count>=11)break;
+    if(!available(s,2))continue;
+    ruin(s,remains[count%remains.length]);count++;
+  }
+  return placed.sort((a,b)=>a.base-b.base);
 }
 
 function firelight(grid, profile, decorations) {
   const heat = new Float32Array(W*H);
-  // Trace a ray from the flame to the receiver. Solid intervening rock blocks
-  // spill into nearby passages; the mounting wall catches a local halo.
+  // Trace floor light from just in front of each brazier. Even a narrow bend
+  // blocks direct light; the supporting rock receives its own reflected glow.
   for (const s of decorations) {
     if (s.kind !== 'sconce') continue;
-    const cx = s.cx/U, base = s.base/U, reach = 44;
-    for (let y = Math.max(0,base-reach); y < Math.min(H,base+reach); y++) {
-      for (let x = Math.max(0,cx-reach); x < Math.min(W,cx+reach); x++) {
-        const i = y*W+x, onWall = profile.surface[i] !== 0;
-        const dy = y-base, dx = x-cx;
-        const distance = Math.hypot(dx/(onWall?20:reach), (dy+(onWall?10:1))/(onWall?18:reach*.74));
-        if (distance >= 1 || (!onWall && dy < -1)) continue;
-        if (onWall && (Math.abs(dx)>17 || dy>0 || grid[s.y]?.[Math.floor(x/CELL)] !== 'wall')) continue;
-        let occluded = false;
-        if (!onWall) {
-          for (let t = .2; t < 1; t += .19) {
-            const rx = Math.round(cx+dx*t), ry = Math.min(H-1,Math.round(base+1+(dy-1)*t));
-            if (profile.surface[ry*W+rx] !== 0) {occluded = true; break;}
+    const cx=s.cx/U, base=s.base/U, reach=44;
+    for(let y=Math.max(0,base-reach);y<Math.min(H,base+reach);y++) {
+      for(let x=Math.max(0,cx-reach);x<Math.min(W,cx+reach);x++) {
+        const i=y*W+x, onWall=profile.surface[i]!==0;
+        const dx=x-cx, dy=y-base;
+        const d=Math.hypot(dx/(onWall?31:reach),(dy+(onWall?9:0))/(onWall?24:reach*.82));
+        if(d>=1)continue;
+        if(onWall) {
+          if(dy>0 || grid[s.y]?.[Math.floor(x/CELL)]!=='wall')continue;
+          // A break in the run of mounting rock also breaks the wall glow.
+          if(grid[s.y]?.[Math.floor((cx+dx*.5)/CELL)]!=='wall')continue;
+        } else {
+          if(dy<0)continue;
+          let blocked=false;
+          const samples=Math.ceil(Math.max(Math.abs(dx),dy)/2);
+          for(let j=1;j<samples;j++){
+            const rx=Math.round(cx+dx*j/samples), ry=Math.round(base+(dy*j/samples));
+            if(profile.surface[ry*W+rx]){blocked=true;break;}
           }
+          if(blocked)continue;
         }
-        if (!occluded) heat[i] = Math.max(heat[i], (1-distance)*(1-distance*.77));
+        heat[i]=Math.max(heat[i],(1-d)*(1-d*.40));
       }
     }
   }
   return heat;
 }
 
-function rockAndFloor(ctx, atlas, profile, heat, seed) {
+function rockAndFloor(ctx, atlas, profile, seed) {
   const pixels = atlasPixels(atlas);
   const image = ctx.createImageData(WIDTH,HEIGHT), dest = image.data;
   const {surface,faceY} = profile;
@@ -183,13 +209,12 @@ function rockAndFloor(ctx, atlas, profile, heat, seed) {
       else if (!value(x+3,y)) gain=.84;
     } else if (!value(x-1,y)) gain=1.12;
     gain *= material===WALL ? .76+.37*ambient : .76+.33*ambient;
-    const warm=heat[i];
     for (let dy=0;dy<U;dy++) {
       let src=((ny+dy)*atlas.width+sx)*4, dst=((y*U+dy)*WIDTH+x*U)*4;
       for (let dx=0;dx<U;dx++,src+=4,dst+=4) {
-        dest[dst] = pixels[src]*gain + warm*119;
-        dest[dst+1] = pixels[src+1]*gain + warm*62;
-        dest[dst+2] = pixels[src+2]*gain + warm*13;
+        dest[dst] = pixels[src]*gain;
+        dest[dst+1] = pixels[src+1]*gain;
+        dest[dst+2] = pixels[src+2]*gain;
         dest[dst+3]=255;
       }
     }
@@ -198,8 +223,28 @@ function rockAndFloor(ctx, atlas, profile, heat, seed) {
 }
 
 const ornaments = {
-  sconce:[0,160,20,30], niche:[24,160,40,32], roots:[68,160,40,24], relief:[112,160,32,24]
+  sconce:[0,160,20,30], niche:[24,160,40,32], roots:[68,160,40,24], relief:[112,160,32,24],
+  ivyCanopy:[0,192,64,42], ivyTrail:[64,192,48,48], collapse:[112,192,64,34], brokenPier:[176,192,48,36]
 };
+
+// Apply one light field to the stone, stairs, leaves and fallen rocks. Cold
+// ambient illuminance is intentionally low. Bright flame pixels are emissive.
+function illuminateGround(ctx, heat) {
+  const image=ctx.getImageData(0,0,WIDTH,HEIGHT), pixels=image.data;
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++) {
+    const h=heat[y*W+x];
+    const red=.18+1.21*h, green=.22+.77*h, blue=.30+.40*h;
+    for(let dy=0;dy<U;dy++){
+      let i=((y*U+dy)*WIDTH+x*U)*4;
+      for(let dx=0;dx<U;dx++,i+=4) {
+        pixels[i]=pixels[i]*red+11*h;
+        pixels[i+1]=pixels[i+1]*green+5*h;
+        pixels[i+2]=pixels[i+2]*blue;
+      }
+    }
+  }
+  ctx.putImageData(image,0,0);
+}
 
 export function drawStair(ctx, point, up) {
   const x=point.x*TILE,y=point.y*TILE;
@@ -232,13 +277,24 @@ export function buildDungeonGround(game, atlas) {
   ctx.imageSmoothingEnabled=false;
   const profile=rockProfile(game.dungeon.grid,seed);
   const decorations=wallDecorations(game,profile,seed);
-  rockAndFloor(ctx,atlas,profile,firelight(game.dungeon.grid,profile,decorations),seed);
-  for(const {kind,cx,base} of decorations) {
+  const heat=firelight(game.dungeon.grid,profile,decorations);
+  rockAndFloor(ctx,atlas,profile,seed);
+  for(const {kind,cx,base,flip} of decorations) {
     const [sx,sy,w,h]=ornaments[kind];
-    ctx.drawImage(atlas,sx,sy,w,h,cx-Math.floor(w/2),base-h,w,h);
+    ctx.save();ctx.translate(cx,base);
+    if(flip)ctx.scale(-1,1);
+    ctx.drawImage(atlas,sx,sy,w,h,-Math.floor(w/2),-h,w,h);
+    ctx.restore();
   }
   drawStair(ctx,game.dungeon.up,true);
   drawStair(ctx,game.dungeon.down,false);
+  illuminateGround(ctx,heat);
+  const lamps=decorations.filter(s=>s.kind==='sconce');
+  for(const {cx,base} of lamps){
+    const [sx,sy,w,h]=ornaments.sconce;
+    // Preserve the flame and glowing coals; the iron bracket shares the wall light.
+    ctx.drawImage(atlas,sx,sy,w,17,cx-w/2,base-h,w,17);
+  }
   // Reapply only the back lip of foreground walls to the toes of an actor
   // walking just behind one. The rest of a narrow corridor stays visible.
   const lip=canvasOf(W,H), lc=lip.getContext('2d');
@@ -249,7 +305,7 @@ export function buildDungeonGround(game, atlas) {
   cc.imageSmoothingEnabled=false;
   cc.drawImage(lip,0,0,WIDTH,HEIGHT);
   cc.globalCompositeOperation='source-in'; cc.drawImage(ground,0,0);
-  scenery.set(ground,{cover,lamps:decorations.filter(s=>s.kind==='sconce')});
+  scenery.set(ground,{cover,lamps,heat});
   return ground;
 }
 
@@ -264,6 +320,32 @@ export function drawCaveEmbers(ctx, ground, time) {
     ctx.fillStyle=rise<4?'#ffcf85':'#c69268';
     ctx.fillRect(x,y,1,2);
   }
+}
+
+const spriteFilters=Array.from({length:17},(_,i)=>{
+  const t=i/16;
+  return 'brightness('+(.43+.70*t)+') sepia('+(.02+.27*t)+')';
+});
+
+export function paintCaveSprite(ctx,ground,x,y,w,h,paint) {
+  const scene=scenery.get(ground);
+  const sx=Math.max(0,Math.min(W-1,Math.floor(x/U)));
+  const sy=Math.max(0,Math.min(H-1,Math.floor((y-3)/U)));
+  const level=Math.round(scene.heat[sy*W+sx]*16);
+  // Sample the light at the feet. A tall sprite touching a distant wall in
+  // screen space still receives the light of its actual place on the floor.
+  if('filter' in ctx) {
+    ctx.save();ctx.filter=spriteFilters[level];paint(ctx);ctx.restore();
+    return;
+  }
+  // Keep the sprite opaque on Canvas implementations without filter support.
+  scene.sprite ??= canvasOf(48,48);
+  const layer=scene.sprite.getContext('2d'), left=Math.round(x-w/2), top=Math.round(y-h);
+  layer.clearRect(0,0,48,48);layer.save();layer.imageSmoothingEnabled=false;
+  layer.translate(-left,-top);paint(layer);
+  layer.globalCompositeOperation='source-atop';
+  layer.fillStyle='rgba(8,15,25,'+(.58*(1-level/16))+')';layer.fillRect(left,top,w,h);
+  layer.restore();ctx.drawImage(scene.sprite,0,0,w,h,left,top,w,h);
 }
 
 export function drawCaveForeground(ctx, ground, x, y, width) {

@@ -1,12 +1,12 @@
-import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark} from './game-core.mjs?v=cavern-v1';
-import {createBattle,lootText} from './battle.mjs?v=cavern-v1';
-import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=cavern-v1';
-import {drawStair} from './dungeon-scenery.mjs?v=cavern-v1';
+import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest} from './game-core.mjs?v=cavern-ruins-v2';
+import {createBattle,lootText} from './battle.mjs?v=cavern-ruins-v2';
+import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=cavern-ruins-v2';
+import {drawStair} from './dungeon-scenery.mjs?v=cavern-ruins-v2';
 import {townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
 import {paintGlyph} from './glyphs.mjs?v=town-lobby-v1';
-import {createTownLobby} from './town-lobby.mjs?v=cavern-v1';
-import {createQuestShop} from './quest-shop.mjs?v=cavern-v1';
-import {createDungeonWalk} from './dungeon-walk.mjs?v=cavern-v1';
+import {createTownLobby} from './town-lobby.mjs?v=cavern-ruins-v2';
+import {createQuestShop} from './quest-shop.mjs?v=cavern-ruins-v2';
+import {createDungeonWalk} from './dungeon-walk.mjs?v=cavern-ruins-v2';
 import {displayGear,visualGear} from './forge.mjs?v=shield-hp-v1';
 import {installTownNotices} from './noticeboard.mjs?v=town-presence-v2';
 
@@ -243,8 +243,14 @@ function openDialog(dialog) {
 }
 function act(event,previous,time) {
   if(!event) {lobby?.publish();updateAction();return;}
+  if(event.discoveredChest || event.type==='discoverChest') {
+    stopWalking();
+    message('宝箱を見つけた。隣から調べよう。','宝箱');
+  }
   if(event.type==='move') {
     motion={x:previous.x,y:previous.y,start:time};leg=leg===1?2:1;
+  } else if(event.type==='discoverChest') {
+    motion=null;
   } else if(event.type==='forge') {
     motion=null; openDialog(forgeDialog); commerce.openForge(); chime([330,440]);
     void commerce.refresh();
@@ -346,7 +352,7 @@ function runStep(direction,time) {
   if(!next)return;
   if(typeof next==='object' || next==='interact') {
     commerce.send({action:'runTurn',command:next==='interact'?{type:'interact'}:next});
-  } else dungeonWalk.add(next,time);
+  } else dungeonWalk.add(next,time,!direction && game.path.at(-1)==='interact');
 }
 function enterAt(floor) {
   if(!commerce.send({action:'startRun',floor}))return;
@@ -509,7 +515,7 @@ canvas.addEventListener('click',e=>{
   goal=walkTo(game,target.x,target.y)?target:null;
   navigating=Boolean(goal && game.path.length);
   if(!goal) {
-    const chest=game.dungeon?.chest;
+    const chest=visibleDungeonChest(game);
     if(chest && chest.x===target.x && chest.y===target.y) {
       message(chest.opened?'この宝箱は空だ。':'宝箱の隣まで歩くと開けられる。','宝箱');
     } else message('そこへは歩いて行けない。近くの道を選んでみよう。');

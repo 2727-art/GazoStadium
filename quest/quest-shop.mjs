@@ -1,5 +1,5 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
-import {adventureProgress,maxHp,canUseQuestItem} from './game-core.mjs?v=cavern-v1';
+import {adventureProgress,maxHp,canUseQuestItem} from './game-core.mjs?v=cavern-ruins-v2';
 import {createForge,displayGear,renderBagGear} from './forge.mjs?v=shield-hp-v1';
 import {createFishing} from './fishing.mjs?v=river-fishing-v1';
 

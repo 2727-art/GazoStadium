@@ -13,7 +13,7 @@ function observeChests() {
   CanvasRenderingContext2D.prototype.drawImage=function(image,...args) {
     const paint=window.qaChestPaint;
     if(this.canvas.id==="field") {
-      if(image instanceof HTMLCanvasElement && args.length===2) {
+      if(image instanceof HTMLCanvasElement && image.width===768 && image.height===512 && args.length===2 && args[0]===0 && args[1]===0) {
         paint.chest=null;paint.frames++;
       } else if(image.currentSrc?.includes("/gear/coffer.png") && args.length===8) {
         const point=new DOMPoint(args[4]+16,args[5]+18).matrixTransform(this.getTransform());
@@ -55,31 +55,24 @@ async function checkBoard(page) {
 async function openChestByHand(page,method="interact") {
   await checkBoard(page);
   const originalViewport=page.viewportSize();
-  // See the full floor for the far tap, and restore the guest's viewport on exit.
+  // Observe the full map at a fixed scale before and after manual discovery.
   await page.setViewportSize({width:1280,height:900});
-  await page.waitForFunction(()=>window.qaChestPaint.chest?.width===768 && !window.qaChestPaint.chest.open);
+  const field=page.locator("#field");
+  await page.waitForFunction(()=>document.getElementById("field").width===768);
+  const before=await page.evaluate(()=>window.qaChestPaint.frames);
+  await page.waitForFunction(n=>window.qaChestPaint.frames>n+1,before);
+  assert.equal(await page.evaluate(()=>window.qaChestPaint.chest),null,"an undiscovered coffer is not painted");
+  assert.equal(await page.locator("#interact").filter({hasText:"宝箱を開ける"}).isVisible(),false);
   const initial=await questView(page),core=await corePromise;
   const game=core.restoreExpedition(core.createGame(),initial.run.snapshot);
   const {x,y}=game.dungeon.chest;
   assert.ok(Math.abs(game.player.x-x)+Math.abs(game.player.y-y)>1,"chest starts beyond reach");
-  await tapCoffer(page);
-  try {
-    await page.locator("#message").filter({hasText:"宝箱の隣まで歩くと開けられる。"}).waitFor({timeout:5000});
-  } catch(error) {
-    console.error("Far chest tap",await page.locator("#message").innerText(),await page.evaluate(()=>window.qaChestPaint.chest));
-    throw error;
-  }
-  const untouched=await questView(page);
-  assert.deepEqual(untouched.run,initial.run,"distant tap did not move the player or open the chest");
-  assert.deepEqual(untouched.gear,initial.gear);
-
   let route=null;
   for(const [,dx,dy] of directions) {
     if(core.tileAt(game,x+dx,y+dy)!=="floor" || !core.walkTo(game,x+dx,y+dy))continue;
     if(!route || game.path.length<route.length)route=game.path.slice();
   }
   assert.ok(route?.length,"manual route to a tile beside the chest");
-  const field=page.locator("#field");
   await field.focus();
   const walk=direction=>takeTurn(page,()=>page.keyboard.press("Arrow"+direction[0].toUpperCase()+direction.slice(1)));
   for(const step of route) {
@@ -88,6 +81,10 @@ async function openChestByHand(page,method="interact") {
     const view=await walk(step);
     assert.deepEqual(view.run.snapshot.player,game.player);
   }
+  await page.waitForFunction(()=>window.qaChestPaint.chest?.width===768 && !window.qaChestPaint.chest.open);
+  const discovered=await questView(page);
+  assert.deepEqual(discovered.gear,initial.gear,"approaching reveals the chest without opening it");
+  assert.deepEqual(discovered.run.finds,initial.run.finds);
   const facing=directions.find(([,dx,dy])=>game.player.x+dx===x && game.player.y+dy===y)[0];
   if(core.getInteraction(game)?.id!=="chest")await walk(facing);
   await page.locator("#interact").filter({hasText:"宝箱を開ける"}).waitFor();

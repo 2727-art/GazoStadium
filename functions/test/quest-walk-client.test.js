@@ -60,3 +60,33 @@ test("turning into a wall saves the new facing once, including any preceding ste
   walk.add("up",300);
   assert.equal(walk.take(),null);
 });
+
+test("mixed stair guidance and manual steps share a packet and discover the same chest on client and server",async()=>{
+  const [core,catalog,{createDungeonWalk}]=await Promise.all([
+    import("../../quest/game-core.mjs"),import("../quest-engine/gear-catalog.mjs"),import("../../quest/dungeon-walk.mjs"),
+  ]);
+  const rules=require("../quest-expedition").createQuestRules(core,catalog,Error);
+  const runId="guided-steps-fixture",state=rules.load({},false,{});
+  rules.apply(state,{action:"startRun"},{requestId:runId,seed:6});
+  const game=core.restoreExpedition(core.createGame(),state.run.snapshot);
+  game.player={x:11,y:8,facing:"down"};game.stepsToEncounter=30;
+  state.run.snapshot=core.serializeExpedition(game);
+  const sent=[];
+  const walk=createDungeonWalk(game,{showStep(){},flush(){sent.push(walk.take().command);}});
+  for(const [direction,guided] of [["down",true],["up",false],["down",true]]) {
+    walk.add(direction,0,guided);
+    assert.equal(core.visibleDungeonChest(game),null,"only guided steps reached the coffer");
+  }
+  walk.add("up",0);
+  walk.add("down",0);
+  assert.deepEqual(sent,[{type:"walk",directions:["down","up","down","up","down"],guidedSteps:5}]);
+  assert.equal(core.visibleDungeonChest(game)?.opened,false);
+  const parse=command=>rules.parse({action:"runTurn",runId,revision:0,requestId:"guide-order-request",command});
+  for(const bad of [-1,32,2.5,"5",null])assert.throws(()=>parse({...sent[0],guidedSteps:bad}),/invalid-argument/);
+  const guidedOnly=structuredClone(state);
+  rules.apply(guidedOnly,parse({...sent[0],guidedSteps:31}),{});
+  assert.equal(guidedOnly.run.snapshot.discoveredChests,undefined);
+  const {event}=rules.apply(state,parse(sent[0]),{});
+  assert.deepEqual(event,{type:"move",discoveredChest:true});
+  assert.deepEqual(state.run.snapshot,core.serializeExpedition(game));
+});

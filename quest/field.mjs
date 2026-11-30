@@ -1,9 +1,9 @@
-import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, getFishingWater, normalizeAvatar} from './game-core.mjs?v=cavern-v1';
-import {buildGround, drawWaterGlints} from './terrain.mjs?v=cavern-v1';
-import {drawCaveEmbers,drawCaveForeground} from './dungeon-scenery.mjs?v=cavern-v1';
+import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, getFishingWater, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=cavern-ruins-v2';
+import {buildGround, drawWaterGlints} from './terrain.mjs?v=cavern-ruins-v2';
+import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=cavern-ruins-v2';
 import {makeTownLight} from './town-light.mjs?v=town-shadows-v1';
 import {makeTownShadowLayer,drawTownActorShadow} from './town-shadows.mjs?v=town-shadows-v1';
-import {receivePeerWalk,samplePeerWalk} from './peer-walk.mjs?v=cavern-v1';
+import {receivePeerWalk,samplePeerWalk} from './peer-walk.mjs?v=cavern-ruins-v2';
 import {getStamp} from '../stamps.js';
 
 const mapWidth = COLS * TILE;
@@ -27,7 +27,7 @@ const relicBlades=['bronze-edge','hunting-saber','crystal-rapier','crescent-sabe
 const relicShields=['oak-round','rim-buckler','silver-wing','ore-kite','drake-scale','mirror-ice','astral-crown','sun-disc','pearl-shield'];
 
 async function loadSprite(images,directory,name) {
-  const version=name==='weapons' || name==='shields'?'?v=fishing-v1':'';
+  const version={weapons:'?v=fishing-v1',shields:'?v=fishing-v1',cavern:'?v=cavern-ruins-v2'}[name] || '';
   const url=new URL('./assets/'+directory+'/'+name+'.png'+version,import.meta.url);
   const img = new Image();
   img.src=url;
@@ -411,7 +411,7 @@ export function makeField(canvas, images) {
       ordered.sort((a,b)=>a.y-b.y);
     } else {
       drawTownActorShadow(c,'night',x,y,heroLook.body,heroLook.bodyRow,view.frame);
-      const chest=game.dungeon.chest;
+      const chest=visibleDungeonChest(game);
       if(chest) {
         const cx=(chest.x+.5)*TILE, cy=(chest.y+.86)*TILE;
         shadow(c,cx,cy-2,23,4,'#15212c85');
@@ -431,7 +431,9 @@ export function makeField(canvas, images) {
       if(item.x<cameraX-95 || item.x>cameraX+canvas.width+95 || item.y<cameraY || item.y>cameraY+canvas.height+140) continue;
       if(item.kind==='chest') {
         const left=Math.round(item.x-16),top=Math.round(item.y-30);
-        c.drawImage(images.coffer,item.chest.opened?32:0,0,32,32,left,top,32,32);
+        paintCaveSprite(c,ground,item.x,item.y+2,32,32,lit=>{
+          lit.drawImage(images.coffer,item.chest.opened?32:0,0,32,32,left,top,32,32);
+        });
         drawCaveForeground(c,ground,item.x,item.y,32);
         chestHit={left:left+2,top:top+6,chest:item.chest};
         continue;
@@ -460,10 +462,13 @@ export function makeField(canvas, images) {
         if(!reduceMotion && item.kind==='tree' && (season==='spring' || season==='autumn'))fallingLeaf(c,item,season,time);
         continue;
       }
-      drawAdventurer(c,images,heroLook,
+      const paintHero=target=>drawAdventurer(target,images,heroLook,
         view.fishing?null:equipped?equipped.weapon?.gearId:game.weapon,view.frame,Math.round(x-22),Math.round(y-48),44,48,
         equipped?equipped.shield?.level:game.shieldLevels?.[game.shield],equipped?.weapon?.level);
-      if(game.zone==='dungeon')drawCaveForeground(c,ground,x,y,44);
+      if(game.zone==='dungeon'){
+        paintCaveSprite(c,ground,x,y,44,48,paintHero);
+        drawCaveForeground(c,ground,x,y,44);
+      }else paintHero(c);
       if(game.zone==='town' && view.fishing)drawRod(c,x,y,game.player,time,reduceMotion);
       if(!view.walking) indicator(()=>{
         const top=Math.round(y-55+(reduceMotion?0:Math.floor(time/450)%2));

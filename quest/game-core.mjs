@@ -322,7 +322,7 @@ export function createGame({ shield = 'wood', weapon = 'wood', avatar, seed, xp=
     hp: baseMaxHp(progress.level), xp:progress.xp,
     battle:null,encounterSerial:0,stepsToEncounter:0,endureUsed:false,entryFloor:1,legacyChestFloor:0,
     shieldLevels: {wood:0,iron:0}, weapon:weapon === 'iron' ? 'iron' : 'wood',
-    lootedSources:new Set(), gearLoadout:null,
+    lootedSources:new Set(), discoveredChests:new Set(), gearLoadout:null,
     seed: (Number.isFinite(seed) ? seed : Math.random() * 4294967296) >>> 0,
     player: { x: 11, y: 10, facing: 'down' }, path: [], dungeon: null,
   };
@@ -367,6 +367,7 @@ function returnToTown(game,exhausted=false) {
   game.dungeon = null;
   game.battle=null;
   game.lootedSources.clear();
+  game.discoveredChests=new Set();
   if(exhausted && game.gearLoadout)setGearLoadout(game,{});
   game.path.length = 0;
   game.player = {x:19, y:9, facing:'down'};
@@ -422,6 +423,19 @@ export function isWalkable(game, x, y) {
 
 const distance = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 
+export function visibleDungeonChest(game) {
+  const chest=game.dungeon?.chest;
+  return chest && (chest.opened || game.discoveredChests.has(game.floor)) ? chest : null;
+}
+
+function discoverNearbyChest(game) {
+  const chest=game.dungeon?.chest;
+  if(!chest || visibleDungeonChest(game) || distance(game.player,chest)!==1)return false;
+  // Prediction shares the previous floor set until a first discovery actually happens.
+  game.discoveredChests=new Set(game.discoveredChests).add(game.floor);
+  return true;
+}
+
 const townMap = {zone:'town'};
 export function getFishingWater(player) {
   if (typeof player?.facing !== 'string' || !Object.hasOwn(DELTAS, player.facing)) return null;
@@ -450,7 +464,7 @@ export function getInteraction(game) {
   if(game.zone==='town' && getFishingWater(game.player))return {id:'fishing',label:'川で釣る'};
   const [dx, dy] = DELTAS[game.player.facing];
   const front = { x: game.player.x + dx, y: game.player.y + dy };
-  const chest=game.dungeon?.chest;
+  const chest=visibleDungeonChest(game);
   const nearChest=chest && !chest.opened && distance(game.player,chest)===1;
   const chestAction=()=>({id:'chest',label:'宝箱を開ける',x:chest.x,y:chest.y});
   if(nearChest && front.x===chest.x && front.y===chest.y)return chestAction();
@@ -473,9 +487,11 @@ function collectGear(game,source) {
 }
 
 function openChest(game,x,y) {
-  const chest=game.dungeon?.chest;
+  const chest=visibleDungeonChest(game);
   if(!chest || chest.opened || chest.x!==x || chest.y!==y || distance(game.player,chest)!==1)return null;
   chest.opened=true;
+  // The claim records an open chest permanently for this run.
+  game.discoveredChests.delete(game.floor);
   game.player.facing=Object.keys(DELTAS).find(dir=>game.player.x+DELTAS[dir][0]===x && game.player.y+DELTAS[dir][1]===y);
   return {type:'loot',x,y,loot:collectGear(game,'chest')};
 }
@@ -509,7 +525,8 @@ export function serializeExpedition(game) {
   if(game.zone!=='dungeon')return null;
   return {seed:game.seed,floor:game.floor,hp:game.hp,xp:game.xp,player:{...game.player},
     entryFloor:game.entryFloor,legacyChestFloor:game.legacyChestFloor,battle:game.battle?{...game.battle}:null,encounterSerial:game.encounterSerial,
-    stepsToEncounter:game.stepsToEncounter,endureUsed:game.endureUsed,looted:[...game.lootedSources]};
+    stepsToEncounter:game.stepsToEncounter,endureUsed:game.endureUsed,looted:[...game.lootedSources],
+    ...(game.discoveredChests.size?{discoveredChests:[...game.discoveredChests]}:{})};
 }
 
 export function restoreExpedition(game,snapshot) {
@@ -532,6 +549,7 @@ export function restoreExpedition(game,snapshot) {
   else game.stepsToEncounter=snapshot.stepsToEncounter;
   // Old snapshots may include mining progress. All those passages now start open.
   game.lootedSources=new Set(snapshot.looted || []);
+  game.discoveredChests=new Set(snapshot.discoveredChests || []);
   loadFloor(game);
   return game;
 }
@@ -581,7 +599,7 @@ function doorAt(game, x, y) {
   return tile === 'up' || tile === 'down' ? tile : null;
 }
 
-function advance(game, direction) {
+function advance(game, direction, guided=false) {
   const delta = DELTAS[direction];
   if (!delta || game.battle) return null;
   const x = game.player.x + delta[0];
@@ -589,29 +607,39 @@ function advance(game, direction) {
   game.player.facing = direction;
   if (!isWalkable(game, x, y)) {
     if (game.zone==='town' && getFishingWater(game.player)) return perform(game,'fishing');
+    const chest=game.dungeon?.chest;
+    if(chest && chest.x===x && chest.y===y) {
+      game.path.length=0;
+      if(!guided && discoverNearbyChest(game))return {type:'discoverChest'};
+    }
     return null;
   }
   game.player.x = x;
   game.player.y = y;
   const door = doorAt(game, x, y);
   if (door) return perform(game,door);
+  const discovered=!guided && discoverNearbyChest(game);
+  if(discovered)game.path.length=0;
   if(game.zone==='dungeon' && --game.stepsToEncounter<=0) {
     game.encounterSerial++;
     game.battle=createEncounter(game.floor,encounterRandom(game,0x9e3779b9));
     game.path.length=0;resetDistance(game);
     return {type:'encounter',kind:game.battle.kind,name:game.battle.name};
   }
-  return {type:'move'};
+  return discovered ? {type:'move',discoveredChest:true} : {type:'move'};
 }
 
-export function step(game, direction) {
+export function step(game, direction, guided=false) {
   game.path.length = 0;
-  return advance(game, direction);
+  return advance(game,direction,guided);
 }
 
 // Queued commands are short enough to recompute on each tap, including on mobile.
-function route(game, x, y) {
-  if (!isWalkable(game, x, y)) return null;
+function route(game,x,y,unseenChest=null) {
+  // Until manually seen, a tap on the coffer's tile plans the same route as a tap
+  // on ordinary floor. The next step still checks the real collision at the site.
+  const canPlan=(cx,cy)=>(unseenChest?.x===cx && unseenChest.y===cy) || isWalkable(game,cx,cy);
+  if (!canPlan(x,y)) return null;
   const startKey = game.player.y * COLS + game.player.x;
   const goalKey = y * COLS + x;
   const queue = [startKey];
@@ -622,7 +650,7 @@ function route(game, x, y) {
       const nx = at % COLS + dx;
       const ny = Math.floor(at / COLS) + dy;
       const next = ny * COLS + nx;
-      if (parents.has(next) || !isWalkable(game, nx, ny)) continue;
+      if (parents.has(next) || !canPlan(nx,ny)) continue;
       if (next !== goalKey && doorAt(game, nx, ny)) continue;
       parents.set(next, { previous: at, direction });
       queue.push(next);
@@ -692,7 +720,7 @@ function walkToWater(game, x, y) {
 export function walkTo(game, x, y) {
   game.path.length = 0;
   if (game.battle || !inBounds(x, y)) return false;
-  const chest=game.dungeon?.chest;
+  const chest=visibleDungeonChest(game);
   if(chest?.x===x && chest.y===y) {
     if(chest.opened || distance(game.player,chest)!==1)return false;
     game.path.push({type:'chest',x,y});
@@ -710,7 +738,7 @@ export function walkTo(game, x, y) {
   }
   const door = doorAt(game, x, y);
   if (door) return walkToLandmark(game, door);
-  const path = route(game, x, y);
+  const path = route(game,x,y,chest?null:game.dungeon?.chest);
   if (!path) return false;
   game.path.push(...path);
   return true;
@@ -721,7 +749,8 @@ export function tickPath(game) {
   if (!command) return null;
   if (command === 'interact') return interact(game);
   if (typeof command === 'object') return replayCommand(game,command);
-  return advance(game, command);
+  // Only a landmark route ends in an automatic interaction at the stairs.
+  return advance(game,command,game.path.at(-1)==='interact');
 }
 
 // Only primitive dungeon inputs cross the network. Recheck adjacency and the
@@ -729,7 +758,7 @@ export function tickPath(game) {
 export function replayCommand(game,command) {
   if(game.zone!=='dungeon' || !command || typeof command!=='object')return null;
   if(game.battle)return command.type==='battle' && ['attack','guard','flee'].includes(command.action)?playBattleTurn(game,command.action):null;
-  if(command.type==='step')return Object.hasOwn(DELTAS,command.direction)?advance(game,command.direction):null;
+  if(command.type==='step')return Object.hasOwn(DELTAS,command.direction)?advance(game,command.direction,command.guided===true):null;
   if(command.type==='interact')return interact(game);
   const {x,y}=command;
   if(!inBounds(x,y) || distance(game.player,{x,y})!==1)return null;

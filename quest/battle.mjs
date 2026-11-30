@@ -1,4 +1,4 @@
-import {canUseQuestItem,maxHp} from './game-core.mjs?v=cavern-v1';
+import {canUseQuestItem,maxHp} from './game-core.mjs?v=cavern-ruins-v2';
 import {GEAR_CATALOG,abilityText} from './gear-catalog.mjs?v=shield-hp-v1';
 
 const $=id=>document.getElementById(id);
