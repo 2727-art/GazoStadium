@@ -47,7 +47,7 @@ function createQuestRules(core, catalog, HttpsError) {
       if (steps.every(direction => directions.includes(direction))) return {type:"walk", directions:steps};
     }
     if (value?.type === "interact") return {type:"interact"};
-    if (["combat","strike","chest"].includes(value?.type)
+    if (["combat","chest"].includes(value?.type)
         && Number.isInteger(value.x) && value.x >= 0 && value.x < core.COLS
         && Number.isInteger(value.y) && value.y >= 0 && value.y < core.ROWS) {
       return {type:value.type, x:value.x, y:value.y};
@@ -275,7 +275,7 @@ function createQuestRules(core, catalog, HttpsError) {
         if (order.command.type === "walk") {
           for (const direction of order.command.directions) {
             event=core.replayCommand(game,{type:"step",direction});
-            if (event?.type !== "move" || event.damage !== undefined) break;
+            if (event?.type !== "move") break;
           }
         } else event=core.replayCommand(game,order.command);
       }

@@ -48,12 +48,12 @@ test("walk batches replay at most five directions and save through the first fie
   for(const directions of [[],Array(6).fill("right"),["right","invalid"],[null],"right"]) {
     assert.throws(()=>command(0,{type:"walk",directions}),/invalid-argument/);
   }
+  assert.throws(()=>command(0,{type:"strike",x:10,y:8}),/invalid-argument/);
   const scenarios=[
     {start:[10,10],directions:Array(5).fill("right"),count:5,event:"move"},
     {start:[10,10],directions:["right","right","right"],count:2,event:"encounter",stepsToEncounter:2},
     {start:[12,10],directions:["right","up","right"],count:2,event:null},
-    {start:[7,10],directions:["right","right","right"],count:2,event:"move",damage:true},
-    {start:[7,10],directions:["right","right","right"],count:2,event:"return",hp:1},
+    {start:[7,10],directions:["right","right","left"],count:3,event:"move",hp:1},
     {start:[8,5],directions:["right","right","left"],count:2,event:"descend"},
     {start:[12,10],directions:["left","left","right"],count:2,event:"return"},
   ];
@@ -74,8 +74,7 @@ test("walk batches replay at most five directions and save through the first fie
     }
     assert.equal(event?.type??null,scenario.event);
     assert.deepEqual(event,last);
-    if(scenario.damage)assert.ok(event.damage>0);
-    if(scenario.hp===1)assert.equal(state.lastOutcome.kind,"lost");
+    if(scenario.hp===1)assert.equal(state.run.snapshot.hp,1);
     if(state.run) {
       assert.equal(state.run.revision,1);
       legacy.run.revision=1;

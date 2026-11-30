@@ -36,7 +36,7 @@ async function encounter(page,start) {
   const core=await corePromise,game=core.createGame({xp:start.adventure.xp});
   core.setGearLoadout(game,equipped(start));core.restoreExpedition(game,start.run.snapshot);
   let previous;
-  // Walk ordinary floor only so stairs, chests and crystal damage cannot mask an encounter.
+  // Stay on ordinary floor so no stairs or chests interrupt the encounter test.
   for(let n=0;n<30;n++) {
     const direction=safeDirection(core,game,previous);
     assert.ok(direction,"a reachable ordinary floor");

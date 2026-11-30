@@ -1,11 +1,12 @@
-import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark} from './game-core.mjs?v=adventure-xp-v2';
-import {createBattle,lootText} from './battle.mjs?v=adventure-xp-v2';
-import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=town-shadows-v1';
+import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark} from './game-core.mjs?v=cavern-v1';
+import {createBattle,lootText} from './battle.mjs?v=cavern-v1';
+import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=cavern-v1';
+import {drawStair} from './dungeon-scenery.mjs?v=cavern-v1';
 import {townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
 import {paintGlyph} from './glyphs.mjs?v=town-lobby-v1';
-import {createTownLobby} from './town-lobby.mjs?v=town-solo-v1';
-import {createQuestShop} from './quest-shop.mjs?v=adventure-xp-v2';
-import {createDungeonWalk} from './dungeon-walk.mjs?v=adventure-xp-v2';
+import {createTownLobby} from './town-lobby.mjs?v=cavern-v1';
+import {createQuestShop} from './quest-shop.mjs?v=cavern-v1';
+import {createDungeonWalk} from './dungeon-walk.mjs?v=cavern-v1';
 import {displayGear,visualGear} from './forge.mjs?v=shield-hp-v1';
 import {installTownNotices} from './noticeboard.mjs?v=town-presence-v2';
 
@@ -156,7 +157,7 @@ function updateAction() {
   $('interact').hidden=!action && !peer;
   if($('interact').textContent!==label)$('interact').textContent=label;
   if($('touch-action').getAttribute('aria-label')!==label)$('touch-action').setAttribute('aria-label',label);
-  const touchLabel=peer?'話す':action?.id==='fishing'?'釣る':action?.id==='chest'?'開ける':action?.id==='vein'?'砕く':'調べる';
+  const touchLabel=peer?'話す':action?.id==='fishing'?'釣る':action?.id==='chest'?'開ける':'調べる';
   if($('touch-action').textContent!==touchLabel)$('touch-action').textContent=touchLabel;
 }
 function paintTownPeriod() {
@@ -198,8 +199,8 @@ function renderPlaces() {
     {id:'ranch',name:'お貢ぎ牧場',detail:'街の南東にある牧場へ（18歳以上）',icon:'town/ranch-gate'},
     {id:'gate',name:'洞窟の入口',detail:'地下へ降りる',icon:'town/gate'},
   ]:[
-    {id:'down',name:'下り階段',detail:'地下'+(game.floor+1)+'階へ',icon:'props/crystal'},
-    {id:'up',name:'上り階段',detail:game.floor===game.entryFloor?'街へ戻る':'地下'+(game.floor-1)+'階へ',icon:'town/gate'},
+    {id:'down',name:'下り階段',detail:'地下'+(game.floor+1)+'階へ'},
+    {id:'up',name:'上り階段',detail:game.floor===game.entryFloor?'街へ戻る':'地下'+(game.floor-1)+'階へ'},
   ];
   const list=$('destinations');
   list.replaceChildren();
@@ -207,8 +208,17 @@ function renderPlaces() {
     const button=document.createElement('button');
     button.className='destination';button.type='button';button.dataset.place=place.id;
     button.disabled=!field || (place.id==='gate' && !commerce?.current());
-    button.innerHTML='<span class="dest-icon"><img alt=""></span><span class="dest-text"><strong></strong><small></small></span><span class="chevron" aria-hidden="true">›</span>';
-    button.querySelector('img').src='./assets/'+place.icon+'.png';
+    button.innerHTML='<span class="dest-icon" aria-hidden="true"></span><span class="dest-text"><strong></strong><small></small></span><span class="chevron" aria-hidden="true">›</span>';
+    const icon=button.querySelector('.dest-icon');
+    if(town) {
+      const image=new Image();
+      image.alt='';image.src='./assets/'+place.icon+'.png';icon.append(image);
+    } else {
+      const stair=document.createElement('canvas');
+      stair.width=32;stair.height=32;
+      drawStair(stair.getContext('2d'),{x:0,y:0},place.id==='up');
+      icon.append(stair);
+    }
     button.querySelector('strong').textContent=place.name;
     button.querySelector('small').textContent=place.detail;
     button.addEventListener('click',()=>{
@@ -235,11 +245,6 @@ function act(event,previous,time) {
   if(!event) {lobby?.publish();updateAction();return;}
   if(event.type==='move') {
     motion={x:previous.x,y:previous.y,start:time};leg=leg===1?2:1;
-    if(event.damage) {
-      commerce.renderHealth();
-      message('結晶床を踏み、'+event.damage+'のダメージを受けた。','鉱石の洞窟');
-      chime([196,147]);
-    }
   } else if(event.type==='forge') {
     motion=null; openDialog(forgeDialog); commerce.openForge(); chime([330,440]);
     void commerce.refresh();
@@ -252,12 +257,6 @@ function act(event,previous,time) {
   } else if(event.type==='loot') {
     motion=null;goal=null;navigating=false;clearInput();
     message(lootText(event.loot),'宝箱');chime([440,554,659,880]);
-  } else if(event.type==='strike') {
-    motion=null;goal=null;navigating=false;
-    field.strike(event,time);
-    const blade=displayGear(game.gearLoadout.weapon);
-    message(event.remaining?blade+'の一撃で結晶壁にひびが入った。もう一撃で砕けそうだ。':blade+'で結晶壁を砕いた。ここを通り抜けられる！','鉱石の洞窟');
-    chime(event.remaining?[300,200]:[250,400,650]);
   } else if(event.type==='inn') {
     motion=null;openDialog(innDialog);$('inn-invite').append(offer);
     commerce.render();void commerce.refresh();
@@ -313,7 +312,7 @@ function act(event,previous,time) {
 }
 function finishStep(event,time) {
   nextStep=time+duration;
-  if(!game.path.length && navigating) {navigating=false;goal=null;if(event?.type==='move' && !event.damage)message('目的地に着いた。まわりを調べてみよう。');}
+  if(!game.path.length && navigating) {navigating=false;goal=null;if(event?.type==='move')message('目的地に着いた。まわりを調べてみよう。');}
 }
 function townAction(operation,time) {
   const previous={...game.player};
@@ -466,7 +465,7 @@ function adoptJourney(view,prior,command) {
   }
   if(command?.action==='use' && event && $('bag-dialog').open)$('bag-dialog').close();
   const walk=command?.command?.type==='walk';
-  const alreadyShown=walk && event?.type==='move' && event.damage===undefined &&
+  const alreadyShown=walk && event?.type==='move' &&
     before.x===game.player.x && before.y===game.player.y && before.facing===game.player.facing;
   if(event && !alreadyShown){act(event,before,time);finishStep(event,time);}
   else if(run && (!sameRun || floor!==game.floor)) {

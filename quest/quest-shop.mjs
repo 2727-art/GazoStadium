@@ -1,5 +1,5 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
-import {adventureProgress,maxHp,canUseQuestItem} from './game-core.mjs?v=adventure-xp-v2';
+import {adventureProgress,maxHp,canUseQuestItem} from './game-core.mjs?v=cavern-v1';
 import {createForge,displayGear,renderBagGear} from './forge.mjs?v=shield-hp-v1';
 import {createFishing} from './fishing.mjs?v=river-fishing-v1';
 
@@ -206,7 +206,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
       if(next && snapshot?.ownerUid===ownerUid && snapshot.run?.id===run.id &&
         snapshot.run.revision===run.revision+1 && saved.floor===next.floor &&
         saved.player.x===next.player.x && saved.player.y===next.player.y && saved.player.facing===next.player.facing &&
-        !saved.battle && (!snapshot.event || (snapshot.event.type==='move' && snapshot.event.damage===undefined))) {
+        !saved.battle && (!snapshot.event || snapshot.event.type==='move')) {
         sendNow(next.command);
       }
       return snapshot;

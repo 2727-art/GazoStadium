@@ -1,4 +1,5 @@
-import { COLS, ROWS, TILE, TOWN_OBJECTS, tileAt, isCrystalWall } from './game-core.mjs?v=adventure-xp-v2';
+import { COLS, ROWS, TILE, TOWN_OBJECTS, tileAt } from './game-core.mjs?v=cavern-v1';
+import {buildDungeonGround} from './dungeon-scenery.mjs?v=cavern-v1';
 
 const WIDTH = COLS * TILE;
 const HEIGHT = ROWS * TILE;
@@ -320,242 +321,20 @@ function bridge(ctx, snowy) {
   }
 }
 
-function stoneFloor(ctx, x, y, seed) {
-  const r = hash(x, y, seed), px = x * HALF, py = y * HALF;
-  const base = ['#515a67', '#535d69', '#525b68', '#55606b'][(r >>> 5) % 4];
-  fill(ctx, base, px, py, HALF, HALF);
-  for (let n = 0; n < 3; n++) {
-    const slab = hash(x * 3 + n, y, seed ^ 137);
-    if (slab % 6 === 0) continue;
-    const w = 4 + (slab >>> 5) % 4, h = 2 + (slab >>> 12) % 3;
-    const sx = px + (slab >>> 16) % (HALF - w), sy = py + 1 + n * 5;
-    fill(ctx, '#4a5361', sx + 1, sy + h - 1, w - 1, 1);
-    fill(ctx, slab % 3 === 0 ? '#606875' : '#596370', sx, sy + 1, w, h - 2);
-    fill(ctx, '#626c76', sx + 1, sy, w - 2, 1);
-  }
-  const pointX = px + 4 + (r >>> 10) % 7, pointY = py + 4 + (r >>> 12) % 6;
-  if (r % 3 === 0) {
-    fill(ctx, '#46515e', pointX, pointY, 4, 1);
-    fill(ctx, '#626a73', pointX + 1, pointY - 1, 3, 1);
-    fill(ctx, '#626a73', pointX - 2, pointY + 3, 1, 1);
-  }
-  if (r % 5 === 0) {
-    fill(ctx, '#485260', px + 1, py + 13, 4, 1);
-    fill(ctx, '#485260', px + 4, py + 12, 2, 1);
-  }
-}
-
-function crystalFloor(ctx, x, y) {
-  const px = x * HALF, py = y * HALF;
-  // Broken stone with three amber points, distinct from the decorative blue crystals.
-  fill(ctx, '#68483f', px + 1, py + 5, 14, 8);
-  fill(ctx, '#403843', px + 3, py + 11, 11, 2);
-  fill(ctx, '#9c6147', px + 1, py + 12, 2, 2);
-  fill(ctx, '#bc8050', px + 12, py + 4, 3, 1);
-  for (const [dx,dy,height] of [[3,10,5],[7,11,9],[11,10,4]]) {
-    fill(ctx, '#dc8e53', px + dx, py + dy - height, 2, height);
-    fill(ctx, '#a45843', px + dx + 2, py + dy - height + 2, 1, height - 2);
-    fill(ctx, '#ffd68b', px + dx, py + dy - height, 1, height - 1);
-    fill(ctx, '#f1a35b', px + dx + 1, py + dy - height - 1, 1, 2);
-  }
-}
-
-function wallMass(ctx, x, y, seed) {
-  const r = hash(x, y, seed), px = x * HALF, py = y * HALF;
-  fill(ctx, ['#262c3a', '#272d3b', '#292e3d'][r % 3], px, py, HALF, HALF);
-  if (r % 3 === 2) return;
-  const ix = px + (r >>> 6) % 8, iy = py + 3 + (r >>> 11) % 7;
-  if (r % 3 === 0) {
-    fill(ctx, '#2c3343', ix + 2, iy - 2, 5, 3);
-    fill(ctx, '#2e3545', ix + 1, iy - 1, 7, 2);
-  }
-  fill(ctx, '#2f3646', ix + 1, iy, 6, 1);
-  fill(ctx, '#313747', ix, iy + 1, 3, 1);
-  fill(ctx, '#202735', ix + 4, iy + 2, 4, 1);
-  if (r % 4 === 1) fill(ctx, '#3c4150', ix + 2, iy - 1, 2, 1);
-}
-
-function wallRim(ctx, game, x, y, seed) {
-  const px = x * HALF, py = y * HALF;
-  const open = (dx, dy) => {
-    const tile = tileAt(game, x + dx, y + dy);
-    return tile !== 'wall' && !isCrystalWall(tile);
-  };
-  if (open(0, 1)) {
-    const r = hash(x, y, seed);
-    for (let i = 0; i < HALF; i += 2) {
-      const h = 6 + ((r >>> (i % 13)) & 1);
-      fill(ctx, '#535969', px + i, py + HALF - h - 1, 2, 1);
-      fill(ctx, '#3e4557', px + i, py + HALF - h, 2, h - 1);
-      fill(ctx, '#292e3e', px + i, py + HALF - 1, 2, 1);
-    }
-    for (const offset of [2, 8, 13]) {
-      fill(ctx, '#343a4c', px + offset, py + 11 + (offset % 2), 1, 4);
-      fill(ctx, '#4d5263', px + offset + 1, py + 10, 1, 3);
-    }
-    fill(ctx, '#3c4452', px, py + HALF, HALF, 1);
-    fill(ctx, '#49525f', px, py + HALF + 1, HALF, 1);
-  }
-  if (open(0, -1)) {
-    fill(ctx, '#373e4e', px, py, HALF, 2);
-    fill(ctx, '#454c59', px + 1, py, HALF - 2, 1);
-  }
-  if (open(-1, 0)) {
-    fill(ctx, '#383f50', px, py + 1, 2, HALF - 2);
-    fill(ctx, '#4a5160', px, py + 2, 1, HALF - 5);
-  }
-  if (open(1, 0)) fill(ctx, '#373e50', px + HALF - 2, py + 1, 2, HALF - 2);
-}
-
-// Faceted violet quartz with a bright seam. A nick in the centre makes a
-// half-broken wall recognisable even when the player cannot distinguish colours.
-function crystalWall(ctx,x,y,cracked) {
-  const pattern = [
-    '.......d........',
-    '......dmh.......',
-    '..dd..dmhh...d..',
-    '..dmh.dmmh..dh..',
-    '..dmhhdkmh.dmhd.',
-    '.ddmmhdkkhdmmhd.',
-    '.ddmmhdkkhdmmhd.',
-    '..dkkkdkkdkmhd..',
-    '...dkkdkddmhd...',
-    '.dd.dkkddkmd.dd.',
-    '.dmd.dddkmd.dhd.',
-    '..dmddddddddmd..',
-    '...dmmmmmmmmd...',
-    '....dkkmkkdd....',
-    '.....dddddd.....',
-  ];
-  const colors = {d:'#483454',k:'#885889',m:'#bd86c6',h:'#efd6ef'};
-  for (let row=0;row<pattern.length;row++) {
-    for (let col=0;col<pattern[row].length;col++) {
-      const color = colors[pattern[row][col]];
-      if (color) fill(ctx,color,x*HALF+col,y*HALF+row,1,1);
-    }
-  }
-  if (cracked) {
-    for (const [dx,dy,w,h] of [[6,2,2,4],[7,5,3,2],[8,6,2,3],[6,8,3,2],[6,9,2,3],[4,11,3,2]]) {
-      fill(ctx,'#302532',x*HALF+dx,y*HALF+dy,w,h);
-    }
-  }
-}
-
-function stair(ctx, point, up) {
-  const x = point.x * HALF, y = point.y * HALF;
-  fill(ctx, '#303441', x, y + 1, 16, 14);
-  fill(ctx, up ? '#689a92' : '#ba9466', x + 1, y + 1, 14, 1);
-  fill(ctx, '#686c73', x + 1, y + 2, 2, 12);
-  fill(ctx, '#42444e', x + 13, y + 2, 2, 12);
-  for (let i = 0; i < 4; i++) {
-    const inset = up ? 3 + Math.floor((3 - i) / 2) : 3 + Math.floor(i / 2);
-    const w = 16 - inset * 2;
-    const riser = up ? ['#76868a','#748186','#707b81','#68747a'][i] : ['#857f76','#706f6d','#5b6065','#4b525b'][i];
-    const lip = up ? ['#c0cfba','#aebfaf','#9fb1a8','#90a49e'][i] : ['#c3ae8d','#ae9e85','#90897c','#727675'][i];
-    fill(ctx, riser, x + inset, y + 2 + i * 3, w, 3);
-    fill(ctx, lip, x + inset, y + 2 + i * 3, w, 1);
-  }
-  fill(ctx, up ? '#8dc4ad' : '#d8b276', x + 1, y + 14, 14, 1);
-  // The direction glyph remains visible in monochrome as well as by lantern color.
-  const glyphY = up ? y - 4 : y + 16;
-  fill(ctx, '#282f39', x + 4, glyphY, 8, 4);
-  const accent = up ? '#a1d2bb' : '#e7c28a';
-  for (let i = 0; i < 3; i++) {
-    const row = glyphY + (up ? i : 2 - i);
-    fill(ctx, accent, x + 7 - i, row, 1, 1);
-    fill(ctx, accent, x + 8 + i, row, 1, 1);
-  }
-}
-
-function cave(ctx, game) {
-  const seed = (game.seed ^ Math.imul(game.floor, 65737)) >>> 0;
-  for (let y = 0; y < ROWS; y++) {
-    for (let x = 0; x < COLS; x++) {
-      const tile = tileAt(game, x, y);
-      if (tile === 'wall' || isCrystalWall(tile)) wallMass(ctx, x, y, seed);
-      else {
-        stoneFloor(ctx, x, y, seed);
-        if (tile === 'shards') crystalFloor(ctx,x,y);
-      }
-    }
-  }
-  for (let y = 0; y < ROWS; y++) {
-    for (let x = 0; x < COLS; x++) {
-      const tile = tileAt(game,x,y);
-      if (tile === 'wall' || isCrystalWall(tile)) wallRim(ctx, game, x, y, seed);
-      if (isCrystalWall(tile)) crystalWall(ctx,x,y,tile === 'vein-cracked');
-    }
-  }
-  stair(ctx, game.dungeon.up, true);
-  stair(ctx, game.dungeon.down, false);
-}
-
-function caveProps(ctx, game, images) {
-  const seed = (game.seed + game.floor * 3853) >>> 0;
-  const sites = [];
-  for (let y = 1; y < ROWS - 1; y++) {
-    for (let x = 1; x < COLS - 1; x++) {
-      if (tileAt(game, x, y) !== 'wall' || tileAt(game, x, y + 1) !== 'floor') continue;
-      sites.push({ x, y, r: hash(x, y, seed) });
-    }
-  }
-  sites.sort((a, b) => a.r - b.r);
-  const chosen = [];
-  for (const site of sites) {
-    if (chosen.some(p => Math.abs(p.x - site.x) + Math.abs(p.y - site.y) < 4)) continue;
-    const img = chosen.length % 3 === 1 ? images.boulder : images.crystal;
-    chosen.push(site);
-    if (img) {
-      const width = Math.round(img.width * .8), height = Math.round(img.height * .8);
-      const x = site.x * TILE + TILE / 2 - Math.floor(width / 2);
-      const y = (site.y + 1) * TILE - height - 4;
-      if (img === images.crystal) {
-        const cx = x + width / 2, cy = y + height * .72, radius = TILE * 1.42;
-        const glow = ctx.createRadialGradient(cx, cy, 1, cx, cy, radius);
-        glow.addColorStop(0, 'rgba(115,182,211,.25)');
-        glow.addColorStop(.48, 'rgba(103,163,203,.11)');
-        glow.addColorStop(1, 'rgba(82,136,181,0)');
-        ctx.fillStyle = glow;
-        ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
-      }
-      ctx.drawImage(img, x, y, width, height);
-    }
-    if (chosen.length === 6) break;
-  }
-}
-
-function caveVignette(ctx) {
-  ctx.save();
-  ctx.scale(WIDTH, HEIGHT);
-  const shade = ctx.createRadialGradient(.5, .51, .25, .5, .51, .72);
-  shade.addColorStop(0, 'rgba(11,16,32,0)');
-  shade.addColorStop(.55, 'rgba(11,16,32,.10)');
-  shade.addColorStop(1, 'rgba(9,14,29,.31)');
-  ctx.fillStyle = shade;
-  ctx.fillRect(0, 0, 1, 1);
-  ctx.restore();
-}
-
 export function buildGround(game, images = {}, season = 'summer') {
+  if (game.zone === 'dungeon') return buildDungeonGround(game, images.cavern);
   const low = canvasOf(WIDTH / 2, HEIGHT / 2), lowContext = low.getContext('2d');
-  if (game.zone === 'town') {
-    const masks = terrainMasks(game);
-    if (!Object.hasOwn(GROUND_PALETTES, season)) season = 'summer';
-    const snowy = season === 'winter';
-    townBase(lowContext, masks, GROUND_PALETTES[season], snowy ? snowColor : meadowColor);
-    townDetails(lowContext, game, masks, season);
-    if (season === 'spring' || season === 'autumn') treeFall(lowContext, masks, season);
-    if (snowy) snowBanks(lowContext, masks);
-    bridge(lowContext, snowy);
-  } else cave(lowContext, game);
-
+  const masks = terrainMasks(game);
+  if (!Object.hasOwn(GROUND_PALETTES, season)) season = 'summer';
+  const snowy = season === 'winter';
+  townBase(lowContext, masks, GROUND_PALETTES[season], snowy ? snowColor : meadowColor);
+  townDetails(lowContext, game, masks, season);
+  if (season === 'spring' || season === 'autumn') treeFall(lowContext, masks, season);
+  if (snowy) snowBanks(lowContext, masks);
+  bridge(lowContext, snowy);
   const ground = canvasOf(WIDTH, HEIGHT), ctx = ground.getContext('2d');
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(low, 0, 0, WIDTH, HEIGHT);
-  if (game.zone === 'dungeon') {
-    caveProps(ctx, game, images);
-    caveVignette(ctx);
-  }
   return ground;
 }
 

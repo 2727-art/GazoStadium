@@ -1,8 +1,9 @@
-import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, getFishingWater, normalizeAvatar} from './game-core.mjs?v=adventure-xp-v2';
-import {buildGround, drawWaterGlints} from './terrain.mjs?v=town-seasons-v1';
+import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, getFishingWater, normalizeAvatar} from './game-core.mjs?v=cavern-v1';
+import {buildGround, drawWaterGlints} from './terrain.mjs?v=cavern-v1';
+import {drawCaveEmbers,drawCaveForeground} from './dungeon-scenery.mjs?v=cavern-v1';
 import {makeTownLight} from './town-light.mjs?v=town-shadows-v1';
 import {makeTownShadowLayer,drawTownActorShadow} from './town-shadows.mjs?v=town-shadows-v1';
-import {receivePeerWalk,samplePeerWalk} from './peer-walk.mjs?v=town-walk-v1';
+import {receivePeerWalk,samplePeerWalk} from './peer-walk.mjs?v=cavern-v1';
 import {getStamp} from '../stamps.js';
 
 const mapWidth = COLS * TILE;
@@ -11,7 +12,8 @@ const actorRow = {down:0, left:1, right:2, up:3};
 const assetGroups = {
   town: ['smithy','cottage','item-shop','gate','tree','pine','cart','fountain','noticeboard','ranch-gate','town-shadows'],
   actors: ['hero-wood','hero-iron','heroine-wood','heroine-iron','blade-wood','blade-iron','wood','iron','smith','grade-travelers'],
-  props: ['flowers','lamp','crystal','boulder'],
+  props: ['flowers','lamp','boulder'],
+  dungeon: ['cavern'],
   gear: ['traveler','weapons','shields','smithy-shields','sword-finishes','shield-finishes','coffer'],
 };
 const seasonalSprites = {
@@ -298,7 +300,6 @@ export function makeField(canvas, images) {
   let chestHit=null;
   let hitAreas = [];
   let ground, groundKey='', cameraX=0, cameraY=0, currentZone='town';
-  let impact=null;
   const clamp = (n, high) => Math.min(Math.max(0,n),high);
   function resize() {
     const rect = canvas.getBoundingClientRect();
@@ -351,7 +352,7 @@ export function makeField(canvas, images) {
   }
   function draw(game, view, time) {
     const season=game.zone==='town' ? view.townSeason || 'summer' : '';
-    const key=game.zone+'/'+game.floor+'/'+game.seed+'/'+(game.dungeon?.revision || 0)+'/'+season;
+    const key=game.zone+'/'+game.floor+'/'+game.seed+'/'+season;
     currentZone=game.zone;
     if(key!==groundKey) {ground=buildGround(game,images,season);groundKey=key;}
     const period=game.zone==='town' && (view.townPeriod || 'day');
@@ -365,7 +366,10 @@ export function makeField(canvas, images) {
     cameraY=Math.round(clamp(y-canvas.height*.53,mapHeight-canvas.height));
     c.setTransform(1,0,0,1,-cameraX,-cameraY);
     c.drawImage(ground,0,0);
-    if(game.zone==='town' && !reduceMotion) drawWaterGlints(c,game,time/1000);
+    if (!reduceMotion) {
+      if(game.zone==='town') drawWaterGlints(c,game,time/1000);
+      else drawCaveEmbers(c,ground,time);
+    }
     const equipped=game.gearLoadout;
     const heroLook=adventurerAppearance(images,game.avatar,equipped?equipped.shield?.gearId:game.shield,
       actorRow[game.player.facing],game.grade);
@@ -406,9 +410,14 @@ export function makeField(canvas, images) {
       }
       ordered.sort((a,b)=>a.y-b.y);
     } else {
+      drawTownActorShadow(c,'night',x,y,heroLook.body,heroLook.bodyRow,view.frame);
       const chest=game.dungeon.chest;
-      if(chest)ordered.unshift({kind:'chest',chest,x:(chest.x+.5)*TILE,y:(chest.y+.86)*TILE});
-      ordered.sort((a,b)=>a.y-b.y);
+      if(chest) {
+        const cx=(chest.x+.5)*TILE, cy=(chest.y+.86)*TILE;
+        shadow(c,cx,cy-2,23,4,'#15212c85');
+        ordered.unshift({kind:'chest',chest,x:cx,y:cy});
+        ordered.sort((a,b)=>a.y-b.y);
+      }
     }
     if(view.goal && game.path.length) indicator(()=>{
       const gx=view.goal.x*TILE+16, gy=view.goal.y*TILE+21;
@@ -422,8 +431,8 @@ export function makeField(canvas, images) {
       if(item.x<cameraX-95 || item.x>cameraX+canvas.width+95 || item.y<cameraY || item.y>cameraY+canvas.height+140) continue;
       if(item.kind==='chest') {
         const left=Math.round(item.x-16),top=Math.round(item.y-30);
-        shadow(c,item.x,item.y-2,26,6,'#111a2ba8');
         c.drawImage(images.coffer,item.chest.opened?32:0,0,32,32,left,top,32,32);
+        drawCaveForeground(c,ground,item.x,item.y,32);
         chestHit={left:left+2,top:top+6,chest:item.chest};
         continue;
       }
@@ -451,10 +460,10 @@ export function makeField(canvas, images) {
         if(!reduceMotion && item.kind==='tree' && (season==='spring' || season==='autumn'))fallingLeaf(c,item,season,time);
         continue;
       }
-      if(game.zone==='dungeon')shadow(c,x,y-2,27,8,'#111928a8');
       drawAdventurer(c,images,heroLook,
         view.fishing?null:equipped?equipped.weapon?.gearId:game.weapon,view.frame,Math.round(x-22),Math.round(y-48),44,48,
         equipped?equipped.shield?.level:game.shieldLevels?.[game.shield],equipped?.weapon?.level);
+      if(game.zone==='dungeon')drawCaveForeground(c,ground,x,y,44);
       if(game.zone==='town' && view.fishing)drawRod(c,x,y,game.player,time,reduceMotion);
       if(!view.walking) indicator(()=>{
         const top=Math.round(y-55+(reduceMotion?0:Math.floor(time/450)%2));
@@ -471,24 +480,9 @@ export function makeField(canvas, images) {
       }
       for(const sign of signs) marker(c,sign.x,sign.y,sign.width,sign.text);
     }
-    if (impact) {
-      const phase=(time-impact.time)/220;
-      if (game.zone!=='dungeon' || phase>=1) impact=null;
-      else {
-        const px=(impact.x+.5)*TILE, py=(impact.y+.5)*TILE;
-        c.fillStyle=phase<.5?'#fff2c3':'#dcb2da';
-        for (const [dx,dy] of [[-1,-1],[1,-1],[-1,.5],[1,.5]]) {
-          const radius=5+Math.round(phase*11);
-          c.fillRect(Math.round(px+dx*radius),Math.round(py+dy*radius),3,2);
-        }
-      }
-    }
     c.setTransform(1,0,0,1,0,0);
     if(view.flash>0) {c.fillStyle='rgba(15,23,34,'+view.flash+')';c.fillRect(0,0,canvas.width,canvas.height);}
   }
   resize();
-  function strike(event,time) {
-    if (!reduceMotion) impact={x:event.x,y:event.y,time};
-  }
-  return {draw,resize,toTile,setPeers,peerAt,strike,showStamp,clearStamps};
+  return {draw,resize,toTile,setPeers,peerAt,showStamp,clearStamps};
 }

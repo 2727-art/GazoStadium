@@ -1,4 +1,4 @@
-import {approachPlayer, isWalkable, TOWN_TARGETS} from './game-core.mjs?v=adventure-xp-v2';
+import {approachPlayer, isWalkable, TOWN_TARGETS} from './game-core.mjs?v=cavern-v1';
 import {createTownStamps} from './town-stamps.mjs?v=town-stamps-v1';
 import {createTownMatchList} from './town-match-list.mjs?v=town-channels-v1';
 import {GEAR_CATALOG} from './gear-catalog.mjs?v=shield-hp-v1';

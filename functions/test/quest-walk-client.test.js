@@ -33,18 +33,14 @@ test("walking renders immediately, sends on the fifth step and flushes a short w
   assert.equal(walk.take(),null);
 });
 
-test("a boundary sends all directions without previewing an encounter, hazard or staircase",async()=>{
-  for(const {x,y,direction,encounter,hp} of [
+test("a boundary sends all directions without previewing an encounter or staircase",async()=>{
+  for(const {x,y,direction,encounter} of [
     {x:10,y:10,direction:"right",encounter:2},
-    {x:7,y:10,direction:"right",hp:10},
-    {x:7,y:10,direction:"right",hp:1},
     {x:8,y:5,direction:"right"},
     {x:12,y:10,direction:"left"},
   ]) {
     const {game,walk,sent,shown}=await walkingAt(x,y);
     if(encounter)game.stepsToEncounter=encounter;
-    if(hp)game.hp=hp;
-    game.minedFloors.set(80,new Map([[2,"floor"]]));
     game.lootedSources.add("80:chest");
     walk.add(direction,0);
     const before=structuredClone(game);
