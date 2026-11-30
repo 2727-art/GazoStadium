@@ -34,6 +34,21 @@ test("town seasons change at midnight in Japan on the first of March, June, Sept
   }
 });
 
+test("seasonal trees cast towards the same world direction even when their artwork is mirrored", async () => {
+  const {townShadowFrame}=await import("../../quest/town-shadow-frames.mjs");
+  for(const tree of ["tree","pine","tree-spring","tree-autumn","tree-autumn-gold","tree-winter","pine-winter"]) {
+    for(const flip of [false,true]) {
+      const frame=period=>townShadowFrame(tree,period,flip);
+      const [,,morningWidth,,morningLeft]=frame("morning");
+      const [,,dayWidth,,dayLeft]=frame("day");
+      const [,,rootWidth,,rootLeft]=frame("night");
+      const root=rootLeft+rootWidth/2;
+      assert.ok(morningLeft+morningWidth/2<root && dayLeft+dayWidth/2>root,tree);
+      assert.ok(morningWidth>dayWidth && dayWidth>rootWidth,tree);
+    }
+  }
+});
+
 function arrive(q, game, landmark) {
   // These cases isolate terrain and items. Encounter cadence has its own suite.
   game.stepsToEncounter=1000;

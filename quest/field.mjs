@@ -1,6 +1,7 @@
 import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, getFishingWater, normalizeAvatar} from './game-core.mjs?v=adventure-xp-v2';
 import {buildGround, drawWaterGlints} from './terrain.mjs?v=town-seasons-v1';
-import {makeTownLight} from './town-light.mjs?v=town-time-v1';
+import {makeTownLight} from './town-light.mjs?v=town-shadows-v1';
+import {makeTownShadowLayer,drawTownActorShadow} from './town-shadows.mjs?v=town-shadows-v1';
 import {receivePeerWalk,samplePeerWalk} from './peer-walk.mjs?v=town-walk-v1';
 import {getStamp} from '../stamps.js';
 
@@ -8,7 +9,7 @@ const mapWidth = COLS * TILE;
 const mapHeight = ROWS * TILE;
 const actorRow = {down:0, left:1, right:2, up:3};
 const assetGroups = {
-  town: ['smithy','cottage','item-shop','gate','tree','pine','cart','fountain','noticeboard','ranch-gate'],
+  town: ['smithy','cottage','item-shop','gate','tree','pine','cart','fountain','noticeboard','ranch-gate','town-shadows'],
   actors: ['hero-wood','hero-iron','heroine-wood','heroine-iron','blade-wood','blade-iron','wood','iron','smith','grade-travelers'],
   props: ['flowers','lamp','crystal','boulder'],
   gear: ['traveler','weapons','shields','smithy-shields','sword-finishes','shield-finishes','coffer'],
@@ -51,18 +52,23 @@ export async function loadImages(season='summer') {
   return images;
 }
 
-function drawAdventurer(c,images,avatar,shield,weapon,frame,row,x,y,width,height,shieldLevel=0,weaponLevel=0,grade=0) {
+function adventurerAppearance(images,avatar,shield,row,grade) {
   const actor=normalizeAvatar(avatar);
   const gearRow=actor==='heroine'?row+4:row;
   const oldShield=shield==='wood'||shield==='wood-shield'?'wood':shield==='iron'||shield==='iron-shield'?'iron':null;
-  const oldSword=weapon==='wood'||weapon==='wood-sword'?'wood':weapon==='iron'||weapon==='iron-sword'?'iron':null;
-  const shieldColumn=relicShields.indexOf(shield);
-  const swordColumn=relicBlades.indexOf(weapon);
   // Each grade contains four facings per traveler, with the original hand anchors.
   const promoted=Number.isInteger(grade) && grade>=1 && grade<=5;
   const bakedShield=!promoted && oldShield;
   const body=promoted?images['grade-travelers']:bakedShield?images[actor+'-'+oldShield]:images.traveler;
   const bodyRow=promoted?(grade-1)*8+gearRow:bakedShield?row:gearRow;
+  return {body,bodyRow,row,gearRow,shield,oldShield,promoted,bakedShield};
+}
+
+function drawAdventurer(c,images,appearance,weapon,frame,x,y,width,height,shieldLevel=0,weaponLevel=0) {
+  const {body,bodyRow,row,gearRow,shield,oldShield,promoted,bakedShield}=appearance;
+  const oldSword=weapon==='wood'||weapon==='wood-sword'?'wood':weapon==='iron'||weapon==='iron-sword'?'iron':null;
+  const shieldColumn=relicShields.indexOf(shield);
+  const swordColumn=relicBlades.indexOf(weapon);
   c.drawImage(body,frame*36,bodyRow*40,36,40,x,y,width,height);
   // Each finish tier has eight pose rows: four facings for each traveler.
   function drawFinish(sheet,level,starter,relicColumn) {
@@ -93,7 +99,8 @@ export function paintPortrait(canvas, images, shield, avatar, weapon='wood', {sh
   c.imageSmoothingEnabled = false;
   c.fillStyle = '#263936';
   c.fillRect(11,55,37,3);
-  drawAdventurer(c,images,avatar,shield,weapon,0,0,5,1,51,57,shieldLevel,weaponLevel,grade);
+  const appearance=adventurerAppearance(images,avatar,shield,0,grade);
+  drawAdventurer(c,images,appearance,weapon,0,5,1,51,57,shieldLevel,weaponLevel);
 }
 
 export function paintAvatarPreview(canvas, images, {
@@ -107,7 +114,8 @@ export function paintAvatarPreview(canvas, images, {
   const w=Math.round(36*scale), h=Math.round(40*scale);
   const x=Math.floor((canvas.width-w)/2), y=Math.floor((canvas.height-h)/2);
   const pose=Number.isInteger(frame) && frame>=0 && frame<=2?frame:0;
-  drawAdventurer(c,images,avatar,shield,weapon,pose,actorRow[facing]??0,x,y,w,h,shieldLevel,weaponLevel,grade);
+  const appearance=adventurerAppearance(images,avatar,shield,actorRow[facing]??0,grade);
+  drawAdventurer(c,images,appearance,weapon,pose,x,y,w,h,shieldLevel,weaponLevel);
 }
 
 function shadow(c, x, y, w, h, color) {
@@ -118,17 +126,21 @@ function shadow(c, x, y, w, h, color) {
   }
 }
 
-// Keep every sprite anchored at its feet so characters can walk behind tall scenery.
-function scenery(c, images, item, season) {
-  const {kind, x, y, scale=1, flip=false} = item;
-  if(kind==='flowers' && season==='winter')return;
+function scenerySpriteName(images,item,season) {
+  const {kind}=item;
+  if(kind==='flowers' && season==='winter')return null;
   let name=kind;
   if(season==='winter')name=kind+'-winter';
   else if(kind==='tree' && season==='spring')name='tree-spring';
   else if(kind==='tree' && season==='autumn')name=item.gold?'tree-autumn-gold':'tree-autumn';
-  const sprite = images[name] || images[kind];
+  return images[name] ? name : kind;
+}
+
+// Keep every sprite anchored at its feet so characters can walk behind tall scenery.
+function scenery(c, sprite, item) {
+  if(!sprite)return;
+  const {x, y, scale=1, flip=false} = item;
   const w = Math.round(sprite.width*scale), h = Math.round(sprite.height*scale);
-  shadow(c,x+3,y-3,Math.round(w*.83),Math.max(4,Math.round(h*.13)), '#293a373b');
   c.save();
   c.translate(Math.round(x),Math.round(y));
   if(flip) c.scale(-1,1);
@@ -233,6 +245,7 @@ export function makeField(canvas, images) {
   const c = canvas.getContext('2d', {alpha:false});
   const town = makeTownScenery().sort((a,b)=>a.y-b.y);
   const townLights=new Map();
+  let shadowLayer, shadowKey='';
   const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const visitors = new Map();
   const stampLayer=document.getElementById('town-stamp-layer'),stamps=new Map();
@@ -341,7 +354,7 @@ export function makeField(canvas, images) {
     const key=game.zone+'/'+game.floor+'/'+game.seed+'/'+(game.dungeon?.revision || 0)+'/'+season;
     currentZone=game.zone;
     if(key!==groundKey) {ground=buildGround(game,images,season);groundKey=key;}
-    const period=game.zone==='town' && view.townPeriod;
+    const period=game.zone==='town' && (view.townPeriod || 'day');
     const hasLight=period==='morning' || period==='night';
     if(hasLight && !townLights.has(period))townLights.set(period,makeTownLight(period,mapWidth,mapHeight,town));
     // Keep names and interaction markers at their original contrast under either light.
@@ -353,16 +366,21 @@ export function makeField(canvas, images) {
     c.setTransform(1,0,0,1,-cameraX,-cameraY);
     c.drawImage(ground,0,0);
     if(game.zone==='town' && !reduceMotion) drawWaterGlints(c,game,time/1000);
-    if(view.goal && game.path.length) indicator(()=>{
-      const gx=view.goal.x*TILE+16, gy=view.goal.y*TILE+21;
-      c.fillStyle='#fff1ad';
-      [[-8,-3],[3,-3],[-8,4],[3,4]].forEach(([dx,dy])=>c.fillRect(gx+dx,gy+dy,5,2));
-    });
+    const equipped=game.gearLoadout;
+    const heroLook=adventurerAppearance(images,game.avatar,equipped?equipped.shield?.gearId:game.shield,
+      actorRow[game.player.facing],game.grade);
     const hero = {kind:'hero',x,y};
     const ordered=game.zone==='town' ? [...town,hero] : [hero];
     hitAreas=[];
     chestHit=null;
     if(game.zone==='town') {
+      const lighting=season+'/'+period;
+      if(lighting!==shadowKey) {
+        shadowLayer=makeTownShadowLayer(mapWidth,mapHeight,period,town,images,item=>scenerySpriteName(images,item,season));
+        shadowKey=lighting;
+      }
+      c.drawImage(shadowLayer,0,0);
+      drawTownActorShadow(c,period,x,y,heroLook.body,heroLook.bodyRow,view.frame);
       const perTile = new Map();
       for(const visitor of visitors.values()) {
         const p=samplePeerWalk(visitor,time);
@@ -379,6 +397,10 @@ export function makeField(canvas, images) {
         group.sort((a,b)=>a.peer.id.localeCompare(b.peer.id));
         group.forEach((item,i)=>{
           if(same || group.length>1) item.x+=same ? (i%2===0?-1:1)*(14+Math.floor(i/2)*5) : (i-(group.length-1)/2)*10;
+          const peer=item.peer;
+          item.look=adventurerAppearance(images,peer.avatar,peer.shield,actorRow[item.facing]??0,peer.grade);
+          item.frame=item.walking ? (Math.floor(time/130)%2)+1 : 0;
+          drawTownActorShadow(c,period,item.x,item.y,item.look.body,item.look.bodyRow,item.frame,true);
           ordered.push(item);
         });
       }
@@ -388,6 +410,11 @@ export function makeField(canvas, images) {
       if(chest)ordered.unshift({kind:'chest',chest,x:(chest.x+.5)*TILE,y:(chest.y+.86)*TILE});
       ordered.sort((a,b)=>a.y-b.y);
     }
+    if(view.goal && game.path.length) indicator(()=>{
+      const gx=view.goal.x*TILE+16, gy=view.goal.y*TILE+21;
+      c.fillStyle='#fff1ad';
+      [[-8,-3],[3,-3],[-8,4],[3,4]].forEach(([dx,dy])=>c.fillRect(gx+dx,gy+dy,5,2));
+    });
     const occupiedStamps=[];
     for(const item of ordered) {
       if(stamps.size && (item.kind==='hero' || item.kind==='visitor'))
@@ -402,11 +429,9 @@ export function makeField(canvas, images) {
       }
       if(item.kind==='visitor') {
         const px=Math.round(item.x), py=Math.round(item.y);
-        const frame=item.walking ? (Math.floor(time/130)%2)+1 : 0;
-        const peer=item.peer, row=actorRow[item.facing]??0;
-        shadow(c,px,py-2,26,7,'#38473778');
-        drawAdventurer(c,images,peer.avatar,peer.shield,item.fishing?null:peer.weapon,frame,row,px-21,py-46,42,46,
-          peer.shieldLevel,peer.weaponLevel,peer.grade);
+        const {peer,look,frame}=item;
+        drawAdventurer(c,images,look,item.fishing?null:peer.weapon,frame,px-21,py-46,42,46,
+          peer.shieldLevel,peer.weaponLevel);
         if(item.fishing)drawRod(c,px,py,peer,time,reduceMotion);
         const text=Array.from(peer.name);const label=text.length>8?text.slice(0,7).join('')+'…':peer.name;
         c.font='bold 10px "BIZ UDGothic","Yu Gothic",sans-serif';
@@ -422,16 +447,14 @@ export function makeField(canvas, images) {
         continue;
       }
       if(item.kind!=='hero') {
-        scenery(c,images,item,season);
+        scenery(c,images[scenerySpriteName(images,item,season)],item);
         if(!reduceMotion && item.kind==='tree' && (season==='spring' || season==='autumn'))fallingLeaf(c,item,season,time);
         continue;
       }
-      shadow(c,x,y-2,27,8,game.zone==='town'?'#3c493c78':'#111928a8');
-      const row=actorRow[game.player.facing];
-      const equipped=game.gearLoadout;
-      drawAdventurer(c,images,game.avatar,equipped?equipped.shield?.gearId:game.shield,
-        view.fishing?null:equipped?equipped.weapon?.gearId:game.weapon,view.frame,row,Math.round(x-22),Math.round(y-48),44,48,
-        equipped?equipped.shield?.level:game.shieldLevels?.[game.shield],equipped?.weapon?.level,game.grade);
+      if(game.zone==='dungeon')shadow(c,x,y-2,27,8,'#111928a8');
+      drawAdventurer(c,images,heroLook,
+        view.fishing?null:equipped?equipped.weapon?.gearId:game.weapon,view.frame,Math.round(x-22),Math.round(y-48),44,48,
+        equipped?equipped.shield?.level:game.shieldLevels?.[game.shield],equipped?.weapon?.level);
       if(game.zone==='town' && view.fishing)drawRod(c,x,y,game.player,time,reduceMotion);
       if(!view.walking) indicator(()=>{
         const top=Math.round(y-55+(reduceMotion?0:Math.floor(time/450)%2));
