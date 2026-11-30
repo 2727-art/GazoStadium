@@ -24,11 +24,15 @@ test("channel maps isolate movement and same-channel challenges while the town-w
     assert.equal(rules.ok,true,await rules.text());
     const app=initializeApp({projectId:project,databaseURL:"https://"+project+"-default-rtdb.firebaseio.com"},project);
     const realtime=getDatabase(app),firestore=getFirestore(app),town=realtime.ref("questTown");
-    let at=Date.now(),blocked=false;
+    let at=Date.now(),blocked=false,afterPeerScan;
     const blockedPair=(a,b)=>blocked && [a,b].sort().join(":")==="u0:u10";
     const playerSafety={
       pairIdFor:(a,b)=>[a,b].sort().join("-"),
-      filterVisible:async(uid,peers,owner)=>peers.filter(p=>!blockedPair(uid,owner(p))),
+      filterVisible:async(uid,peers,owner)=>{
+        const hook=afterPeerScan;afterPeerScan=null;
+        if(hook)await hook();
+        return peers.filter(p=>!blockedPair(uid,owner(p)));
+      },
       assertAllowed:async(a,b)=>{if(blockedPair(a,b))throw new HttpsError("permission-denied","blocked");},
     };
     const lobby=createQuestLobbyService({realtime,firestore,playerSafety,HttpsError,now:()=>at});
@@ -55,6 +59,48 @@ test("channel maps isolate movement and same-channel challenges while the town-w
     assert.equal(firstMap.channelSize,10);assert.equal(firstMap.peers.length,9);
     const visiblePeer=town.child("sessions/"+people[1].sid);
     assert.equal((await visiblePeer.child("viewers/"+local.uid+"/sessionBound").get()).val(),true);
+    // An old tab can display other residents while a late-join pose is pending.
+    const walker=people[1],pose=visiblePeer.child("presence");
+    const channelSignal=town.child("channelSignals/1");
+    const value=async ref=>(await ref.get()).val();
+    await join(walker,{soloWalk:true});
+    assert.equal((await value(pose)).sharing,false);
+    const newRoster=await call(local,"roster",{soloWalk:true});
+    assert.ok(newRoster.peers.some(peer=>peer.id===walker.sid));
+    assert.equal((await call(walker,"roster",{soloWalk:true})).hasLegacyObservers,true);
+    const waiting=await call(local,"roster");
+    assert.equal(waiting.peers.length,8);
+    assert.ok(!waiting.peers.some(peer=>peer.id===walker.sid));
+    const notice=await value(visiblePeer.child("legacyPosePending"));
+    assert.match(notice,/^[0-9a-f]{16}$/);
+    const before=await value(channelSignal);
+    await call(walker,"poseReady");
+    assert.equal(await value(channelSignal),before);
+    await assert.rejects(send(local,walker),{code:"failed-precondition"});
+    await assert.rejects(send(walker,local),{code:"failed-precondition"});
+    await opt(walker,true);
+    await respond(walker,await send(local,walker,"seeking"),false);
+    await opt(walker,false);
+
+    await pose.update({x:12,y:9,facing:"left",sharing:true});
+    await assert.rejects(call(local,"poseReady",{sid:walker.sid}),{code:"failed-precondition"});
+    await call(walker,"poseReady");
+    assert.equal(await value(channelSignal),notice);
+    assert.equal(await value(visiblePeer.child("legacyPosePending")),null);
+    assert.ok((await call(local,"roster")).peers.some(peer=>peer.id===walker.sid));
+    await channelSignal.set("unchanged");
+    await call(walker,"poseReady");
+    assert.equal(await value(channelSignal),"unchanged");
+
+    // Wake after the roster's scan but before its visibility grant. If no
+    // notification was registered yet, return the already-fresh peer directly.
+    await pose.update({sharing:false});
+    afterPeerScan=async()=>{
+      await pose.update({x:9,y:10,facing:"right",sharing:true});
+      await call(walker,"poseReady");
+    };
+    assert.ok((await call(local,"roster")).peers.some(peer=>peer.id===walker.sid));
+    assert.equal(await value(visiblePeer.child("legacyPosePending")),null);
     assert.ok(!firstMap.peers.some(p=>p.id===remote.sid));
     assert.deepEqual((await call(remote,"roster")).peers,[]);
     assert.equal((await town.child("sessions/"+local.sid+"/viewers/"+remote.uid).get()).exists(),false);
@@ -114,6 +160,16 @@ test("channel maps isolate movement and same-channel challenges while the town-w
     await town.child("sessions/"+legacy.sid).set({uid:legacy.uid,presence:{at,x:4,y:4,name:legacy.name}});
     const migrated=await call(legacy,"roster");
     assert.equal(migrated.channel,2);assert.ok(migrated.peers.some(p=>p.id===remote.sid));
+    // The newest tab supplies the actor on the map. An older tab of the same
+    // visible account still needs legacy wake notifications for its own map.
+    const upgradedTab={...legacy,sid:id()};at+=10;
+    await join(upgradedTab,{soloWalk:true});
+    const mixed=await call(remote,"roster",{soloWalk:true});
+    assert.deepEqual(mixed.peers.map(peer=>peer.id),[upgradedTab.sid]);
+    assert.equal(mixed.hasLegacyObservers,true);
+    await call(legacy,"leave");
+    assert.equal((await call(remote,"roster",{soloWalk:true})).hasLegacyObservers,undefined);
+    await call(upgradedTab,"leave");
     // A suspended tab that misses its deadline drops out even if nobody enters.
     await opt(remote,true);
     const expired=town.child("sessions/"+remote.sid);
