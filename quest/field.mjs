@@ -1,6 +1,7 @@
 import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, getFishingWater, normalizeAvatar} from './game-core.mjs?v=adventure-xp-v2';
 import {buildGround, drawWaterGlints} from './terrain.mjs?v=adventure-xp-v2';
 import {makeTownLight} from './town-light.mjs?v=town-time-v1';
+import {receivePeerWalk,samplePeerWalk} from './peer-walk.mjs?v=town-walk-v1';
 import {getStamp} from '../stamps.js';
 
 const mapWidth = COLS * TILE;
@@ -288,22 +289,14 @@ export function makeField(canvas, images) {
     const {x,y}=worldPoint(clientX,clientY);
     return hitAreas.findLast(area=>x>=area.left && x<=area.right && y>=area.top && y<=area.bottom)?.id;
   }
-  function peerPosition(visitor,time) {
-    const phase=Math.min(1,Math.max(0,(time-visitor.start)/visitor.duration));
-    return {x:visitor.fromX+(visitor.peer.x-visitor.fromX)*phase,
-      y:visitor.fromY+(visitor.peer.y-visitor.fromY)*phase, moving:phase<1};
-  }
   function setPeers(peers) {
     const now=performance.now();
     const live=new Set();
     for(const peer of peers) {
       live.add(peer.id);
       const old=visitors.get(peer.id);
-      if(old && old.peer.x===peer.x && old.peer.y===peer.y) {old.peer=peer;continue;}
-      const from=old?peerPosition(old,now):peer;
-      const distance=Math.abs(peer.x-from.x)+Math.abs(peer.y-from.y);
-      const duration=distance<4 && !reduceMotion ? Math.max(1,Math.min(360,distance*150)) : 1;
-      visitors.set(peer.id,{peer,fromX:from.x,fromY:from.y,start:now-duration*(old?0:1),duration});
+      if(old?.peer===peer)continue;
+      visitors.set(peer.id,receivePeerWalk(old,peer,now,reduceMotion));
     }
     for(const id of visitors.keys()) if(!live.has(id)) visitors.delete(id);
     hitAreas=hitAreas.filter(area=>live.has(area.id));
@@ -336,15 +329,17 @@ export function makeField(canvas, images) {
     if(game.zone==='town') {
       const perTile = new Map();
       for(const visitor of visitors.values()) {
-        const p=peerPosition(visitor,time);
+        const p=samplePeerWalk(visitor,time);
         const peer=visitor.peer;
-        const key=peer.x+','+peer.y;
+        const tileX=Math.round(p.x),tileY=Math.round(p.y);
+        const key=tileX+','+tileY;
         const group=perTile.get(key) || [];
-        group.push({kind:'visitor',peer,x:(p.x+.5)*TILE,y:(p.y+.86)*TILE,walking:p.moving});
+        group.push({kind:'visitor',peer,tileX,tileY,x:(p.x+.5)*TILE,y:(p.y+.86)*TILE,
+          facing:p.facing,walking:p.moving,fishing:peer.fishing && p.x===peer.x && p.y===peer.y && !p.moving});
         perTile.set(key,group);
       }
       for(const group of perTile.values()) {
-        const same=group[0].peer.x===game.player.x && group[0].peer.y===game.player.y;
+        const same=group[0].tileX===Math.round(view.x) && group[0].tileY===Math.round(view.y);
         group.sort((a,b)=>a.peer.id.localeCompare(b.peer.id));
         group.forEach((item,i)=>{
           if(same || group.length>1) item.x+=same ? (i%2===0?-1:1)*(14+Math.floor(i/2)*5) : (i-(group.length-1)/2)*10;
@@ -372,11 +367,11 @@ export function makeField(canvas, images) {
       if(item.kind==='visitor') {
         const px=Math.round(item.x), py=Math.round(item.y);
         const frame=item.walking ? (Math.floor(time/130)%2)+1 : 0;
-        const peer=item.peer, row=actorRow[peer.facing]??0;
+        const peer=item.peer, row=actorRow[item.facing]??0;
         shadow(c,px,py-2,26,7,'#38473778');
-        drawAdventurer(c,images,peer.avatar,peer.shield,peer.fishing?null:peer.weapon,frame,row,px-21,py-46,42,46,
+        drawAdventurer(c,images,peer.avatar,peer.shield,item.fishing?null:peer.weapon,frame,row,px-21,py-46,42,46,
           peer.shieldLevel,peer.weaponLevel,peer.grade);
-        if(peer.fishing)drawRod(c,px,py,peer,time,reduceMotion);
+        if(item.fishing)drawRod(c,px,py,peer,time,reduceMotion);
         const text=Array.from(peer.name);const label=text.length>8?text.slice(0,7).join('')+'…':peer.name;
         c.font='bold 10px "BIZ UDGothic","Yu Gothic",sans-serif';
         const width=Math.max(21,Math.ceil(c.measureText(label).width)+8);

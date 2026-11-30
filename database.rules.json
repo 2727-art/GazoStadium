@@ -50,6 +50,7 @@
             "weaponLevel": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3 && newData.val() % 1 === 0" },
             "fishing": { ".validate": "newData.isBoolean()" },
             "avatar": { ".validate": "newData.val() === 'hero' || newData.val() === 'heroine'" },
+            "walk": { ".validate": "newData.isString() && newData.val().matches(/^[1-9][0-9]{0,11}:[udlr]{1,3}$/)" },
             "at": { ".validate": "newData.isNumber() && newData.val() >= now - 5000 && newData.val() <= now + 1000" },
             "$other": { ".validate": false }
           }
