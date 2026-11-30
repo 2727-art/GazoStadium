@@ -148,10 +148,31 @@ test("each hit rolls its own crit, the multiplier applies twice and no further a
     const game=fight(q,createEncounter,build);
     const event=battleTurn(game,"attack",rolls(24,10,secondCrit,99));
     assert.equal(500-game.battle.hp,expected);
+    assert.deepEqual(event.attack,{weaponId:"dawn-brand",hits:[
+      {critical:true,damage:12},{critical:secondCrit===10,damage:expected-12},
+    ]});
     assert.ok(event.messages.some(m=>m.includes("連撃")));
   }
   const control=fight(q,createEncounter);battleTurn(control,"attack",rolls(24,10));
   assert.equal(500-control.battle.hp,6);
+});
+
+test("the attack event identifies legacy weapons and empty hands, including on a lethal counterattack",async()=>{
+  const q=await core,{battleTurn,createEncounter}=await combat;
+  for(const material of ["wood","iron",null]) {
+    const game=q.createGame({weapon:material});
+    if(!material)q.setGearLoadout(game,{});
+    game.hp=1;
+    game.battle={...createEncounter(1,()=>0),hp:100,attack:100};
+    const result=battleTurn(game,"attack",rolls());
+    assert.equal(result.reason,"exhausted");
+    assert.equal(result.attack.weaponId,material ? material+"-sword" : null);
+    assert.deepEqual(result.attack.hits,[{critical:false,damage:100-game.battle.hp}]);
+  }
+  for(const action of ["guard","herb","flee"]) {
+    const game=fight(q,createEncounter,{hp:10});
+    assert.equal(battleTurn(game,action,rolls()).attack,undefined);
+  }
 });
 
 test("two multi-hit slots have independent boundaries; each landed hit contributes actual damage to one drain",async()=>{
@@ -199,12 +220,14 @@ test("drain includes a finishing blow up to remaining HP and excludes overkill a
   const short=fight(q,createEncounter,{weapon,hp:1,enemy:{hp:4}});
   const earlyKill=battleTurn(short,"attack",rolls(0,0,0));
   assert.equal(earlyKill.outcome,"victory");
+  assert.deepEqual(earlyKill.attack.hits,[{critical:true,damage:4}]);
   assert.equal(earlyKill.messages.filter(m=>m.includes("会心")).length,1);
   assert.equal(short.hp,1);
   for(const [action,finalHp] of [["attack",2],["guard",1]]) {
     const game=fight(q,createEncounter,{weapon,hp:1,enemy:{hp:14,enemyPoison:2}});
     const result=battleTurn(game,action,rolls(99,99));
     assert.equal(result.outcome,"victory");
+    assert.deepEqual(result.attack?.hits,action==="attack"?[{critical:false,damage:6}]:undefined);
     assert.ok(result.messages.some(m=>m.includes("毒で魔物に")));
     assert.equal(game.hp,finalHp);
   }

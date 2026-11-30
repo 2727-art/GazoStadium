@@ -1,5 +1,6 @@
 import {canUseQuestItem,maxHp} from './game-core.mjs?v=cavern-ruins-v2';
 import {GEAR_CATALOG,abilityText} from './gear-catalog.mjs?v=shield-hp-v1';
+import {createBattleEffects} from './battle-effects.mjs?v=battle-hall-v1';
 
 const $=id=>document.getElementById(id);
 const intentText={
@@ -8,6 +9,24 @@ const intentText={
   magic:'魔力が集まっている。',
   poison:'毒を使おうとしている。',
 };
+
+// Foot position in the 80px sprite, contact-shadow width, and impact height on stage.
+// Flying monsters keep a gap above their smaller ground shadows.
+const poses={
+  gel:[71,51,.55],bat:[67,23,.49],rat:[67,39,.65],toadstool:[69,30,.57],
+  spider:[71,48,.65],beetle:[68,40,.65],wolf:[70,37,.57],skeleton:[68,27,.54],
+  golem:[70,47,.55],mage:[67,25,.52],wyvern:[68,24,.56],dragon:[65,43,.59],
+};
+export function placeBattleMonster(scene,image,kind,variant,src='./assets/bestiary/'+encodeURIComponent(kind)+'.png') {
+  const [foot,shadow,impact]=poses[kind] || poses.gel;
+  if(image.dataset.species!==kind) {
+    image.src=src;image.dataset.species=kind;
+    scene.style.setProperty('--sprite-bottom',(16-82*(1-foot/80))+'%');
+    scene.style.setProperty('--shadow-width',shadow+'%');
+  }
+  image.dataset.variant=String(variant);
+  return impact;
+}
 
 export function lootText(loot) {
   const gear=GEAR_CATALOG[loot.gearId];
@@ -18,25 +37,25 @@ export function lootText(loot) {
 export function createBattle({game,trade,open}) {
   const dialog=$('battle-dialog'), commands=$('battle-actions');
   const buttons=[...commands.querySelectorAll('[data-battle]')];
-  let combatant=null;
+  const scene=$('battle-scene'),image=$('battle-monster'),effects=createBattleEffects($('battle-effect'));
+  let combatant=null,encounterKey=null,targetY=.57;
   function receive(view,event) {
     const battle=game.battle;
     if(!battle && (!dialog.open || event?.type!=='battle')) {
-      if(dialog.open && (!view.run || combatant && !combatant.finished))dialog.close();
+      if(dialog.open && (!view.run || combatant && !combatant.finished)){effects.clear();dialog.close();}
       return;
     }
     if(battle) {
-      const fresh=!dialog.open || combatant?.finished || event?.type==='encounter';
+      const key=view.run.id+'/'+view.run.snapshot.encounterSerial;
+      const fresh=!dialog.open || key!==encounterKey || combatant?.finished || event?.type==='encounter';
+      if(fresh)effects.clear();
+      encounterKey=key;
       combatant={...battle};
       $('battle-name').textContent=battle.name;
       $('battle-location').textContent='鉱石の洞窟　地下'+game.floor+'階';
       $('battle-turn').textContent='第'+(battle.turn+1)+'ターン';
-      const image=$('battle-monster');
-      if(image.dataset.species!==battle.kind) {
-        image.src='./assets/bestiary/'+encodeURIComponent(battle.kind)+'.png';image.dataset.species=battle.kind;
-      }
-      image.dataset.variant=String(battle.variant);
-      $('battle-scene').dataset.finished='';
+      targetY=placeBattleMonster(scene,image,battle.kind,battle.variant);
+      scene.dataset.finished='';
       $('battle-enemy-hp').textContent=battle.hp+' / '+battle.maxHp;
       $('battle-enemy-meter').max=battle.maxHp;$('battle-enemy-meter').value=battle.hp;
       $('battle-intent').textContent=intentText[battle.intent] || '';
@@ -46,6 +65,8 @@ export function createBattle({game,trade,open}) {
       if(!dialog.open)open(dialog);
     }
     if(event?.type!=='battle')return;
+    if(event.attack?.weaponId)effects.play(event.attack.weaponId,event.attack.hits,{targetY});
+    else effects.clear();
     const lines=[...(event.messages || [])];
     if(event.loot)lines.push(lootText(event.loot));
     if(!battle && combatant) {
@@ -53,7 +74,7 @@ export function createBattle({game,trade,open}) {
       commands.hidden=true;$('battle-continue').hidden=false;
       $('battle-turn').textContent=event.outcome==='victory'?'勝利':'離脱';
       $('battle-intent').hidden=true;
-      $('battle-scene').dataset.finished=event.outcome;
+      scene.dataset.finished=event.outcome;
       if(event.outcome==='victory') {
         $('battle-enemy-meter').value=0;$('battle-enemy-hp').textContent='0 / '+combatant.maxHp;
       }
@@ -78,6 +99,6 @@ export function createBattle({game,trade,open}) {
   });
   dialog.addEventListener('cancel',event=>{if(game.battle)event.preventDefault();});
   $('battle-continue').addEventListener('click',()=>dialog.close());
-  dialog.addEventListener('close',()=>{combatant=null;});
+  dialog.addEventListener('close',()=>{if(!dialog.open){effects.clear();combatant=null;encounterKey=null;}});
   return {receive,paint};
 }

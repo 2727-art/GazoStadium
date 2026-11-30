@@ -256,16 +256,19 @@ dialog .population { top:0; margin:5px 0 9px; font-size:11px; padding:3px 7px; }
 .adventure-level { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px; margin-top:9px; color:var(--gold); font-size:13px; }
 .adventure-level small { color:var(--muted); }
 #adventure-meter { display:block; width:100%; height:8px; accent-color:var(--gold); }
-#battle-dialog { width:min(470px,94vw); padding:16px; }
+#battle-dialog { width:min(550px,94vw); padding:16px; }
 #battle-dialog h2 { font-size:clamp(19px,4.5vw,25px); }
 #battle-turn { color:var(--mint); font-size:12px; white-space:nowrap; }
-.battle-scene { position:relative; display:grid; place-items:center; height:clamp(110px,21vh,172px); isolation:isolate; overflow:hidden; border:1px solid #647780; background:#304451 url('./assets/bestiary/grotto.png') center / cover; image-rendering:pixelated; }
-.battle-scene::before { content:''; position:absolute; bottom:11%; left:36%; width:28%; height:10%; border-radius:50%; background:#17262999; }
-#battle-monster { height:100%; width:auto; max-width:100%; object-fit:contain; position:relative; filter:var(--tint,brightness(1.08)) drop-shadow(1px 2px 0 #1b2832); }
+.battle-scene { position:relative; width:100%; aspect-ratio:12 / 5; isolation:isolate; overflow:hidden; border:1px solid #52605a; background:#14191f url('./assets/bestiary/ruined-hall.png') center / cover; image-rendering:pixelated; }
+.battle-subject { position:absolute; left:50%; top:0; height:100%; aspect-ratio:1; transform:translateX(-50%); }
+.battle-subject::before { content:''; position:absolute; top:81.5%; left:51%; width:var(--shadow-width,36%); height:5%; transform:translateX(-50%); border-radius:50%; background:radial-gradient(ellipse,#080b0de0 12%,#10131584 53%,transparent 73%); }
+.battle-subject:has([data-species="bat"],[data-species="wyvern"])::before { opacity:.5; }
+#battle-monster { position:absolute; left:50%; bottom:var(--sprite-bottom,5%); height:82%; width:auto; transform:translateX(-50%); filter:var(--tint,brightness(1)) brightness(.92) saturate(.95); }
+#battle-effect { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
 #battle-monster[data-variant="1"] { --tint:sepia(.80) saturate(2.7) hue-rotate(158deg); }
 #battle-monster[data-variant="2"] { --tint:sepia(.85) saturate(3) hue-rotate(322deg); }
 #battle-monster[data-variant="3"] { --tint:sepia(.9) saturate(2.9) hue-rotate(242deg) brightness(1.2); }
-.battle-scene[data-finished="victory"] img { opacity:.48; }
+.battle-scene[data-finished="victory"] #battle-monster { opacity:.48; }
 .battle-health { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:10px; }
 .battle-health>div { display:grid; grid-template-columns:1fr auto; gap:2px; font-size:12px; color:var(--cream); }
 .battle-health>div>span { color:var(--muted); }

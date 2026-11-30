@@ -1,5 +1,5 @@
 import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest} from './game-core.mjs?v=cavern-ruins-v2';
-import {createBattle,lootText} from './battle.mjs?v=cavern-ruins-v2';
+import {createBattle,lootText} from './battle.mjs?v=battle-hall-v1';
 import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=cavern-ruins-v2';
 import {drawStair} from './dungeon-scenery.mjs?v=cavern-ruins-v2';
 import {townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';

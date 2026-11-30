@@ -85,10 +85,13 @@ function strikeEnemy(game,battle,roll,messages) {
   if(hits===2)messages.push('連撃！');
   if(hits===3)messages.push('連撃！ 2枠とも発動。');
   const hpBeforeStrikes=battle.hp;
+  const weaponId=gear?.gearId ?? (game.weapon ? game.weapon+'-sword' : null);
+  const attack={weaponId,hits:[]};
   for(let i=0;i<hits && battle.hp>0;i++) {
     const critical=roll(100)<5+effects.critRate;
     const multiplier=critical?1.5+effects.critDamage/100:1;
     const damage=Math.max(1,Math.round(base*(bonus+(battle.enemyPoison?effects.poisonBane:0))/100*multiplier));
+    attack.hits.push({critical,damage:Math.min(battle.hp,damage)});
     battle.hp=Math.max(0,battle.hp-damage);
     messages.push((critical?'会心！ ':'')+damage+'ダメージ。');
     if(battle.hp && effects.poisonStrike && roll(100)<effects.poisonStrike) {
@@ -104,6 +107,7 @@ function strikeEnemy(game,battle,roll,messages) {
       messages.push('ダメージ吸収でHPが'+recovery+'回復。');
     }
   }
+  return attack;
 }
 function enemyAttack(game,battle,guard,roll,messages) {
   const item=game.gearLoadout?.shield, effects=abilityValues(item);
@@ -161,7 +165,7 @@ export function battleTurn(game,action,roll) {
   else if(action==='herb') {
     const amount=Math.min(10,maxHp(game)-game.hp);
     game.hp+=amount;messages.push('薬草でHPを'+amount+'回復。');
-  } else strikeEnemy(game,battle,roll,messages);
+  } else event.attack=strikeEnemy(game,battle,roll,messages);
   if(battle.hp && battle.enemyPoison) {
     const damage=Math.max(1,Math.ceil(.07*battle.maxHp));
     battle.enemyPoison--;battle.hp=Math.max(0,battle.hp-damage);messages.push('毒で魔物に'+damage+'ダメージ。');
@@ -180,7 +184,8 @@ export function battleTurn(game,action,roll) {
     return event;
   }
   const damage=enemyAttack(game,battle,action==='guard',roll,messages);
-  if(!game.hp)return {type:'return',reason:'exhausted',kind:battle.kind,name:battle.name,damage,messages};
+  if(!game.hp)return {type:'return',reason:'exhausted',kind:battle.kind,name:battle.name,damage,messages,
+    ...(event.attack?{attack:event.attack}:{})};
   const pattern=MONSTERS[battle.kind].pattern;
   battle.intent=pattern[battle.turn%pattern.length];
   return event;
