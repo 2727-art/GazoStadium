@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#131b28">
   <title>貼り合いクエスト｜貼り合いスタジアム</title>
-  <link rel="stylesheet" href="./quest.css?v=hp-peril-v1">
+  <link rel="stylesheet" href="./quest.css?v=quest-music-v1">
 </head>
 <body>
   <div class="shell">
@@ -17,6 +17,7 @@
       <nav class="top-actions" aria-label="ゲームメニュー">
         <a class="menu-button back" href="../"><span aria-hidden="true">‹</span><span>スタジアムへ</span></a>
         <button class="menu-button" id="sound" type="button" aria-pressed="false"><canvas data-glyph="mute" aria-hidden="true"></canvas><span>効果音</span></button>
+        <button class="menu-button" id="bgm" type="button" data-bgm-toggle aria-label="BGM" aria-pressed="true"><canvas data-glyph="music" aria-hidden="true"></canvas><span>BGM</span></button>
         <button class="menu-button" id="help" type="button"><canvas data-glyph="book" aria-hidden="true"></canvas><span>操作方法</span></button>
       </nav>
     </header>
@@ -91,7 +92,7 @@
     </main>
   </div>
   <dialog id="battle-dialog" aria-labelledby="battle-name">
-    <div class="dialog-head"><div><span class="small-label" id="battle-location"></span><h2 id="battle-name"></h2></div><span id="battle-turn"></span></div>
+    <div class="dialog-head"><div><span class="small-label" id="battle-location"></span><h2 id="battle-name"></h2></div><div class="battle-tools"><span id="battle-turn"></span><button id="battle-bgm" class="menu-button" type="button" data-bgm-toggle aria-label="BGM" aria-pressed="true"><canvas data-glyph="music" aria-hidden="true"></canvas><span>BGM</span></button></div></div>
     <div id="battle-scene" class="battle-scene">
       <div class="battle-subject"><img id="battle-monster" width="80" height="80" alt=""></div>
       <canvas id="battle-effect" aria-hidden="true"></canvas>
@@ -281,6 +282,7 @@
       <dt>川辺で釣る</dt><dd>街の川岸で水面に向かって歩くと、釣りを選べます。どの岸でも魚の種類や釣れる確率は同じです。最初の餌は3個。浮きが沈んだら、魚が走る方向と逆のボタンか矢印キーを一度だけ押します。早合わせや時間切れでは餌を失います。道具屋で餌を買い、魚を売れます。釣りレベルが上がると、大物や釣り限定の剣・盾に出会えます。累計54,000匹で最高Lv.99になります。</dd>
       <dt>街の掲示板</dt><dd>広場の掲示板を調べると、大物釣りとダンジョン到達階の上位10人が分かります。通常1on1の申し込みは街にいる人同士でできます。</dd>
       <dt>全ロストと再出発</dt><dd>死亡すると予備を含む全装備とその強化値を失います。AnjuPayと道具は残ります。鍛冶屋で木装備一式を10 Payで買い直せます。残高が0 Payなら、鍛冶屋を3工程手伝うと一式がもらえます。中断した探索は次に開くと再開します。</dd>
+      <dt>ダンジョンの音楽</dt><dd>探索中と戦闘中は、それぞれの曲が繰り返し流れます。BGMボタンでオン・オフを切り替えられます。初めて使うときに音源をこのブラウザに保存します。</dd>
       <dt>モンスターと戦う</dt><dd>洞窟を歩くと魔物に遭遇します。相手の構えを見て、剣で攻撃・防御・薬草・逃げるから選んでください。深い階の魔物ほど勝利時の経験値が多く、冒険者レベルに比べて浅い階では少なくなります。冒険者はLv.99まで成長し、死亡しても経験値とレベルは残ります。</dd>
       <dt>剣の連撃とダメージ吸収</dt><dd>SSR・LRの剣には、攻撃で削った敵HPの一部を回復する「ダメージ吸収」が付きます。連撃が2枠あると、両方の発動で最大3回攻撃。それぞれの一撃に会心判定があります。吸収が2枠なら、両方の割合を足して全ヒット分をまとめて回復します。</dd>
       <dt>深層への再入場</dt><dd>10階ごとの節目に到達して生還すると、次回はその階からも出発できます。</dd>
@@ -288,6 +290,6 @@
     </dl>
   </dialog>
   <noscript>遊ぶにはJavaScriptを有効にしてください。</noscript>
-  <script type="module" src="./game.mjs?v=hp-peril-v1"></script>
+  <script type="module" src="./game.mjs?v=quest-music-v1"></script>
 </body>
 </html>

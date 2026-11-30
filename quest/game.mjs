@@ -3,7 +3,10 @@ import {createBattle,lootText} from './battle.mjs?v=battle-hall-v1';
 import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=cavern-ruins-v2';
 import {drawStair} from './dungeon-scenery.mjs?v=cavern-ruins-v2';
 import {townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
-import {paintGlyph} from './glyphs.mjs?v=town-lobby-v1';
+import {paintGlyph} from './glyphs.mjs?v=quest-music-v1';
+import {createBgmLibrary} from './bgm-cache.mjs';
+import {createDungeonMusic} from './dungeon-music.mjs';
+import {QUEST_MUSIC_TRACKS} from './quest-music-tracks.mjs';
 import {createTownLobby} from './town-lobby.mjs?v=cavern-ruins-v2';
 import {createQuestShop} from './quest-shop.mjs?v=hp-peril-v1';
 import {createDungeonWalk} from './dungeon-walk.mjs?v=cavern-ruins-v2';
@@ -49,6 +52,14 @@ let legacyShield=saved.armoryVersion===1?saved.legacyShield===true:(saved.shield
 const localIron=uid=>legacyShield && (!uid || !armoryOwner || armoryOwner===uid);
 const record = {forge:saved.forge===true,cave:saved.cave===true};
 let soundOn=saved.sound===true, audio, assets, field;
+let bgmOn=saved.bgm!==false, bgmPlayback='idle';
+const bgmButtons=document.querySelectorAll('[data-bgm-toggle]');
+const bgmLibrary=createBgmLibrary(QUEST_MUSIC_TRACKS);
+const music=createDungeonMusic({library:bgmLibrary,onStatus(status){
+  bgmPlayback=status;
+  updateMusicButtons();
+}});
+const battleDialog=$('battle-dialog');
 let lobby, commerce;
 let motion=null, leg=0, transitionAt=-1000, nextStep=0, goal=null, lastFrame=0, loopId=0;
 const held=new Map();
@@ -72,13 +83,29 @@ function stopWalking() {
 const dialogOpen=()=>Boolean(document.querySelector('dialog[open]'));
 
 function persist() {
-  try { localStorage.setItem(saveKey,JSON.stringify({shield:game.shield,weapon:game.weapon,armoryVersion:1,armoryOwner,legacyShield,avatar:game.avatar,seed:game.seed,sound:soundOn,...record})); return true; }
+  try { localStorage.setItem(saveKey,JSON.stringify({shield:game.shield,weapon:game.weapon,armoryVersion:1,armoryOwner,legacyShield,avatar:game.avatar,seed:game.seed,sound:soundOn,bgm:bgmOn,...record})); return true; }
   catch { return false; }
 }
 function updateSound() {
   $('sound').setAttribute('aria-pressed',String(soundOn));
   $('sound').title='効果音'+(soundOn?'オン':'オフ');
   paintGlyph($('sound').querySelector('canvas'),soundOn?'sound':'mute');
+}
+function updateMusicButtons() {
+  const status={loading:'（読み込み中）',blocked:'（画面を操作すると再生します）',error:'（曲を読み込めませんでした）'};
+  const description='BGM'+(bgmOn?'オン':'オフ')+(bgmOn?status[bgmPlayback] || '':'');
+  for(const button of bgmButtons) {
+    button.setAttribute('aria-pressed',String(bgmOn));
+    button.title=description;
+    button.dataset.playback=bgmPlayback;
+  }
+}
+function syncMusicScene() {
+  const scene=game.zone==='dungeon'?(battleDialog.open?'battle':'dungeon'):'town';
+  music.setScene(scene);
+}
+function unlockMusic(event) {
+  if(bgmOn && event.isTrusted && !event.repeat && !event.target.closest?.('[data-bgm-toggle]'))music.unlock();
 }
 function unlockSound() {
   if(!soundOn) return;
@@ -407,6 +434,17 @@ function drawLoop(time) {
   if(p===1) motion=null;
 }
 document.querySelectorAll('canvas[data-glyph]').forEach(c=>paintGlyph(c));
+music.setVisible(!document.hidden);
+music.setEnabled(bgmOn);
+updateMusicButtons();
+for(const button of bgmButtons)button.addEventListener('click',()=>{
+  bgmOn=!bgmOn;
+  music.setEnabled(bgmOn);
+  if(bgmOn)music.unlock();
+  persist();updateMusicButtons();
+});
+for(const type of ['pointerup','keydown','click'])document.addEventListener(type,unlockMusic,{capture:true});
+battleDialog.addEventListener('close',syncMusicScene);
 updateSound();updateJournal();renderPlaces();updateAction();
 $('sound').addEventListener('click',()=>{soundOn=!soundOn;persist();updateSound();unlockSound();chime([392,523]);});
 $('help').addEventListener('click',()=>openDialog(helpDialog));
@@ -460,6 +498,7 @@ function adoptJourney(view,prior,command) {
   setGearLoadout(game,loadout);
   if(Number.isSafeInteger(view.adventure?.hp))game.hp=view.adventure.hp;
   battle.receive(view,event);
+  syncMusicScene();
   armoryOwner=view.ownerUid;legacyShield=false;
   const time=performance.now();
   if(command?.action==='equipGear') {
@@ -541,8 +580,14 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>held.delete(e.key.length===1?e.key.toLowerCase():e.key));
 window.addEventListener('blur',clearInput);
-window.addEventListener('pagehide',()=>commerce?.flushWalk());
+window.addEventListener('pagehide',event=>{
+  music.setVisible(false);
+  if(!event.persisted)bgmLibrary.dispose();
+  commerce?.flushWalk();
+});
+window.addEventListener('pageshow',()=>music.setVisible(!document.hidden));
 document.addEventListener('visibilitychange',()=>{
+  music.setVisible(!document.hidden);
   clearInput();
   if(document.hidden) {commerce?.flushWalk();cancelAnimationFrame(loopId);loopId=0;}
   else if(field && !loopId) loopId=requestAnimationFrame(drawLoop);

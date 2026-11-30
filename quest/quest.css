@@ -32,6 +32,8 @@ h1 { margin: 0; font-size: clamp(25px,3.3vw,46px); font-weight: 900; line-height
 .top-actions { gap: 9px; }
 .menu-button { gap: 7px; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 4px; background: #222c3a; color: #e3e5d9; text-decoration: none; font-size: 13px; font-weight: 700; }
 .menu-button:hover, .destination:hover, .close:hover { background: #344253; border-color: #899384; }
+[data-bgm-toggle][aria-pressed="true"] { border-color:#827657; color:var(--gold); }
+[data-bgm-toggle][aria-pressed="false"] canvas { opacity:.55; filter:grayscale(1); }
 .menu-button.back { background: transparent; border-color: transparent; color: #c3c5b9; }
 .back span:first-child { font-size: 24px; line-height: .8; }
 canvas[data-glyph] { flex: none; }
@@ -278,6 +280,8 @@ dialog .population { top:0; margin:5px 0 9px; font-size:11px; padding:3px 7px; }
 #battle-dialog { width:min(550px,94vw); padding:16px; }
 #battle-dialog h2 { font-size:clamp(19px,4.5vw,25px); }
 #battle-turn { color:var(--mint); font-size:12px; white-space:nowrap; }
+.battle-tools { display:flex; align-items:center; gap:8px; flex-shrink:0; }
+#battle-bgm { min-height:32px; padding:0 7px; font-size:12px; }
 .battle-scene { position:relative; width:100%; aspect-ratio:12 / 5; isolation:isolate; overflow:hidden; border:1px solid #52605a; background:#14191f url('./assets/bestiary/ruined-hall.png') center / cover; image-rendering:pixelated; }
 :root[data-hp-peril] .battle-scene { border-color:#b6766d; }
 :root[data-hp-peril] .battle-scene::after {

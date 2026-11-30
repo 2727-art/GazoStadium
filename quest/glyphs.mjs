@@ -41,6 +41,9 @@ export function paintGlyph(canvas, name = canvas.dataset.glyph) {
   } else if (name === 'compass') {
     box(1,7,14,2,gold);box(7,1,2,14,pale);box(3,6,10,1,'#b6ad7e');box(6,3,4,10,'#9b966b');
     rows(2,[7,7,6,6,5,5,6,6,7,7,7,7],[8,8,9,9,10,10,9,9,8,8,8,8],pale);box(8,8,2,4,'#56877c');
+  } else if (name === 'music') {
+    box(5,4,2,8,gold);box(7,3,5,2,gold);box(12,2,2,9,gold);
+    box(2,11,5,2,gold);box(2,13,3,1,gold);box(9,10,5,2,gold);box(9,12,3,1,gold);
   } else if (name === 'mute' || name === 'sound') {
     box(1,6,4,5,gold);rows(3,[7,6,5,4,4,4,4,4,5,6,7],[7,7,7,7,7,7,7,7,7,7,7],gold);
     if(name==='mute') {box(10,6,1,1,pale);box(12,6,1,1,pale);box(11,7,1,1,pale);box(10,8,1,1,pale);box(12,8,1,1,pale);}
