@@ -3,11 +3,15 @@ import {repeatMs} from './battle-effects.mjs?v=dungeon-sfx-v1';
 const files={
   select:new URL('./assets/sfx/select.wav',import.meta.url),
   slash:new URL('./assets/sfx/slash.wav',import.meta.url),
+  catch:new URL('./assets/sfx/catch.wav',import.meta.url),
 };
+const volumeByCue={select:.35,slash:.66,catch:.52};
+const lateLimitMs={select:150,slash:120,catch:500};
 
 export function createDungeonSfx({getContext,isEnabled}) {
   const buffers=new Map();
   const selection={sequence:0,nodes:new Set()},attack={sequence:0,nodes:new Set()};
+  const catchResult={sequence:0,nodes:new Set()};
 
   function bufferFor(context,id) {
     if(!buffers.has(id)) {
@@ -22,10 +26,10 @@ export function createDungeonSfx({getContext,isEnabled}) {
     }
     return buffers.get(id);
   }
-  function prepare() {
+  function prepare(ids) {
     const context=isEnabled() && getContext();
     if(!context || context.state==='closed')return Promise.resolve();
-    return Promise.allSettled(Object.keys(files).map(id=>bufferFor(context,id)));
+    return Promise.allSettled(ids.map(id=>bufferFor(context,id)));
   }
   function stopChannel(channel) {
     channel.sequence++;
@@ -72,9 +76,9 @@ export function createDungeonSfx({getContext,isEnabled}) {
       for(let i=0;i<hits.length;i++) {
         const delayMs=i*repeatMs-elapsedMs;
         // Once the blade's impact has passed, retain only the remaining hits.
-        if(delayMs < -(id==='select' ? 150 : 120))continue;
+        if(delayMs < -lateLimitMs[id])continue;
         const critical=hits[i]?.critical===true;
-        const volume=id==='select' ? .35 : (critical ? .70 : .66);
+        const volume=critical ? .70 : volumeByCue[id];
         const rate=critical ? 1.055 : 1;
         const when=now+Math.max(0,delayMs)/1000;
         const offset=id==='slash' && delayMs < -5 ? -delayMs*rate/1000 : 0;
@@ -83,10 +87,13 @@ export function createDungeonSfx({getContext,isEnabled}) {
     } catch { /* Controls and visual feedback also work without an audio output. */ }
   }
   return {
-    prepare,
+    prepare:()=>prepare(['select','slash']),
+    prepareCatch:()=>prepare(['catch']),
+    catchFish:()=>play('catch',catchResult,[null]),
+    stopCatch:()=>stopChannel(catchResult),
     select:()=>play('select',selection,[null]),
     attack:hits=>play('slash',attack,Array.isArray(hits)?hits.slice(0,3):[]),
     stopAttack:()=>stopChannel(attack),
-    stop(){stopChannel(selection);stopChannel(attack);},
+    stop(){stopChannel(selection);stopChannel(attack);stopChannel(catchResult);},
   };
 }

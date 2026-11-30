@@ -1,4 +1,4 @@
-"""Rebuild the quest's two original chip-style effects from oscillators and noise."""
+"""Rebuild the quest's original chip-style effects from oscillators and noise."""
 
 import math
 import random
@@ -66,6 +66,26 @@ def slash():
         yield 1.5 * swish + hit
 
 
+def fish_catch():
+    rng = random.Random(5308)
+    low = high = 0.0
+    # The first three notes are short; the last rings above a softer lower octave.
+    notes = [(0.062, 0.081, 392), (0.129, 0.090, 494),
+             (0.202, 0.099, 587), (0.286, 0.269, 784)]
+    for i in range(round(0.555 * RATE)):
+        t = i / RATE
+        spray = rng.uniform(-1, 1)
+        low += one_pole(625) * (spray - low)
+        high += one_pole(3100) * (spray - high)
+        splash = (high - low) * math.exp(-t / 0.023) * edge(t, 0.087, 0.004, 0.018)
+        # A rounded water pop rises through the spray at the front of the cue.
+        bubble = math.sin(TAU * (280 * t + 3000 * t * t))
+        bubble *= math.exp(-t / 0.032) * edge(t, 0.092, 0.005, 0.015)
+        phrase = sum(key(t - start, duration, hz) for start, duration, hz in notes)
+        finish = 0.25 * key(t - 0.286, 0.224, 392)
+        yield 0.75 * splash + 0.48 * bubble + 0.88 * phrase + finish
+
+
 def save(name, sound, peak):
     # Remove subsonic rumble before setting the final level. Keep both ends at zero.
     samples = []
@@ -86,3 +106,4 @@ if __name__ == "__main__":
     OUTPUT.mkdir(parents=True, exist_ok=True)
     save("select.wav", selection(), 0.59)
     save("slash.wav", slash(), 0.82)
+    save("catch.wav", fish_catch(), 0.70)

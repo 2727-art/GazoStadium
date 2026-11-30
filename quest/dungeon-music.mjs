@@ -1,10 +1,10 @@
-// 2 ms of silent, mono 8-bit PCM. A gesture in town can unlock the same
-// media element that will later play the downloaded tracks on mobile.
+// A 2 ms silent clip can unlock the media element on mobile before its MP3 is ready.
 const silence='data:audio/wav;base64,UklGRjQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YRAAAACAgICAgICAgICAgICAgICA';
 
 export function createDungeonMusic({library,onStatus=()=>{},audio=new Audio()}) {
-  let scene='town',enabled=false,visible=true;
-  let loadedTrack=null,dungeonTime=0,revision=0;
+  let scene='silent',enabled=false,visible=true;
+  let loadedTrack=null,revision=0;
+  const fieldPositions={town:0,dungeon:0};
   let status='idle',unlocked=false,priming=null;
   audio.preload='auto';
   audio.volume=.45;
@@ -25,7 +25,7 @@ export function createDungeonMusic({library,onStatus=()=>{},audio=new Audio()}) 
     });
   }
   function positionTrack() {
-    audio.currentTime=loadedTrack==='dungeon'?dungeonTime:0;
+    audio.currentTime=fieldPositions[loadedTrack] ?? 0;
   }
   audio.addEventListener('loadedmetadata',()=>{
     if(loadedTrack && audio.readyState>=1)positionTrack();
@@ -35,7 +35,7 @@ export function createDungeonMusic({library,onStatus=()=>{},audio=new Audio()}) 
   });
   function synchronize() {
     const rev=++revision;
-    if(!enabled || !visible || scene==='town') {
+    if(!enabled || !visible || scene==='silent') {
       audio.pause();
       report('idle');
       return;
@@ -60,14 +60,16 @@ export function createDungeonMusic({library,onStatus=()=>{},audio=new Audio()}) 
       else audio.src=url;
       play(rev);
     }).catch(()=>{if(rev===revision)report('error');});
-    // A loading problem with the other track must not interrupt this one.
-    void library.getSource(track==='dungeon'?'battle':'dungeon').catch(()=>{});
+    // An expedition can switch between exploration and battle at any moment.
+    if(track!=='town')void library.getSource(track==='dungeon'?'battle':'dungeon').catch(()=>{});
   }
   return {
     setScene(next) {
       if(next===scene)return;
-      if(loadedTrack==='dungeon' && audio.readyState>=1)dungeonTime=audio.currentTime;
-      if(next==='town')dungeonTime=0;
+      if(Object.hasOwn(fieldPositions,loadedTrack) && audio.readyState>=1)
+        fieldPositions[loadedTrack]=audio.currentTime;
+      if(next==='town' || next==='silent')fieldPositions.dungeon=0;
+      if(next==='silent')fieldPositions.town=0;
       loadedTrack=null;
       scene=next;
       synchronize();

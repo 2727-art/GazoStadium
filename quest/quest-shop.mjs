@@ -2,7 +2,7 @@ import {formatAnjuPay} from '../anju-pay-format.mjs';
 import {isHpInPeril} from './health-state.mjs';
 import {adventureProgress,maxHp,canUseQuestItem} from './game-core.mjs?v=cavern-ruins-v2';
 import {createForge,displayGear,renderBagGear} from './forge.mjs?v=shield-hp-v1';
-import {createFishing} from './fishing.mjs?v=river-fishing-v1';
+import {createFishing} from './fishing.mjs?v=town-fish-v1';
 
 const $=id=>document.getElementById(id);
 const herbHealing=10;
@@ -30,7 +30,7 @@ function itemRow(id,mode) {
   return row;
 }
 
-export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBattle,takeWalk,onBagChoice}) {
+export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBattle,takeWalk,onBagChoice,fishingAudio}) {
   let view=null,busy=false,failed=false,note='',pending=null;
   let activeWalk=null;
   let saleRefreshTimer;
@@ -47,7 +47,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
   const retryButtons=document.querySelectorAll('[data-trade-retry]');
   const forge=createForge({redraw(){if(!failed)note='';render();},trade:send});
   const locked=()=>busy || !view || failed || Boolean(pending);
-  const fishing=createFishing({trade:send,locked});
+  const fishing=createFishing({trade:send,locked,audio:fishingAudio});
   function renderHealth() {
     const hp=maxHp(game),progress=adventureProgress(game.xp);
     document.documentElement.toggleAttribute('data-hp-peril',isHpInPeril(game.hp,hp));

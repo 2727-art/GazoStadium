@@ -4,10 +4,11 @@ const {setImmediate:flush}=require('node:timers/promises');
 const {readFile}=require('node:fs/promises');
 const {createHash}=require('node:crypto');
 
-test('the field and battle recordings have distinct content-addressed cache URLs',async()=>{
+test('town, exploration and battle have distinct content-addressed recordings',async()=>{
   const {QUEST_MUSIC_TRACKS}=await import('../../quest/quest-music-tracks.mjs');
-  assert.notEqual(QUEST_MUSIC_TRACKS.dungeon,QUEST_MUSIC_TRACKS.battle);
-  for(const scene of ['dungeon','battle']){
+  const scenes=['town','dungeon','battle'];
+  assert.equal(new Set(scenes.map(scene=>QUEST_MUSIC_TRACKS[scene])).size,3);
+  for(const scene of scenes){
     const url=new URL(QUEST_MUSIC_TRACKS[scene]);
     const content=await readFile(url);
     const hash=createHash('sha256').update(content).digest('hex');
@@ -56,8 +57,23 @@ test('BGM loads on a visible enabled dungeon, one song plays and the other is pr
   music.setVisible(true);await flush();assert.equal(audio.currentTime,12);
   music.setEnabled(false);assert.ok(audio.paused);
   music.setEnabled(true);await flush();assert.equal(audio.currentTime,12);
-  music.setScene('town');assert.ok(audio.paused);
+  music.setScene('silent');assert.ok(audio.paused);
   assert.deepEqual(requests,['dungeon','battle']);
+});
+
+test('town alone loads one song and its position survives fishing, muting and an expedition',async()=>{
+  const {music,audio,requests}=await fixture();
+  music.setEnabled(true);assert.deepEqual(requests,[]);
+  music.setScene('town');await flush();audio.metadata();
+  assert.deepEqual(requests,['town']);assert.equal(audio.src,'blob:town');assert.ok(audio.loop);
+  audio.currentTime=23;music.setScene('town');assert.equal(audio.currentTime,23);
+  music.setEnabled(false);assert.ok(audio.paused);
+  music.setEnabled(true);await flush();assert.equal(audio.currentTime,23);
+  music.setScene('dungeon');await flush();audio.metadata();assert.equal(audio.currentTime,0);
+  audio.currentTime=19;music.setScene('battle');await flush();audio.metadata();assert.equal(audio.currentTime,0);
+  music.setScene('dungeon');await flush();audio.metadata();assert.equal(audio.currentTime,19);
+  music.setScene('town');await flush();audio.metadata();assert.equal(audio.currentTime,23);
+  music.setScene('dungeon');await flush();audio.metadata();assert.equal(audio.currentTime,0);
 });
 
 test('identical audio URLs retain exploration position but each battle starts at its beginning',async()=>{
@@ -71,22 +87,24 @@ test('identical audio URLs retain exploration position but each battle starts at
   music.setScene('town');music.setScene('dungeon');await flush();assert.equal(audio.currentTime,0);
 });
 
-test('late fetches cannot start an obsolete track or play after a return to town',async()=>{
+test('late exploration and town downloads cannot replace the current scene',async()=>{
   const pending={};
-  for(const track of ['dungeon','battle'])pending[track]=Promise.withResolvers();
+  for(const track of ['town','dungeon','battle'])pending[track]=Promise.withResolvers();
   const {music,audio,states}=await fixture(track=>pending[track].promise);
   music.setEnabled(true);music.setScene('dungeon');music.setScene('battle');
   pending.battle.resolve('blob:battle');await flush();assert.equal(audio.src,'blob:battle');
   music.setScene('town');pending.dungeon.resolve('blob:dungeon');await flush();
+  assert.ok(audio.paused);assert.equal(states.at(-1),'loading');
+  music.setScene('silent');pending.town.resolve('blob:town');await flush();
   assert.ok(audio.paused);assert.equal(audio.src,'blob:battle');assert.equal(states.at(-1),'idle');
 });
 
-test('a gesture primes silently in town and a subsequent gesture retries blocked playback',async()=>{
+test('a gesture primes silently before the zone arrives and can start a blocked town track',async()=>{
   const {music,audio,states,requests}=await fixture();
   music.setEnabled(true);music.unlock();await flush();
   assert.ok(audio.src.startsWith('data:audio/wav'));assert.ok(audio.paused);
   assert.deepEqual(requests,[]);
-  audio.blocked=true;music.setScene('dungeon');await flush();assert.equal(states.at(-1),'blocked');
+  audio.blocked=true;music.setScene('town');await flush();assert.equal(states.at(-1),'blocked');
   audio.blocked=false;music.unlock();assert.ok(!audio.paused);
   await flush();assert.equal(states.at(-1),'playing');
 });

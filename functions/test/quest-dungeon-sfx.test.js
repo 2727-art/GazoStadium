@@ -25,6 +25,27 @@ function audioContext(){
 }
 const wave=id=>new Response(Uint8Array.of(id));
 
+test('catch audio loads on demand, follows the effects toggle and cancels a pending result',async t=>{
+  const {createDungeonSfx}=await import('../../quest/dungeon-sfx.mjs');
+  const context=audioContext(),download=Promise.withResolvers(),files=[];
+  let enabled=false;
+  t.mock.method(globalThis,'fetch',url=>{files.push(url.pathname.split('/').at(-1));return download.promise;});
+  const effects=createDungeonSfx({getContext:()=>context,isEnabled:()=>enabled});
+  await effects.prepareCatch();await effects.catchFish();
+  assert.deepEqual(files,[]);
+  enabled=true;
+  const ready=effects.prepareCatch(),pending=effects.catchFish();
+  effects.stopCatch();
+  download.resolve(wave(3));await Promise.all([ready,pending]);
+  assert.equal(context.nodes.length,0);
+  await effects.catchFish();
+  assert.deepEqual(files,['catch.wav']);
+  assert.deepEqual(context.decoded,[3]);
+  assert.equal(context.nodes.length,1);
+  assert.equal(context.nodes[0].gain.gain.value,.52);
+  effects.stop();assert.ok(context.nodes[0].stopped);
+});
+
 test('sound is opt-in and one decoded copy serves preparation, selection and confirmed swings',async t=>{
   const {createDungeonSfx}=await import('../../quest/dungeon-sfx.mjs');
   const context=audioContext(),files=[];

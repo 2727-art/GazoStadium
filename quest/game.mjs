@@ -1,15 +1,15 @@
 import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest} from './game-core.mjs?v=cavern-ruins-v2';
 import {createBattle,lootText} from './battle.mjs?v=dungeon-sfx-v1';
-import {createDungeonSfx} from './dungeon-sfx.mjs';
+import {createDungeonSfx} from './dungeon-sfx.mjs?v=town-fish-v1';
 import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=cavern-ruins-v2';
 import {drawStair} from './dungeon-scenery.mjs?v=cavern-ruins-v2';
 import {townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
 import {paintGlyph} from './glyphs.mjs?v=quest-music-v1';
 import {createBgmLibrary} from './bgm-cache.mjs';
-import {createDungeonMusic} from './dungeon-music.mjs';
-import {QUEST_MUSIC_TRACKS} from './quest-music-tracks.mjs?v=battle01-b1c4b858';
+import {createDungeonMusic} from './dungeon-music.mjs?v=town-fish-v1';
+import {QUEST_MUSIC_TRACKS} from './quest-music-tracks.mjs?v=town-fish-v1';
 import {createTownLobby} from './town-lobby.mjs?v=cavern-ruins-v2';
-import {createQuestShop} from './quest-shop.mjs?v=dungeon-sfx-v1';
+import {createQuestShop} from './quest-shop.mjs?v=town-fish-v1';
 import {createDungeonWalk} from './dungeon-walk.mjs?v=cavern-ruins-v2';
 import {displayGear,visualGear} from './forge.mjs?v=shield-hp-v1';
 import {installTownNotices} from './noticeboard.mjs?v=town-presence-v2';
@@ -129,6 +129,11 @@ function selectDungeonCommand() {
   unlockSound();
   void dungeonSfx.prepare();
   dungeonSfx.select();
+}
+function prepareFishingSound() {
+  if(!soundOn || document.hidden)return;
+  unlockSound();
+  void dungeonSfx.prepareCatch();
 }
 function chime(notes) {
   if(!soundOn || audio?.state!=='running') return;
@@ -635,6 +640,7 @@ try {
     equipment:()=>({...equippedAppearance(),fishing:fishingDialog.open}),showPeers:peers=>field.setPeers(peers),
     portrait:(canvas,peer)=>paintPortrait(canvas,assets,peer.shield,peer.avatar,peer.weapon,peer)});
   commerce=createQuestShop({game,legacyInfo:uid=>({legacyIron:localIron(uid),legacyLoadout:!armoryOwner || armoryOwner===uid?{shield:saved.shield==='iron'?'iron':'wood',weapon:saved.weapon==='iron'?'iron':'wood'}:{} }),
+    fishingAudio:{prepare:prepareFishingSound,play:dungeonSfx.catchFish,stop:dungeonSfx.stopCatch},
     takeWalk:dungeonWalk.take,onSnapshot:adoptJourney,renderBattle:battle.paint,onBagChoice:selectDungeonCommand,onProblem:text=>{stopWalking();message(text);}});
   renderPlaces();updateAction();
   $('bag-button').disabled=false;
@@ -642,7 +648,7 @@ try {
   if(lobby.returned)message('こもれびの街に戻ってきた。','街の冒険者');
   else if(lobby.returnedFromRanch)message('お貢ぎ牧場から街に戻った。','牧場の入口');
   else if(record.forge) message('北東の道具屋で旅支度ができる。洞窟の入口は東だ。');
-  void commerce.refresh().finally(()=>{lobby.syncZone();void notices.connectCounts();});
+  void commerce.refresh().finally(()=>{syncMusicScene();lobby.syncZone();void notices.connectCounts();});
   new ResizeObserver(()=>field.resize()).observe(canvas);
   field.draw(game,{...game.player,townPeriod:syncTownPeriod(),townSeason:displayedTownSeason,frame:0,goal:null,flash:0},performance.now());
   $('loading').hidden=true;
