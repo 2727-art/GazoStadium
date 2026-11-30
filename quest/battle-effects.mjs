@@ -12,6 +12,7 @@ const palettes={
   'star-ring':['#695189','#ab88cf','#ffce78','#fff7d3'],
   'dawn-brand':['#af5535','#ee8e48','#ffcf75','#fff9cc'],
   'marlin-sword':['#266586','#429aa9','#8cddd2','#e1fff1'],
+  'doll-liberator-sword':['#683d66','#cc9b59','#f9deac','#fff5ec'],
 };
 const clamp01=n=>Math.max(0,Math.min(1,n));
 const TAU=Math.PI*2;
@@ -64,6 +65,8 @@ const paths={
   sun:curve(-9,31,-3,1,13,-39),
   sea:curve(-47,6,3,2,43,-6),
   breaker:curve(-44,8,-26,-15,-16,-6),
+  dollBlade:curve(-35,23,-7,0,30,-27),
+  dollHalo:orbit(17,6,-.16,2.3,.98),
 };
 
 function ribbon(ctx,path,width,colors,age){
@@ -199,6 +202,19 @@ function slash(ctx,id,age,critical){
         }
       }
       break;
+    case 'doll-liberator-sword': {
+      ribbon(ctx,paths.dollBlade,5.4,colors,age);
+      ribbon(ctx,paths.dollHalo,2,colors,(age-.1)*1.1);
+      if(impact>0 && impact<1) {
+        const amethyst=['#3f2a46','#855599','#d5a1d9','#ffdef4'];
+        facet(ctx,0,-4-impact*5,0,13*envelope,4.6*envelope,amethyst);
+        for(const t of [.24,.50,.75]) {
+          const [x,y]=paths.dollHalo(t);
+          gleam(ctx,x,y,4.8*envelope,colors);
+        }
+      }
+      break;
+    }
   }
   // A critical adds just a compact gold burst to the equipped blade's own silhouette.
   if(critical){

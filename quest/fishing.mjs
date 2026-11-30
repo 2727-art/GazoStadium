@@ -1,5 +1,5 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
-import {GEAR_CATALOG} from './gear-catalog.mjs?v=shield-hp-v1';
+import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
 import {createFishJournal,fishImage,lengthText} from './fish-journal.mjs?v=town-recovery-v1';
 export {lengthText};
 

@@ -63,8 +63,79 @@ async function createGuest(t,opening) {
     });
   });
   assert.ok((await fetch(legacy, {method: "PUT", headers: adminHeaders, body: JSON.stringify({points: opening})})).ok);
-  return {act,uid,inventory,wallet,legacy};
+  return {act,uid,idToken,inventory,wallet,legacy};
 }
+
+test("only the authenticated achievement owner may pull each permanent relic, including after storage and death",emulatorOnly,async t=>{
+  const {act,uid,idToken,inventory}=await createGuest(t,100);
+  const action=(name,data={})=>({action:name,expectedUid:uid,requestId:randomUUID(),...data});
+  const inspect=()=>act({action:"relics",expectedUid:uid});
+  const profile=firestoreBase+"achievementProfiles/"+uid;
+  t.after(()=>fetch(profile,{method:"DELETE",headers:adminHeaders}));
+  assert.deepEqual((await inspect()).relics,{unlocked:false,claimed:{sword:false,shield:false}});
+  await assert.rejects(act(action("pullRelic",{item:"sword",unlocked:true})),{code:"FAILED_PRECONDITION"});
+  const grant=await fetch(profile,{method:"PATCH",headers:{...adminHeaders,"Content-Type":"application/json"},
+    body:JSON.stringify({fields:{unlocked:firestoreValue({special_dollmaster:Date.now()})}})});
+  assert.ok(grant.ok);
+  assert.equal((await inspect()).relics.unlocked,true);
+  for(const expectedUid of [undefined,"another-player"])
+    await assert.rejects(act(action("pullRelic",{item:"sword",expectedUid})),{code:"FAILED_PRECONDITION"});
+  const orders=[action("pullRelic",{item:"sword"}),action("pullRelic",{item:"sword"})];
+  const attempts=await Promise.allSettled(orders.map(order=>act(order)));
+  assert.equal(attempts.filter(v=>v.status==="fulfilled").length,1);
+  const won=attempts.findIndex(v=>v.status==="fulfilled");
+  const pulled=attempts[won].value,sword=pulled.event.itemId;
+  assert.equal(pulled.balance,100);assert.deepEqual(pulled.relicClaims,{sword:true});
+  assert.equal((await act(orders[won])).replayed,true);
+  await act(action("depositGear",{itemId:sword}));
+  assert.deepEqual((await inspect()).relics.claimed,{sword:true,shield:false});
+  await assert.rejects(act(action("pullRelic",{item:"sword"})),{code:"FAILED_PRECONDITION"});
+  const shield=(await act(action("pullRelic",{item:"shield"}))).event.itemId;
+  await act(action("withdrawGear",{itemId:sword}));
+  const ordinary=await act({action:"state"});
+  assert.equal(ordinary.relics,undefined);
+  assert.deepEqual(ordinary.relicClaims,{sword:true,shield:true});
+  assert.equal(ordinary.gear.length,4);
+  for(const itemId of [sword,shield]) {
+    await assert.rejects(act(action("sellGear",{itemId,expectedPrice:1})),{code:"FAILED_PRECONDITION"});
+    await assert.rejects(act(action("upgradeGear",{itemId,expectedCost:0,level:1})),{code:"FAILED_PRECONDITION"});
+    assert.equal(ordinary.gearSale.quotes[itemId],undefined);
+  }
+  await act(action("equipGear",{itemId:sword}));
+  await act(action("equipGear",{itemId:shield}));
+  const sid=randomUUID().replaceAll("-","");
+  const lobby=data=>act({...data,sid},true,"questLobbyAction");
+  const join={action:"join",name:"石座の旅人",x:11,y:10,facing:"up",weapon:sword,shield,weaponLevel:0,shieldLevel:0};
+  await assert.rejects(lobby({...join,weaponLevel:1}),{code:"INVALID_ARGUMENT"});
+  await lobby(join);
+  try {
+    const url=new URL("http://127.0.0.1:9000/questTown/sessions/"+sid+"/presence.json");
+    url.searchParams.set("ns",project+"-default-rtdb");url.searchParams.set("auth",idToken);
+    const pose=await (await fetch(url)).json();
+    assert.equal(pose.weapon,sword);assert.equal(pose.shield,shield);
+    assert.equal(pose.relicClaims,undefined);assert.equal(pose.relics,undefined);
+    const walk=extra=>fetch(url,{method:"PATCH",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({x:12,at:{".sv":"timestamp"},...extra})});
+    assert.ok((await walk({})).ok);
+    for (const unexpected of [{weaponLevel:1},{shieldLevel:1}]) {
+      const response=await walk(unexpected);
+      assert.ok([401,403].includes(response.status));
+    }
+  } finally { await lobby({action:"leave"}); }
+  await act(action("equipGear",{itemId:ordinary.equipped.weapon}));
+  const expedition=await act(action("startRun"));
+  await assert.rejects(inspect(),{code:"FAILED_PRECONDITION"});
+  await assert.rejects(act(action("pullRelic",{item:"sword"})),{code:"FAILED_PRECONDITION"});
+  const {createEncounter}=await import("../quest-engine/dungeon-battle.mjs");
+  await seedRunSnapshot(inventory,{...expedition.run.snapshot,hp:1,battle:createEncounter(100,()=>0)});
+  const wiped=await act(action("runTurn",{runId:expedition.run.id,revision:0,command:{type:"battle",action:"attack"}}));
+  assert.equal(wiped.lastOutcome.kind,"lost");assert.equal(wiped.lastOutcome.count,2);
+  assert.deepEqual(wiped.gear.map(g=>g.id).sort(),[sword,shield].sort());
+  assert.deepEqual(wiped.equipped,{weapon:null,shield});assert.equal(wiped.recovery,null);
+  const worn=await act(action("equipGear",{itemId:sword}));
+  assert.equal(worn.adventure.hp,1);assert.equal(worn.balance,100);
+  assert.ok((await act(action("startRun"))).run);
+});
 
 test("guild warehouse transfers and paid expansion commit once under concurrent requests",emulatorOnly,async t=>{
   const {act,inventory}=await createGuest(t,1499);

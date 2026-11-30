@@ -235,6 +235,14 @@ dialog::backdrop { background: #101823ae; }
 dialog .population { top:0; margin:5px 0 9px; font-size:11px; padding:3px 7px; }
 #fishing-dialog { width:min(430px,94vw); scroll-padding-top:34px; }
 #guild-dialog { width:min(455px,94vw); }
+#relic-dialog { width:min(500px,94vw); }
+#relic-seal { margin:12px 0; line-height:1.55; }
+.relic-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+.relic-pair article { display:flex; flex-direction:column; align-items:center; padding:12px 9px 9px; background:#2c2e3f; border:1px solid #75667c; border-radius:3px; }
+.relic-pair img { display:block; image-rendering:pixelated; }
+.relic-pair h3 { margin:6px 0; font-size:clamp(13px,3.7vw,17px); text-align:center; }
+.relic-pair p { align-self:stretch; margin:0 0 12px; color:#ddd4df; font-size:13px; line-height:1.6; white-space:pre-line; }
+.relic-pair .item-button { width:100%; min-height:40px; margin-top:auto; }
 #guild-dialog .trade-status:not(:empty) { padding:7px 9px; background:#202d35; border-left:2px solid var(--gold); }
 #guild-dialog h3 { margin:0; font-size:15px; }
 #guild-dialog .bag-gear-title { margin:15px 0 5px; }

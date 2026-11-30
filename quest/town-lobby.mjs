@@ -1,7 +1,7 @@
-import {approachPlayer, isWalkable, TOWN_TARGETS} from './game-core.mjs?v=guild-v1';
+import {approachPlayer, isWalkable, TOWN_TARGETS} from './game-core.mjs?v=doll-relic-v1';
 import {createTownStamps} from './town-stamps.mjs?v=town-stamps-v1';
 import {createTownMatchList} from './town-match-list.mjs?v=town-channels-v1';
-import {GEAR_CATALOG} from './gear-catalog.mjs?v=shield-hp-v1';
+import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
 
 const $ = id => document.getElementById(id);
 const nameKey='hariai.quest.town-name';

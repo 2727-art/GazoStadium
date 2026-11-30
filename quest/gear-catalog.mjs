@@ -1,5 +1,5 @@
-import {rollAbilitiesForDesign,validAbilitiesForDesign} from './gear-abilities.mjs?v=shield-hp-v1';
-export {GEAR_ABILITIES,abilityValues,abilityText} from './gear-abilities.mjs?v=shield-hp-v1';
+import {rollAbilitiesForDesign,validAbilitiesForDesign,sumAbilities} from './gear-abilities.mjs?v=doll-relic-v1';
+export {GEAR_ABILITIES,abilityText} from './gear-abilities.mjs?v=doll-relic-v1';
 
 export const RANKS = ['R', 'SR', 'SSR', 'LR'];
 const tierDesigns = [
@@ -25,12 +25,26 @@ const fishingGear = [
   {id:'marlin-sword',name:'カジキの剣',slot:'weapon',rank:'SSR',base:5,upgradeUnit:45},
   {id:'pearl-shield',name:'真珠貝の盾',slot:'shield',rank:'SR',base:2,upgradeUnit:30},
 ].map(gear=>({...gear,origin:'fishing',material:'iron'}));
+// Trial values for the DOLLM＠STER crossover. Fixed abilities belong to the
+// design so stashing, re-equipping or reloading never rerolls a relic.
+const dollRelics=[
+  {id:'doll-liberator-sword',name:'ドールヲ解放セシ剣',slot:'weapon',base:4,effect:'riposte',value:25},
+  {id:'doll-liberator-shield',name:'ドールヲ解放セシ盾',slot:'shield',base:2,effect:'blockRate',value:7},
+].map(({effect,value,...gear})=>({...gear,rank:null,origin:'dollmaster',material:'iron',permanent:true,
+  fixedAbilities:Object.freeze([Object.freeze({id:effect,value})])}));
 export const GEAR_CATALOG = Object.freeze(Object.assign(Object.create(null),
-  Object.fromEntries([...starterGear,...LOOT_GEARS,...fishingGear].map(gear=>[gear.id,Object.freeze(gear)]))));
+  Object.fromEntries([...starterGear,...LOOT_GEARS,...fishingGear,...dollRelics].map(gear=>[gear.id,Object.freeze(gear)]))));
 
 export function gearPower(gearId,level=0) {
   const gear=GEAR_CATALOG[gearId];
-  return gear ? gear.base + (Number.isInteger(level)?Math.min(3,Math.max(0,level)):0) : 0;
+  if(!gear)return 0;
+  return gear.base + (gear.upgradeUnit && Number.isInteger(level)?Math.min(3,Math.max(0,level)):0);
+}
+export function gearAbilities(item) {
+  return GEAR_CATALOG[item?.gearId]?.fixedAbilities ?? item?.abilities ?? [];
+}
+export function abilityValues(item) {
+  return sumAbilities(gearAbilities(item));
 }
 export function rollGearAbilities(gearId,roll) {
   return rollAbilitiesForDesign(GEAR_CATALOG[gearId],roll);
@@ -40,6 +54,6 @@ export function validGearAbilities(gearId,abilities) {
 }
 export function gearUpgradeCost(gearId,currentLevel) {
   const gear=GEAR_CATALOG[gearId];
-  return gear && Number.isInteger(currentLevel) && currentLevel>=0 && currentLevel<3
+  return gear?.upgradeUnit && Number.isInteger(currentLevel) && currentLevel>=0 && currentLevel<3
     ? gear.upgradeUnit*(currentLevel+1) : null;
 }

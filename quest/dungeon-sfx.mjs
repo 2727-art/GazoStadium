@@ -1,4 +1,4 @@
-import {repeatMs} from './battle-effects.mjs?v=dungeon-sfx-v1';
+import {repeatMs} from './battle-effects.mjs?v=doll-relic-v1';
 
 const files={
   select:new URL('./assets/sfx/select.wav',import.meta.url),

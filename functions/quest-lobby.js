@@ -132,10 +132,12 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
     if (avatar !== "hero" && avatar !== "heroine") {
       fail("invalid-argument", "冒険者の姿を選んでください。");
     }
+    const {GEAR_CATALOG}=await import("./quest-engine/gear-catalog.mjs");
     const gearLevel=slot=>{
       const level=data[slot+"Level"];
       if (level===undefined) return 0;
-      if (!Number.isInteger(level) || level<0 || level>3 || (data[slot]==="none" && level!==0)) {
+      const gear=typeof data[slot]==="string" && GEAR_CATALOG[data[slot]];
+      if (!Number.isInteger(level) || level<0 || level>3 || ((data[slot]==="none" || gear?.permanent) && level!==0)) {
         fail("invalid-argument","装備の強化段階を確認してください。");
       }
       return level;
@@ -143,12 +145,11 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
     const shieldLevel=gearLevel("shield"),weaponLevel=gearLevel("weapon");
     const name=nameOf(data.name);
     const townSequence=await requireTown(uid,name);
-    const {GEAR_CATALOG}=await import("./quest-engine/gear-catalog.mjs");
     const appearance=slot=>{
       const value=data[slot];
       if (value==="iron" || value==="none") return value;
       const gear=typeof value==="string" && GEAR_CATALOG[value];
-      return gear?.rank && gear.slot===slot ? value : "wood";
+      return (gear?.rank || gear?.permanent) && gear.slot===slot ? value : "wood";
     };
     const presence = {name, x:data.x,y:data.y, fishing:data.fishing===true,
       facing:["up","down","left","right"].includes(data.facing) ? data.facing : "down",

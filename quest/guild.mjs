@@ -1,5 +1,5 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
-import {gearCard} from './forge.mjs?v=guild-v1';
+import {gearCard} from './forge.mjs?v=doll-relic-v1';
 
 const $=id=>document.getElementById(id);
 const quests={

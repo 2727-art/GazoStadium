@@ -1,4 +1,4 @@
-import {abilityValues,gearPower} from './gear-catalog.mjs?v=shield-hp-v1';
+import {abilityValues,gearPower} from './gear-catalog.mjs?v=doll-relic-v1';
 import {isHpInPeril} from './health-state.mjs';
 
 // Saved accounts store raw XP. Keep these original level thresholds stable
@@ -75,7 +75,10 @@ function strikeEnemy(game,battle,roll,messages) {
   let bonus=100;
   if(isHpInPeril(game.hp,maxHp(game)))bonus+=effects.lastStandAttack;
   if(MONSTERS[battle.kind].dragon)bonus+=effects.dragonBane;
-  if(battle.riposte)bonus+=effects.riposte;
+  if(battle.riposte) {
+    bonus+=effects.riposte;
+    if(gear?.gearId==='doll-liberator-sword')messages.push('盾受けに応えて、剣の紫水晶が輝いた！');
+  }
   battle.riposte=false;
   const [firstChance=0,secondChance=0]=(gear?.abilities || [])
     .filter(ability=>ability.id==='multiHit').map(ability=>ability.value);

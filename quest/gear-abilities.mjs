@@ -77,12 +77,15 @@ export function validAbilitiesForDesign(design,abilities) {
   return true;
 }
 
-export function abilityValues(item) {
+export function sumAbilities(abilities) {
   const values={...noAbilities};
-  for(const {id,value} of item?.abilities || []) {
+  for(const {id,value} of abilities) {
     if(Object.hasOwn(values,id))values[id]+=value;
   }
   return values;
+}
+export function abilityValues(item) {
+  return sumAbilities(item?.abilities ?? []);
 }
 
 export function abilityText({id,value}) {

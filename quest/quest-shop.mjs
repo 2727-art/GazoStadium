@@ -1,9 +1,10 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
 import {isHpInPeril} from './health-state.mjs';
-import {adventureProgress,maxHp,canUseQuestItem} from './game-core.mjs?v=guild-v1';
-import {createForge,displayGear,renderBagGear} from './forge.mjs?v=guild-v1';
-import {createFishing} from './fishing.mjs?v=town-fish-v1';
-import {createGuild} from './guild.mjs?v=guild-v1';
+import {adventureProgress,maxHp,canUseQuestItem} from './game-core.mjs?v=doll-relic-v1';
+import {createForge,displayGear,renderBagGear} from './forge.mjs?v=doll-relic-v1';
+import {createFishing} from './fishing.mjs?v=doll-relic-v1';
+import {createGuild} from './guild.mjs?v=doll-relic-v1';
+import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
 
 const $=id=>document.getElementById(id);
 const herbHealing=10;
@@ -50,13 +51,35 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
   const locked=()=>busy || !view || failed || Boolean(pending);
   const fishing=createFishing({trade:send,locked,audio:fishingAudio});
   const guildDialog=$('guild-dialog');
-  let guildReadNeeded=false;
-  function refreshGuild() {
-    guildReadNeeded=true;
+  const relicDialog=$('relic-dialog');
+  const relicRows=[...relicDialog.querySelectorAll('[data-relic-item]')];
+  for(const row of relicRows) {
+    const item=row.dataset.relicItem,design=GEAR_CATALOG['doll-liberator-'+item];
+    const value=design.fixedAbilities[0].value;
+    row.querySelector('[data-relic-effect]').textContent=item==='sword'?
+      `攻撃 ${design.base}（試作値）\n盾受けのあと、次の通常攻撃のダメージが${value}%上がる。`:
+      `守備 ${design.base}（試作値）\n敵の攻撃を自動で盾受けする確率が${value}ポイント上がる。`;
+    row.querySelector('button').addEventListener('click',()=>send({action:'pullRelic',item}));
+  }
+  let detailReadNeeded=false;
+  function refreshDetails() {
+    detailReadNeeded=true;
     return refresh();
   }
-  const guild=createGuild({trade:send,redraw:render,refresh:refreshGuild});
-  guildDialog.addEventListener('close',()=>{guildReadNeeded=false;});
+  const guild=createGuild({trade:send,redraw:render,refresh:refreshDetails});
+  for(const panel of [guildDialog,relicDialog])panel.addEventListener('close',()=>{
+    if(!guildDialog.open && !relicDialog.open)detailReadNeeded=false;
+  });
+  function renderRelics(disabled) {
+    const relics=view?.relics;
+    $('relic-seal').textContent=!relics?'封印を調べている…':relics.claimed.sword && relics.claimed.shield?'二つの遺物を引き抜いた跡が残っている。':
+      relics.unlocked?'紫水晶が光った。遺物を引き抜ける。':'封印は動かない。スタジアムで実績「DOLLM＠STER」を解除すると、遺物を引き抜けます。';
+    for(const row of relicRows) {
+      const item=row.dataset.relicItem,button=row.querySelector('button');
+      button.textContent=relics?.claimed[item]?'取得済み':(item==='sword'?'剣':'盾')+'を引き抜く';
+      button.disabled=disabled || !relics?.unlocked || Boolean(relics?.claimed?.[item]);
+    }
+  }
   function renderHealth() {
     const hp=maxHp(game),progress=adventureProgress(game.xp);
     document.documentElement.toggleAttribute('data-hp-peril',isHpInPeril(game.hp,hp));
@@ -73,6 +96,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     let hint='';
     if(visible?.id==='forge-dialog')hint=forge.render(view,disabled);
     if(visible?.id==='guild-dialog')guild.render(view,disabled);
+    if(visible?.id==='relic-dialog')renderRelics(disabled);
     if(visible?.id==='inn-dialog') {
       const rate=view?.prices.inn;
       const missingHp=Math.max(0,maxHp(game)-game.hp);
@@ -124,7 +148,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
   function adopt(snapshot,command=null) {
     if(!Array.isArray(snapshot?.gear) || !snapshot.equipped)throw new Error('探索記録を読み取れません。');
     const previous=view;view=snapshot;
-    if(snapshot.guildDaily && snapshot.guildStorage)guildReadNeeded=false;
+    if((guildDialog.open && snapshot.guildDaily && snapshot.guildStorage) || (relicDialog.open && snapshot.relics))detailReadNeeded=false;
     guild.receive(snapshot);
     fishing.receive(snapshot,command);
     onSnapshot(snapshot,previous,command);
@@ -141,6 +165,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
   function finish(command,snapshot) {
     if(!command)return;
     switch(command.action) {
+      case 'pullRelic':note=GEAR_CATALOG['doll-liberator-'+command.item].name+'を受け取りました。道具袋で装備できます。';break;
       case 'claimDaily':note='依頼を達成。'+formatAnjuPay(command.expectedReward)+'を受け取りました。';break;
       case 'guildBait':note=snapshot.event?'釣り餌を'+snapshot.event.quantity+'個受け取りました。':'支援の餌の受け取りを確認しました。';break;
       case 'depositGear':note='装備を倉庫に預けました。';break;
@@ -173,7 +198,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     if(busy)return;
     busy=true;failed=false;note='';render();
     let network,uid,entry;
-    const query=()=>({action:guildDialog.open?'guild':'state',...legacyInfo(uid)});
+    const query=()=>({action:relicDialog.open?'relics':guildDialog.open?'guild':'state',...legacyInfo(uid)});
     try {
       network=await import('./shop-network.mjs?v=expedition-v1');
       uid=await network.shopOwner();
@@ -182,7 +207,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
       if(!entry && command && view)entry=remember(uid,command);
       pending=entry;
       const request=entry?.data || query();
-      if(request.action==='guild')guildReadNeeded=false;
+      if(request.action==='guild' || request.action==='relics')detailReadNeeded=false;
       const snapshot=await network.requestShop(uid,request);
       adopt(snapshot,entry?.data);
       finish(entry?.data,snapshot);
@@ -200,7 +225,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
       onProblem(note);
     } finally {
       busy=false;render();refreshAtSaleReset();
-      if(guildReadNeeded && guildDialog.open && !failed && !view?.run)void synchronize();
+      if(detailReadNeeded && (guildDialog.open || relicDialog.open) && !failed && !view?.run)void synchronize();
     }
   }
   function sendNow(command) {
@@ -270,5 +295,5 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     }
   }
   for(const button of retryButtons)button.addEventListener('click',()=>void synchronize());
-  return {refresh,send,flushWalk,locked,current:()=>view,openForge:forge.open,openGuild(){guild.open();return refreshGuild();},render,renderHealth};
+  return {refresh,send,flushWalk,locked,current:()=>view,openForge:forge.open,openGuild(){guild.open();return refreshDetails();},openRelics:refreshDetails,render,renderHealth};
 }
