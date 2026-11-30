@@ -11,18 +11,20 @@ test("the fixed relic effects increase block chance and strengthen exactly one c
   const game=createGame();
   const item=gearId=>({id:gearId,gearId,level:0});
   const weapon=item("doll-liberator-sword");
-  function guardWith(shield,roll) {
+  function guardWith(shield,roll,enemyAttack=1) {
     setGearLoadout(game,{weapon,shield:item(shield)});
-    game.battle={...createEncounter(1,()=>0),hp:100,maxHp:100,attack:1,armor:0};
+    game.battle={...createEncounter(1,()=>0),hp:100,maxHp:100,attack:enemyAttack,armor:0};
     battleTurn(game,"guard",()=>roll);
     return game.battle.riposte;
   }
   assert.equal(guardWith("iron-shield",11),false);
-  assert.equal(guardWith("doll-liberator-shield",12),false);
+  const hpBeforeGuard=game.hp;
+  assert.equal(guardWith("doll-liberator-shield",12,10),false);
+  assert.equal(hpBeforeGuard-game.hp,3); // (10 attack - 3 defense) × 0.45 while guarding.
   assert.equal(guardWith("doll-liberator-shield",11),true);
   const strike=()=>battleTurn(game,"attack",()=>99).attack.hits[0].damage;
+  assert.equal(strike(),6); // 5 attack × 1.25 after blocking, rounded.
   assert.equal(strike(),5);
-  assert.equal(strike(),4);
 });
 
 test("one surviving relic keeps its slot and the second relic can complete recovery after a wipe",async()=>{

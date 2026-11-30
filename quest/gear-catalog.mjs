@@ -25,11 +25,10 @@ const fishingGear = [
   {id:'marlin-sword',name:'カジキの剣',slot:'weapon',rank:'SSR',base:5,upgradeUnit:45},
   {id:'pearl-shield',name:'真珠貝の盾',slot:'shield',rank:'SR',base:2,upgradeUnit:30},
 ].map(gear=>({...gear,origin:'fishing',material:'iron'}));
-// Trial values for the DOLLM＠STER crossover. Fixed abilities belong to the
-// design so stashing, re-equipping or reloading never rerolls a relic.
+// Fixed abilities belong to the design so stashing, re-equipping or reloading never rerolls a relic.
 const dollRelics=[
-  {id:'doll-liberator-sword',name:'ドールヲ解放セシ剣',slot:'weapon',base:4,effect:'riposte',value:25},
-  {id:'doll-liberator-shield',name:'ドールヲ解放セシ盾',slot:'shield',base:2,effect:'blockRate',value:7},
+  {id:'doll-liberator-sword',name:'ドールヲ解放セシ剣',slot:'weapon',base:5,effect:'riposte',value:25},
+  {id:'doll-liberator-shield',name:'ドールヲ解放セシ盾',slot:'shield',base:3,effect:'blockRate',value:7},
 ].map(({effect,value,...gear})=>({...gear,rank:null,origin:'dollmaster',material:'iron',permanent:true,
   fixedAbilities:Object.freeze([Object.freeze({id:effect,value})])}));
 export const GEAR_CATALOG = Object.freeze(Object.assign(Object.create(null),

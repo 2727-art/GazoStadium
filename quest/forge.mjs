@@ -35,13 +35,13 @@ export function gearCard(item,detail,action) {
   row.querySelector('strong').textContent=displayGear(item);
   row.querySelector('small').textContent=stats(item);
   if(def.origin==='fishing')row.querySelector('small').textContent+='・釣り限定';
-  if(def.origin==='dollmaster')row.querySelector('small').textContent+='（試作値）・死亡時も保持・強化／売却不可';
+  if(def.origin==='dollmaster')row.querySelector('small').textContent+='・死亡時も保持・強化／売却不可';
   if(Number.isSafeInteger(item.foundFloor))row.querySelector('small').textContent+='・地下'+item.foundFloor+'階で入手';
   row.querySelector('.shield-status').textContent=detail;
   const abilities=gearAbilities(item);
   if(abilities.length) {
     const list=document.createElement('span');
-    list.className='gear-abilities';list.setAttribute('role','list');list.setAttribute('aria-label',def.fixedAbilities?'固有能力（試作値）':'追加能力');
+    list.className='gear-abilities';list.setAttribute('role','list');list.setAttribute('aria-label',def.fixedAbilities?'固有能力':'追加能力');
     for(const ability of abilities) {
       const entry=document.createElement('span'),name=document.createElement('b'),description=document.createElement('small');
       entry.setAttribute('role','listitem');entry.dataset.ability=ability.id;

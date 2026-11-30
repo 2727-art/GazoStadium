@@ -57,8 +57,8 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     const item=row.dataset.relicItem,design=GEAR_CATALOG['doll-liberator-'+item];
     const value=design.fixedAbilities[0].value;
     row.querySelector('[data-relic-effect]').textContent=item==='sword'?
-      `攻撃 ${design.base}（試作値）\n盾受けのあと、次の通常攻撃のダメージが${value}%上がる。`:
-      `守備 ${design.base}（試作値）\n敵の攻撃を自動で盾受けする確率が${value}ポイント上がる。`;
+      `攻撃 ${design.base}\n盾受けのあと、次の通常攻撃のダメージが${value}%上がる。`:
+      `守備 ${design.base}\n敵の攻撃を自動で盾受けする確率が${value}ポイント上がる。`;
     row.querySelector('button').addEventListener('click',()=>send({action:'pullRelic',item}));
   }
   let detailReadNeeded=false;
