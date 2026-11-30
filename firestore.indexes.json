@@ -1,6 +1,22 @@
 {
   "indexes": [
     {
+      "collectionGroup": "operations", "queryScope": "COLLECTION",
+      "fields": [
+        {"fieldPath":"event.fish.speciesId","order":"ASCENDING"},
+        {"fieldPath":"event.type","order":"ASCENDING"},
+        {"fieldPath":"event.fish.lengthMm","order":"DESCENDING"}
+      ]
+    },
+    {
+      "collectionGroup": "questFishRecords", "queryScope": "COLLECTION",
+      "fields": [{"fieldPath":"score","order":"DESCENDING"},{"fieldPath":"at","order":"ASCENDING"}]
+    },
+    {
+      "collectionGroup": "questDungeonRecords", "queryScope": "COLLECTION",
+      "fields": [{"fieldPath":"score","order":"DESCENDING"},{"fieldPath":"at","order":"ASCENDING"}]
+    },
+    {
       "collectionGroup": "tributeManagerMonths",
       "queryScope": "COLLECTION",
       "fields": [

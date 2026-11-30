@@ -145,6 +145,11 @@ function createRealtimeHarness(initial = {}) {
   return { beforeTransaction, queryCalls, realtime, values };
 }
 
+test("town invitees never appear in the general matchmaking index", () => {
+  const entry = queue(UID, SESSION_A, TOKEN_A, GENERATION_A, { questDuel: "a".repeat(32) });
+  assert.equal(indexedSoloSessionV2QueueEntry(UID, SESSION_A, entry, claim(SESSION_A, TOKEN_A, GENERATION_A), NOW), null);
+});
+
 test("index accepts only an exact fresh claim and carries a server ordering fence", () => {
   const currentClaim = claim(SESSION_A, TOKEN_A, GENERATION_A);
   const entry = queue(UID, SESSION_A, TOKEN_A, GENERATION_A);

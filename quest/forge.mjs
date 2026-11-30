@@ -1,0 +1,204 @@
+import {formatAnjuPay} from '../anju-pay-format.mjs';
+import {GEAR_CATALOG,GEAR_ABILITIES,abilityText,gearPower} from './gear-catalog.mjs?v=shield-hp-v1';
+
+const $=id=>document.getElementById(id);
+function saleRulesText(sale) {
+  if(!sale?.deepTiers)return '買取条件を確認中…';
+  return '今日の通常買取枠は残り'+formatAnjuPay(sale.remaining)+'／'+formatAnjuPay(sale.limit)+'（日本時間0時更新）。'
+    +'冒険者Lv.・生還済みの節目・装備を拾った階がすべて'+sale.deepTiers.join('・')
+    +'の各段階に届くと、日次枠のない深層価格で買い取ります。';
+}
+export const isDrop=id=>Boolean(GEAR_CATALOG[id] && ['R','SR','SSR','LR'].includes(GEAR_CATALOG[id].rank));
+export function displayGear(item) {
+  return item ? GEAR_CATALOG[item.gearId].name+(item.level?' +'+item.level:'') : '装備なし';
+}
+export function gearIcon(id) {
+  if(isDrop(id))return './assets/gear/'+id+'.png';
+  const [material,slot]=id.split('-');
+  return './assets/actors/'+(slot==='sword'?'sword-':'')+material+'.png';
+}
+export function visualGear(slot,item) {
+  if(!item)return 'none';
+  return isDrop(item.gearId)?item.gearId:item.gearId.split('-')[0];
+}
+function stats(item) {
+  const label=GEAR_CATALOG[item.gearId].slot==='weapon'?'基礎攻撃力':'基礎守備力';
+  return label+' '+gearPower(item.gearId,item.level);
+}
+function gearCard(item,detail,action) {
+  const def=GEAR_CATALOG[item.gearId], row=document.createElement('button');
+  row.type='button';row.className='shield-option collection-gear';row.dataset.gearId=item.gearId;row.dataset.instance=item.id || '';
+  row.innerHTML='<span class="shield-icon"><img alt=""></span><span class="gear-info"><span class="gear-line"><b class="gear-rank"></b><strong></strong></span><small></small></span><span class="shield-status"></span>';
+  row.querySelector('img').src=gearIcon(item.gearId);
+  const rank=row.querySelector('.gear-rank');
+  rank.hidden=!isDrop(item.gearId);rank.textContent=rank.dataset.rank=def.rank || '';
+  row.querySelector('strong').textContent=displayGear(item);
+  row.querySelector('small').textContent=stats(item);
+  if(def.origin==='fishing')row.querySelector('small').textContent+='・釣り限定';
+  if(Number.isSafeInteger(item.foundFloor))row.querySelector('small').textContent+='・地下'+item.foundFloor+'階で入手';
+  row.querySelector('.shield-status').textContent=detail;
+  if(item.abilities?.length) {
+    const list=document.createElement('span');
+    list.className='gear-abilities';list.setAttribute('role','list');list.setAttribute('aria-label','追加能力');
+    for(const ability of item.abilities) {
+      const entry=document.createElement('span'),name=document.createElement('b'),description=document.createElement('small');
+      entry.setAttribute('role','listitem');entry.dataset.ability=ability.id;
+      name.textContent=abilityText(ability);
+      description.textContent=GEAR_ABILITIES[ability.id].description;
+      entry.append(name,description);list.append(entry);
+    }
+    row.append(list);
+  }
+  row.addEventListener('click',action);
+  return row;
+}
+export function renderBagGear(view,locked,trade) {
+  const list=$('bag-gear');
+  const gear=view?.gear || [];
+  const finds=new Set(view?.run?.finds || []);
+  list.replaceChildren();
+  for(const item of gear) {
+    const slot=GEAR_CATALOG[item.gearId].slot, worn=view.equipped[slot]===item.id;
+    const removable=worn && slot==='shield';
+    const status=removable?'装備中・盾を外す':worn?'装備中':'装備する';
+    const detail=[finds.has(item.id)?'未帰還':'',status].filter(Boolean).join('・');
+    const row=gearCard(item,detail,()=>trade({action:removable?'unequipShield':'equipGear',itemId:item.id}));
+    row.disabled=locked || Boolean(view.run?.snapshot.battle) || (worn && !removable);
+    list.append(row);
+  }
+  $('bag-gear-hint').textContent=!view?'装備を確認中…':!gear.length?'所持している装備はありません。':view.run?'ここで持ち替えられます。死亡すると予備を含む全装備を失います。':'所持 '+gear.length+' 点。持ち替えは無料です。';
+}
+export function createForge({redraw,trade}) {
+  let slot='shield', selected='', snapshot=null, saleQuote=null;
+  const tabs=[...document.querySelectorAll('[data-forge-slot]')];
+  for(const tab of tabs)tab.addEventListener('click',()=>{
+    slot=tab.dataset.forgeSlot;selected=snapshot?.equipped[slot] || '';redraw();
+  });
+  function current(){return snapshot?.gear.find(item=>item.id===selected);}
+  function salePrice(item) {
+    if(!item || snapshot?.run || snapshot?.recovery)return null;
+    const price=snapshot?.gearSale?.quotes?.[item.id];
+    return Number.isSafeInteger(price) && price>0 ? price : null;
+  }
+  function renderSale(item,locked) {
+    const price=salePrice(item), sell=$('sell-gear'), review=$('sale-review');
+    const design=item && GEAR_CATALOG[item.gearId];
+    const show=Boolean(design?.rank && design.origin!=='fishing' && !snapshot?.run && !snapshot?.recovery);
+    $('sale-box').hidden=!show;
+    if(!show) {saleQuote=null;return;}
+    const policy=snapshot.gearSale;
+    const equipped=snapshot.equipped[slot]===item.id;
+    if(saleQuote && (equipped || saleQuote.ownerUid!==snapshot.ownerUid || saleQuote.itemId!==item.id ||
+      saleQuote.expectedPrice!==price || saleQuote.expectedLevel!==item.level))saleQuote=null;
+    const ordinary=policy?.ordinaryQuotes?.[item.id];
+    const amount=price ?? ordinary;
+    $('sale-price').textContent=amount!=null?formatAnjuPay(amount):'査定待ち';
+    const hints=[];
+    if(ordinary!=null && price===null)hints.push('今日の通常買取枠を超えるため、この品は明日以降に売れます。');
+    else if(ordinary!=null)hints.push('この品は通常買取です。');
+    else if(price!==null)hints.push('この品は深層買取です。');
+    if(policy?.deepTiers && item.foundFloor==null)hints.push('取得階の記録がない旧装備は地下'+policy.deepTiers[0]+'階相当で査定します。');
+    if(equipped && price!==null)hints.push(slot==='weapon'?'売るには、先に別の剣に持ち替えてください。':'売るには、先に別の盾に持ち替えるか、道具袋で盾を外してください。');
+    $('sale-equipped-hint').hidden=hints.length===0;
+    $('sale-equipped-hint').textContent=hints.join(' ');
+    sell.disabled=locked || equipped || price===null;
+    sell.hidden=Boolean(saleQuote);
+    sell.setAttribute('aria-expanded',String(Boolean(saleQuote)));
+    review.hidden=!saleQuote;
+    if(saleQuote) {
+      const abilities=item.abilities?.length?'（'+item.abilities.map(abilityText).join('・')+'）':'';
+      $('sale-question').textContent='【'+GEAR_CATALOG[item.gearId].rank+'】'+displayGear(item)+abilities+'を'+formatAnjuPay(price)+'で売りますか？';
+      $('sale-confirm').disabled=locked;
+    }
+  }
+  $('sell-gear').addEventListener('click',()=>{
+    const item=current(), price=salePrice(item);
+    if(price===null || snapshot.equipped[slot]===item.id)return;
+    saleQuote={ownerUid:snapshot.ownerUid,itemId:item.id,expectedPrice:price,expectedLevel:item.level};
+    redraw();$('sale-cancel').focus();
+  });
+  $('sale-cancel').addEventListener('click',()=>{
+    saleQuote=null;redraw();$('sell-gear').focus();
+  });
+  $('sale-confirm').addEventListener('click',()=>{
+    if(!saleQuote)return;
+    const {itemId,expectedPrice,expectedLevel}=saleQuote;
+    saleQuote=null;
+    trade({action:'sellGear',itemId,expectedPrice,expectedLevel});
+    if(document.activeElement===$('sale-confirm') || document.activeElement===document.body)
+      tabs.find(tab=>tab.dataset.forgeSlot===slot).focus({preventScroll:true});
+  });
+  $('buy-gear').addEventListener('click',()=>{
+    if(!snapshot)return;
+    trade({action:'buyGear',slot,gear:'iron',expectedCost:snapshot.prices.gear[slot].iron});
+  });
+  $('upgrade-shield').addEventListener('click',()=>{
+    const item=current();
+    if(item)trade({action:'upgradeGear',itemId:item.id,level:item.level+1,expectedCost:snapshot.prices.instanceUpgrade[item.gearId][item.level]});
+  });
+  $('equip').addEventListener('click',()=>{
+    const item=current();
+    if(!item)return;
+    if(snapshot.equipped[slot]===item.id)$('forge-dialog').close();
+    else trade({action:'equipGear',itemId:item.id});
+  });
+  $('kit-buy').addEventListener('click',()=>trade({action:'buyKit',expectedCost:snapshot.prices.kit,lossId:snapshot.recovery.lossId}));
+  $('kit-help').addEventListener('click',()=>trade({action:'help',lossId:snapshot.recovery.lossId,step:snapshot.recovery.work+1}));
+  function render(view,locked) {
+    snapshot=view;
+    $('forge-sale-rules').textContent=saleRulesText(view?.gearSale);
+    const recovery=view?.recovery;
+    $('forge-restart').hidden=!recovery;$('forge-stock').hidden=Boolean(recovery);
+    if(recovery) {
+      saleQuote=null;
+      const price=view.prices.kit, canHelp=view.balance===0;
+      $('kit-description').textContent=canHelp?'鍛冶屋を3工程手伝うと、木の剣と木の盾が一式もらえます。':'木の剣と木の盾が入った再出発用の一式です。';
+      $('kit-buy').hidden=canHelp;$('kit-help').hidden=!canHelp;
+      $('kit-buy').disabled=locked || view.balance<price;
+      $('kit-buy').textContent=formatAnjuPay(price)+'で木装備一式を買う';
+      $('kit-help').textContent=['炭を炉に運ぶ','ふいごで火を起こす','木材をそろえて一式を受け取る'][recovery.work]+'（'+(recovery.work+1)+'/3）';
+      $('kit-help').disabled=locked;
+      return !canHelp && view.balance<price?'一式の購入にはあと'+formatAnjuPay(price-view.balance)+'必要です。':'';
+    }
+    const items=(view?.gear || []).filter(item=>GEAR_CATALOG[item.gearId].slot===slot);
+    const ironId='iron-'+(slot==='shield'?'shield':'sword'), stockId='shop-'+ironId;
+    const hasIron=items.some(item=>item.gearId===ironId);
+    if(selected===stockId && hasIron)selected=items.find(item=>item.gearId===ironId).id;
+    if(!items.some(item=>item.id===selected) && selected!==stockId)selected=view?.equipped[slot] || items[0]?.id || stockId;
+    for(const tab of tabs) {
+      const active=tab.dataset.forgeSlot===slot;
+      tab.setAttribute('aria-pressed',String(active));$(tab.dataset.forgeSlot+'-options').hidden=!active;
+    }
+    const list=$(slot+'-options');list.replaceChildren();
+    const rows=hasIron?items:[...items,{id:stockId,gearId:ironId,level:0}];
+    for(const item of rows) {
+      const inStock=item.id===stockId;
+      const status=inStock?(view?formatAnjuPay(view.prices.gear[slot].iron):'確認中'):item.id===view.equipped[slot]?'装備中':'所持';
+      const row=gearCard(item,status,()=>{selected=item.id;redraw();});
+      const price=salePrice(item);
+      if(price!==null) {
+        const value=document.createElement('small');
+        value.textContent='買取 '+formatAnjuPay(price);row.querySelector('.shield-status').append(value);
+      }
+      if(!isDrop(item.gearId))row.dataset[slot]=item.gearId.split('-')[0];
+      row.setAttribute('aria-pressed',String(item.id===selected));list.append(row);
+    }
+    const item=current(), stock=selected===stockId, buy=$('buy-gear');
+    renderSale(item,locked);
+    buy.hidden=!stock;buy.disabled=locked || !view || view.balance<view.prices.gear[slot].iron;
+    buy.textContent=view?GEAR_CATALOG[ironId].name+'を'+formatAnjuPay(view.prices.gear[slot].iron)+'で購入する':'価格を確認中…';
+    $('equip').hidden=!item;$('equip').disabled=locked;
+    $('equip').textContent=item && view?.equipped[slot]===item.id?'この装備で店を出る':'装備する';
+    $('upgrade-box').hidden=!item;
+    if(item) {
+      const cost=view.prices.instanceUpgrade[item.gearId][item.level];
+      $('upgrade-name').textContent=displayGear(item)+(cost==null?'　最高段階':' → +'+(item.level+1));
+      $('upgrade-effect').textContent=stats(item)+(cost==null?'':' → '+stats({...item,level:item.level+1}).split(' ').pop());
+      $('upgrade-shield').disabled=locked || cost==null || view.balance<cost;
+      $('upgrade-shield').textContent=cost==null?'最高段階':formatAnjuPay(cost)+'で強化する';
+      return !saleQuote && cost>view.balance?'強化にはあと'+formatAnjuPay(cost-view.balance)+'必要です。':'';
+    }
+    return view && view.balance<view.prices.gear[slot].iron?'購入にはあと'+formatAnjuPay(view.prices.gear[slot].iron-view.balance)+'必要です。':'';
+  }
+  return {render,open(){slot='shield';selected=snapshot?.equipped.shield || '';saleQuote=null;redraw();}};
+}

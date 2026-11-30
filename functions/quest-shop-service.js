@@ -1,0 +1,205 @@
+"use strict";
+
+const {randomBytes} = require("node:crypto");
+const {FieldPath} = require("firebase-admin/firestore");
+const {createQuestRules, fingerprint} = require("./quest-expedition");
+const {FISHING_ACTIONS,initialFishing,initializeFishingJournal,recordJournalFish,catchMilestone,
+  fishingView,expireCast,refundCast} = require("./quest-fishing");
+const {stageQuestRecords,updateQuestZone}=require("./quest-civic");
+const ARMORY_CUTOVER = Date.parse("2026-11-29T12:40:00Z");
+const JOURNAL_PAGE_SIZE = 400;
+
+async function restoreJournalPage(tx,questDoc,fishing) {
+  const migration=fishing.journalMigration;
+  // Only fish-bearing receipts are indexed here. A catch and its eventual sale
+  // sort together, so the cursor needs just one ID to deduplicate page boundaries.
+  let query=questDoc.collection("operations").orderBy("event.fish.id").orderBy(FieldPath.documentId())
+    .select("event.type","event.fish.id","event.fish.speciesId","event.fish.lengthMm","sequence").limit(JOURNAL_PAGE_SIZE);
+  if (migration.after) query=query.startAfter(migration.after.fishId,migration.after.documentId);
+  const page=await tx.get(query);
+  const knownIds=new Set(migration.knownIds);
+  for (const receipt of page.docs) {
+    const {event,sequence}=receipt.data();
+    if (sequence>migration.throughSequence || !["catch","fishSale"].includes(event.type)) continue;
+    const fish=event.fish;
+    if (knownIds.has(fish.id) || migration.lastCountedId===fish.id) continue;
+    if (recordJournalFish(fishing.journal,fish)) migration.lastCountedId=fish.id;
+  }
+  if (page.size<JOURNAL_PAGE_SIZE) {
+    delete fishing.journalMigration;
+  } else {
+    const last=page.docs.at(-1);
+    migration.after={fishId:last.get("event.fish.id"),documentId:last.id};
+  }
+}
+
+async function reconcileCatchMilestone(tx,questDoc,event) {
+  // During backfill the journal may still be missing this species' largest sold fish.
+  // The current catch receipt is written only after this read.
+  const largest=await tx.get(questDoc.collection("operations")
+    .where("event.type","in",["catch","fishSale"])
+    .where("event.fish.speciesId","==",event.fish.speciesId)
+    .orderBy("event.fish.lengthMm","desc").limit(1).select("event.fish.lengthMm"));
+  const previousLengthMm=Math.max(event.journalMilestone.previousLengthMm ?? 0,
+    largest.docs[0]?.get("event.fish.lengthMm") ?? 0);
+  return catchMilestone(event.fish.lengthMm,previousLengthMm);
+}
+
+function createQuestShopService({
+  firestore, realtime, HttpsError, ensureWallet, walletRef, readWallet, debitPoints, creditPoints,
+  anjuPayLedgerConfigRef, stageAnjuPayOpening, appendAnjuPayEntry,
+  anjuPayWalletMetadataPatch, anjuPayEntryId, mirrorWallet, bestEffort, accountCreatedAt,
+}) {
+  let rules;
+  async function getRules() {
+    if (!rules) {
+      const [core,catalog] = await Promise.all([
+        import("./quest-engine/game-core.mjs"), import("./quest-engine/gear-catalog.mjs"),
+      ]);
+      rules=createQuestRules(core,catalog,HttpsError);
+    }
+    return rules;
+  }
+  function settlePayment(transaction, ref, wallet, config, payment, requestId, time) {
+    const {kind,delta,target,name,level,rank}=payment;
+    const amount=Math.abs(delta);
+    const labelKey = "anju_pay_" + kind;
+    const groupId = anjuPayEntryId("quest-shop:" + requestId);
+    const before = wallet.balance;
+    stageAnjuPayOpening(transaction, ref, wallet, config, time);
+    if (delta>0) creditPoints(wallet,amount);
+    else debitPoints(wallet,amount);
+    appendAnjuPayEntry(transaction, ref, wallet, config, {
+      entryId: groupId, groupId, kind, category: delta>0 ? "earn" : "spend", labelKey, status: "posted",
+      delta, nominalAmount: amount, balanceBefore: before, balanceAfter: wallet.balance,
+      components: [{kind, labelKey, delta, nominalAmount: amount, status: "posted"}],
+      details: {mode:"quest",questItem:target,...(name?{questGearName:name}:{}),
+        ...(rank?{questGearRank:rank}:{}),...(level?{shieldLevel:level}:{})},
+      occurredAt: time,
+    });
+    transaction.update(ref, {balance: wallet.balance, ...anjuPayWalletMetadataPatch(wallet), updatedAt: time});
+  }
+
+  async function performAction(uid, data) {
+    const receivedAt=Date.now();
+    const engine=await getRules();
+    const order=engine.parse(data);
+    if (data.expectedUid !== undefined && data.expectedUid !== uid) {
+      throw new HttpsError("failed-precondition", "アカウントが切り替わりました。お店を開き直してください。");
+    }
+    const walletDoc=walletRef(uid);
+    const questDoc=firestore.collection("questInventories").doc(uid);
+    const stateRequest=order.action==="state", journalRequest=order.action==="fishJournal", turn=order.action==="runTurn";
+    const readOnly=stateRequest || journalRequest;
+    const receipt=readOnly || turn ? null : questDoc.collection("operations").doc(data.requestId);
+    const signature=fingerprint(order);
+    const seed=order.action==="startRun"?randomBytes(4).readUInt32LE():0;
+    const usesWallet=["buyGear","buyKit","upgradeGear","upgrade","buy","sellGear","sellFish","buyBait","restInn"].includes(order.action);
+    let authCreatedAt;
+
+    async function transact(tx) {
+      const [walletSnapshot,questSnapshot,receiptSnapshot,config]=await Promise.all([
+        tx.get(walletDoc),tx.get(questDoc),receipt && tx.get(receipt),usesWallet && tx.get(anjuPayLedgerConfigRef()),
+      ]);
+      if (!walletSnapshot.exists) return null;
+      const wallet=readWallet(walletSnapshot), raw=questSnapshot.data() || {};
+      const migrating=raw.equipmentVersion==null;
+      let legacyIron=false;
+      // An old browser can surface its original local save after the account
+      // migrated on another device. The original kit never exists after a wipe.
+      const originalKit=migrating || (!raw.run && Array.isArray(raw.gear) && raw.gear.some(g=>g.id==="first-wood-sword"));
+      if (originalKit && stateRequest && data.legacyIron===true && !raw.owned?.shield?.iron) {
+        const createdAt=walletSnapshot.createTime.toMillis();
+        if (createdAt>0 && createdAt<ARMORY_CUTOVER) legacyIron=true;
+        else {
+          authCreatedAt ??= await accountCreatedAt(uid);
+          legacyIron=authCreatedAt>0 && authCreatedAt<ARMORY_CUTOVER;
+        }
+      }
+      // First quest use, including older town visitors, is independent of wallet and account age.
+      const initialStartedAt=Math.floor(questSnapshot.createTime?.toMillis() ?? receivedAt);
+      const state=engine.load(raw,legacyIron,data.legacyLoadout,initialStartedAt);
+      state.fishing=raw.fishing ?? initialFishing();
+      const initializedJournal=initializeFishingJournal(state.fishing,state.sequence);
+      const restoringJournal=journalRequest && Boolean(state.fishing.journalMigration);
+      if (restoringJournal) await restoreJournalPage(tx,questDoc,state.fishing);
+      const grantLateLegacy=!migrating && legacyIron && !state.gear.some(g=>g.gearId==="iron-shield");
+      if (grantLateLegacy) {
+        state.gear.push({id:"first-iron-shield",gearId:"iron-shield",level:0});
+        state.sequence++;
+      }
+      const prior=!readOnly && (receiptSnapshot?.data() || (state.lastTurn?.requestId===data.requestId ? state.lastTurn : null));
+      const finishExpired=(stateRequest || order.action==="startRun") && expireCast(state.fishing,receivedAt);
+      let event=null, balanceChanged=false;
+      if (prior) {
+        if (prior.fingerprint ? prior.fingerprint!==signature : !engine.matchesLegacy(prior,order)) {
+          throw new HttpsError("already-exists","この操作番号は別の取引に使用されています。");
+        }
+        if (prior.sequence===state.sequence || (order.action==="reelLine" && prior.event?.type==="catch")) event=prior.event ?? null;
+      } else if (!readOnly) {
+        const result=engine.apply(state,order,{requestId:data.requestId,seed,balance:wallet.balance,receivedAt,now:Date.now()});
+        event=result.event;
+        if (event?.journalMilestone && state.fishing.journalMigration) {
+          event.journalMilestone=await reconcileCatchMilestone(tx,questDoc,event);
+        }
+        if (result.payment) {
+          if (result.payment.delta<0 && data.expectedCost!==undefined && -result.payment.delta!==data.expectedCost) {
+            throw new HttpsError("failed-precondition","表示時の価格と異なります。最新の価格を確認してください。");
+          }
+          settlePayment(tx,walletDoc,wallet,config,result.payment,data.requestId,Date.now());
+          balanceChanged=true;
+        }
+        state.sequence++;
+        const completed={fingerprint:signature,sequence:state.sequence,event};
+        if (receipt) tx.create(receipt,{...completed,at:Date.now()});
+        else state.lastTurn={...completed,requestId:data.requestId};
+      }
+      const {gear,equipped,inventory,adventure,run,recovery,lastOutcome,sequence,lastTurn}=state;
+      const floor=run?.snapshot.floor || 0;
+      const fish=!prior && event?.type==="catch"?event.fish:null;
+      const records=raw.questRecords || {};
+      const recordImproved=floor>(records.floor || 0) || fish && fish.lengthMm>(records.lengthMm || 0);
+      const {owned,levels}=engine.projection(state);
+      const fishingChanged=!raw.fishing || initializedJournal || restoringJournal || finishExpired || (!prior && FISHING_ACTIONS.has(order.action));
+      if (migrating || raw.adventure?.startedAt==null || raw.adventure?.hp!==adventure.hp || grantLateLegacy || fishingChanged || recordImproved || (!readOnly && !prior)) {
+        const fields={equipmentVersion:1,gear,equipped,inventory,adventure,run,recovery,lastOutcome,sequence,lastTurn,
+          owned,levels,updatedAt:Date.now()};
+        if (fishingChanged)fields.fishing=state.fishing;
+        if (recordImproved) {
+          fields.questRecords=stageQuestRecords(tx,firestore,uid,{records,name:raw.questDisplayName,floor,
+            fish:fish?{fishName:fish.name,lengthMm:fish.lengthMm}:null,at:Date.now()});
+        }
+        // Replace these map fields as whole values, including cleared runs and equipment.
+        tx.set(questDoc,fields,{mergeFields:Object.keys(fields)});
+      }
+      const view={ownerUid:uid,balance:wallet.balance,gear,equipped,inventory,adventure,run,recovery,lastOutcome,
+        gearSale:engine.gearSale(state,receivedAt),
+        sequence,owned,levels,prices:engine.prices,event,replayed:Boolean(prior),fishing:fishingView(state.fishing,Date.now(),!turn)};
+      return {view,balanceChanged};
+    }
+
+    let result=await firestore.runTransaction(transact);
+    if (!result) {
+      await ensureWallet(uid);
+      result=await firestore.runTransaction(transact);
+      if (!result) throw new HttpsError("unavailable","AnjuPay残高を確認できません。");
+    }
+    if (result.balanceChanged) await bestEffort("quest shop wallet",[mirrorWallet(uid,result.view.balance)]);
+    if (realtime && (order.action==="startRun" || (order.runId && ["runTurn","use"].includes(order.action) && !result.view.run))) {
+      await bestEffort("quest attendance",[updateQuestZone(realtime,uid,result.view.run?"dungeon":"town",result.view.sequence)]);
+    }
+    result.view.fishing.serverNow=Date.now();
+    return result.view;
+  }
+  async function interruptForDuel(uids,{acceptedAt}) {
+    await Promise.all(uids.map(uid=>firestore.runTransaction(async tx=>{
+      const ref=firestore.collection("questInventories").doc(uid), raw=(await tx.get(ref)).data();
+      if (raw?.fishing && refundCast(raw.fishing,acceptedAt)) {
+        tx.update(ref,{fishing:raw.fishing,sequence:raw.sequence+1,updatedAt:Date.now()});
+      }
+    })));
+  }
+  return {performAction,interruptForDuel};
+}
+
+module.exports = {createQuestShopService};

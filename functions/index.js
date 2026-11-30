@@ -5,6 +5,7 @@ const { assertWalletIntegrity, assertLegacyBalance, integrityError, createAccoun
 const diagnoseAccountOperation = createAccountDiagnostics();
 const { createEconomyInitializeRateLimiter } = require("./economy-rate-limit");
 const { createPlayerSafetyService } = require("./player-safety");
+const { createQuestLobbyService } = require("./quest-lobby");
 const { createPlayerSafetyContextResolver } = require("./player-safety-context");
 const { createPlayerSafetyComments } = require("./player-safety-comments");
 const { createPlayerSafetyStrategy } = require("./player-safety-strategy");
@@ -148,6 +149,7 @@ const {
 } = require("./roulette-training-service");
 const { createTributeService } = require("./tribute-service");
 const { createStadiumService } = require("./stadium-service");
+const { createQuestShopService } = require("./quest-shop-service");
 const { throwRetiredCommunityMode } = require("./retired-community-modes");
 const { cleanupRetiredFreeTableHistory } = require("./free-table-retention");
 const {
@@ -392,6 +394,9 @@ const playerSafetyService = createPlayerSafetyService({ firestore, realtime, Htt
   ...playerSafetyResolver, closeContacts: closeBlockedPlayerContacts,
   resolveLegacyBlocked: resolveLegacyPlayerBlock,
   validateLiveContact: validatePlayerSafetyLiveContact });
+const questLobbyService = createQuestLobbyService({realtime, firestore, playerSafety: playerSafetyService, HttpsError,
+  ownedProductIds:ownedMarketProductIds,
+  onDuelAccepted:(uids,duel)=>questShopService.interruptForDuel(uids,duel)});
 let playerSafetyMigrationComplete = false;
 let playerSafetyMigrationCheckAt = 0;
 let playerSafetyMigrationCheck = null;
@@ -8935,41 +8940,84 @@ async function trySoloSessionV2Match(uid, data) {
   const ownQueue = ownQueueSnapshot.val();
   const ownQueueNow = Date.now();
   if (!queueEntryMatchesClaim(uid, claim.sessionId, ownQueue, claim, ownQueueNow)) {
+    if (ownQueue?.questDuel && ["offering", "reserved"].includes(ownQueue.state)
+        && resourceFenceMatches(ownQueue, claim) && ownQueue.roomId && ownQueue.attemptId) {
+      // A process can stop after reserving the queues and before the atomic room
+      // write. Only undo this session's exact reservation once its lock has
+      // expired and no room was published. Each participant repairs its own row.
+      const [room, lock] = await Promise.all([
+        realtime.ref(`online/rooms/${ownQueue.roomId}`).get(),
+        realtime.ref(`online/soloMatchLocksV2/${uid}`).get(),
+      ]);
+      if (!room.exists() && Number(lock.val()?.expiresAt || 0) <= ownQueueNow) {
+        await restoreSoloSessionV2Queue(ownQueue, { hostLock: ownQueue });
+      }
+    }
     await soloSessionV2QueueIndex.remove(uid, claim).catch(() => false);
     return { outcome: "waiting" };
   }
-  const indexedOwnQueue = await soloSessionV2QueueIndex.publish(
-    uid,
-    claim.sessionId,
-    ownQueue,
-    claim,
-    ownQueueNow,
-  );
-  if (!indexedOwnQueue) return { outcome: "waiting" };
-
+  let questDuel = null;
+  let candidates, claims;
   const selectionNow = Date.now();
-  const [indexedQueue, claimsSnapshot] = await Promise.all([
-    soloSessionV2QueueIndex.loadFresh(selectionNow),
-    realtime.ref("online/soloSessionClaims")
-      .orderByChild("expiresAt")
-      .startAt(selectionNow + 1)
-      .limitToFirst(2_000)
-      .get(),
-  ]);
-  const claims = {
-    ...objectValue(claimsSnapshot.val()),
-    [uid]: claim,
-  };
-  const nestedQueue = nestedSoloSessionV2IndexedQueue({
-    ...indexedQueue,
-    [uid]: indexedOwnQueue,
-  }, claims);
-  const freshQueue = flattenFreshQueueV2(nestedQueue, claims, selectionNow);
-  const boundedQueue = boundedSoloSessionV2Queue(uid, freshQueue);
+  if (ownQueue.questDuel) {
+    try {
+      const accepted = await questLobbyService.accepted(uid, ownQueue.questDuel);
+      questDuel = { id: ownQueue.questDuel, opponentUid: accepted.opponentUid, roomId: accepted.roomId || "" };
+    } catch (error) {
+      if (["not-found", "permission-denied", "failed-precondition"].includes(error.code)) {
+        return { outcome: "quest-closed" };
+      }
+      throw error;
+    }
+    if (questDuel.roomId) {
+      const previousRoom = (await realtime.ref(`online/rooms/${questDuel.roomId}`).get()).val();
+      if (previousRoom) {
+        return { outcome: previousRoom.status === "offered" && !previousRoom.destroyed && previousRoom.expiresAt > selectionNow
+          ? "waiting" : "quest-closed" };
+      }
+    }
+    const other = normalizeClaim((await soloSessionClaimRef(questDuel.opponentUid).get()).val());
+    if (!other || other.expiresAt <= selectionNow) return { outcome: "waiting" };
+    const entry = (await soloSessionQueueRef(questDuel.opponentUid, other.sessionId).get()).val();
+    if (entry?.questDuel !== questDuel.id ||
+        !queueEntryMatchesClaim(questDuel.opponentUid, other.sessionId, entry, other, selectionNow)) {
+      return { outcome: "waiting" };
+    }
+    claims = { [uid]: claim, [questDuel.opponentUid]: other };
+    candidates = { [uid]: ownQueue, [questDuel.opponentUid]: entry };
+  } else {
+    const indexedOwnQueue = await soloSessionV2QueueIndex.publish(
+      uid,
+      claim.sessionId,
+      ownQueue,
+      claim,
+      ownQueueNow,
+    );
+    if (!indexedOwnQueue) return { outcome: "waiting" };
+
+    const [indexedQueue, claimsSnapshot] = await Promise.all([
+      soloSessionV2QueueIndex.loadFresh(selectionNow),
+      realtime.ref("online/soloSessionClaims")
+        .orderByChild("expiresAt")
+        .startAt(selectionNow + 1)
+        .limitToFirst(2_000)
+        .get(),
+    ]);
+    claims = {
+      ...objectValue(claimsSnapshot.val()),
+      [uid]: claim,
+    };
+    const nestedQueue = nestedSoloSessionV2IndexedQueue({
+      ...indexedQueue,
+      [uid]: indexedOwnQueue,
+    }, claims);
+    candidates = flattenFreshQueueV2(nestedQueue, claims, selectionNow);
+  }
+  const boundedQueue = boundedSoloSessionV2Queue(uid, candidates);
   if (!boundedQueue[uid] || Object.keys(boundedQueue).length < 2) {
     return { outcome: "waiting" };
   }
-  const reunionEnabled = await readSoloFamiliarReunionEnabled();
+  const reunionEnabled = !questDuel && await readSoloFamiliarReunionEnabled();
   const [familiarPairs, blockedPairIds] = await Promise.all([
     reunionEnabled
       ? querySoloPairDocuments("soloFamiliarPairs", uid, true)
@@ -8983,6 +9031,7 @@ async function trySoloSessionV2Match(uid, data) {
     const candidateSelection = selectSoloSessionV2Match({
       requesterUid: uid,
       queue: boundedQueue,
+      questDuel,
       lockedUids: [...unavailableUids],
       familiarPairs,
       blockedPairIds,
@@ -9008,7 +9057,7 @@ async function trySoloSessionV2Match(uid, data) {
       continue;
     }
 
-    const roomId = realtime.ref("online/rooms").push().key;
+    const roomId = questDuel?.roomId || realtime.ref("online/rooms").push().key;
     if (!roomId) {
       throw new HttpsError("unavailable", "対戦ルームを準備できませんでした。");
     }
@@ -9110,6 +9159,7 @@ async function trySoloSessionV2Match(uid, data) {
     ? reselectSoloSessionV2Match({
       requesterUid: uid,
       queue: boundedQueue,
+      questDuel,
       host: hostQueue,
       candidate: guestQueue,
       familiarPairs: canonicalFamiliarPairs,
@@ -9155,6 +9205,7 @@ async function trySoloSessionV2Match(uid, data) {
     ? reselectSoloSessionV2Match({
       requesterUid: uid,
       queue: boundedQueue,
+      questDuel,
       host: waitingSoloSessionV2ReservationEntry(reservedHost),
       candidate: waitingSoloSessionV2ReservationEntry(reservedGuest),
       familiarPairs: canonicalFamiliarPairs,
@@ -9196,19 +9247,39 @@ async function trySoloSessionV2Match(uid, data) {
       startedAt: Math.min(Number(resources.hostLock.acquiredAt), Number(selection.host.joinedAt),
         Number(selection.candidate.joinedAt)), active: false });
     resources.room = { ...resources.room, ...contact };
+    if (questDuel) {
+      await questLobbyService.bindRoom(uid, questDuel.id, roomId);
+      resources.room.questDuel = questDuel.id;
+      resources.offer.questDuel = questDuel.id;
+    }
   } catch (error) {
     await cleanupSoloSessionV2Match(resources);
     if (error.code === "failed-precondition") return { outcome: "waiting" };
     throw error;
   }
-  await realtime.ref("online").update({
-    [`soloMatchPermitsV2/${roomId}`]: resources.permit,
-    [`matchImagePreferenceSnapshots/solo/${roomId}`]: resources.imagePreferenceSnapshot,
-    [`rooms/${roomId}`]: resources.room,
-    [`activeV2/${selection.host.uid}/${selection.host.sessionId}`]: resources.hostActive,
-    [`offersV2/${selection.candidate.uid}/${selection.candidate.sessionId}/${roomId}`]:
-      resources.offer,
-  });
+  if (questDuel && !await readSoloSessionV2MaterializationFence(resources, selection.host, selection.candidate)) {
+    await cleanupSoloSessionV2Match(resources);
+    return { outcome: "waiting" };
+  }
+  try {
+    await realtime.ref("online").update({
+      [`soloMatchPermitsV2/${roomId}`]: resources.permit,
+      [`matchImagePreferenceSnapshots/solo/${roomId}`]: resources.imagePreferenceSnapshot,
+      [`rooms/${roomId}`]: resources.room,
+      [`activeV2/${selection.host.uid}/${selection.host.sessionId}`]: resources.hostActive,
+      [`offersV2/${selection.candidate.uid}/${selection.candidate.sessionId}/${roomId}`]:
+        resources.offer,
+    });
+  } catch (error) {
+    if (!questDuel) throw error;
+    const stored = (await realtime.ref(`online/rooms/${roomId}`).get()).val();
+    if (!stored) {
+      await cleanupSoloSessionV2Match(resources);
+      return { outcome: "waiting" };
+    }
+    // A lost write acknowledgement is already a successful atomic publication.
+    if (!recordAttemptMatches(stored, resources)) throw error;
+  }
   if (!await readSoloSessionV2MaterializationFence(
     resources,
     selection.host,
@@ -10956,6 +11027,9 @@ async function closeBlockedPlayerContacts(context) {
   ]);
   if (settlementError) throw settlementError;
 }
+
+exports.questLobbyAction = onCall(callableOptions("questLobbyAction"), request =>
+  questLobbyService.action(requireUid(request),request.data || {}));
 
 exports.playerSafetyAction = onCall(callableOptions("playerSafetyAction"), async (request) => {
   const uid = requireUid(request); const data = request.data || {};
@@ -15693,6 +15767,31 @@ exports.expireTributeContracts = onSchedule({
   } catch (error) {
     console.error("expireTributeContracts failed", { error });
     throw error;
+  }
+});
+
+const questShopService = createQuestShopService({
+  firestore, realtime, HttpsError, ensureWallet, walletRef, anjuPayLedgerConfigRef,
+  async accountCreatedAt(uid) {
+    const user = await adminAuth.getUser(uid);
+    return Date.parse(user.metadata.creationTime);
+  },
+  readWallet(snapshot) {
+    assertWalletIntegrity(snapshot.data(), MAX_POINTS);
+    return walletData(snapshot);
+  },
+  debitPoints, creditPoints, stageAnjuPayOpening, appendAnjuPayEntry, anjuPayWalletMetadataPatch,
+  anjuPayEntryId, mirrorWallet, bestEffort,
+});
+
+exports.questShopAction = onCall(callableOptions("questShopAction"), async request => {
+  const uid = requireUid(request);
+  try {
+    return await questShopService.performAction(uid, request.data);
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    console.error("questShopAction failed", {action: cleanText(request.data?.action, 16), error});
+    throw new HttpsError("internal", "クエストの取引を完了できませんでした。");
   }
 });
 

@@ -1,0 +1,375 @@
+"use strict";
+
+const {createHash} = require("node:crypto");
+const {FISHING_ACTIONS,parseFishing,applyFishing} = require("./quest-fishing");
+const slots = ["weapon", "shield"];
+const materials = ["wood", "iron"];
+const items = ["herb", "scroll"];
+const directions = ["up", "down", "left", "right"];
+const herbPrice = 5;
+const dayMs = 24 * 60 * 60 * 1000;
+const japanOffsetMs = 9 * 60 * 60 * 1000;
+const ordinarySaleLimit = 15;
+const ordinarySalePrices = {R:1, SR:1, SSR:2, LR:3};
+const gearSaleBands = [
+  {floor:50, prices:{R:1, SR:2, SSR:4, LR:8}},
+  {floor:70, prices:{R:1, SR:3, SSR:6, LR:12}},
+  {floor:90, prices:{R:2, SR:4, SSR:8, LR:16}},
+];
+const requestPattern = /^[A-Za-z0-9_-]{16,64}$/;
+const instancePattern = /^[A-Za-z0-9_-]{1,112}$/;
+const baseId = (slot, material) => material + (slot === "weapon" ? "-sword" : "-shield");
+const makeInstance = (prefix, gearId, level = 0) => ({id: prefix + "-" + gearId, gearId, level});
+const baseTarget = (slot, material) => slot === "weapon" ? material + "Sword" : material;
+
+function createQuestRules(core, catalog, HttpsError) {
+  const {GEAR_CATALOG, gearUpgradeCost} = catalog;
+  const priceRows = Object.fromEntries(Object.keys(GEAR_CATALOG).map(id =>
+    [id, [0, 1, 2].map(level => gearUpgradeCost(id, level))]));
+  const prices = {
+    upgrade: priceRows["iron-shield"], shieldUpgrade: {wood: priceRows["wood-shield"], iron: priceRows["iron-shield"]},
+    gear: {shield: {wood: 0, iron: 40}, weapon: {wood: 0, iron: 35}},
+    instanceUpgrade: priceRows, kit: 10, herb: herbPrice, scroll: 15, inn: 3 * herbPrice, bait:5, baitPack:5, baitUnit:1,
+  };
+  function requireState(value, message) {
+    if (!value) throw new HttpsError("failed-precondition", message);
+  }
+  function invalid() { throw new HttpsError("invalid-argument", "クエストの操作内容を確認してください。"); }
+  function command(value) {
+    if (value?.type === "battle" && ["attack","guard","flee"].includes(value.action)) {
+      return {type:"battle",action:value.action};
+    }
+    if (value?.type === "step" && directions.includes(value.direction)) {
+      return {type:"step", direction:value.direction};
+    }
+    if (value?.type === "walk" && Array.isArray(value.directions) && value.directions.length >= 1 && value.directions.length <= 5) {
+      const steps = [...value.directions];
+      if (steps.every(direction => directions.includes(direction))) return {type:"walk", directions:steps};
+    }
+    if (value?.type === "interact") return {type:"interact"};
+    if (["combat","strike","chest"].includes(value?.type)
+        && Number.isInteger(value.x) && value.x >= 0 && value.x < core.COLS
+        && Number.isInteger(value.y) && value.y >= 0 && value.y < core.ROWS) {
+      return {type:value.type, x:value.x, y:value.y};
+    }
+    return invalid();
+  }
+  function parse(data) {
+    if (data?.action === "state" || data?.action === "fishJournal") return {action:data.action};
+    if (typeof data?.requestId !== "string" || !requestPattern.test(data.requestId)) invalid();
+    const action=data.action;
+    const order={action};
+    if (FISHING_ACTIONS.has(action)) parseFishing(order,data,invalid,core.getFishingWater);
+    else if (action==="restInn") {
+      if (!Number.isSafeInteger(data.expectedCost) || data.expectedCost<0 || data.expectedCost>prices.inn) invalid();
+      order.expectedCost=data.expectedCost;
+    }
+    else if (["buy","use"].includes(action) && items.includes(data.item)) order.item=data.item;
+    else if (action === "buyGear" && slots.includes(data.slot) && materials.includes(data.gear)) {
+      order.slot=data.slot;order.gear=data.gear;
+    } else if (action === "upgrade" && materials.includes(data.shield)) order.shield=data.shield;
+    else if (["upgradeGear","equipGear","unequipShield","sellGear"].includes(action) && typeof data.itemId === "string" && instancePattern.test(data.itemId)) order.itemId=data.itemId;
+    else if (["buyKit","help"].includes(action) && typeof data.lossId === "string" && requestPattern.test(data.lossId)) {
+      order.lossId=data.lossId;
+      if (action === "help") {
+        if (![1,2,3].includes(data.step)) invalid();
+        order.step=data.step;
+      }
+    } else if (action === "runTurn") order.command=command(data.command);
+    else if (action === "startRun") {
+      if (data.floor!==undefined && data.floor!==1) {
+        if (!Number.isSafeInteger(data.floor) || data.floor<10 || data.floor%10!==0) invalid();
+        order.floor=data.floor;
+      }
+    } else invalid();
+    if (["upgrade","upgradeGear"].includes(action)) {
+      if (![1,2,3].includes(data.level)) invalid();
+      order.level=data.level;
+    }
+    if (action==="sellGear") {
+      if (!Number.isSafeInteger(data.expectedPrice) || data.expectedPrice<1) invalid();
+      order.expectedPrice=data.expectedPrice;
+      if (data.expectedLevel!==undefined) {
+        if (![0,1,2,3].includes(data.expectedLevel)) invalid();
+        order.expectedLevel=data.expectedLevel;
+      }
+    }
+    if (action === "runTurn" || data.runId != null || data.revision != null) {
+      if (!["runTurn","use","equipGear","unequipShield"].includes(action) || typeof data.runId !== "string" || !requestPattern.test(data.runId)
+          || !Number.isSafeInteger(data.revision) || data.revision < 0) invalid();
+      order.runId=data.runId;order.revision=data.revision;
+    }
+    return order;
+  }
+  function readCounts(value, keys, max) {
+    return Object.fromEntries(keys.map(key=>{
+      const n=value?.[key] ?? 0;
+      requireState(Number.isSafeInteger(n) && n>=0 && n<=max,"所持品の保存状態を確認できません。");
+      return [key,n];
+    }));
+  }
+  function load(raw, hasLegacyIron, preferences, initialStartedAt = Date.now()) {
+    const inventory=readCounts(raw.inventory,items,Number.MAX_SAFE_INTEGER);
+    const adventure={xp:raw.adventure?.xp ?? raw.run?.snapshot?.xp ?? 0,checkpointFloor:raw.adventure?.checkpointFloor ?? 1,
+      startedAt:raw.adventure?.startedAt ?? initialStartedAt};
+    requireState(Number.isSafeInteger(adventure.xp) && adventure.xp>=0 && Number.isSafeInteger(adventure.checkpointFloor)
+      && Number.isSafeInteger(adventure.startedAt) && adventure.startedAt>=0
+      && (adventure.checkpointFloor===1 || adventure.checkpointFloor>=10 && adventure.checkpointFloor%10===0),
+      "冒険者の成長記録を確認できません。");
+    const sold=raw.adventure?.ordinaryGearSales;
+    if(sold!=null) {
+      requireState(Number.isSafeInteger(sold.resetsAt) && sold.resetsAt>0 && Number.isSafeInteger(sold.paid)
+        && sold.paid>=0 && sold.paid<=ordinarySaleLimit,"鍛冶屋の買取記録を確認できません。");
+      adventure.ordinaryGearSales={resetsAt:sold.resetsAt,paid:sold.paid};
+    }
+    if (raw.equipmentVersion === 1) {
+      const {gear,equipped,run,recovery,lastOutcome,sequence,lastTurn} = raw;
+      requireState(Array.isArray(gear) && gear.every(g => g && typeof g.id === "string" && instancePattern.test(g.id)
+        && Object.hasOwn(GEAR_CATALOG,g.gearId) && Number.isInteger(g.level) && g.level>=0 && g.level<=3
+        && (g.foundFloor===undefined || Number.isSafeInteger(g.foundFloor) && g.foundFloor>=1)
+        && catalog.validGearAbilities(g.gearId,g.abilities))
+        && new Set(gear.map(g=>g.id)).size===gear.length && equipped && slots.every(slot=>equipped[slot]===null ||
+          gear.some(g=>g.id===equipped[slot] && GEAR_CATALOG[g.gearId].slot===slot))
+        && Number.isSafeInteger(sequence) && sequence>=0,"装備の保存状態を確認できません。");
+      return restoreHealth({gear,equipped,inventory,adventure,run,recovery,lastOutcome,sequence,lastTurn:lastTurn??null},raw.adventure?.hp);
+    }
+    requireState(raw.equipmentVersion == null,"新しいクエストの保存形式です。更新してから開いてください。");
+    const levels=readCounts(raw.levels,materials,3);
+    const gear=[], equipped={};
+    for (const slot of slots) {
+      const ownsIron=raw.owned?.[slot]?.iron ?? false;
+      requireState(typeof ownsIron==="boolean","装備の保存状態を確認できません。");
+      gear.push(makeInstance("first",baseId(slot,"wood"),slot==="shield"?levels.wood:0));
+      const hasIron=ownsIron || (slot==="shield" && (hasLegacyIron || levels.iron>0 || (!raw.owned && (raw.levels || raw.inventory))));
+      if (hasIron) gear.push(makeInstance("first",baseId(slot,"iron"),slot==="shield"?levels.iron:0));
+      equipped[slot]="first-"+baseId(slot,hasIron && preferences?.[slot]==="iron"?"iron":"wood");
+    }
+    return restoreHealth({gear,equipped,inventory,adventure,run:null,recovery:null,lastOutcome:null,sequence:0,lastTurn:null},raw.adventure?.hp);
+  }
+  function projection(state) {
+    const owned={weapon:{wood:false,iron:false},shield:{wood:false,iron:false}}, levels={wood:0,iron:0};
+    for (const g of state.gear) {
+      const design=GEAR_CATALOG[g.gearId];
+      if (design.rank) continue;
+      owned[design.slot][design.material]=true;
+      if (design.slot==="shield") levels[design.material]=g.level;
+    }
+    return {owned,levels};
+  }
+  function loadout(state) {
+    return Object.fromEntries(slots.map(slot=>[slot,state.gear.find(g=>g.id===state.equipped[slot])??null]));
+  }
+  function townMaxHp(state) {
+    return core.maxHp({xp:state.adventure.xp,gearLoadout:loadout(state)});
+  }
+  function restoreHealth(state,savedHp) {
+    const cap=townMaxHp(state);
+    // Before town HP was persisted, only the current expedition recorded injuries.
+    const hp=state.run?.snapshot?.hp ?? savedHp ?? cap;
+    requireState(Number.isSafeInteger(hp) && hp>=1,"HPの保存状態を確認できません。");
+    state.adventure.hp=Math.min(hp,cap);
+    return state;
+  }
+  function healTownHp(state,amount=Infinity) {
+    const recovered=Math.min(townMaxHp(state)-state.adventure.hp,amount);
+    requireState(!state.run && recovered>0,"街でHPが減っているときに利用できます。");
+    state.adventure.hp+=recovered;
+    return recovered;
+  }
+  function gearSale(state,receivedAt) {
+    const {xp,checkpointFloor,ordinaryGearSales}=state.adventure;
+    const level=core.adventureProgress(xp).level;
+    const nextMidnight=(Math.floor((receivedAt+japanOffsetMs)/dayMs)+1)*dayMs-japanOffsetMs;
+    // A transaction retried across midnight must not roll a newer paid counter back.
+    const resetsAt=Math.max(nextMidnight,ordinaryGearSales?.resetsAt ?? 0);
+    const paid=ordinaryGearSales?.resetsAt===resetsAt?ordinaryGearSales.paid:0;
+    const remaining=ordinarySaleLimit-paid;
+    const quotes={},ordinaryQuotes={};
+    if (!state.run) {
+      for (const item of state.gear) {
+        const design=GEAR_CATALOG[item.gearId];
+        if (!design.rank || design.origin==="fishing") continue;
+        const floor=item.foundFloor ?? gearSaleBands[0].floor;
+        const tier=Math.min(level,checkpointFloor,floor);
+        const band=gearSaleBands.findLast(entry=>entry.floor<=tier);
+        if(band)quotes[item.id]=band.prices[design.rank];
+        else {
+          const price=ordinarySalePrices[design.rank];
+          ordinaryQuotes[item.id]=price;
+          if(price<=remaining)quotes[item.id]=price;
+        }
+      }
+    }
+    return {serverNow:receivedAt,resetsAt,limit:ordinarySaleLimit,remaining,level,checkpointFloor,
+      deepTiers:gearSaleBands.map(band=>band.floor),quotes,ordinaryQuotes};
+  }
+  function requireRun(state,order) {
+    requireState(state.run && state.run.id===order.runId && state.run.revision===order.revision,
+      "探索が更新されています。最新の位置と装備を読み込み直してください。");
+  }
+  function activeGame(state) {
+    const game=core.createGame({xp:state.adventure.xp});
+    core.restoreExpedition(game,{...state.run.snapshot,xp:state.adventure.xp});
+    core.setGearLoadout(game,loadout(state));
+    return game;
+  }
+  function townGame(state,seed) {
+    const game=core.createGame({seed,xp:state.adventure.xp});
+    core.setGearLoadout(game,loadout(state));
+    game.hp=state.adventure.hp;
+    return game;
+  }
+  function saveTurn(state, game, event) {
+    state.adventure.xp=game.xp;
+    state.adventure.hp=game.hp;
+    const run=state.run;
+    run.peakFloor=Math.max(run.peakFloor ?? 1,run.snapshot.floor,game.floor);
+    if (event?.loot) {
+      const {gearId}=event.loot;
+      const sourceId=fingerprint([run.id,game.floor,event.loot.source]).slice(0,32);
+      const item=makeInstance("find-"+sourceId,gearId);
+      item.foundFloor=game.floor;
+      if (event.loot.abilities?.length) item.abilities=event.loot.abilities;
+      state.gear.push(item);run.finds.push(item.id);
+      event.loot={...event.loot,itemId:item.id};
+    }
+    if (event?.type === "return") {
+      const runId=run.id, lost=event.reason==="exhausted";
+      state.lastOutcome={runId,kind:lost?"lost":"safe",count:lost?state.gear.length:run.finds.length};
+      if (lost) {
+        state.gear=[];state.equipped={weapon:null,shield:null};state.recovery={lossId:runId,work:0};
+      } else {
+        const checkpoint=Math.floor(run.peakFloor/10)*10;
+        state.adventure.checkpointFloor=Math.max(state.adventure.checkpointFloor,checkpoint);
+      }
+      state.run=null;
+    } else {
+      run.revision++;
+      run.snapshot=core.serializeExpedition(game);
+    }
+    return event;
+  }
+  function giveKit(state,prefix) {
+    for (const slot of slots) {
+      const item=makeInstance(prefix,baseId(slot,"wood"));
+      state.gear.push(item);state.equipped[slot]=item.id;
+    }
+    state.recovery=null;
+  }
+  function apply(state,order,context) {
+    const {requestId,seed,balance}=context;
+    const {action}=order;
+    if (FISHING_ACTIONS.has(action))return applyFishing(state,order,{
+      ...context,healTownHp:amount=>healTownHp(state,amount),
+    },requireState);
+    let event=null, payment=null;
+    if (action==="runTurn" || action==="use") {
+      if (action==="runTurn" || state.run || order.runId)requireRun(state,order);
+      const game=state.run?activeGame(state):townGame(state);
+      if (action==="use") {
+        requireState(state.inventory[order.item]>0,"この道具を持っていません。");
+        requireState(core.canUseQuestItem(game,order.item),"今はこの道具を使えません。");
+        event=core.applyQuestItem(game,order.item);state.inventory[order.item]--;
+      } else {
+        requireState(Boolean(game.battle)===(order.command.type==="battle"),"現在の戦闘と探索の状態を確認してください。");
+        if (order.command.type === "walk") {
+          for (const direction of order.command.directions) {
+            event=core.replayCommand(game,{type:"step",direction});
+            if (event?.type !== "move" || event.damage !== undefined) break;
+          }
+        } else event=core.replayCommand(game,order.command);
+      }
+      if(state.run)event=saveTurn(state,game,event);
+      else state.adventure.hp=game.hp;
+    } else if (action==="equipGear" || action==="unequipShield") {
+      if (state.run || order.runId) requireRun(state,order);
+      requireState(!state.run?.snapshot.battle,"戦闘が終わってから装備を持ち替えてください。");
+      const item=state.gear.find(g=>g.id===order.itemId);
+      requireState(item,"この装備は所持していません。");
+      const game=state.run?activeGame(state):null;
+      if (action==="unequipShield") {
+        requireState(state.equipped.shield===item.id,"現在装備している盾を選んでください。");
+        state.equipped.shield=null;
+      } else state.equipped[GEAR_CATALOG[item.gearId].slot]=item.id;
+      if (game) {
+        core.setGearLoadout(game,loadout(state));
+        saveTurn(state,game,null);
+      } else state.adventure.hp=Math.min(state.adventure.hp,townMaxHp(state));
+    } else {
+      requireState(!state.run,"街に戻ってから利用できます。");
+      if (action==="restInn") {
+        const cost=Math.min(prices.inn,balance);
+        requireState(order.expectedCost===cost,"宿泊料が変わりました。最新の金額を確認してください。");
+        event={type:"inn",amount:healTownHp(state),cost};
+        if(cost>0)payment={kind:"quest_inn_stay",target:"inn",delta:-cost};
+      } else if (action==="startRun") {
+        requireState(!state.fishing?.cast,"釣りが終わってから洞窟へ向かってください。");
+        const worn=loadout(state);
+        requireState(!state.recovery,"鍛冶屋で剣と盾をそろえてください。");
+        requireState(worn.weapon && worn.shield,"道具袋で剣と盾を装備してください。");
+        const floor=order.floor ?? 1;
+        requireState(floor<=state.adventure.checkpointFloor,"生還して解放した階を選んでください。");
+        const game=townGame(state,seed);
+        event=core.beginExpedition(game,seed,floor);
+        state.run={id:requestId,revision:0,peakFloor:floor,snapshot:core.serializeExpedition(game),finds:[]};
+      } else if (action==="buyKit" || action==="help") {
+        // A stranded angler may already have earned a fishing-exclusive item.
+        requireState(state.recovery?.lossId===order.lossId,"この全ロストからはすでに再出発しています。");
+        if (action==="buyKit") {
+          payment={kind:"quest_gear_purchase",target:"woodKit",name:"木の剣と木の盾一式",delta:-prices.kit};giveKit(state,requestId);
+        } else {
+          requireState(balance===0,"Pay残高がある場合は装備を購入してください。");
+          requireState(order.step===state.recovery.work+1,"手伝いの進み具合をもう一度確認してください。");
+          if (order.step===3)giveKit(state,requestId);else state.recovery.work=order.step;
+        }
+      } else if (action==="buy") {
+        requireState(Number.isSafeInteger(state.inventory[order.item]+1),"これ以上は持てません。");
+        state.inventory[order.item]++;
+        payment={kind:"quest_item_purchase",target:order.item,delta:-prices[order.item]};
+      } else if (action==="buyGear") {
+        requireState(!state.recovery,"再出発するには木装備一式を用意してください。");
+        const gearId=baseId(order.slot,order.gear);
+        requireState(!state.gear.some(g=>g.gearId===gearId),"この装備はすでに持っています。");
+        requireState(order.gear!=="wood","木装備は一式で用意できます。");
+        state.gear.push(makeInstance(requestId,gearId));
+        payment={kind:"quest_gear_purchase",target:baseTarget(order.slot,order.gear),name:GEAR_CATALOG[gearId].name,delta:-prices.gear[order.slot][order.gear]};
+      } else if (action==="sellGear") {
+        const item=state.gear.find(g=>g.id===order.itemId);
+        requireState(item,"この装備はすでに手元にありません。");
+        const design=GEAR_CATALOG[item.gearId];
+        requireState(design.rank && design.origin!=="fishing","鍛冶屋で売れるのは、洞窟から持ち帰った装備です。");
+        requireState(state.equipped[design.slot]!==item.id,design.slot==="shield"?"装備中です。先に盾を外すか、別の盾に持ち替えてください。":"装備中です。先に別の剣に持ち替えてください。");
+        requireState(order.expectedLevel===undefined || order.expectedLevel===item.level,"強化段階が変わりました。最新の装備を確認してください。");
+        const sale=gearSale(state,context.receivedAt);
+        requireState(Object.hasOwn(sale.quotes,item.id),"今日の通常買取枠を超えます。装備は手元に残ります。日本時間の翌0時に枠が戻ります。");
+        const price=sale.quotes[item.id];
+        requireState(order.expectedPrice===price,"買取価格が変わりました。最新の価格を確認してください。");
+        if(Object.hasOwn(sale.ordinaryQuotes,item.id)) {
+          state.adventure.ordinaryGearSales={resetsAt:sale.resetsAt,paid:sale.limit-sale.remaining+price};
+        }
+        state.gear=state.gear.filter(g=>g.id!==item.id);
+        payment={kind:"quest_gear_sale",target:item.gearId,name:design.name,rank:design.rank,delta:price};
+        event={type:"sale",itemId:item.id,gearId:item.gearId,level:item.level,price};
+      } else {
+        const item=action==="upgradeGear"?state.gear.find(g=>g.id===order.itemId):state.gear.find(g=>g.gearId===baseId("shield",order.shield));
+        requireState(item,"強化する装備は所持していません。");
+        requireState(item.level+1===order.level,"強化段階が変わりました。最新の装備を確認してください。");
+        const design=GEAR_CATALOG[item.gearId];
+        payment={kind:design.slot==="weapon"?"quest_weapon_upgrade":"quest_shield_upgrade",
+          target:design.rank?item.gearId:baseTarget(design.slot,design.material),name:design.name,level:order.level,delta:-gearUpgradeCost(item.gearId,item.level)};
+        item.level=order.level;
+      }
+    }
+    return {payment,event:event??null};
+  }
+  function matchesLegacy(prior,order) {
+    let target;
+    if (order.action==="buyGear") target=baseTarget(order.slot,order.gear);
+    else if (order.action==="upgrade") target=order.shield;
+    else if (order.action==="buy" || order.action==="use") target=order.item;
+    return target && prior.action===order.action && prior.target===target && prior.level===(order.level||0);
+  }
+  return {prices,parse,load,projection,gearSale,apply,matchesLegacy};
+}
+const fingerprint=order=>createHash("sha256").update(JSON.stringify(order)).digest("hex");
+module.exports={createQuestRules,fingerprint};

@@ -410,6 +410,24 @@ test("soft avoid skips the previous opponent only when another compatible player
   assert.equal(fallback.candidate.uid, "bob");
 });
 
+test("town invitations pair only the accepted players even with different search preferences", () => {
+  const id = "1234567890abcdef1234567890abcdef";
+  const entries = {
+    alice: queue("alice", SESSION_A, TOKEN_A, GENERATION_A, { questDuel: id, ratingPreference: "illustration" }),
+    bob: queue("bob", SESSION_B, TOKEN_B, GENERATION_B, { questDuel: id, ratingPreference: "live_action" }),
+    carol: queue("carol", SESSION_C, TOKEN_C, GENERATION_C),
+  };
+  const options = { requesterUid: "alice", queue: entries, now: NOW };
+  assert.equal(selectSoloSessionV2Match(options), null);
+  assert.equal(selectSoloSessionV2Match({ ...options, requesterUid: "carol" }), null);
+  const questDuel = { id, opponentUid: "bob" };
+  assert.equal(selectSoloSessionV2Match({ ...options, questDuel }).candidate.uid, "bob");
+  assert.equal(selectSoloSessionV2Match({ ...options, questDuel: { ...questDuel, opponentUid: "carol" } }), null);
+  assert.equal(reselectSoloSessionV2Match({
+    ...options, questDuel, host: entries.alice, candidate: { ...entries.bob, questDuel: undefined },
+  }), null);
+});
+
 test("canonical reselection replaces a stale same-fence index projection before resources", () => {
   const indexedHost = queue("alice", SESSION_A, TOKEN_A, GENERATION_A, {
     name: "OLD ALICE",

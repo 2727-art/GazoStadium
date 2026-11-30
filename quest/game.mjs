@@ -1,0 +1,551 @@
+import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark} from './game-core.mjs?v=adventure-xp-v2';
+import {createBattle,lootText} from './battle.mjs?v=adventure-xp-v2';
+import {loadImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=grade-avatars-v1';
+import {townPeriodAt} from './town-time.mjs?v=town-time-v1';
+import {paintGlyph} from './glyphs.mjs?v=town-lobby-v1';
+import {createTownLobby} from './town-lobby.mjs?v=adventure-xp-v2';
+import {createQuestShop} from './quest-shop.mjs?v=adventure-xp-v2';
+import {createDungeonWalk} from './dungeon-walk.mjs?v=adventure-xp-v2';
+import {displayGear,visualGear} from './forge.mjs?v=shield-hp-v1';
+import {installTownNotices} from './noticeboard.mjs?v=town-recovery-v1';
+
+const $ = id => document.getElementById(id);
+const canvas = $('field');
+const periodLabel = $('town-period');
+const periodNames = {morning:'朝',day:'昼',night:'夜'};
+let displayedTownPeriod = null;
+const forgeDialog = $('forge-dialog');
+const innDialog = $('inn-dialog');
+const helpDialog = $('help-dialog');
+const characterDialog = $('character-dialog');
+const fishingDialog=$('fishing-dialog'),boardDialog=$('board-dialog');
+const notices=installTownNotices();
+const offer=$('town-offer'),offerHome=offer.parentElement;
+for(const dialog of [fishingDialog,innDialog])dialog.addEventListener('close',()=>{
+  offerHome.insertBefore(offer,$('town-retry'));lobby?.publish();
+});
+const characterOptions = [...characterDialog.querySelectorAll('[data-avatar]')];
+const gradeAppearance = $('grade-appearance');
+const gradeCanvases = [...gradeAppearance.querySelectorAll('[data-grade-avatar]')];
+const appearanceGrade = $('appearance-grade'), appearanceFacing = $('appearance-facing');
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const previewStrides = [0, 1, 0, 2];
+let lastPreviewFrame = -1;
+const saveKey = 'hariai.quest.v1';
+const keyboard = {ArrowUp:'up',w:'up',ArrowLeft:'left',a:'left',ArrowDown:'down',s:'down',ArrowRight:'right',d:'right'};
+const duration = 150;
+
+function readSave() {
+  try { return JSON.parse(localStorage.getItem(saveKey)) || {}; }
+  catch { return {}; }
+}
+const saved = readSave();
+const game = createGame({shield:saved.shield,weapon:saved.weapon,avatar:saved.avatar,seed:saved.seed});
+let armoryOwner=saved.armoryOwner || '';
+let legacyShield=saved.armoryVersion===1?saved.legacyShield===true:(saved.shield==='iron' || saved.forge===true);
+const localIron=uid=>legacyShield && (!uid || !armoryOwner || armoryOwner===uid);
+const record = {forge:saved.forge===true,cave:saved.cave===true};
+let soundOn=saved.sound===true, audio, assets, field;
+let lobby, commerce;
+let motion=null, leg=0, transitionAt=-1000, nextStep=0, goal=null, lastFrame=0, loopId=0;
+const held=new Map();
+let navigating=false;
+let queuedDirection=null;
+const battle=createBattle({game,trade:command=>commerce.send(command),open:openDialog});
+const dungeonWalk=createDungeonWalk(game,{
+  showStep(event,before,time){act(event,before,time);finishStep(event,time);},
+  flush:()=>commerce.flushWalk(),
+});
+
+function clearInput() {
+  held.clear();
+  queuedDirection=null;
+}
+function stopWalking() {
+  clearInput(); game.path.length=0; goal=null; navigating=false;
+  lobby?.cancelApproach();
+  updateAction();
+}
+const dialogOpen=()=>Boolean(document.querySelector('dialog[open]'));
+
+function persist() {
+  try { localStorage.setItem(saveKey,JSON.stringify({shield:game.shield,weapon:game.weapon,armoryVersion:1,armoryOwner,legacyShield,avatar:game.avatar,seed:game.seed,sound:soundOn,...record})); return true; }
+  catch { return false; }
+}
+function updateSound() {
+  $('sound').setAttribute('aria-pressed',String(soundOn));
+  $('sound').title='効果音'+(soundOn?'オン':'オフ');
+  paintGlyph($('sound').querySelector('canvas'),soundOn?'sound':'mute');
+}
+function unlockSound() {
+  if(!soundOn) return;
+  try {
+    const Context=window.AudioContext || window.webkitAudioContext;
+    if(!Context) return;
+    audio ??= new Context();
+    if(audio.state==='suspended') void audio.resume().catch(()=>{});
+  } catch { /* Text and visuals also convey every interaction. */ }
+}
+function chime(notes) {
+  if(!soundOn || audio?.state!=='running') return;
+  notes.forEach((frequency,i)=>{
+    const start=audio.currentTime+i*.082;
+    const oscillator=audio.createOscillator(), gain=audio.createGain();
+    oscillator.type='triangle';
+    oscillator.frequency.value=frequency;
+    gain.gain.setValueAtTime(.0001,start);
+    gain.gain.exponentialRampToValueAtTime(.095,start+.012);
+    gain.gain.exponentialRampToValueAtTime(.0001,start+.18);
+    oscillator.connect(gain).connect(audio.destination);
+    oscillator.start(start); oscillator.stop(start+.19);
+  });
+}
+function message(body,source='旅の手帳') {
+  $('message-source').textContent=source;
+  $('message').textContent=body;
+}
+function equippedAppearance() {
+  const worn=game.gearLoadout;
+  return {
+    weapon:worn?visualGear('weapon',worn.weapon):game.weapon,
+    shield:worn?visualGear('shield',worn.shield):game.shield,
+    weaponLevel:worn?.weapon?.level ?? 0,
+    shieldLevel:worn?(worn.shield?.level ?? 0):(game.shieldLevels?.[game.shield] ?? 0),
+  };
+}
+function paintLocalPortrait(canvas,avatar) {
+  const gear=equippedAppearance();
+  paintPortrait(canvas,assets,gear.shield,avatar,gear.weapon,{...gear,grade:game.grade});
+}
+function drawGradePreviews(frame) {
+  if(!assets || !characterDialog.open || !gradeAppearance.open)return;
+  const appearance = {...equippedAppearance(),grade:Number(appearanceGrade.value),facing:appearanceFacing.value,frame};
+  for(const canvas of gradeCanvases) {
+    paintAvatarPreview(canvas,assets,{...appearance,avatar:canvas.dataset.gradeAvatar});
+  }
+  lastPreviewFrame=frame;
+}
+const updateOutfitDescription = () => {
+  $('grade-outfit').textContent=appearanceGrade.selectedOptions[0].dataset.outfit;
+};
+updateOutfitDescription();
+appearanceGrade.addEventListener('change',()=>{
+  updateOutfitDescription();
+  drawGradePreviews(0);
+});
+appearanceFacing.addEventListener('change',()=>drawGradePreviews(0));
+gradeAppearance.addEventListener('toggle',()=>drawGradePreviews(0));
+function updateJournal() {
+  for(const slot of ['shield','weapon']) {
+    $(slot+'-name').textContent=game.gearLoadout?displayGear(game.gearLoadout[slot]):'確認中…';
+  }
+  $('mark-forge').classList.toggle('done',record.forge);
+  $('mark-cave').classList.toggle('done',record.cave);
+  $('mark-forge').setAttribute('aria-label',(record.forge?'達成済み　':'未達成　')+'鍛冶屋で盾を替える');
+  $('mark-cave').setAttribute('aria-label',(record.cave?'達成済み　':'未達成　')+'ダンジョンに入る');
+  $('count').textContent=Number(record.forge)+Number(record.cave)+' / 2';
+  if(assets) paintLocalPortrait($('portrait'),game.avatar);
+  drawGradePreviews(0);
+}
+function updateAction() {
+  const peer=lobby?.nearby();
+  const action=getInteraction(game);
+  const label=peer?'話しかける':action?.label || '調べる';
+  $('interact').hidden=!action && !peer;
+  if($('interact').textContent!==label)$('interact').textContent=label;
+  if($('touch-action').getAttribute('aria-label')!==label)$('touch-action').setAttribute('aria-label',label);
+  const touchLabel=peer?'話す':action?.id==='fishing'?'釣る':action?.id==='chest'?'開ける':action?.id==='vein'?'砕く':'調べる';
+  if($('touch-action').textContent!==touchLabel)$('touch-action').textContent=touchLabel;
+}
+function syncTownPeriod() {
+  const period = game.zone==='town' ? townPeriodAt() : null;
+  if (period!==displayedTownPeriod) {
+    displayedTownPeriod=period;
+    periodLabel.hidden=period===null;
+    periodLabel.textContent=periodNames[period] || '';
+    $('river-scene').dataset.period=period || '';
+  }
+  return period;
+}
+function renderPlaces() {
+  const town=game.zone==='town';
+  syncTownPeriod();
+  $('location').textContent=town?'こもれびの街':'鉱石の洞窟　地下'+game.floor+'階';
+  canvas.setAttribute('aria-label',$('location').textContent+'のフィールド。矢印キーで移動、Enterで調べる。案内板からも移動できます。');
+  $('waypoint-title').textContent=town?'街の案内板':'洞窟の案内板';
+  const places=town?[
+    {id:'forge',name:'鍛冶屋',detail:'装備の強化・売買',icon:'town/smithy'},
+    {id:'inn',name:'広場の宿屋',detail:'泊まってHPを全回復',icon:'town/cottage'},
+    {id:'shop',name:'道具屋',detail:'旅の道具・釣り餌・魚の買取',icon:'town/item-shop'},
+    {id:'board',name:'街の掲示板',detail:'大物釣り・ダンジョン到達階',icon:'town/noticeboard'},
+    {id:'ranch',name:'お貢ぎ牧場',detail:'街の南東にある牧場へ（18歳以上）',icon:'town/ranch-gate'},
+    {id:'gate',name:'洞窟の入口',detail:'地下へ降りる',icon:'town/gate'},
+  ]:[
+    {id:'down',name:'下り階段',detail:'地下'+(game.floor+1)+'階へ',icon:'props/crystal'},
+    {id:'up',name:'上り階段',detail:game.floor===game.entryFloor?'街へ戻る':'地下'+(game.floor-1)+'階へ',icon:'town/gate'},
+  ];
+  const list=$('destinations');
+  list.replaceChildren();
+  for(const place of places) {
+    const button=document.createElement('button');
+    button.className='destination';button.type='button';button.dataset.place=place.id;
+    button.disabled=!field || (place.id==='gate' && !commerce?.current());
+    button.innerHTML='<span class="dest-icon"><img alt=""></span><span class="dest-text"><strong></strong><small></small></span><span class="chevron" aria-hidden="true">›</span>';
+    button.querySelector('img').src='./assets/'+place.icon+'.png';
+    button.querySelector('strong').textContent=place.name;
+    button.querySelector('small').textContent=place.detail;
+    button.addEventListener('click',()=>{
+      if(!field) return;
+      unlockSound();
+      stopWalking();
+      if(game.zone==='dungeon' && commerce.locked())return;
+      if(walkToLandmark(game,place.id)) {
+        goal=town?TOWN_TARGETS[place.id]:game.dungeon[place.id];
+        navigating=true;
+        message(place.name+'へ向かっている。');
+        updateAction();
+        canvas.focus({preventScroll:true});
+      }
+    });
+    list.append(button);
+  }
+}
+function openDialog(dialog) {
+  stopWalking();
+  if(!dialog.open) dialog.showModal();
+}
+function act(event,previous,time) {
+  if(!event) {lobby?.publish();updateAction();return;}
+  if(event.type==='move') {
+    motion={x:previous.x,y:previous.y,start:time};leg=leg===1?2:1;
+    if(event.damage) {
+      commerce.renderHealth();
+      message('結晶床を踏み、'+event.damage+'のダメージを受けた。','鉱石の洞窟');
+      chime([196,147]);
+    }
+  } else if(event.type==='forge') {
+    motion=null; openDialog(forgeDialog); commerce.openForge(); chime([330,440]);
+    void commerce.refresh();
+    message('剣と盾が並んでいる。気になる装備を選んでみよう。','鍛冶屋');
+  } else if(event.type==='encounter' || event.type==='battle') {
+    motion=null;stopWalking();
+    const report=event.type==='encounter'?event.name+'が現れた！':event.messages.join(' ');
+    message(report+(event.loot?' '+lootText(event.loot):''),'戦闘');
+    chime(event.outcome==='victory'?[330,440,660]:[330,185]);
+  } else if(event.type==='loot') {
+    motion=null;goal=null;navigating=false;clearInput();
+    message(lootText(event.loot),'宝箱');chime([440,554,659,880]);
+  } else if(event.type==='strike') {
+    motion=null;goal=null;navigating=false;
+    field.strike(event,time);
+    const blade=displayGear(game.gearLoadout.weapon);
+    message(event.remaining?blade+'の一撃で結晶壁にひびが入った。もう一撃で砕けそうだ。':blade+'で結晶壁を砕いた。ここを通り抜けられる！','鉱石の洞窟');
+    chime(event.remaining?[300,200]:[250,400,650]);
+  } else if(event.type==='inn') {
+    motion=null;openDialog(innDialog);$('inn-invite').append(offer);
+    commerce.render();void commerce.refresh();
+    message('広場の宿屋に着いた。','宿屋');
+  } else if(event.type==='shop') {
+    motion=null;openDialog($('shop-dialog'));void commerce.refresh();chime([392,494]);
+    message('旅の道具と釣り餌を販売中。魚籠の魚はここで売れます。','道具屋');
+  } else if(event.type==='fishing') {
+    motion=null;openDialog(fishingDialog);$('fishing-invite').append(offer);commerce.render();
+    void commerce.refresh();lobby?.publish();
+    message('ここで釣りながら対戦相手を待てます。','街の川辺');
+  } else if(event.type==='board') {
+    motion=null;openDialog(boardDialog);void notices.readBoard();
+    message('大物釣りと洞窟探検の記録が貼り出されている。','街の掲示板');
+  } else if(event.type==='ranch') {
+    stopWalking();
+    const ranch=new URL('../',location.href);
+    ranch.searchParams.set('questRanch','1');
+    if(new URLSearchParams(location.search).has('firebaseEmulators'))ranch.searchParams.set('firebaseEmulators','1');
+    location.assign(ranch.href);
+    return;
+  } else if(event.type==='heal') {
+    message('薬草でHPが'+event.amount+'回復した。','道具袋');
+    chime([440,587]);commerce.renderHealth();
+  } else if(event.type==='fountain') {
+    message('澄んだ水が石の縁をこぼれている。東の小道は洞窟へ続いている。','広場の噴水');
+    chime([523,659]);navigating=false;
+  } else {
+    motion=null;goal=null;navigating=false;clearInput();transitionAt=time;
+    if(event.type==='return') {
+      let text='こもれびの街に帰ってきた。';
+      if(event.reason==='scroll')text='帰還の巻物で、こもれびの街へ戻った。';
+      if(event.reason==='exhausted') {
+        const lastHit=event.name?event.name+'との戦いで倒れた。':'HPが尽きた。';
+        text=lastHit+'装備をすべて失った。冒険者レベル、経験値、Payと道具は残っている。';
+      } else {
+        const count=commerce.current()?.lastOutcome?.count || 0;
+        if(count)text+=' 戦利品を'+count+'点持ち帰った。';
+      }
+      if(event.reason==='exhausted')text+=' HP1で街に戻った。';
+      if(game.hp<maxHp(game))text+=' 北の宿屋で休むか、道具袋で回復しよう。';
+      message(text);
+    } else {
+      if(!record.cave) {record.cave=true;persist();}
+      message(event.type==='enter'?'宝箱と魔物から装備が手に入る。持ち帰るなら上り階段か帰還の巻物だ。':'地下'+game.floor+'階にたどり着いた。');
+    }
+    chime(event.type==='return'?[392,494,587]:[392,330,262]);
+    renderPlaces();updateJournal();commerce.renderHealth();lobby?.syncZone();
+  }
+  lobby?.publish();
+  if(event.type==='move')lobby?.arrival();
+  updateAction();
+}
+function finishStep(event,time) {
+  nextStep=time+duration;
+  if(!game.path.length && navigating) {navigating=false;goal=null;if(event?.type==='move' && !event.damage)message('目的地に着いた。まわりを調べてみよう。');}
+}
+function townAction(operation,time) {
+  const previous={...game.player};
+  const town={...game,player:{...game.player},path:[...game.path]};
+  const event=operation(town);
+  if(event?.type==='enter' || event?.type==='needsGear') {
+    stopWalking();
+    const view=commerce.current();
+    if(!view || commerce.locked()){message('探索記録を確認してから入場してください。');return;}
+    if(!view.equipped.weapon || !view.equipped.shield) {
+      message(view.recovery?'洞窟に入るには剣と盾が必要です。西の鍛冶屋で再出発の支度をしましょう。':'洞窟に入るには剣と盾が必要です。道具袋で装備しましょう。','洞窟の入口');return;
+    }
+    if(view.adventure?.checkpointFloor>=10) {
+      $('checkpoint-floor').max=view.adventure.checkpointFloor;
+      $('checkpoint-floor').value=view.adventure.checkpointFloor;
+      $('checkpoint-hint').textContent='地下10～'+view.adventure.checkpointFloor+'階のうち、10階ごとの節目から出発できます。';
+      openDialog($('entry-dialog'));
+    } else enterAt(1);
+    return;
+  }
+  game.player=town.player;game.path=town.path;
+  act(event,previous,time);finishStep(event,time);
+}
+function runStep(direction,time) {
+  if(!commerce)return;
+  if(game.zone==='town') {
+    townAction(town=>direction?step(town,direction):tickPath(town),time);return;
+  }
+  if(commerce.locked() || game.battle)return;
+  const next=direction || game.path.shift();
+  if(!next)return;
+  if(typeof next==='object' || next==='interact') {
+    commerce.send({action:'runTurn',command:next==='interact'?{type:'interact'}:next});
+  } else dungeonWalk.add(next,time);
+}
+function enterAt(floor) {
+  if(!commerce.send({action:'startRun',floor}))return;
+  if($('entry-dialog').open)$('entry-dialog').close();
+  message('装備を確認して洞窟へ向かっている。');
+}
+$('entry-first').addEventListener('click',()=>enterAt(1));
+$('checkpoint-form').addEventListener('submit',event=>{
+  event.preventDefault();enterAt($('checkpoint-floor').valueAsNumber);
+});
+function immediateAction() {
+  if(!field || dialogOpen()) return;
+  unlockSound();
+  stopWalking();
+  const peer=lobby?.nearby();
+  if(peer){lobby.approach(peer.id);return;}
+  if(game.zone==='town')townAction(interact,performance.now());
+  else if(getInteraction(game))commerce.send({action:'runTurn',command:{type:'interact'}});
+  else message('宝箱や階段のそばで調べられます。');
+}
+function beginWalk(key,direction) {
+  if(!field || held.has(key) || dialogOpen()) return;
+  unlockSound();
+  lobby?.cancelApproach();
+  held.set(key,direction);game.path.length=0;goal=null;navigating=false;
+  if(performance.now()>=nextStep && (game.zone==='town' || !commerce?.locked())) {queuedDirection=null;runStep(direction,performance.now());}
+  else queuedDirection=direction;
+}
+function drawLoop(time) {
+  loopId=requestAnimationFrame(drawLoop);
+  if(time-lastFrame<24) return;
+  lastFrame=time;
+  if(characterDialog.open && gradeAppearance.open) {
+    const frame=reducedMotion.matches?0:previewStrides[Math.floor(time/200)%previewStrides.length];
+    if(frame!==lastPreviewFrame)drawGradePreviews(frame);
+  }
+  if(!dialogOpen() && time>=nextStep && (game.zone==='town' || !commerce?.locked())) {
+    const direction=queuedDirection || Array.from(held.values()).at(-1);
+    queuedDirection=null;
+    if(direction || game.path.length)runStep(direction,time);
+  }
+  const p=motion?Math.min(1,(time-motion.start)/duration):1;
+  const view={
+    townPeriod:syncTownPeriod(),
+    fishing:fishingDialog.open,
+    x:motion?motion.x+(game.player.x-motion.x)*p:game.player.x,
+    y:motion?motion.y+(game.player.y-motion.y)*p:game.player.y,
+    frame:motion&&p<.87?leg:0, walking:Boolean(motion&&p<1),
+    flash:Math.max(0,.62-(time-transitionAt)/340),goal,
+  };
+  field.draw(game,view,time);
+  if(p===1) motion=null;
+}
+document.querySelectorAll('canvas[data-glyph]').forEach(c=>paintGlyph(c));
+updateSound();updateJournal();renderPlaces();updateAction();
+$('sound').addEventListener('click',()=>{soundOn=!soundOn;persist();updateSound();unlockSound();chime([392,523]);});
+$('help').addEventListener('click',()=>openDialog(helpDialog));
+$('bag-button').addEventListener('click',()=>{openDialog($('bag-dialog'));void commerce.refresh();});
+$('character-button').addEventListener('click',()=>{
+  for(const option of characterOptions) {
+    paintLocalPortrait(option.querySelector('canvas'),option.dataset.avatar);
+    option.setAttribute('aria-pressed',String(option.dataset.avatar===game.avatar));
+  }
+  openDialog(characterDialog);
+  drawGradePreviews(0);
+  characterDialog.querySelector('[aria-pressed="true"]').focus();
+});
+for(const option of characterOptions) {
+  option.addEventListener('click',()=>{
+    for(const choice of characterOptions) choice.setAttribute('aria-pressed',String(choice===option));
+  });
+}
+$('character-apply').addEventListener('click',()=>{
+  const selected=characterDialog.querySelector('[aria-pressed="true"]');
+  game.avatar=selected.dataset.avatar;
+  const stored=persist();
+  updateJournal();
+  lobby?.publish();
+  characterDialog.close();
+  message(stored?selected.textContent.trim()+'で冒険を続けよう。':'キャラクターを変更した。このブラウザでは記録の保存ができない。');
+});
+$('interact').addEventListener('click',immediateAction);
+$('touch-action').addEventListener('click',immediateAction);
+function adoptJourney(view,prior,command) {
+  const before={...game.player}, zone=game.zone, floor=game.floor, tail=[...game.path];
+  const run=view.run, sameRun=Boolean(run && prior?.run?.id===run.id);
+  const expected=command?.runId && command.runId===prior?.run?.id && command.revision===prior.run.revision;
+  const nextTurn=expected && (sameRun?run.revision===command.revision+1:view.lastOutcome?.runId===command.runId);
+  const event=command?.action==='startRun' && run && !prior?.run?{type:'enter'}:nextTurn && ['runTurn','use'].includes(command?.action)?view.event:null;
+  const loadout={};
+  for(const slot of ['weapon','shield'])loadout[slot]=view.gear.find(item=>item.id===view.equipped[slot]) || null;
+  game.xp=view.adventure?.xp ?? 0;
+  if(run) {
+    if(zone==='town') {
+      for(const dialog of [forgeDialog,innDialog,$('shop-dialog'),fishingDialog,boardDialog,$('town-talk'),$('town-name-dialog')])if(dialog.open)dialog.close();
+    }
+    restoreExpedition(game,run.snapshot);
+    if(sameRun && floor===game.floor && (nextTurn || prior.run.revision===run.revision))game.path=tail;
+    else {game.path=[];clearInput();motion=null;goal=null;navigating=false;}
+  } else if(zone==='dungeon') {
+    if($('bag-dialog').open)$('bag-dialog').close();
+    Object.assign(game,createGame({avatar:game.avatar,seed:game.seed,xp:game.xp}),{player:{x:19,y:9,facing:'down'}});
+    motion=null;clearInput();navigating=false;goal=null;
+  }
+  setGearLoadout(game,loadout);
+  if(Number.isSafeInteger(view.adventure?.hp))game.hp=view.adventure.hp;
+  battle.receive(view,event);
+  armoryOwner=view.ownerUid;legacyShield=false;
+  const time=performance.now();
+  if(command?.action==='equipGear') {
+    if(prior?.equipped.shield!==view.equipped.shield)record.forge=true;
+    if(forgeDialog.open)forgeDialog.close();
+    const item=view.gear.find(i=>i.id===command.itemId);
+    if(item)message(displayGear(item)+'を装備した。');
+    chime([440,554]);
+  }
+  if(command?.action==='use' && event && $('bag-dialog').open)$('bag-dialog').close();
+  const walk=command?.command?.type==='walk';
+  const alreadyShown=walk && event?.type==='move' && event.damage===undefined &&
+    before.x===game.player.x && before.y===game.player.y && before.facing===game.player.facing;
+  if(event && !alreadyShown){act(event,before,time);finishStep(event,time);}
+  else if(run && (!sameRun || floor!==game.floor)) {
+    renderPlaces();message('地下'+game.floor+'階で中断した探索を再開した。');lobby?.syncZone();
+  } else if(!run && (zone==='dungeon' || !prior && view.recovery)) {
+    renderPlaces();message(view.recovery?'全装備を失った。西の鍛冶屋で再出発の支度をしよう。':'街へ生還した。');lobby?.syncZone();
+  } else if(sameRun && !nextTurn && prior.run.revision!==run.revision)renderPlaces();
+  else if(expected && command.action==='runTurn' && !walk)finishStep(null,time);
+  if(!prior && !run && view.fishing?.cast) {
+    game.player=resumeFishingShore(view.fishing.cast.shore);
+    openDialog(fishingDialog);$('fishing-invite').append(offer);
+  }
+  if(!prior || command?.action!=='runTurn' || zone!==game.zone) {
+    updateJournal();persist();lobby?.publish();
+  }
+  if(!prior && !run && !view.recovery)renderPlaces();
+  if(event?.type==='return' && view.adventure?.checkpointFloor>(prior?.adventure?.checkpointFloor || 1)) {
+    message($('message').textContent+'　次回は地下'+view.adventure.checkpointFloor+'階からも出発できる。');
+  }
+  $('expedition-risk').textContent=run?'未帰還の戦利品 '+run.finds.length+'点。死亡すると所持装備をすべて失います。':view.recovery?'全装備を失いました。鍛冶屋で再出発できます。':'洞窟で倒れると、予備や強化品を含むすべての剣と盾を失います。';
+  updateAction();
+}
+for(const dialog of document.querySelectorAll('dialog')) {
+  dialog.querySelector('.close')?.addEventListener('click',()=>dialog.close());
+  dialog.addEventListener('close',()=>{clearInput();canvas.focus({preventScroll:true});});
+  dialog.addEventListener('click',e=>{
+    if(e.target!==dialog || dialog.id==='battle-dialog') return;
+    const r=dialog.getBoundingClientRect();
+    if(e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom) dialog.close();
+  });
+}
+// Finish the tap before opening a dialog so the same touch cannot dismiss its backdrop.
+canvas.addEventListener('click',e=>{
+  if(!field || e.button!==0) return;
+  unlockSound();stopWalking();
+  canvas.focus({preventScroll:true});
+  const id=field.peerAt(e.clientX,e.clientY);
+  if(id && lobby){lobby.approach(id);return;}
+  const target=field.toTile(e.clientX,e.clientY);
+  if(game.zone==='dungeon' && commerce.locked())return;
+  goal=walkTo(game,target.x,target.y)?target:null;
+  navigating=Boolean(goal && game.path.length);
+  if(!goal) {
+    const chest=game.dungeon?.chest;
+    if(chest && chest.x===target.x && chest.y===target.y) {
+      message(chest.opened?'この宝箱は空だ。':'宝箱の隣まで歩くと開けられる。','宝箱');
+    } else message('そこへは歩いて行けない。近くの道を選んでみよう。');
+  }
+  updateAction();
+});
+for(const button of document.querySelectorAll('[data-dir]')) {
+  button.addEventListener('pointerdown',e=>{
+    e.preventDefault();button.setPointerCapture(e.pointerId);beginWalk('pointer'+e.pointerId,button.dataset.dir);
+  });
+  const release=e=>held.delete('pointer'+e.pointerId);
+  button.addEventListener('pointerup',release);button.addEventListener('lostpointercapture',release);
+  button.addEventListener('click',e=>{if(e.detail===0 && field)runStep(button.dataset.dir,performance.now());});
+}
+window.addEventListener('keydown',e=>{
+  if(e.altKey || e.ctrlKey || e.metaKey || dialogOpen()) return;
+  const key=e.key.length===1?e.key.toLowerCase():e.key;
+  if(Object.hasOwn(keyboard,key)) {
+    e.preventDefault();if(!e.repeat)beginWalk(key,keyboard[key]);
+  } else if((key==='Enter' || key===' ') && !e.target.closest?.('button,a')) {
+    e.preventDefault();if(!e.repeat)immediateAction();
+  }
+});
+window.addEventListener('keyup',e=>held.delete(e.key.length===1?e.key.toLowerCase():e.key));
+window.addEventListener('blur',clearInput);
+window.addEventListener('pagehide',()=>commerce?.flushWalk());
+document.addEventListener('visibilitychange',()=>{
+  clearInput();
+  if(document.hidden) {commerce?.flushWalk();cancelAnimationFrame(loopId);loopId=0;}
+  else if(field && !loopId) loopId=requestAnimationFrame(drawLoop);
+});
+try {
+  assets=await loadImages();
+  field=makeField(canvas,assets);updateJournal();
+  lobby=createTownLobby({game,message,openDialog,stopWalking,onChange:updateAction,
+    showStamp:field.showStamp,clearStamps:field.clearStamps,
+    equipment:()=>({...equippedAppearance(),fishing:fishingDialog.open}),showPeers:peers=>field.setPeers(peers),
+    portrait:(canvas,peer)=>paintPortrait(canvas,assets,peer.shield,peer.avatar,peer.weapon,peer)});
+  commerce=createQuestShop({game,legacyInfo:uid=>({legacyIron:localIron(uid),legacyLoadout:!armoryOwner || armoryOwner===uid?{shield:saved.shield==='iron'?'iron':'wood',weapon:saved.weapon==='iron'?'iron':'wood'}:{} }),
+    takeWalk:dungeonWalk.take,onSnapshot:adoptJourney,renderBattle:battle.paint,onProblem:text=>{stopWalking();message(text);}});
+  renderPlaces();updateAction();
+  $('bag-button').disabled=false;
+  $('character-button').disabled=false;
+  if(lobby.returned)message('こもれびの街に戻ってきた。','街の冒険者');
+  else if(lobby.returnedFromRanch)message('お貢ぎ牧場から街に戻った。','牧場の入口');
+  else if(record.forge) message('北東の道具屋で旅支度ができる。洞窟の入口は東だ。');
+  void commerce.refresh().finally(()=>{lobby.syncZone();void notices.connectCounts();});
+  new ResizeObserver(()=>field.resize()).observe(canvas);
+  field.draw(game,{...game.player,townPeriod:syncTownPeriod(),frame:0,goal:null,flash:0},performance.now());
+  $('loading').hidden=true;
+  if(!document.hidden) loopId=requestAnimationFrame(drawLoop);
+} catch(error) {
+  console.error(error);
+  $('loading').textContent='フィールドを開けませんでした。ページを再読み込みしてください。';
+}

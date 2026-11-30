@@ -1,0 +1,230 @@
+"use strict";
+
+const {randomInt} = require("node:crypto");
+const FISHING_ACTIONS = new Set(["buyBait","castLine","reelLine","sellFish","eatFish"]);
+const STARTING_THRESHOLDS = [0,5,20,60,150,350,800];
+const MAX_LEVEL = 99;
+// One catch is one point. The target pace is 600 successful catches a day for 90 days.
+const MASTERY_CATCHES = 600 * 90;
+function buildLevelThresholds() {
+  const thresholds=[...STARTING_THRESHOLDS];
+  const start=thresholds.at(-1), steps=MAX_LEVEL-thresholds.length;
+  const initialGap=start-thresholds.at(-2);
+  const extra=MASTERY_CATCHES-start-initialGap*steps;
+  // Continue with the old Lv.6 → 7 cost, then increase the cost of each level linearly.
+  for(let step=1;step<=steps;step++) {
+    const increase=Math.round(extra*step*(step-1)/(steps*(steps-1)));
+    thresholds.push(start+initialGap*step+increase);
+  }
+  return thresholds;
+}
+const XP_THRESHOLDS = buildLevelThresholds();
+const BASKET_CAPACITY = 200;
+const BITE_WINDOW = 1500;
+// Account for the one-way trip from a player's visible decision to the callable.
+const NETWORK_GRACE = 300;
+// Each successful catch gets one independent roll out of 1000 for a healing rank.
+const healingTiers = [
+  {rank:"R",level:1,healHp:6,tickets:20},
+  {rank:"SR",level:20,healHp:15,tickets:7},
+  {rank:"SSR",level:50,healHp:35,tickets:2},
+  {rank:"LR",level:80,healHp:70,tickets:1},
+];
+const species = [
+  {id:"minnow",name:"メダカ",level:1,weight:52,min:18,max:45},
+  {id:"goby",name:"ハゼ",level:1,weight:42,min:54,max:180},
+  {id:"perch",name:"スズキ",level:2,weight:14,min:270,max:720,trophyMm:900,trophyPrice:2},
+  {id:"bream",name:"マダイ",level:3,weight:10,min:220,max:850,trophyMm:980,trophyPrice:3},
+  {id:"amberjack",name:"ブリ",level:4,weight:7,min:530,max:1200,trophyMm:1300,trophyPrice:5},
+  {id:"marlin",name:"カジキ",level:6,weight:3,min:1100,max:3200,basePrice:3,trophyMm:2500,trophyPrice:12},
+  {id:"ayu",name:"アユ",level:10,weight:8,min:100,max:320,trophyMm:300,trophyPrice:4},
+  {id:"char",name:"イワナ",level:20,weight:7,min:180,max:630,trophyMm:600,trophyPrice:6},
+  {id:"cherry-salmon",name:"サクラマス",level:30,weight:5,min:320,max:895,basePrice:2,trophyMm:850,trophyPrice:10},
+  {id:"giant-eel",name:"オオウナギ",level:40,weight:4,min:650,max:1900,basePrice:2,trophyMm:1800,trophyPrice:18},
+  {id:"taimen",name:"イトウ",level:50,weight:3,min:700,max:1800,basePrice:3,trophyMm:1700,trophyPrice:28},
+  {id:"sturgeon",name:"チョウザメ",level:60,weight:2,min:1250,max:3300,basePrice:4,trophyMm:3100,trophyPrice:45},
+  {id:"giant-catfish",name:"巨大ナマズ",level:70,weight:2,min:1000,max:3000,basePrice:5,trophyMm:2800,trophyPrice:70},
+  {id:"bluefin",name:"クロマグロ",level:80,weight:1,min:1350,max:3180,basePrice:8,trophyMm:3000,trophyPrice:120},
+  {id:"oarfish",name:"リュウグウノツカイ",level:90,weight:1,min:3500,max:7350,basePrice:12,trophyMm:7000,trophyPrice:220},
+  {id:"star-sovereign",name:"星冠のヌシ",level:99,weight:1,min:5600,max:9400,basePrice:20,trophyMm:9000,trophyPrice:400},
+];
+const bySpecies=new Map(species.map(fish=>[fish.id,fish]));
+const speciesGuide=species.map(({id:speciesId,name,level,basePrice=1,trophyMm=null,trophyPrice=null})=>({
+  speciesId,name,level,basePrice,trophyMm,trophyPrice,
+}));
+// Also reappraise old, unsold catches when they are shown or sold.
+function appraise(fish) {
+  const type=bySpecies.get(fish.speciesId);
+  const price=type?.trophyMm && fish.lengthMm>=type.trophyMm ? type.trophyPrice : type?.basePrice ?? 1;
+  return fish.price===price ? fish : {...fish,price};
+}
+const requestPattern = /^[A-Za-z0-9_-]{16,64}$/;
+const initialFishing = () => ({bait:3,xp:0,fish:[],best:null,cast:null,nextCastAt:0,journal:{}});
+const levelFor = xp => XP_THRESHOLDS.findLastIndex(threshold=>xp>=threshold)+1;
+
+function catchMilestone(lengthMm,previousLengthMm) {
+  if (!previousLengthMm) return {type:"first"};
+  if (lengthMm>previousLengthMm) return {type:"record",previousLengthMm};
+  return null;
+}
+
+function recordJournalFish(journal,fish) {
+  if (!fish || typeof fish.id!=="string" || !fish.id || !bySpecies.has(fish.speciesId) ||
+      !Number.isSafeInteger(fish.lengthMm) || fish.lengthMm<1) return false;
+  const previous=journal[fish.speciesId];
+  journal[fish.speciesId]={
+    count:(previous?.count ?? 0)+1,
+    maxLengthMm:Math.max(previous?.maxLengthMm ?? 0,fish.lengthMm),
+  };
+  return true;
+}
+
+function initializeFishingJournal(fishing,sequence) {
+  if (fishing.journal) return false;
+  fishing.journal={};
+  const knownIds=new Set();
+  for (const fish of [...fishing.fish,fishing.best]) {
+    if (fish && !knownIds.has(fish.id) && recordJournalFish(fishing.journal,fish)) knownIds.add(fish.id);
+  }
+  if (fishing.xp>0 || knownIds.size>0) {
+    // Keep the original IDs until the old catch/sale receipts have been reconciled.
+    fishing.journalMigration={throughSequence:sequence,knownIds:[...knownIds]};
+  }
+  return true;
+}
+
+function parseFishing(order,data,invalid,getFishingWater) {
+  switch (order.action) {
+    case "castLine":
+      if (data.shore!==undefined) {
+        if (!getFishingWater(data.shore))invalid();
+        const {x,y,facing}=data.shore;
+        order.shore={x,y,facing};
+      }
+      break;
+    case "buyBait":
+      order.quantity=data.quantity===undefined?5:data.quantity;
+      if (![1,5].includes(order.quantity) || !Number.isSafeInteger(data.expectedCost))invalid();
+      order.expectedCost=data.expectedCost;
+      break;
+    case "reelLine":
+      if (typeof data.castId!=="string" || !requestPattern.test(data.castId) ||
+          !["left","right","timeout"].includes(data.direction))invalid();
+      order.castId=data.castId;order.direction=data.direction;
+      break;
+    case "eatFish":
+    case "sellFish":
+      if (typeof data.fishId!=="string" || !requestPattern.test(data.fishId))invalid();
+      order.fishId=data.fishId;
+      if (order.action==="sellFish") {
+        if (!Number.isSafeInteger(data.expectedPrice) || data.expectedPrice<1)invalid();
+        order.expectedPrice=data.expectedPrice;
+      }
+      break;
+  }
+}
+
+function fishingView(fishing,now,includeGuide=true) {
+  const level=levelFor(fishing.xp);
+  const cast=fishing.cast;
+  return {bait:fishing.bait,xp:fishing.xp,level,maxLevel:MAX_LEVEL,
+    journal:fishing.journal,journalReady:Boolean(fishing.journal && !fishing.journalMigration),
+    levelStartXp:XP_THRESHOLDS[level-1],nextLevelXp:XP_THRESHOLDS[level]??null,...(includeGuide?{speciesGuide,healingTiers}:{}),
+    fish:fishing.fish.map(appraise),best:fishing.best?appraise(fishing.best):null,capacity:BASKET_CAPACITY,nextCastAt:fishing.nextCastAt,serverNow:now,
+    cast:cast?{id:cast.id,biteAt:cast.biteAt,endsAt:cast.endsAt,direction:cast.direction,...(cast.shore?{shore:cast.shore}:{})}:null};
+}
+
+function expireCast(fishing,now) {
+  if (!fishing.cast || now<=fishing.cast.endsAt+NETWORK_GRACE)return false;
+  fishing.cast=null;
+  return true;
+}
+
+function makeCatch(castId,level,roll) {
+  const available=species.filter(fish=>fish.level<=level);
+  let pick=roll(available.reduce((sum,fish)=>sum+fish.weight,0));
+  const fish=available.find(fish=>(pick-=fish.weight)<0);
+  const oldCap=STARTING_THRESHOLDS.length;
+  const earlyLevels=Math.max(0,Math.min(level,oldCap)-fish.level);
+  const baseMax=fish.max*(1+earlyLevels*0.09);
+  const advancedProgress=Math.max(0,level-Math.max(oldCap,fish.level))/(MAX_LEVEL-oldCap);
+  const largest=Math.floor(baseMax*(1+advancedProgress*0.24));
+  const length=fish.min+roll(largest-fish.min+1);
+  return appraise({id:castId,speciesId:fish.id,name:fish.name,lengthMm:length});
+}
+
+function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,healTownHp},requireState) {
+  const f=state.fishing;
+  requireState(!state.run,"釣りと魚の取引は街でできます。");
+  if (order.action==="buyBait") {
+    requireState(order.expectedCost===order.quantity,"餌の価格が変わりました。道具屋で確認してください。");
+    requireState(Number.isSafeInteger(f.bait+order.quantity),"これ以上は餌を持てません。");
+    f.bait+=order.quantity;
+    return {event:{type:"bait",quantity:order.quantity},payment:{kind:"quest_item_purchase",target:"bait",name:"基本の餌 ×"+order.quantity,delta:-order.quantity}};
+  }
+  if (order.action==="sellFish" || order.action==="eatFish") {
+    const index=f.fish.findIndex(item=>item.id===order.fishId);
+    requireState(index>=0,"この魚は魚籠にいません。");
+    const fish=appraise(f.fish[index]);
+    if (order.action==="eatFish") {
+      const tier=healingTiers.find(tier=>tier.rank===fish.healingRank);
+      requireState(tier,"この魚にはHP回復効果がありません。");
+      const amount=healTownHp(tier.healHp);
+      f.fish.splice(index,1);
+      return {event:{type:"fishMeal",fish,amount},payment:null};
+    }
+    requireState(order.expectedPrice===fish.price,"買取額をもう一度お確かめください。");
+    f.fish.splice(index,1);
+    return {event:{type:"fishSale",fish},payment:{kind:"quest_fish_sale",target:fish.speciesId,name:fish.name,delta:fish.price}};
+  }
+  if (order.action==="castLine") {
+    expireCast(f,receivedAt);
+    requireState(!f.cast && receivedAt>=f.nextCastAt,"前の一投が終わるまでお待ちください。");
+    requireState(f.bait>0,"餌がありません。道具屋で基本の餌を買えます。");
+    requireState(f.fish.length<BASKET_CAPACITY,"魚籠がいっぱいです。道具屋で魚を売ってください。");
+    const biteAt=now+1000+roll(2001);
+    f.cast={id:requestId,startedAt:now,biteAt,endsAt:biteAt+BITE_WINDOW,direction:roll(2)?"right":"left"};
+    if (order.shore)f.cast.shore=order.shore;
+    f.bait--;f.nextCastAt=f.cast.endsAt;
+    return {event:{type:"cast"}};
+  }
+  const cast=f.cast;
+  requireState(cast && cast.id===order.castId,"この一投はすでに終了しています。");
+  if (order.direction==="timeout")requireState(receivedAt>=cast.endsAt,"まだ竿を合わせられます。");
+  const late=receivedAt>cast.endsAt+NETWORK_GRACE || order.direction==="timeout";
+  const miss=late?"late":receivedAt<cast.biteAt?"early":order.direction===cast.direction?"wrong":null;
+  f.cast=null;
+  if (miss)return {event:{type:"miss",reason:miss}};
+  const level=levelFor(f.xp);
+  const fish=makeCatch(cast.id,level,roll);
+  const journalMilestone=catchMilestone(fish.lengthMm,f.journal[fish.speciesId]?.maxLengthMm);
+  let gearId=null;
+  if (level>=3) {
+    // Two shield tickets and one sword ticket in a separate draw for a successful catch.
+    const ticket=roll(300000);
+    if (ticket<2)gearId="pearl-shield";
+    else if (ticket===2 && level>=5)gearId="marlin-sword";
+  }
+  if (gearId)state.gear.push({id:"angler-"+cast.id,gearId,level:0});
+  let ticket=roll(1000);
+  for (const tier of healingTiers) {
+    if (level<tier.level)break;
+    if (ticket<tier.tickets) {fish.healingRank=tier.rank;break;}
+    ticket-=tier.tickets;
+  }
+  f.fish.push(fish);f.xp++;
+  recordJournalFish(f.journal,fish);
+  if (!f.best || fish.lengthMm>f.best.lengthMm)f.best=fish;
+  return {event:{type:"catch",fish,gearId,journalMilestone}};
+}
+
+// Invoked only from the verified town duel acceptance, for both participants.
+function refundCast(fishing,acceptedAt) {
+  const cast=fishing.cast;
+  if (!cast || acceptedAt<cast.startedAt || acceptedAt>cast.endsAt+NETWORK_GRACE)return false;
+  fishing.bait++;fishing.cast=null;
+  return true;
+}
+
+module.exports={FISHING_ACTIONS,initialFishing,initializeFishingJournal,recordJournalFish,catchMilestone,
+  parseFishing,applyFishing,fishingView,expireCast,refundCast};

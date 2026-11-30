@@ -1,0 +1,163 @@
+import {formatAnjuPay} from '../anju-pay-format.mjs';
+import {GEAR_CATALOG} from './gear-catalog.mjs?v=shield-hp-v1';
+import {createFishJournal,fishImage,lengthText} from './fish-journal.mjs?v=town-recovery-v1';
+export {lengthText};
+
+const $=id=>document.getElementById(id);
+const missed={early:'まだ浮きが沈んでいなかった。',wrong:'魚が走る方向に引いてしまった。',late:'魚に逃げられた。'};
+
+export function createFishing({trade,locked}) {
+  const dialog=$('fishing-dialog'), scene=$('river-scene'), buttons=[...dialog.querySelectorAll('[data-reel]')];
+  const result=$('catch-result'), milestonePanel=$('catch-journal'), comparison=$('catch-sizes');
+  let state=null, prices=null, balance=0, receivedAt=0, timer, attempted='', owner=null;
+  const journal=createFishJournal(dialog);
+  let guide=[],healingTiers=[];
+  const serverTime=()=>state.serverNow+performance.now()-receivedAt;
+  const healingTier=fish=>healingTiers.find(tier=>tier.rank===fish?.healingRank);
+  function showResult(event,previousLevel) {
+    const {fish,journalMilestone}=event, image=$('catch-image');
+    image.hidden=!fish;
+    if(fish)image.src=fishImage(fish.speciesId);
+    $('catch-title').textContent=fish?fish.name+'　'+lengthText(fish.lengthMm):missed[event.reason] || '魚に逃げられた。';
+    const gear=GEAR_CATALOG[event.gearId];
+    $('catch-reward').textContent=gear?'釣り限定装備「'+gear.name+'」も入手！':fish?'魚籠に入れた。道具屋の買取額 '+formatAnjuPay(fish.price):'この一投の餌を1個使いました。';
+    const tier=healingTier(fish);
+    $('catch-healing').hidden=!tier;
+    $('catch-healing').textContent=tier?tier.rank+'の回復魚！ 街の道具袋で食べるとHPが'+tier.healHp+'回復します。':'';
+    const newlyAvailable=entry=>entry.level>previousLevel && entry.level<=state.level;
+    const unlocked=guide.filter(newlyAvailable).map(species=>species.name);
+    for(const entry of healingTiers.filter(newlyAvailable))unlocked.push(entry.rank+'の回復魚');
+    $('catch-unlock').hidden=!unlocked.length;
+    $('catch-unlock').textContent=unlocked.length?'Lv.'+state.level+'　'+unlocked.join('・')+'が釣れるようになった！':'';
+
+    const first=journalMilestone?.type==='first', record=journalMilestone?.type==='record';
+    milestonePanel.hidden=!first && !record;
+    comparison.hidden=!record;
+    if(first || record)$('catch-journal-title').textContent=first?'図鑑に初登録！':'最大サイズ更新！';
+    if(record) {
+      comparison.querySelector('[data-previous-size]').textContent=lengthText(journalMilestone.previousLengthMm);
+      comparison.querySelector('[data-current-size]').textContent=lengthText(fish.lengthMm);
+    }
+    result.hidden=false;
+  }
+  function receive(view,command) {
+    const next=view.fishing;
+    if(!next)return;
+    const previousLevel=view.ownerUid===owner?state?.level:undefined;
+    if(view.ownerUid!==owner || next.cast || command?.action==='castLine')result.hidden=true;
+    owner=view.ownerUid;
+    if(next.speciesGuide)guide=next.speciesGuide;
+    if(next.healingTiers) {
+      healingTiers=next.healingTiers;
+      $('healing-fish-guide').textContent='どの魚種にも、まれに回復魚がいます。'+healingTiers.map(tier=>
+        '釣りLv.'+tier.level+'から '+tier.rank+'（HP＋'+tier.healHp+'）').join('、')+'。街の道具袋で食べられます。';
+      $('healing-fish-guide').hidden=false;
+    }
+    state=next;prices=view.prices;balance=view.balance;receivedAt=performance.now();
+    if(!command || attempted!==next.cast?.id)attempted='';
+    if(command?.action==='reelLine' && !next.cast && ['catch','miss'].includes(view.event?.type))showResult(view.event,previousLevel);
+    journal.receive(view,guide);
+    const upcoming=guide.find(fish=>fish.level>next.level), nextHint=$('next-fish');
+    nextHint.hidden=!guide.length;
+    if(guide.length) {
+      nextHint.textContent=upcoming?'Lv.'+upcoming.level+'で'+upcoming.name+'が釣れるようになります。':'全'+guide.length+'種の魚が釣れます。';
+    }
+    document.querySelectorAll('[data-bait]').forEach(el=>el.textContent=String(next.bait));
+  }
+  function reel(direction) {
+    if(!dialog.open || !state?.cast || locked() || attempted===state.cast.id)return;
+    const castId=state.cast.id;
+    attempted=castId;
+    if(!trade({action:'reelLine',castId,direction}))attempted='';
+  }
+  function paint() {
+    clearTimeout(timer);
+    if(!dialog.open)return;
+    journal.whenVisible();
+    const cast=state?.cast, now=state?serverTime():0;
+    const phase=!cast?'idle':now<cast.biteAt?'waiting':now<cast.endsAt?'bite':'ended';
+    const cool=state && !cast && state.nextCastAt>now;
+    const correct=cast?.direction==='left'?'right':'left';
+    scene.dataset.phase=phase;scene.dataset.run=cast?.direction || '';
+    $('angler-level').textContent=state?.level ?? '—';
+    $('angler-cap').textContent=state?.maxLevel ? ' / '+state.maxLevel : '';
+    const startXp=state?.levelStartXp ?? 0;
+    const meter=$('angler-meter'), progress=$('angler-progress-text');
+    if(state?.nextLevelXp!=null) {
+      meter.max=state.nextLevelXp-startXp;meter.value=state.xp-startXp;
+      progress.textContent='次のレベルまで '+(state.nextLevelXp-state.xp).toLocaleString('ja-JP')+'匹';
+    } else {
+      meter.max=1;meter.value=state?1:0;
+      progress.textContent=state?'最高レベル・累計 '+state.xp.toLocaleString('ja-JP')+'匹':'';
+    }
+    meter.setAttribute('aria-valuetext',progress.textContent);
+    $('cast-line').hidden=Boolean(cast);
+    $('cast-line').disabled=locked() || !state || state.bait<1 || cool || state.fish.length>=state.capacity;
+    $('rod-controls').hidden=!cast;
+    for(const b of buttons) {
+      b.disabled=locked() || !cast || phase==='ended' || attempted===cast.id;
+      b.dataset.cue=String(phase==='bite' && b.dataset.reel===correct);
+    }
+    let prompt='浮きが沈んだら、魚が走る方向と逆に引こう。';
+    if(!state)prompt='釣りの記録を読み込み中…';
+    else if(phase==='waiting')prompt='浮きが揺れている。深く沈むまで待とう。';
+    else if(phase==='bite')prompt=correct==='left'?'魚が右に走った！　← 左に引こう':'魚が左に走った！　右に引こう →';
+    else if(phase==='ended')prompt='当たりの時間が過ぎた。';
+    else if(cool)prompt='水面が静まるのを待とう。';
+    else if(state.fish.length>=state.capacity)prompt='魚籠がいっぱい。道具屋で魚を売ろう。';
+    else if(!state.bait)prompt='餌を使い切った。東の道具屋で買おう。';
+    if($('rod-prompt').textContent!==prompt)$('rod-prompt').textContent=prompt;
+    $('fish-basket-note').textContent=state?'魚籠 '+state.fish.length+'匹'+(state.best?'　自己記録 '+lengthText(state.best.lengthMm):''):'';
+    if(cast && attempted!==cast.id && !locked()) {
+      if(now>=cast.endsAt+250){reel('timeout');return;}
+      const next=phase==='waiting'?cast.biteAt:phase==='bite'?cast.endsAt:cast.endsAt+250;
+      timer=setTimeout(paint,Math.max(1,next-now+1));
+    } else if(cool)timer=setTimeout(paint,Math.max(1,state.nextCastAt-now+1));
+  }
+  function basketRow(fish,buttonText,disabled,action) {
+    const row=document.createElement('div');row.className='fish-sale';
+    const img=document.createElement('img');img.src=fishImage(fish.speciesId);img.alt='';
+    const label=document.createElement('span');label.textContent=fish.name;
+    const tier=healingTier(fish),detail=document.createElement('small');
+    detail.textContent=lengthText(fish.lengthMm)+(tier?'・'+tier.rank+'回復魚　HP＋'+tier.healHp:'');label.append(detail);
+    const button=document.createElement('button');button.type='button';button.className='item-button';button.disabled=disabled;
+    button.textContent=buttonText;button.setAttribute('aria-label',fish.name+' '+buttonText);
+    button.addEventListener('click',action);
+    row.append(img,label,button);return row;
+  }
+  function meals(inTown,disabled) {
+    const fish=inTown?state?.fish.filter(item=>healingTier(item)) || []:[];
+    $('bag-healing-fish').hidden=fish.length===0;
+    const list=$('fish-meals');list.replaceChildren();
+    for(const item of fish) {
+      const row=basketRow(item,'食べる',disabled,()=>trade({action:'eatFish',fishId:item.id}));
+      row.dataset.meal=item.id;list.append(row);
+    }
+  }
+  function market(disabled) {
+    const one=$('buy-bait'),pack=$('buy-bait-pack');
+    for(const [element,quantity,price] of [[one,1,prices?.baitUnit],[pack,prices?.baitPack,prices?.bait]]) {
+      element.disabled=disabled || !state || !price || balance<price;
+      if(price)element.textContent=quantity+'個　'+formatAnjuPay(price);
+    }
+    const list=$('fish-market');list.replaceChildren();
+    if(!state?.fish.length){list.textContent=state?'魚籠は空です。街の川で釣った魚を買い取ります。':'魚籠を確認中…';return;}
+    for(const fish of state.fish) {
+      const row=basketRow(fish,formatAnjuPay(fish.price)+'で売る',disabled,
+        ()=>trade({action:'sellFish',fishId:fish.id,expectedPrice:fish.price}));
+      row.dataset.fish=fish.id;list.append(row);
+    }
+  }
+  $('buy-bait').addEventListener('click',()=>trade({action:'buyBait',quantity:1,expectedCost:prices.baitUnit}));
+  $('buy-bait-pack').addEventListener('click',()=>trade({action:'buyBait',quantity:prices.baitPack,expectedCost:prices.bait}));
+  $('cast-line').addEventListener('click',()=>trade({action:'castLine'}));
+  for(const b of buttons)b.addEventListener('click',()=>reel(b.dataset.reel));
+  window.addEventListener('keydown',e=>{
+    if(!dialog.open || e.altKey || e.ctrlKey || e.metaKey)return;
+    if(e.repeat && ['ArrowLeft','ArrowRight','Enter',' '].includes(e.key)){e.preventDefault();return;}
+    if(!state?.cast || !['ArrowLeft','ArrowRight'].includes(e.key) || e.target.closest?.('#town-offer'))return;
+    e.preventDefault();reel(e.key==='ArrowLeft'?'left':'right');
+  });
+  dialog.addEventListener('close',()=>clearTimeout(timer));
+  return {receive,paint,market,meals};
+}

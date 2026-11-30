@@ -10,6 +10,7 @@ const check = process.argv.includes('--check');
 const version = require('../functions/node_modules/firebase-web/package.json').version;
 if (version !== '12.16.0') throw Error('Review SDK upgrades separately from the loading optimization.');
 const files = fs.readdirSync(root).filter(file => /\.m?js$/.test(file)).concat('scripts/market-records-shell.js');
+files.push('quest/civic-network.mjs', 'quest/lobby-network.mjs', 'quest/shop-network.mjs');
 const sources = new Map(files.map(file => [file, fs.readFileSync(path.join(root, file), 'utf8')]));
 const exportsByModule = new Map();
 const sdkModule = raw => raw.match(/(?:\/firebasejs\/12\.16\.0\/firebase-|\.\/assets\/firebase\/firebase-)(app-check|app|auth|database|firestore|functions)(?:-[A-Z0-9]+)?\.js(?:\?.*)?$/)?.[1];
@@ -49,7 +50,8 @@ for (const source of sources.values()) {
   for(const file of result.outputFiles)write(path.relative(root,file.path),file.contents);
   write('assets/firebase/manifest.json',JSON.stringify(manifest,null,2)+'\n');
   for(const [file,source] of sources){
-    const next=source.replace(/(?:https:\/\/www\.gstatic\.com\/firebasejs\/12\.16\.0\/firebase-|\.\/assets\/firebase\/firebase-)(app-check|app|auth|database|firestore|functions)(?:-[A-Z0-9]+)?\.js(?:\?[^"']*)?/g,(_,name)=>'./'+entries[name]);
+    const prefix=file.startsWith('quest/')?'../':'./';
+    const next=source.replace(/(?:https:\/\/www\.gstatic\.com\/firebasejs\/12\.16\.0\/firebase-|\.\.?\/assets\/firebase\/firebase-)(app-check|app|auth|database|firestore|functions)(?:-[A-Z0-9]+)?\.js(?:\?[^"']*)?/g,(_,name)=>prefix+entries[name]);
     if(source!==next){if(check)throw Error(`${file} has stale SDK imports`);write(file,next);}
   }
   console.log(JSON.stringify({version,entries,bytes:manifest.files.reduce((n,f)=>n+f.bytes,0)},null,2));

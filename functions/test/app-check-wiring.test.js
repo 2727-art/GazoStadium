@@ -79,6 +79,7 @@ test("Callable App Check policies follow a valid rollout stage", () => {
   const callableNames = [
     "accountTransfer",
     "playerSafetyAction",
+    "questLobbyAction",
     "freeTableAction",
     "freeTableInviteAction",
     "freeTableInvitePreview",
@@ -98,6 +99,7 @@ test("Callable App Check policies follow a valid rollout stage", () => {
     "rouletteTrainingAction",
     "tributeAction",
     "stadiumAction",
+    "questShopAction",
     "aiTextTrainingPublicStats",
     "valueMarketQueue",
     "valueMarketAction",
