@@ -1,9 +1,9 @@
 import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark} from './game-core.mjs?v=adventure-xp-v2';
 import {createBattle,lootText} from './battle.mjs?v=adventure-xp-v2';
-import {loadImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=grade-avatars-v1';
+import {loadImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=town-walk-v1';
 import {townPeriodAt} from './town-time.mjs?v=town-time-v1';
 import {paintGlyph} from './glyphs.mjs?v=town-lobby-v1';
-import {createTownLobby} from './town-lobby.mjs?v=town-presence-v2';
+import {createTownLobby} from './town-lobby.mjs?v=town-walk-v1';
 import {createQuestShop} from './quest-shop.mjs?v=adventure-xp-v2';
 import {createDungeonWalk} from './dungeon-walk.mjs?v=adventure-xp-v2';
 import {displayGear,visualGear} from './forge.mjs?v=shield-hp-v1';

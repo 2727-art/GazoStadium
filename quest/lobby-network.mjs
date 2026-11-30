@@ -1,3 +1,4 @@
+import {createWalkSender} from './walk-sender.mjs?v=town-walk-v1';
 import {onDisconnect, onValue, ref, remove, serverTimestamp, set, update as updateDatabase}
   from "../assets/firebase/firebase-database-W4EXZUO6.js";
 import {httpsCallable} from "../assets/firebase/firebase-functions-TFNFZUKR.js";
@@ -28,10 +29,10 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
     shieldLevel:gearLevel(self.shield,self.shieldLevel),weaponLevel:gearLevel(self.weapon,self.weaponLevel),
     fishing:self.fishing===true,name:ownerName,avatar:avatarKind(self.avatar)};
   let closed=false, connected=false, ready=false, generation=0, serverOffset=0;
-  let rosterBusy=false, refreshAgain=false, refreshTimer, moveTimer, retryTimer, expireTimer, lastWrite=0;
+  let rosterBusy=false, refreshAgain=false, refreshTimer, retryTimer, expireTimer, lastWrite=0;
   let requestId="", requestStop=null, currentInvite=null, disconnectJob=null;
   let channel=0, seat=null, seatJob=null, stopChannel=null, notifySeekers=null;
-  let lastRenewal=0,renewing=false;
+  let lastRenewal=0,renewing=false,walkSender=null,walkSequence=0;
   const emitPeers=()=>{if(!closed)onPeers([...visitors.values()]);};
   const requireOwner=()=>{
     if(closed || assertHariaiUser().uid!==uid) throw new Error("街への接続が変わりました。");
@@ -50,17 +51,14 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
       void call({action:"cancel",id:currentInvite.id,pendingOnly:true}).catch(()=>{});
     }
   }
-  async function flush(recover=true) {
-    clearTimeout(moveTimer);moveTimer=null;
-    if(!ready || closed) return;
-    requireOwner();
+  function resetWalk() {
+    walkSender?.close();walkSender=null;
+  }
+  async function flushWalk() {
     const expected=generation;
-    lastWrite=clock();
-    try {await set(position,{...local,at:serverTimestamp()});}
-    catch(error) {
-      if(recover && generation===expected && String(error?.code).toLowerCase().includes('permission'))rejoin();
-      throw error;
-    }
+    if(!ready || !walkSender)throw new Error('街への接続を確認してください。');
+    await walkSender.flush();
+    if(closed || !ready || expected!==generation)throw new Error('街への接続が変わりました。');
   }
   async function keepAlive() {
     if(!ready || closed || renewing) return;
@@ -92,9 +90,7 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
         if(key==="name" && ready)void call({action:"rename",sid,name:value}).catch(()=>{});
       }
     }
-    if(ready && !closed && changed && !moveTimer) {
-      moveTimer=setTimeout(()=>{void flush().catch(()=>{});},Math.max(0,110-(clock()-lastWrite)));
-    }
+    if(ready && !closed && changed)walkSender?.update(local);
   }
   function forgetPeer(id) {
     watchers.get(id)?.();watchers.delete(id);
@@ -119,7 +115,7 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
       const row=snapshot.val();
       if(closed || watchers.get(id)!==stop) return;
       if(!row || row.at<clock()+serverOffset-90000) {gone();return;}
-      visitors.set(id,{id,name:row.name,x:row.x,y:row.y,facing:row.facing,shield:row.shield,weapon:row.weapon || 'wood',
+      visitors.set(id,{id,name:row.name,x:row.x,y:row.y,facing:row.facing,walk:row.walk,shield:row.shield,weapon:row.weapon || 'wood',
         shieldLevel:gearLevel(row.shield,row.shieldLevel),weaponLevel:gearLevel(row.weapon,row.weaponLevel),
         fishing:row.fishing===true,avatar:avatarKind(row.avatar)});emitPeers();
       if(!stopStamp)stopStamp=onValue(town("sessions/"+id+"/stamp"),s=>{
@@ -200,7 +196,7 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
   }
   function rejoin() {
     if(closed || !connected || !ready)return;
-    ready=false;generation++;unbindChannel();onStatus('connecting');
+    ready=false;generation++;resetWalk();unbindChannel();onStatus('connecting');
     clearTimeout(retryTimer);void enter(generation);
   }
   async function removeClaim(seatRef,sessionJob,claimJob) {
@@ -223,7 +219,19 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
       if(closed) {await removeClaim(claimed,job,claimJob);return;}
       if(expected!==generation || !connected) return;
       disconnectJob=job;seatJob=claimJob;returning=false;
-      lastRenewal=clock();ready=true;await flush(false);
+      lastRenewal=clock();lastWrite=lastRenewal;ready=true;
+      const initial={...local};
+      walkSender=createWalkSender(initial,{
+        nextSequence:()=>++walkSequence,
+        async write(patch) {
+          requireOwner();
+          lastWrite=clock();
+          await updateDatabase(position,{...patch,at:serverTimestamp()});
+        },
+        onError:()=>{if(expected===generation)rejoin();},
+      });
+      // A fresh or restored session starts at the actual tile, with no replay.
+      await set(position,{...initial,at:serverTimestamp()});
       if(closed || expected!==generation) return;
       onChannel(result);
       stopChannel?.();
@@ -231,7 +239,7 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
       onStatus("online");scheduleRoster();
     } catch {
       if(closed || expected!==generation) return;
-      ready=false;onStatus("offline");
+      ready=false;resetWalk();onStatus("offline");
       if(connected) {clearTimeout(retryTimer);retryTimer=setTimeout(()=>enter(expected),4500);}
     }
   }
@@ -241,7 +249,7 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
   if(/^[a-f0-9]{32}$/.test(resumeDuelId)) watchInvite(resumeDuelId);
   teardown.push(onValue(ref(database,".info/connected"),snapshot=>{
     if(closed) return;
-    connected=snapshot.val()===true;ready=false;generation++;
+    connected=snapshot.val()===true;ready=false;generation++;resetWalk();
     clearTimeout(retryTimer);
     if(connected) {onStatus("connecting");void enter(generation);}
     else {unbindChannel();onStatus("offline");}
@@ -250,14 +258,18 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
   // An open matchmaking list can regain a candidate when a pending offer
   // times out. Closed lists and the channel roster need no polling.
   const audit=setInterval(()=>{if(ready)notifySeekers?.();},45000);
-  const resume=()=>{if(!document.hidden && ready){void keepAlive();notifySeekers?.();}};
+  const resume=()=>{
+    if(!ready)return;
+    if(document.hidden)void flushWalk().catch(()=>{});
+    else {void keepAlive();notifySeekers?.();}
+  };
   document.addEventListener('visibilitychange',resume);
   function close() {
     if(closed) return;
     if(ready && currentInvite?.state==="pending") void call({action:"cancel",id:currentInvite.id,pendingOnly:true}).catch(()=>{});
     const departure=connected && channel?call({action:"leave",sid,channel}):Promise.resolve();
     closed=true;ready=false;generation++;
-    clearTimeout(refreshTimer);clearTimeout(moveTimer);clearTimeout(retryTimer);clearTimeout(expireTimer);
+    resetWalk();clearTimeout(refreshTimer);clearTimeout(retryTimer);clearTimeout(expireTimer);
     clearInterval(heartbeat);clearInterval(audit);
     teardown.forEach(stop=>stop());requestStop?.();stopChannel?.();
     for(const stop of watchers.values()) stop();
@@ -278,6 +290,7 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
     async sendStamp(stampId) {
       checkReady();
       const expected=generation;
+      await flushWalk();
       const {stamp}=await call({action:"sendStamp",sid,stampId,id:randomId()});
       if(!closed && ready && generation===expected)receiveStamp("self",stamp);
     },
@@ -303,8 +316,8 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
       return {enabled,peers:[...people.values()].sort((a,b)=>a.channel-b.channel || a.name.localeCompare(b.name,'ja') || a.id.localeCompare(b.id))};
     },
     setSeeking(enabled) {checkReady();return call({action:'seeking',sid,enabled});},
-    async invite(target,mode) {checkReady();await flush();return call({action:"invite",sid,target,id:randomId(),...(mode?{mode}:{})});},
-    async respond(id,accept) {checkReady();await flush();return call({action:"respond",sid,id,accept});},
+    async invite(target,mode) {checkReady();await flushWalk();return call({action:"invite",sid,target,id:randomId(),...(mode?{mode}:{})});},
+    async respond(id,accept) {checkReady();await flushWalk();return call({action:"respond",sid,id,accept});},
     cancel:id=>call({action:"cancel",id}),
   };
 }
