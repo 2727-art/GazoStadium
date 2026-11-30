@@ -81,6 +81,28 @@ test("releases and simultaneous admissions enforce channel isolation in Realtime
       });
       const local = env.authenticatedContext("newcomer").database();
       const other = env.authenticatedContext(distant).database();
+      const anonymous = env.unauthenticatedContext().database();
+      const liveUntil = "questTown/channelSeats/ch1/newcomer/newcomer/until";
+      const posePath = "questTown/sessions/" + second + "/presence";
+      const grantPath = "questTown/sessions/" + second + "/viewers/newcomer";
+      await assertSucceeds(local.ref("questTown").update({
+        "channelSeats/ch1/newcomer/newcomer/until": Date.now()+90000,
+        "sessions/newcomer/presence/at": Date.now(),
+      }));
+      await assertFails(anonymous.ref(liveUntil).set(Date.now()+90000));
+      await assertFails(other.ref(liveUntil).set(Date.now()+90000));
+      await assertFails(local.ref("questTown/channelSeats/ch5/newcomer/newcomer/until").set(Date.now()+90000));
+      await assertFails(local.ref(grantPath).update({sessionBound:true}));
+      await db.ref(grantPath).update({until:now-100,sessionBound:true});
+      await assertSucceeds(local.ref(posePath).once("value"));
+      await db.ref("online/contactGates/pair/blocked").set(true);
+      await assertFails(local.ref(posePath).once("value"));
+      await assertFails(local.ref("questTown/sessions/" + second + "/stamp").once("value"));
+      await db.ref("online/contactGates/pair").remove();
+      await db.ref(liveUntil).set(Date.now()-100);
+      await assertFails(local.ref(liveUntil).set(Date.now()+90000));
+      await assertFails(local.ref(posePath).once("value"));
+      await db.ref(liveUntil).set(Date.now()+90000);
       await assertSucceeds(local.ref("questTown/sessions/" + second + "/presence").get());
       await assertSucceeds(local.ref("questTown/sessions/" + second + "/stamp").get());
       await assertFails(other.ref("questTown/sessions/" + second + "/presence").once("value"));

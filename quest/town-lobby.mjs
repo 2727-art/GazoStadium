@@ -233,7 +233,7 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
     const token=++generation;
     joining=true;status='connecting';paintRoster();
     try {
-      const {connectTownLobby}=await import('./lobby-network.mjs?v=town-channels-v1');
+      const {connectTownLobby}=await import('./lobby-network.mjs?v=town-presence-v2');
       if(token!==generation)return;
       const connection=await connectTownLobby({self:self(),resumeDuelId:stored(handoffKey,true),returning,preferredChannel,
         onChannel:info=>{if(token===generation)showChannel(info);},

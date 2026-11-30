@@ -1,4 +1,4 @@
-import {onDisconnect, onValue, ref, remove, serverTimestamp, set}
+import {onDisconnect, onValue, ref, remove, serverTimestamp, set, update as updateDatabase}
   from "../assets/firebase/firebase-database-W4EXZUO6.js";
 import {httpsCallable} from "../assets/firebase/firebase-functions-TFNFZUKR.js";
 import {database, functions} from "../firebase-services.js?v=app-check-v3-remove-royale-v1-retire-team-v1-ai-text-training-v1-roulette-training-v1-lazy-loading-v1-mobile-loading-v1";
@@ -31,6 +31,7 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
   let rosterBusy=false, refreshAgain=false, refreshTimer, moveTimer, retryTimer, expireTimer, lastWrite=0;
   let requestId="", requestStop=null, currentInvite=null, disconnectJob=null;
   let channel=0, seat=null, seatJob=null, stopChannel=null, notifySeekers=null;
+  let lastRenewal=0,renewing=false;
   const emitPeers=()=>{if(!closed)onPeers([...visitors.values()]);};
   const requireOwner=()=>{
     if(closed || assertHariaiUser().uid!==uid) throw new Error("街への接続が変わりました。");
@@ -60,6 +61,21 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
       if(recover && generation===expected && String(error?.code).toLowerCase().includes('permission'))rejoin();
       throw error;
     }
+  }
+  async function keepAlive() {
+    if(!ready || closed || renewing) return;
+    const at=clock(),expected=generation;
+    if(at-lastRenewal<10000) return;
+    renewing=true;
+    try {
+      requireOwner();
+      const changes={['channelSeats/ch'+channel+'/'+uid+'/'+sid+'/until']:at+serverOffset+90000};
+      if(at-lastWrite>=20000)changes['sessions/'+sid+'/presence/at']=serverTimestamp();
+      await updateDatabase(town(''),changes);
+      if(expected===generation)lastRenewal=at;
+    } catch(error) {
+      if(expected===generation && String(error?.code).toLowerCase().includes('permission'))rejoin();
+    } finally {renewing=false;}
   }
   function update(patch) {
     let changed=false;
@@ -96,7 +112,7 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
     const stop=()=>{stopPresence?.();stopStamp?.();};
     const gone=()=>{
       if(closed || watchers.get(id)!==stop) return;
-      forgetPeer(id);pendingGone(id);scheduleRoster();
+      forgetPeer(id);pendingGone(id);
     };
     watchers.set(id,stop);
     stopPresence=onValue(town("sessions/"+id+"/presence"),snapshot=>{
@@ -207,7 +223,7 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
       if(closed) {await removeClaim(claimed,job,claimJob);return;}
       if(expected!==generation || !connected) return;
       disconnectJob=job;seatJob=claimJob;returning=false;
-      ready=true;await flush(false);
+      lastRenewal=clock();ready=true;await flush(false);
       if(closed || expected!==generation) return;
       onChannel(result);
       stopChannel?.();
@@ -230,9 +246,11 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
     if(connected) {onStatus("connecting");void enter(generation);}
     else {unbindChannel();onStatus("offline");}
   }));
-  const heartbeat=setInterval(()=>{if(ready)void flush().catch(()=>{});},22000);
-  const audit=setInterval(()=>{scheduleRoster();notifySeekers?.();},45000);
-  const resume=()=>{if(!document.hidden && ready){scheduleRoster();notifySeekers?.();}};
+  const heartbeat=setInterval(()=>void keepAlive(),22000);
+  // An open matchmaking list can regain a candidate when a pending offer
+  // times out. Closed lists and the channel roster need no polling.
+  const audit=setInterval(()=>{if(ready)notifySeekers?.();},45000);
+  const resume=()=>{if(!document.hidden && ready){void keepAlive();notifySeekers?.();}};
   document.addEventListener('visibilitychange',resume);
   function close() {
     if(closed) return;
