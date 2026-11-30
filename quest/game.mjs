@@ -1,14 +1,15 @@
 import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest} from './game-core.mjs?v=cavern-ruins-v2';
-import {createBattle,lootText} from './battle.mjs?v=battle-hall-v1';
+import {createBattle,lootText} from './battle.mjs?v=dungeon-sfx-v1';
+import {createDungeonSfx} from './dungeon-sfx.mjs';
 import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=cavern-ruins-v2';
 import {drawStair} from './dungeon-scenery.mjs?v=cavern-ruins-v2';
 import {townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
 import {paintGlyph} from './glyphs.mjs?v=quest-music-v1';
 import {createBgmLibrary} from './bgm-cache.mjs';
 import {createDungeonMusic} from './dungeon-music.mjs';
-import {QUEST_MUSIC_TRACKS} from './quest-music-tracks.mjs';
+import {QUEST_MUSIC_TRACKS} from './quest-music-tracks.mjs?v=battle01-b1c4b858';
 import {createTownLobby} from './town-lobby.mjs?v=cavern-ruins-v2';
-import {createQuestShop} from './quest-shop.mjs?v=hp-peril-v1';
+import {createQuestShop} from './quest-shop.mjs?v=dungeon-sfx-v1';
 import {createDungeonWalk} from './dungeon-walk.mjs?v=cavern-ruins-v2';
 import {displayGear,visualGear} from './forge.mjs?v=shield-hp-v1';
 import {installTownNotices} from './noticeboard.mjs?v=town-presence-v2';
@@ -52,6 +53,8 @@ let legacyShield=saved.armoryVersion===1?saved.legacyShield===true:(saved.shield
 const localIron=uid=>legacyShield && (!uid || !armoryOwner || armoryOwner===uid);
 const record = {forge:saved.forge===true,cave:saved.cave===true};
 let soundOn=saved.sound===true, audio, assets, field;
+const soundButtons=document.querySelectorAll('[data-sfx-toggle]');
+const dungeonSfx=createDungeonSfx({getContext:soundContext,isEnabled:()=>soundOn && !document.hidden});
 let bgmOn=saved.bgm!==false, bgmPlayback='idle';
 const bgmButtons=document.querySelectorAll('[data-bgm-toggle]');
 const bgmLibrary=createBgmLibrary(QUEST_MUSIC_TRACKS);
@@ -65,7 +68,7 @@ let motion=null, leg=0, transitionAt=-1000, nextStep=0, goal=null, lastFrame=0, 
 const held=new Map();
 let navigating=false;
 let queuedDirection=null;
-const battle=createBattle({game,trade:command=>commerce.send(command),open:openDialog});
+const battle=createBattle({game,trade:command=>commerce.send(command),open:openDialog,sfx:dungeonSfx,onSelect:selectDungeonCommand});
 const dungeonWalk=createDungeonWalk(game,{
   showStep(event,before,time){act(event,before,time);finishStep(event,time);},
   flush:()=>commerce.flushWalk(),
@@ -87,9 +90,11 @@ function persist() {
   catch { return false; }
 }
 function updateSound() {
-  $('sound').setAttribute('aria-pressed',String(soundOn));
-  $('sound').title='効果音'+(soundOn?'オン':'オフ');
-  paintGlyph($('sound').querySelector('canvas'),soundOn?'sound':'mute');
+  for(const button of soundButtons) {
+    button.setAttribute('aria-pressed',String(soundOn));
+    button.title='効果音'+(soundOn?'オン':'オフ');
+    paintGlyph(button.querySelector('canvas'),soundOn?'sound':'mute');
+  }
 }
 function updateMusicButtons() {
   const status={loading:'（読み込み中）',blocked:'（画面を操作すると再生します）',error:'（曲を読み込めませんでした）'};
@@ -107,14 +112,23 @@ function syncMusicScene() {
 function unlockMusic(event) {
   if(bgmOn && event.isTrusted && !event.repeat && !event.target.closest?.('[data-bgm-toggle]'))music.unlock();
 }
-function unlockSound() {
-  if(!soundOn) return;
+function soundContext() {
   try {
     const Context=window.AudioContext || window.webkitAudioContext;
-    if(!Context) return;
-    audio ??= new Context();
-    if(audio.state==='suspended') void audio.resume().catch(()=>{});
+    if(Context)audio ??= new Context();
   } catch { /* Text and visuals also convey every interaction. */ }
+  return audio;
+}
+function unlockSound() {
+  if(!soundOn)return;
+  const context=soundContext();
+  if(context?.state==='suspended')void context.resume().catch(()=>{});
+}
+function selectDungeonCommand() {
+  if(!soundOn || document.hidden)return;
+  unlockSound();
+  void dungeonSfx.prepare();
+  dungeonSfx.select();
 }
 function chime(notes) {
   if(!soundOn || audio?.state!=='running') return;
@@ -254,6 +268,7 @@ function renderPlaces() {
       stopWalking();
       if(game.zone==='dungeon' && commerce.locked())return;
       if(walkToLandmark(game,place.id)) {
+        if(!town)selectDungeonCommand();
         goal=town?TOWN_TARGETS[place.id]:game.dungeon[place.id];
         navigating=true;
         message(place.name+'へ向かっている。');
@@ -286,7 +301,8 @@ function act(event,previous,time) {
     motion=null;stopWalking();
     const report=event.type==='encounter'?event.name+'が現れた！':event.messages.join(' ');
     message(report+(event.loot?' '+lootText(event.loot):''),'戦闘');
-    chime(event.outcome==='victory'?[330,440,660]:[330,185]);
+    if(event.outcome==='victory')chime([330,440,660]);
+    else if(!event.attack)chime([330,185]);
   } else if(event.type==='loot') {
     motion=null;goal=null;navigating=false;clearInput();
     message(lootText(event.loot),'宝箱');chime([440,554,659,880]);
@@ -383,6 +399,7 @@ function runStep(direction,time) {
 }
 function enterAt(floor) {
   if(!commerce.send({action:'startRun',floor}))return;
+  selectDungeonCommand();
   if($('entry-dialog').open)$('entry-dialog').close();
   message('装備を確認して洞窟へ向かっている。');
 }
@@ -397,7 +414,9 @@ function immediateAction() {
   const peer=lobby?.nearby();
   if(peer){lobby.approach(peer.id);return;}
   if(game.zone==='town')townAction(interact,performance.now());
-  else if(getInteraction(game))commerce.send({action:'runTurn',command:{type:'interact'}});
+  else if(getInteraction(game)) {
+    if(commerce.send({action:'runTurn',command:{type:'interact'}}))selectDungeonCommand();
+  }
   else message('宝箱や階段のそばで調べられます。');
 }
 function beginWalk(key,direction) {
@@ -446,9 +465,16 @@ for(const button of bgmButtons)button.addEventListener('click',()=>{
 for(const type of ['pointerup','keydown','click'])document.addEventListener(type,unlockMusic,{capture:true});
 battleDialog.addEventListener('close',syncMusicScene);
 updateSound();updateJournal();renderPlaces();updateAction();
-$('sound').addEventListener('click',()=>{soundOn=!soundOn;persist();updateSound();unlockSound();chime([392,523]);});
+for(const button of soundButtons)button.addEventListener('click',()=>{
+  soundOn=!soundOn;
+  if(soundOn)selectDungeonCommand();else dungeonSfx.stop();
+  persist();updateSound();
+});
 $('help').addEventListener('click',()=>openDialog(helpDialog));
-$('bag-button').addEventListener('click',()=>{openDialog($('bag-dialog'));void commerce.refresh();});
+$('bag-button').addEventListener('click',()=>{
+  if(game.zone==='dungeon')selectDungeonCommand();
+  openDialog($('bag-dialog'));void commerce.refresh();
+});
 $('character-button').addEventListener('click',()=>{
   for(const option of characterOptions) {
     paintLocalPortrait(option.querySelector('canvas'),option.dataset.avatar);
@@ -497,6 +523,8 @@ function adoptJourney(view,prior,command) {
   }
   setGearLoadout(game,loadout);
   if(Number.isSafeInteger(view.adventure?.hp))game.hp=view.adventure.hp;
+  if(zone==='dungeon' && !run)dungeonSfx.stop();
+  if(zone==='town' && run)void dungeonSfx.prepare();
   battle.receive(view,event);
   syncMusicScene();
   armoryOwner=view.ownerUid;legacyShield=false;
@@ -581,6 +609,7 @@ window.addEventListener('keydown',e=>{
 window.addEventListener('keyup',e=>held.delete(e.key.length===1?e.key.toLowerCase():e.key));
 window.addEventListener('blur',clearInput);
 window.addEventListener('pagehide',event=>{
+  dungeonSfx.stop();
   music.setVisible(false);
   if(!event.persisted)bgmLibrary.dispose();
   commerce?.flushWalk();
@@ -589,7 +618,7 @@ window.addEventListener('pageshow',()=>music.setVisible(!document.hidden));
 document.addEventListener('visibilitychange',()=>{
   music.setVisible(!document.hidden);
   clearInput();
-  if(document.hidden) {commerce?.flushWalk();cancelAnimationFrame(loopId);loopId=0;}
+  if(document.hidden) {dungeonSfx.stop();commerce?.flushWalk();cancelAnimationFrame(loopId);loopId=0;}
   else if(field && !loopId) loopId=requestAnimationFrame(drawLoop);
 });
 try {
@@ -606,7 +635,7 @@ try {
     equipment:()=>({...equippedAppearance(),fishing:fishingDialog.open}),showPeers:peers=>field.setPeers(peers),
     portrait:(canvas,peer)=>paintPortrait(canvas,assets,peer.shield,peer.avatar,peer.weapon,peer)});
   commerce=createQuestShop({game,legacyInfo:uid=>({legacyIron:localIron(uid),legacyLoadout:!armoryOwner || armoryOwner===uid?{shield:saved.shield==='iron'?'iron':'wood',weapon:saved.weapon==='iron'?'iron':'wood'}:{} }),
-    takeWalk:dungeonWalk.take,onSnapshot:adoptJourney,renderBattle:battle.paint,onProblem:text=>{stopWalking();message(text);}});
+    takeWalk:dungeonWalk.take,onSnapshot:adoptJourney,renderBattle:battle.paint,onBagChoice:selectDungeonCommand,onProblem:text=>{stopWalking();message(text);}});
   renderPlaces();updateAction();
   $('bag-button').disabled=false;
   $('character-button').disabled=false;

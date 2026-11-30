@@ -1,6 +1,19 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {setImmediate:flush}=require('node:timers/promises');
+const {readFile}=require('node:fs/promises');
+const {createHash}=require('node:crypto');
+
+test('the field and battle recordings have distinct content-addressed cache URLs',async()=>{
+  const {QUEST_MUSIC_TRACKS}=await import('../../quest/quest-music-tracks.mjs');
+  assert.notEqual(QUEST_MUSIC_TRACKS.dungeon,QUEST_MUSIC_TRACKS.battle);
+  for(const scene of ['dungeon','battle']){
+    const url=new URL(QUEST_MUSIC_TRACKS[scene]);
+    const content=await readFile(url);
+    const hash=createHash('sha256').update(content).digest('hex');
+    assert.ok(url.pathname.endsWith('/'+hash.slice(0,16)+'.mp3'),scene);
+  }
+});
 
 class AudioElement extends EventTarget {
   url='';

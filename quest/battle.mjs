@@ -1,6 +1,6 @@
 import {canUseQuestItem,maxHp} from './game-core.mjs?v=cavern-ruins-v2';
 import {GEAR_CATALOG,abilityText} from './gear-catalog.mjs?v=shield-hp-v1';
-import {createBattleEffects} from './battle-effects.mjs?v=battle-hall-v1';
+import {createBattleEffects} from './battle-effects.mjs?v=dungeon-sfx-v1';
 
 const $=id=>document.getElementById(id);
 const intentText={
@@ -34,21 +34,24 @@ export function lootText(loot) {
   return '【'+gear.rank+'】'+gear.name+'を入手！'+(abilities.length?'　'+abilities.join(' ／ '):'');
 }
 
-export function createBattle({game,trade,open}) {
+export function createBattle({game,trade,open,sfx,onSelect}) {
   const dialog=$('battle-dialog'), commands=$('battle-actions');
   const buttons=[...commands.querySelectorAll('[data-battle]')];
   const scene=$('battle-scene'),image=$('battle-monster'),effects=createBattleEffects($('battle-effect'));
   let combatant=null,encounterKey=null,targetY=.57;
+  function clearImpact() {
+    effects.clear();sfx.stopAttack();
+  }
   function receive(view,event) {
     const battle=game.battle;
     if(!battle && (!dialog.open || event?.type!=='battle')) {
-      if(dialog.open && (!view.run || combatant && !combatant.finished)){effects.clear();dialog.close();}
+      if(dialog.open && (!view.run || combatant && !combatant.finished)){clearImpact();dialog.close();}
       return;
     }
     if(battle) {
       const key=view.run.id+'/'+view.run.snapshot.encounterSerial;
       const fresh=!dialog.open || key!==encounterKey || combatant?.finished || event?.type==='encounter';
-      if(fresh)effects.clear();
+      if(fresh)clearImpact();
       encounterKey=key;
       combatant={...battle};
       $('battle-name').textContent=battle.name;
@@ -65,8 +68,10 @@ export function createBattle({game,trade,open}) {
       if(!dialog.open)open(dialog);
     }
     if(event?.type!=='battle')return;
-    if(event.attack?.weaponId)effects.play(event.attack.weaponId,event.attack.hits,{targetY});
-    else effects.clear();
+    if(event.attack?.weaponId) {
+      effects.play(event.attack.weaponId,event.attack.hits,{targetY});
+      sfx.attack(event.attack.hits);
+    } else clearImpact();
     const lines=[...(event.messages || [])];
     if(event.loot)lines.push(lootText(event.loot));
     if(!battle && combatant) {
@@ -95,10 +100,10 @@ export function createBattle({game,trade,open}) {
   for(const button of buttons)button.addEventListener('click',()=>{
     if(!game.battle)return;
     const action=button.dataset.battle;
-    trade(action==='herb'?{action:'use',item:'herb'}:{action:'runTurn',command:{type:'battle',action}});
+    if(trade(action==='herb'?{action:'use',item:'herb'}:{action:'runTurn',command:{type:'battle',action}}))onSelect();
   });
   dialog.addEventListener('cancel',event=>{if(game.battle)event.preventDefault();});
-  $('battle-continue').addEventListener('click',()=>dialog.close());
-  dialog.addEventListener('close',()=>{if(!dialog.open){effects.clear();combatant=null;encounterKey=null;}});
+  $('battle-continue').addEventListener('click',()=>{onSelect();dialog.close();});
+  dialog.addEventListener('close',()=>{if(!dialog.open){clearImpact();combatant=null;encounterKey=null;}});
   return {receive,paint};
 }

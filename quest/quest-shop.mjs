@@ -30,7 +30,7 @@ function itemRow(id,mode) {
   return row;
 }
 
-export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBattle,takeWalk}) {
+export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBattle,takeWalk,onBagChoice}) {
   let view=null,busy=false,failed=false,note='',pending=null;
   let activeWalk=null;
   let saleRefreshTimer;
@@ -99,7 +99,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
       if(visible.id==='bag-dialog') {
         $('bag-hint').textContent=game.hp===maxHp(game)?'HPは満タンです。':!view?.run?'街では薬草や回復魚でHPを回復できます。':'';
         fishing.meals(game.zone==='town',disabled || game.hp>=maxHp(game));
-        renderBagGear(view,disabled,send);
+        renderBagGear(view,disabled,chooseBagItem);
       }
     }
     if(hint && view?.balance===0)hint+=' 通常1on1のミッションでPayを受け取れます。';
@@ -228,6 +228,9 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     if(activeWalk || flushWalk())return activeWalk.done;
     return synchronize();
   }
+  function chooseBagItem(command) {
+    if(send(command) && game.zone==='dungeon')onBagChoice();
+  }
   $('inn-rest').addEventListener('click',()=>{
     if(view && !view.run && Number.isSafeInteger(view.prices.inn))
       send({action:'restInn',expectedCost:Math.min(view.prices.inn,view.balance)});
@@ -239,7 +242,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
         if(event.detail>1 || !view)return;
         const command={action:mode,item:id};
         if(mode==='buy')command.expectedCost=view.prices[id];
-        send(command);
+        if(mode==='use')chooseBagItem(command);else send(command);
       });
       list.append(row);
     }

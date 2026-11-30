@@ -16,7 +16,7 @@ const palettes={
 const clamp01=n=>Math.max(0,Math.min(1,n));
 const TAU=Math.PI*2;
 const strikeMs=480;
-const repeatMs=252;
+export const repeatMs=252;
 
 // Fill on pixel centres so tapered blades and small highlights have hard,
 // stepped silhouettes even when their angles don't follow the pixel grid.

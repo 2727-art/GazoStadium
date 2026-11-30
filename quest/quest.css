@@ -281,7 +281,7 @@ dialog .population { top:0; margin:5px 0 9px; font-size:11px; padding:3px 7px; }
 #battle-dialog h2 { font-size:clamp(19px,4.5vw,25px); }
 #battle-turn { color:var(--mint); font-size:12px; white-space:nowrap; }
 .battle-tools { display:flex; align-items:center; gap:8px; flex-shrink:0; }
-#battle-bgm { min-height:32px; padding:0 7px; font-size:12px; }
+.battle-tools .menu-button { min-width:32px; min-height:32px; padding:0 7px; justify-content:center; font-size:12px; }
 .battle-scene { position:relative; width:100%; aspect-ratio:12 / 5; isolation:isolate; overflow:hidden; border:1px solid #52605a; background:#14191f url('./assets/bestiary/ruined-hall.png') center / cover; image-rendering:pixelated; }
 :root[data-hp-peril] .battle-scene { border-color:#b6766d; }
 :root[data-hp-peril] .battle-scene::after {
