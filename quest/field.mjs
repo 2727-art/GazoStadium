@@ -1,5 +1,5 @@
 import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, getFishingWater, normalizeAvatar} from './game-core.mjs?v=adventure-xp-v2';
-import {buildGround, drawWaterGlints} from './terrain.mjs?v=adventure-xp-v2';
+import {buildGround, drawWaterGlints} from './terrain.mjs?v=town-seasons-v1';
 import {makeTownLight} from './town-light.mjs?v=town-time-v1';
 import {receivePeerWalk,samplePeerWalk} from './peer-walk.mjs?v=town-walk-v1';
 import {getStamp} from '../stamps.js';
@@ -13,26 +13,41 @@ const assetGroups = {
   props: ['flowers','lamp','crystal','boulder'],
   gear: ['traveler','weapons','shields','smithy-shields','sword-finishes','shield-finishes','coffer'],
 };
+const seasonalSprites = {
+  spring: ['tree-spring'],
+  summer: [],
+  autumn: ['tree-autumn','tree-autumn-gold'],
+  winter: ['tree-winter','pine-winter','smithy-winter','cottage-winter','item-shop-winter','ranch-gate-winter'],
+};
 // Columns published by relics_source.py. Every column contains three strides.
 const relicBlades=['bronze-edge','hunting-saber','crystal-rapier','crescent-saber','ember-brand','frost-fang','star-ring','dawn-brand','marlin-sword'];
 const relicShields=['oak-round','rim-buckler','silver-wing','ore-kite','drake-scale','mirror-ice','astral-crown','sun-disc','pearl-shield'];
 
-export async function loadImages() {
+async function loadSprite(images,directory,name) {
+  const version=name==='weapons' || name==='shields'?'?v=fishing-v1':'';
+  const url=new URL('./assets/'+directory+'/'+name+'.png'+version,import.meta.url);
+  const img = new Image();
+  img.src=url;
+  try {await img.decode();}
+  catch {
+    await new Promise(resolve=>setTimeout(resolve,250));
+    img.src=url;await img.decode();
+  }
+  images[name]=img;
+}
+
+export function loadTownSeasonImages(images,season) {
+  const missing=seasonalSprites[season].filter(name=>!images[name]);
+  return Promise.all(missing.map(name=>loadSprite(images,'town',name)));
+}
+
+export async function loadImages(season='summer') {
   const images = {};
   const sprites=Object.entries(assetGroups).flatMap(([directory,names])=>names.map(name=>({directory,name})));
-  async function load({directory,name}) {
-    const version=name==='weapons' || name==='shields'?'?v=fishing-v1':'';
-    const url=new URL('./assets/'+directory+'/'+name+'.png'+version,import.meta.url);
-    const img = new Image();
-    img.src=url;
-    try {await img.decode();}
-    catch {
-      await new Promise(resolve=>setTimeout(resolve,250));
-      img.src=url;await img.decode();
-    }
-    images[name]=img;
+  for(let i=0;i<sprites.length;i+=4) {
+    await Promise.all(sprites.slice(i,i+4).map(({directory,name})=>loadSprite(images,directory,name)));
   }
-  for(let i=0;i<sprites.length;i+=4)await Promise.all(sprites.slice(i,i+4).map(load));
+  await loadTownSeasonImages(images,season);
   return images;
 }
 
@@ -104,9 +119,14 @@ function shadow(c, x, y, w, h, color) {
 }
 
 // Keep every sprite anchored at its feet so characters can walk behind tall scenery.
-function scenery(c, images, item) {
+function scenery(c, images, item, season) {
   const {kind, x, y, scale=1, flip=false} = item;
-  const sprite = images[kind];
+  if(kind==='flowers' && season==='winter')return;
+  let name=kind;
+  if(season==='winter')name=kind+'-winter';
+  else if(kind==='tree' && season==='spring')name='tree-spring';
+  else if(kind==='tree' && season==='autumn')name=item.gold?'tree-autumn-gold':'tree-autumn';
+  const sprite = images[name] || images[kind];
   const w = Math.round(sprite.width*scale), h = Math.round(sprite.height*scale);
   shadow(c,x+3,y-3,Math.round(w*.83),Math.max(4,Math.round(h*.13)), '#293a373b');
   c.save();
@@ -122,10 +142,10 @@ function makeTownScenery() {
       const sizes = {smithy:1.26, cottage:1.1, 'item-shop':1.12, gate:1.2, fountain:1.14, noticeboard:1, 'ranch-gate':1};
       return {...obj, x:obj.x*TILE, y:obj.y*TILE, scale:sizes[obj.kind]};
     }
-    return {...obj, kind:i%4===1 || i%7===0 ? 'pine':'tree', x:obj.x*TILE, y:obj.y*TILE, scale:.98+((i*7)%9)*.055, flip:i%2===1};
+    return {...obj, kind:i%4===1 || i%7===0 ? 'pine':'tree', x:obj.x*TILE, y:obj.y*TILE, scale:.98+((i*7)%9)*.055, flip:i%2===1, gold:i%5<2};
   });
   // A distant row fills the forest beyond the walkable northern edge.
-  for(let i=0;i<26;i++) objects.push({kind:i%3?'pine':'tree',x:i*32-8,y:18+(i*7)%19,scale:1.34,flip:i%2===0});
+  for(let i=0;i<26;i++) objects.push({kind:i%3?'pine':'tree',x:i*32-8,y:18+(i*7)%19,scale:1.34,flip:i%2===0,gold:i%2===1});
   const props = [
     ['flowers',8.2,3.95,.82],['flowers',18.85,4.85,.9],['flowers',16.12,4.97,.78],
     ['flowers',11.02,8.55,.55],['flowers',11.95,8.52,.55],['cart',7.48,6.72,.98],
@@ -192,6 +212,21 @@ function townEffects(c,time) {
     const x=368+[-14,9,15][i], y=244+[0,3,-2][i];
     if((i+beat)%3===0) {c.fillStyle='#d8eee0';c.fillRect(x,y,3,1);c.fillRect(x+1,y-1,1,3);}
   }
+}
+
+function fallingLeaf(c,tree,season,time) {
+  // A few trees shed at different times. Keep the drift in world coordinates
+  // and draw at the tree's depth so nearby buildings and players overlap it.
+  const seed=Math.round(tree.x*13+tree.y*17);
+  const phase=((time+seed*53)%(8700+seed%3200))/3200;
+  if(phase>=1)return;
+  const wave=Math.sin(phase*9+seed);
+  const x=Math.round(tree.x+8*tree.scale+phase*13+wave*5);
+  const y=Math.round(tree.y-(1-phase)*32*tree.scale-3);
+  c.fillStyle=season==='spring'?'#b78189':'#9e5938';
+  c.fillRect(x,y,3,1);
+  c.fillStyle=season==='spring'?'#ffe2dc':tree.gold?'#e9af53':'#d77e49';
+  c.fillRect(x+(wave>0?1:0),y-1,2,1);
 }
 
 export function makeField(canvas, images) {
@@ -302,9 +337,10 @@ export function makeField(canvas, images) {
     hitAreas=hitAreas.filter(area=>live.has(area.id));
   }
   function draw(game, view, time) {
-    const key=game.zone+'/'+game.floor+'/'+game.seed+'/'+(game.dungeon?.revision || 0);
+    const season=game.zone==='town' ? view.townSeason || 'summer' : '';
+    const key=game.zone+'/'+game.floor+'/'+game.seed+'/'+(game.dungeon?.revision || 0)+'/'+season;
     currentZone=game.zone;
-    if(key!==groundKey) {ground=buildGround(game,images);groundKey=key;}
+    if(key!==groundKey) {ground=buildGround(game,images,season);groundKey=key;}
     const period=game.zone==='town' && view.townPeriod;
     const hasLight=period==='morning' || period==='night';
     if(hasLight && !townLights.has(period))townLights.set(period,makeTownLight(period,mapWidth,mapHeight,town));
@@ -385,7 +421,11 @@ export function makeField(canvas, images) {
         hitAreas.push({id:peer.id,left:Math.min(px-16,left),right:Math.max(px+16,left+width),top:py-58,bottom:py});
         continue;
       }
-      if(item.kind!=='hero') {scenery(c,images,item);continue;}
+      if(item.kind!=='hero') {
+        scenery(c,images,item,season);
+        if(!reduceMotion && item.kind==='tree' && (season==='spring' || season==='autumn'))fallingLeaf(c,item,season,time);
+        continue;
+      }
       shadow(c,x,y-2,27,8,game.zone==='town'?'#3c493c78':'#111928a8');
       const row=actorRow[game.player.facing];
       const equipped=game.gearLoadout;

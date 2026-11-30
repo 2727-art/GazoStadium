@@ -19,6 +19,21 @@ test("town lighting changes at 05:00, 10:00 and 18:00 Japan time and stays night
   }
 });
 
+test("town seasons change at midnight in Japan on the first of March, June, September and December", async () => {
+  const {townSeasonAt}=await import("../../quest/town-time.mjs");
+  for(const [instant,before,after] of [
+    ["2028-03-01T00:00:00+09:00","winter","spring"],
+    ["2028-06-01T00:00:00+09:00","spring","summer"],
+    ["2028-09-01T00:00:00+09:00","summer","autumn"],
+    ["2028-12-01T00:00:00+09:00","autumn","winter"],
+    ["2029-01-01T00:00:00+09:00","winter","winter"],
+  ]) {
+    const midnight=Date.parse(instant);
+    assert.equal(townSeasonAt(midnight-1),before,instant);
+    assert.equal(townSeasonAt(midnight),after,instant);
+  }
+});
+
 function arrive(q, game, landmark) {
   // These cases isolate terrain and items. Encounter cadence has its own suite.
   game.stepsToEncounter=1000;

@@ -1,7 +1,7 @@
 import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark} from './game-core.mjs?v=adventure-xp-v2';
 import {createBattle,lootText} from './battle.mjs?v=adventure-xp-v2';
-import {loadImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=town-walk-v1';
-import {townPeriodAt} from './town-time.mjs?v=town-time-v1';
+import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=town-seasons-v1';
+import {townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
 import {paintGlyph} from './glyphs.mjs?v=town-lobby-v1';
 import {createTownLobby} from './town-lobby.mjs?v=town-solo-v1';
 import {createQuestShop} from './quest-shop.mjs?v=adventure-xp-v2';
@@ -13,7 +13,9 @@ const $ = id => document.getElementById(id);
 const canvas = $('field');
 const periodLabel = $('town-period');
 const periodNames = {morning:'朝',day:'昼',night:'夜'};
+const seasonNames = {spring:'春',summer:'夏',autumn:'秋',winter:'冬'};
 let displayedTownPeriod = null;
+let displayedTownSeason = 'summer', lastTownMinute = null, loadingSeason = false;
 const forgeDialog = $('forge-dialog');
 const innDialog = $('inn-dialog');
 const helpDialog = $('help-dialog');
@@ -157,15 +159,30 @@ function updateAction() {
   const touchLabel=peer?'話す':action?.id==='fishing'?'釣る':action?.id==='chest'?'開ける':action?.id==='vein'?'砕く':'調べる';
   if($('touch-action').textContent!==touchLabel)$('touch-action').textContent=touchLabel;
 }
+function paintTownPeriod() {
+  periodLabel.hidden=displayedTownPeriod===null;
+  periodLabel.textContent=displayedTownPeriod ? seasonNames[displayedTownSeason]+'・'+periodNames[displayedTownPeriod] : '';
+}
 function syncTownPeriod() {
-  const period = game.zone==='town' ? townPeriodAt() : null;
-  if (period!==displayedTownPeriod) {
-    displayedTownPeriod=period;
-    periodLabel.hidden=period===null;
-    periodLabel.textContent=periodNames[period] || '';
-    $('river-scene').dataset.period=period || '';
+  const now=Date.now();
+  const minute=game.zone==='town' ? Math.floor(now/60000) : -1;
+  if(minute===lastTownMinute)return displayedTownPeriod;
+  lastTownMinute=minute;
+  displayedTownPeriod=game.zone==='town' ? townPeriodAt(now) : null;
+  $('river-scene').dataset.period=displayedTownPeriod || '';
+  paintTownPeriod();
+  if(displayedTownPeriod && assets) {
+    const season=townSeasonAt(now);
+    if(season!==displayedTownSeason && !loadingSeason) {
+      // Switch ground, trees and HUD together after the seasonal sprites decode.
+      // A failed download leaves the previous scenery in place until the next check.
+      loadingSeason=true;
+      void loadTownSeasonImages(assets,season).then(()=>{
+        if(townSeasonAt()===season){displayedTownSeason=season;paintTownPeriod();}
+      }).catch(()=>{}).finally(()=>{loadingSeason=false;});
+    }
   }
-  return period;
+  return displayedTownPeriod;
 }
 function renderPlaces() {
   const town=game.zone==='town';
@@ -374,7 +391,7 @@ function drawLoop(time) {
   }
   const p=motion?Math.min(1,(time-motion.start)/duration):1;
   const view={
-    townPeriod:syncTownPeriod(),
+    townPeriod:syncTownPeriod(),townSeason:displayedTownSeason,
     fishing:fishingDialog.open,
     x:motion?motion.x+(game.player.x-motion.x)*p:game.player.x,
     y:motion?motion.y+(game.player.y-motion.y)*p:game.player.y,
@@ -527,6 +544,12 @@ document.addEventListener('visibilitychange',()=>{
 });
 try {
   assets=await loadImages();
+  const arrivalSeason=townSeasonAt();
+  try {
+    await loadTownSeasonImages(assets,arrivalSeason);
+    displayedTownSeason=arrivalSeason;
+    paintTownPeriod();
+  } catch { /* The base town is playable while a seasonal download retries. */ }
   field=makeField(canvas,assets);updateJournal();
   lobby=createTownLobby({game,message,openDialog,stopWalking,onChange:updateAction,
     showStamp:field.showStamp,clearStamps:field.clearStamps,
@@ -542,7 +565,7 @@ try {
   else if(record.forge) message('北東の道具屋で旅支度ができる。洞窟の入口は東だ。');
   void commerce.refresh().finally(()=>{lobby.syncZone();void notices.connectCounts();});
   new ResizeObserver(()=>field.resize()).observe(canvas);
-  field.draw(game,{...game.player,townPeriod:syncTownPeriod(),frame:0,goal:null,flash:0},performance.now());
+  field.draw(game,{...game.player,townPeriod:syncTownPeriod(),townSeason:displayedTownSeason,frame:0,goal:null,flash:0},performance.now());
   $('loading').hidden=true;
   if(!document.hidden) loopId=requestAnimationFrame(drawLoop);
 } catch(error) {
