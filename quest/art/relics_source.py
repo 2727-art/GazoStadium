@@ -1,12 +1,14 @@
 """Model the dungeon armory, treasure chest and pixel sprites in Blender.
 
 Run: blender --background --factory-startup --python relics_source.py
+Add "-- --doll-relics" to export only the Mirage Labyrinth display and its two items.
 The walking rig and camera proportions come from actors.blend. The output
 layers use the same 36×40 poses as the original travelers.
 """
 import math
 from pathlib import Path
 import struct
+import sys
 import tempfile
 import zlib
 
@@ -20,6 +22,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 colors = {}
+doll_only = "--doll-relics" in sys.argv
 
 
 def material(hexcolor):
@@ -374,7 +377,8 @@ for screen in bpy.data.screens:
         if area.type=="VIEW_3D":
             area.spaces.active.region_3d.view_perspective="CAMERA"
             area.spaces.active.shading.color_type="MATERIAL"
-bpy.ops.wm.save_as_mainfile(filepath=str(HERE/"relics.blend"),compress=True)
+if not doll_only:
+    bpy.ops.wm.save_as_mainfile(filepath=str(HERE/"relics.blend"),compress=True)
 
 
 def field_rigs():
@@ -432,33 +436,38 @@ def instance(group,x):
     return copy
 
 
-def print_travelers(raw):
+def print_travelers(raw, hand_blades, hand_shields, traveler=True):
     rigs=field_rigs()
+    gear=hand_blades+hand_shields
     body=np.zeros((320,108,4),dtype=np.uint8)
     overlays=np.zeros((320,len(gear)*108,4),dtype=np.uint8)
-    pitch=36*1.65/40
+    # Keep long crossguards and points in one layer even when a stride would
+    # project a pixel past the 36px cell into the adjacent equipment render.
+    cell_pitch=36 if traveler else 52
+    pitch=cell_pitch*1.65/40
     for who,parts in enumerate(rigs):
         rig,torso,arms,legs,group,meshes=parts
-        solo=instance(group,0)
-        aim((0,0,.7),1.65,36,40,16)
-        for row,direction in enumerate((0,-90,90,180),who*4):
-            for col,stride in enumerate((0,-1,1)):
-                pose(parts,direction,stride)
-                body[row*40:(row+1)*40,col*36:(col+1)*36]=render(raw)
-        bpy.data.objects.remove(solo,do_unlink=True)
+        if traveler:
+            solo=instance(group,0)
+            aim((0,0,.7),1.65,36,40,16)
+            for row,direction in enumerate((0,-90,90,180),who*4):
+                for col,stride in enumerate((0,-1,1)):
+                    pose(parts,direction,stride)
+                    body[row*40:(row+1)*40,col*36:(col+1)*36]=render(raw)
+            bpy.data.objects.remove(solo,do_unlink=True)
         for obj in meshes:
             for slot in obj.material_slots:
                 slot.link="OBJECT"
                 slot.material=material("00ff00")
         masks=[instance(group,i*pitch) for i in range(len(gear))]
-        aim(((len(gear)-1)*pitch/2,0,.7),len(gear)*pitch,len(gear)*36,40,16)
+        aim(((len(gear)-1)*pitch/2,0,.7),len(gear)*pitch,len(gear)*cell_pitch,40,16)
         for obj in gear:
             visible(obj,True)
         for row,direction in enumerate((0,-90,90,180),who*4):
             for col,stride in enumerate((0,-1,1)):
                 pose(parts,direction,stride)
                 for i,obj in enumerate(gear):
-                    blade=i<len(swords)
+                    blade=i<len(hand_blades)
                     arm=arms[0] if blade else arms[1]
                     grip=Matrix.Translation((-.015,-.117,-.230) if blade else (.046,-.158,-.146))
                     angle=Euler(tuple(math.radians(a) for a in (30,-22,4))) if blade else Euler((0,-.10,.28))
@@ -467,37 +476,148 @@ def print_travelers(raw):
                 strip=render(raw,True)
                 for i in range(len(gear)):
                     left=i*108+col*36
-                    overlays[row*40:(row+1)*40,left:left+36]=strip[:,i*36:(i+1)*36]
+                    start=i*cell_pitch+(cell_pitch-36)//2
+                    overlays[row*40:(row+1)*40,left:left+36]=strip[:,start:start+36]
         for copy in masks:
             bpy.data.objects.remove(copy,do_unlink=True)
         for obj in gear:
             visible(obj,False)
-    png(OUT/"traveler.png",body)
-    png(OUT/"weapons.png",overlays[:,:len(swords)*108])
-    png(OUT/"shields.png",overlays[:,len(swords)*108:])
+    return body,overlays
+
+
+def doll_models():
+    # The Depth 10 raid's throne has golden spires, an amethyst crown, ivory masks,
+    # pink enamel hearts and pale ribbons. Build their silhouettes in real relief.
+    blade=sword("doll-liberator-sword","DOLL LIBERATION · Crown spire",
+        [(.14,-.055,0,.055),(.28,-.075,-.025,.075),(.37,-.118,-.025,.118),
+         (.48,-.078,-.025,.078),(.72,-.074,-.021,.074),(.94,-.003,0,.003)],
+        ("e5b869","fff4e7"),"542d59","e6a94d","c35fd7")
+    plate(blade,"Violet cathedral fuller",[(-.046,.32),(-.032,.51),(-.014,.77),(0,.865),
+          (.021,.56),(.073,.373),(.034,.29)],"542957",-.054,.018)
+    for side in (-1,1):
+        plate(blade,"Gilded throne prong",[(side*x,z) for x,z in [
+            (.024,.131),(.125,.13),(.203,.181),(.238,.296),(.206,.28),
+            (.195,.23),(.134,.20),(.105,.24),(.091,.178)]],"f0bd67",-.073,.07)
+    gem(blade,"Crown amethyst",0,.203,.075,.118,"9a36ae","fbb3ff",-.092)
+    plate(blade,"Blush silk streamer",[(.11,.15),(.18,.13),(.214,.013),(.279,-.11),
+          (.216,-.081),(.209,-.132),(.16,-.035)],"f9c1d8",-.026,.019)
+
+    outline=[(-.14,-.225),(-.235,-.156),(-.221,.047),(-.253,.147),(-.235,.269),
+             (-.168,.218),(-.086,.268),(0,.345),(.086,.268),(.168,.218),(.235,.269),
+             (.253,.147),(.221,.047),(.235,-.156),(.14,-.225),(0,-.326)]
+    guard=shield("doll-liberator-shield","DOLL LIBERATION · Porcelain throne",outline,
+                 "eac075","462c56","80557c")
+    ring(guard,"The throne's aureole",0,.055,.169,.195,.020,"d3a264",-.075)
+    for side in (-1,1):
+        plate(guard,"Swept temple hair",[(side*x,z) for x,z in [
+            (.055,.125),(.12,.156),(.161,.097),(.165,-.047),(.203,-.122),
+            (.143,-.127),(.103,-.066)]],"eab9d7",-.091,.02)
+    mask=[(-.119,.086),(-.083,.136),(.035,.153),(.118,.11),(.122,.019),
+          (.088,-.055),(.024,-.101),(0,-.116),(-.070,-.074),(-.114,-.001)]
+    plate(guard,"Ivory doll mask",mask,"fff1df",-.115,.039)
+    for side in (-1,1):
+        plate(guard,"Painted eyelid",[(side*x,z) for x,z in [
+            (.012,.042),(.051,.025),(.103,.060),(.077,.014),(.047,.003),(.018,.015)]],
+            "54344c",-.122,.012)
+    plate(guard,"Puppet lips",[(-.027,-.048),(0,-.047),(.026,-.045),(0,-.065)],
+          "bb7590",-.123,.01)
+    heart=[(-.09,.03),(-.067,.076),(-.032,.083),(0,.056),(.032,.083),(.067,.076),
+           (.09,.03),(.079,-.005),(0,-.09),(-.079,-.005)]
+    for scale,y,color in ((1,-.086,"eec276"),(.75,-.101,"d73886")):
+        plate(guard,"Enamel heart",[(x*scale,z*scale-.175) for x,z in heart],color,y,.019)
+    gem(guard,"Crown amethyst",0,.226,.051,.076,"903396","f1a6ff",-.095)
+    return blade,guard
+
+
+def stone_socket():
+    base=item("doll-relic-socket","Display · Split slate socket")
+    outline=[(-.37,-.115),(-.22,-.23),(.062,-.238),(.30,-.15),(.377,.087),
+             (.206,.178),(-.11,.203),(-.327,.126)]
+    count=len(outline)
+    verts=[(x*s,y*s,z) for s,z in ((.91,.006),(1,.061),(.86,.14)) for x,y in outline]
+    faces=[tuple(range(2*count,3*count))]
+    for ring_index in range(2):
+        for i in range(count):
+            a=ring_index*count+i
+            b=ring_index*count+(i+1)%count
+            faces.append((a,b,b+count,a+count))
+    rock=mesh(base,"Beveled weathered slate",verts,faces,"9b9585")
+    for color in ("79757b","b6ad95","898786"):
+        rock.data.materials.append(material(color))
+    for face in list(rock.data.polygons)[1:]:
+        face.material_index=1+(face.index%3)
+    for i, points in enumerate((
+        [(0,-.01),(.045,-.083),(-.006,-.100),(.063,-.199),(.026,-.205),(-.047,-.101),(.001,-.078),(-.047,.00)],
+        [(-.045,-.01),(-.112,.011),(-.149,.062),(-.277,.104),(-.162,.046),(-.124,-.013)],
+        [(.029,-.027),(.104,.003),(.148,-.027),(.238,-.011),(.151,-.047),(.101,-.020)])):
+        mesh(base,"Socket fissure "+str(i),[(x,y,.143) for x,y in points],[tuple(range(len(points)))],"4a4650")
+    return base
+
+
+def export_doll_relics(raw):
+    blade,guard=doll_models()
+    base=stone_socket()
+    # Keep a small editable Blender scene containing just this exhibit.
+    for original in [*gear,chest]:
+        bpy.data.collections.remove(original.users_collection[0])
+    scene.name="DOLL LIBERATION"
+    blade.location=(-.48,0,.43)
+    guard.location=(.49,0,.51)
+    scene["source"]="Mirage Labyrinth · Depth 10 Final Raid / Ultimate Form"
+    scene["Contents"]="The Crown spire sword, the Porcelain throne shield and the split stone that holds them."
+    aim((0,0,.65),1.90,220,200,9)
+    bpy.data.orphans_purge(do_recursive=True)
+    bpy.ops.wm.save_as_mainfile(filepath=str(HERE/"doll-relics.blend"),compress=True)
+
+    for obj in (blade,guard,base): visible(obj,False)
+    for obj in (blade,guard):
+        is_blade=obj==blade
+        visible(obj,True)
+        obj.location=(0,0,0)
+        obj.rotation_euler=Euler(tuple(math.radians(a) for a in (1,30 if is_blade else -5,-8)))
+        bpy.context.view_layer.update()
+        aim(obj.matrix_world@Vector((0,0,.42 if is_blade else .010)),1.25 if is_blade else .77,40,40,9)
+        png(OUT/(obj.name+".png"),render(raw))
+        # Blade points downward, shield sinks slightly into the cleft.
+        obj.rotation_euler=Euler(tuple(math.radians(a) for a in ((0,167,4) if is_blade else (-4,-8,-8))))
+        obj.location=(-.19,0,.96) if is_blade else (0,0,.34)
+        visible(base,True)
+        aim((0,0,.57 if is_blade else .47),1.33 if is_blade else 1.11,40,48,18,6)
+        png(OUT.parent/"town"/(obj.name+"-ground.png"),render(raw))
+        visible(base,False)
+        visible(obj,False)
+    _,layers=print_travelers(raw,[blade],[guard],traveler=False)
+    png(OUT/(blade.name+"-walk.png"),layers[:,:108])
+    png(OUT/(guard.name+"-walk.png"),layers[:,108:])
 
 
 with tempfile.TemporaryDirectory(prefix=".relic-render-",dir=HERE) as scratch:
     raw=Path(scratch)/"raw.png"
     for root in [*gear,chest]:
         visible(root,False)
-    for root in gear:
-        visible(root,True)
-        blade=root in swords
-        root.location=(0,0,0)
-        root.rotation_euler=Euler((math.radians(2),math.radians(31 if blade else -4),math.radians(-9)))
-        bpy.context.view_layer.update()
-        aim(root.matrix_world @ Vector((0,0,.38 if blade else .006)),1.18 if blade else .78,40,40,9)
-        png(OUT/(root.name+".png"),render(raw))
-        visible(root,False)
-    visible(chest,True)
-    chest.location=(0,0,0)
-    aim((0,0,.31),1.10,40,40,24,22)
-    png(OUT/"chest.png",render(raw))
-    aim((0,0,.39),1.12,32,32,24,22)
-    closed=render(raw)
-    hinge.rotation_euler.x=math.radians(-83)
-    opened=render(raw)
-    png(OUT/"coffer.png",np.concatenate([closed,opened],axis=1))
-    visible(chest,False)
-    print_travelers(raw)
+    if doll_only:
+        export_doll_relics(raw)
+    else:
+        for root in gear:
+            visible(root,True)
+            blade=root in swords
+            root.location=(0,0,0)
+            root.rotation_euler=Euler((math.radians(2),math.radians(31 if blade else -4),math.radians(-9)))
+            bpy.context.view_layer.update()
+            aim(root.matrix_world @ Vector((0,0,.38 if blade else .006)),1.18 if blade else .78,40,40,9)
+            png(OUT/(root.name+".png"),render(raw))
+            visible(root,False)
+        visible(chest,True)
+        chest.location=(0,0,0)
+        aim((0,0,.31),1.10,40,40,24,22)
+        png(OUT/"chest.png",render(raw))
+        aim((0,0,.39),1.12,32,32,24,22)
+        closed=render(raw)
+        hinge.rotation_euler.x=math.radians(-83)
+        opened=render(raw)
+        png(OUT/"coffer.png",np.concatenate([closed,opened],axis=1))
+        visible(chest,False)
+        body,layers=print_travelers(raw,swords,shields)
+        png(OUT/"traveler.png",body)
+        png(OUT/"weapons.png",layers[:,:len(swords)*108])
+        png(OUT/"shields.png",layers[:,len(swords)*108:])

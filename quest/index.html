@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#131b28">
   <title>貼り合いクエスト｜貼り合いスタジアム</title>
-  <link rel="stylesheet" href="./quest.css?v=guild-v1">
+  <link rel="stylesheet" href="./quest.css?v=doll-relic-v1">
 </head>
 <body>
   <div class="shell">
@@ -82,7 +82,7 @@
         <section class="panel waypoints">
           <h2><canvas data-glyph="sign" aria-hidden="true"></canvas><span id="waypoint-title">街の案内板</span></h2>
           <div id="destinations"></div>
-          <p id="expedition-risk" class="quest-rule">洞窟で倒れると、予備や強化品を含むすべての剣と盾を失います。</p>
+          <p id="expedition-risk" class="quest-rule">洞窟で倒れると通常の携行装備を失います。解放の遺物と倉庫の装備は残ります。</p>
         </section>
         <section class="panel progress">
           <h2><canvas data-glyph="book" aria-hidden="true"></canvas>冒険の記録 <small id="count">0 / 2</small></h2>
@@ -248,6 +248,16 @@
     </details>
     <p data-trade-status role="status" class="trade-status"></p><button type="button" data-trade-retry class="trade-retry" hidden>再確認する</button>
   </dialog>
+  <dialog id="relic-dialog" aria-labelledby="relic-title">
+    <div class="dialog-head"><div><span class="small-label">橋の南西・川辺</span><h2 id="relic-title">解放の遺物</h2></div><button type="button" class="close" aria-label="遺物の画面を閉じる">×</button></div>
+    <p id="relic-seal" role="status"></p>
+    <div class="relic-pair">
+      <article data-relic-item="sword"><img src="./assets/gear/doll-liberator-sword.png" loading="lazy" width="80" height="80" alt=""><h3>ドールヲ解放セシ剣</h3><p data-relic-effect></p><button type="button" class="item-button" disabled>剣を引き抜く</button></article>
+      <article data-relic-item="shield"><img src="./assets/gear/doll-liberator-shield.png" loading="lazy" width="80" height="80" alt=""><h3>ドールヲ解放セシ盾</h3><p data-relic-effect></p><button type="button" class="item-button" disabled>盾を引き抜く</button></article>
+    </div>
+    <p class="quest-rule">遺物は倒れても手元に残ります。各1点限りで、鍛冶屋での強化・売却はできません。</p>
+    <p data-trade-status role="status" class="trade-status"></p><button type="button" data-trade-retry class="trade-retry" hidden>再確認する</button>
+  </dialog>
   <dialog id="guild-dialog" aria-labelledby="guild-title">
     <div class="dialog-head"><div><span class="small-label">こもれびの街</span><h2 id="guild-title">冒険者ギルド</h2></div><button type="button" class="close" aria-label="ギルドを閉じる">×</button></div>
     <div class="shop-wallet"><span>AnjuPay残高</span><strong data-shop-balance>—</strong></div>
@@ -316,7 +326,7 @@
       <dt>川辺で釣る</dt><dd>街の川岸で水面に向かって歩くと、釣りを選べます。どの岸でも魚の種類や釣れる確率は同じです。最初の餌は3個。浮きが沈んだら、魚が走る方向と逆のボタンか矢印キーを一度だけ押します。早合わせや時間切れでは餌を失います。道具屋で餌を買い、魚を売れます。釣りレベルが上がると、大物や釣り限定の剣・盾に出会えます。累計54,000匹で最高Lv.99になります。</dd>
       <dt>街の掲示板</dt><dd>広場の掲示板を調べると、大物釣りとダンジョン到達階の上位10人が分かります。通常1on1の申し込みは街にいる人同士でできます。</dd>
       <dt>冒険者ギルド</dt><dd>掲示板の北にあるギルドで、その日の釣りと探索の依頼を確認し、達成報酬を受け取れます。依頼は日本時間0時に更新されます。装備倉庫は最初に2点を保管でき、AnjuPayで1枠ずつ増やせます。</dd>
-      <dt>全ロストと再出発</dt><dd>死亡すると持ち歩いていた装備とその強化値を失います。倉庫に預けた装備、AnjuPay、道具は残ります。倉庫から剣と盾を引き出して装備するか、鍛冶屋で木装備一式を10 Payで買い直せます。残高が0 Payなら、鍛冶屋を3工程手伝うと一式がもらえます。中断した探索は次に開くと再開します。</dd>
+      <dt>全ロストと再出発</dt><dd>死亡すると通常の携行装備とその強化値を失います。川辺で引き抜いた遺物、倉庫に預けた装備、AnjuPay、道具は残ります。手元や倉庫の剣と盾で再出発できます。鍛冶屋での木装備一式の買い直しは10 Payです。残高が0 Payなら、鍛冶屋を3工程手伝うと一式がもらえます。中断した探索は次に開くと再開します。</dd>
       <dt>音楽・効果音</dt><dd>BGMをオンにすると、街・洞窟・戦闘の曲がそれぞれループします。曲は初回利用時にこのブラウザに保存します。スピーカーボタンで効果音をオンにすると、魚を釣り上げたときや、洞窟でコマンドを選んだとき、剣が命中したときに音が鳴ります。</dd>
       <dt>モンスターと戦う</dt><dd>洞窟を歩くと魔物に遭遇します。相手の構えを見て、剣で攻撃・防御・薬草・逃げるから選んでください。深い階の魔物ほど勝利時の経験値が多く、冒険者レベルに比べて浅い階では少なくなります。冒険者はLv.99まで成長し、死亡しても経験値とレベルは残ります。</dd>
       <dt>剣の連撃とダメージ吸収</dt><dd>SSR・LRの剣には、攻撃で削った敵HPの一部を回復する「ダメージ吸収」が付きます。連撃が2枠あると、両方の発動で最大3回攻撃。それぞれの一撃に会心判定があります。吸収が2枠なら、両方の割合を足して全ヒット分をまとめて回復します。</dd>
@@ -325,6 +335,6 @@
     </dl>
   </dialog>
   <noscript>遊ぶにはJavaScriptを有効にしてください。</noscript>
-  <script type="module" src="./game.mjs?v=guild-v1"></script>
+  <script type="module" src="./game.mjs?v=doll-relic-v1"></script>
 </body>
 </html>

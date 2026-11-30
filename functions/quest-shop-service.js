@@ -8,6 +8,7 @@ const {FISHING_ACTIONS,initialFishing,initializeFishingJournal,recordJournalFish
 const {stageQuestRecords,updateQuestZone}=require("./quest-civic");
 const {DAILY_ACTIONS,recordDailyActivity,dailyView}=require("./quest-guild-daily");
 const {STORAGE_ACTIONS,storageView}=require("./quest-guild-storage");
+const {DOLLMASTER_ACHIEVEMENT_ID}=require("./achievement-code");
 const ARMORY_CUTOVER = Date.parse("2026-11-29T12:40:00Z");
 const JOURNAL_PAGE_SIZE = 400;
 
@@ -86,7 +87,8 @@ function createQuestShopService({
     const receivedAt=Date.now();
     const engine=await getRules();
     const order=engine.parse(data);
-    if (data.expectedUid !== undefined && data.expectedUid !== uid) {
+    const relicRequest=order.action==="relics" || order.action==="pullRelic";
+    if ((relicRequest || data.expectedUid !== undefined) && data.expectedUid !== uid) {
       throw new HttpsError("failed-precondition", "アカウントが切り替わりました。お店を開き直してください。");
     }
     const walletDoc=walletRef(uid);
@@ -94,7 +96,7 @@ function createQuestShopService({
     const stateRequest=order.action==="state", journalRequest=order.action==="fishJournal", turn=order.action==="runTurn";
     const guildRequest=order.action==="guild";
     const guildResponse=guildRequest || DAILY_ACTIONS.has(order.action) || STORAGE_ACTIONS.has(order.action);
-    const readOnly=stateRequest || journalRequest || guildRequest;
+    const readOnly=stateRequest || journalRequest || guildRequest || order.action==="relics";
     const receipt=readOnly || turn ? null : questDoc.collection("operations").doc(data.requestId);
     const signature=fingerprint(order);
     const seed=order.action==="startRun"?randomBytes(4).readUInt32LE():0;
@@ -102,11 +104,15 @@ function createQuestShopService({
     let authCreatedAt;
 
     async function transact(tx) {
-      const [walletSnapshot,questSnapshot,receiptSnapshot,config]=await Promise.all([
+      const [walletSnapshot,questSnapshot,receiptSnapshot,config,achievement]=await Promise.all([
         tx.get(walletDoc),tx.get(questDoc),receipt && tx.get(receipt),usesWallet && tx.get(anjuPayLedgerConfigRef()),
+        relicRequest && tx.get(firestore.collection("achievementProfiles").doc(uid)),
       ]);
       if (!walletSnapshot.exists) return null;
       const wallet=readWallet(walletSnapshot), raw=questSnapshot.data() || {};
+      if(relicRequest && raw.run)throw new HttpsError("failed-precondition","街に戻ってから石座を調べてください。");
+      const unlockedAt=relicRequest && achievement.get("unlocked."+DOLLMASTER_ACHIEVEMENT_ID);
+      const relicUnlocked=Number.isSafeInteger(unlockedAt) && unlockedAt>0;
       const migrating=raw.equipmentVersion==null;
       let legacyIron=false;
       // A first sword can now be in storage, even after losing the carried kit.
@@ -145,7 +151,7 @@ function createQuestShopService({
         }
         if (prior.sequence===state.sequence || (order.action==="reelLine" && prior.event?.type==="catch")) event=prior.event ?? null;
       } else if (!readOnly) {
-        const result=engine.apply(state,order,{requestId:data.requestId,seed,balance:wallet.balance,receivedAt,now:Date.now()});
+        const result=engine.apply(state,order,{requestId:data.requestId,seed,balance:wallet.balance,receivedAt,now:Date.now(),relicUnlocked});
         recordDailyActivity(state,order,result,receivedAt);
         event=result.event;
         if (event?.journalMilestone && state.fishing.journalMigration) {
@@ -188,6 +194,9 @@ function createQuestShopService({
       const view={ownerUid:uid,balance:wallet.balance,gear,equipped,inventory,adventure,run,recovery,lastOutcome,
         gearSale:engine.gearSale(state,receivedAt),
         sequence,owned,levels,prices:engine.prices,event,replayed:Boolean(prior),fishing:fishingView(state.fishing,Date.now(),!turn)};
+      const claims=engine.relicClaims(state);
+      if(claims.sword || claims.shield)view.relicClaims=claims;
+      if(relicRequest)view.relics={unlocked:relicUnlocked,claimed:{sword:!!claims.sword,shield:!!claims.shield}};
       if (guildResponse && !run) {
         view.guildDaily=dailyView(state,wallet.balance,Date.now());
         view.guildStorage=storageView(state.guildStorage);

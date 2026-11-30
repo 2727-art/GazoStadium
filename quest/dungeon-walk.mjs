@@ -1,4 +1,4 @@
-import {step} from './game-core.mjs?v=guild-v1';
+import {step} from './game-core.mjs?v=doll-relic-v1';
 
 const maxSteps=5;
 const idleMs=450;

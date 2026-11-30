@@ -1,20 +1,20 @@
-import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, getFishingWater, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=guild-v1';
-import {buildGround, drawWaterGlints} from './terrain.mjs?v=guild-v1';
-import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=guild-v1';
+import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, getFishingWater, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=doll-relic-v1';
+import {buildGround, drawWaterGlints} from './terrain.mjs?v=doll-relic-v1';
+import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=doll-relic-v1';
 import {makeTownLight} from './town-light.mjs?v=guild-v1';
 import {makeTownShadowLayer,drawTownActorShadow} from './town-shadows.mjs?v=guild-v1';
-import {receivePeerWalk,samplePeerWalk} from './peer-walk.mjs?v=guild-v1';
+import {receivePeerWalk,samplePeerWalk} from './peer-walk.mjs?v=doll-relic-v1';
 import {getStamp} from '../stamps.js';
 
 const mapWidth = COLS * TILE;
 const mapHeight = ROWS * TILE;
 const actorRow = {down:0, left:1, right:2, up:3};
 const assetGroups = {
-  town: ['smithy','cottage','guild','item-shop','gate','tree','pine','cart','fountain','noticeboard','ranch-gate','town-shadows'],
+  town: ['smithy','cottage','guild','item-shop','gate','tree','pine','cart','fountain','noticeboard','ranch-gate','town-shadows','doll-liberator-sword-ground','doll-liberator-shield-ground'],
   actors: ['hero-wood','hero-iron','heroine-wood','heroine-iron','blade-wood','blade-iron','wood','iron','smith','grade-travelers'],
   props: ['flowers','lamp','boulder'],
   dungeon: ['cavern'],
-  gear: ['traveler','weapons','shields','smithy-shields','sword-finishes','shield-finishes','coffer'],
+  gear: ['traveler','weapons','shields','smithy-shields','sword-finishes','shield-finishes','coffer','doll-liberator-sword-walk','doll-liberator-shield-walk'],
 };
 const seasonalSprites = {
   spring: ['tree-spring'],
@@ -80,7 +80,10 @@ function drawAdventurer(c,images,appearance,weapon,frame,x,y,width,height,shield
   }
   if(bakedShield)drawFinish(images['shield-finishes'],shieldLevel,oldShield,-1);
   const drawShield=()=>{
-    if(promoted && oldShield) {
+    if(shield==='doll-liberator-shield') {
+      c.drawImage(images['doll-liberator-shield-walk'],frame*36,gearRow*40,36,40,x,y,width,height);
+      return;
+    } else if(promoted && oldShield) {
       const column=oldShield==='wood'?0:1;
       c.drawImage(images['smithy-shields'],column*108+frame*36,gearRow*40,36,40,x,y,width,height);
     } else if(shieldColumn>=0) {
@@ -90,6 +93,7 @@ function drawAdventurer(c,images,appearance,weapon,frame,x,y,width,height,shield
   };
   if(row!==1)drawShield();
   if(oldSword)c.drawImage(images['blade-'+oldSword],frame*36,gearRow*40,36,40,x,y,width,height);
+  else if(weapon==='doll-liberator-sword')c.drawImage(images['doll-liberator-sword-walk'],frame*36,gearRow*40,36,40,x,y,width,height);
   else if(swordColumn>=0)c.drawImage(images.weapons,swordColumn*108+frame*36,gearRow*40,36,40,x,y,width,height);
   if(oldSword || swordColumn>=0)drawFinish(images['sword-finishes'],weaponLevel,oldSword,swordColumn);
   if(row===1)drawShield();
@@ -154,7 +158,7 @@ function makeTownScenery() {
   const objects = TOWN_OBJECTS.map((obj,i) => {
     if(obj.kind !== 'tree') {
       const sizes = {smithy:1.26, cottage:1.1, guild:1, 'item-shop':1.12, gate:1.2, fountain:1.14, noticeboard:1, 'ranch-gate':1};
-      return {...obj, x:obj.x*TILE, y:obj.y*TILE, scale:sizes[obj.kind]};
+      return {...obj, x:obj.x*TILE, y:obj.y*TILE, scale:sizes[obj.kind] ?? 1};
     }
     return {...obj, kind:i%4===1 || i%7===0 ? 'pine':'tree', x:obj.x*TILE, y:obj.y*TILE, scale:.98+((i*7)%9)*.055, flip:i%2===1, gold:i%5<2};
   });
@@ -328,6 +332,7 @@ export function makeField(canvas, images) {
       const sign=signs.find(s=>Math.abs(x-s.x)<=s.width/2 && y>=s.y && y<=s.y+18);
       if(sign) return TOWN_TARGETS[sign.id];
       for (const object of town) {
+        if(object.relic && Math.abs(x-object.x)<=14 && y>=object.y-40 && y<=object.y+2)return TOWN_TARGETS.relics;
         if(!['forge','shop','inn','guild','gate','board','ranch'].includes(object.id)) continue;
         const w=images[object.kind].width*object.scale, h=images[object.kind].height*object.scale;
         if(Math.abs(x-object.x)<w*.44 && y>object.y-h*.85 && y<object.y) return TOWN_TARGETS[object.id];
@@ -379,9 +384,10 @@ export function makeField(canvas, images) {
     hitAreas=[];
     chestHit=null;
     if(game.zone==='town') {
-      const lighting=season+'/'+period;
+      const lighting=season+'/'+period+'/'+Number(Boolean(game.relicClaims?.sword))+Number(Boolean(game.relicClaims?.shield));
       if(lighting!==shadowKey) {
-        shadowLayer=makeTownShadowLayer(mapWidth,mapHeight,period,town,images,item=>scenerySpriteName(images,item,season));
+        const standing=town.filter(item=>!item.relic || !game.relicClaims?.[item.relic]);
+        shadowLayer=makeTownShadowLayer(mapWidth,mapHeight,period,standing,images,item=>scenerySpriteName(images,item,season));
         shadowKey=lighting;
       }
       c.drawImage(shadowLayer,0,0);
@@ -459,6 +465,13 @@ export function makeField(canvas, images) {
         continue;
       }
       if(item.kind!=='hero') {
+        if(item.relic && game.relicClaims?.[item.relic]) {
+          // The socket remains visible where this traveler pulled out the relic.
+          const px=Math.round(item.x),py=Math.round(item.y)-3;
+          shadow(c,px,py,17,4,'#978b79');shadow(c,px,py,10,3,'#554d50');
+          c.fillStyle='#d4bf95';c.fillRect(px-8,py,3,1);
+          continue;
+        }
         scenery(c,images[scenerySpriteName(images,item,season)],item);
         if(!reduceMotion && item.kind==='tree' && (season==='spring' || season==='autumn'))fallingLeaf(c,item,season,time);
         continue;

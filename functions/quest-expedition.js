@@ -7,6 +7,7 @@ const {STORAGE_ACTIONS,loadStorage,applyStorage} = require("./quest-guild-storag
 const slots = ["weapon", "shield"];
 const materials = ["wood", "iron"];
 const items = ["herb", "scroll"];
+const relicGear={sword:"doll-liberator-sword",shield:"doll-liberator-shield"};
 const directions = ["up", "down", "left", "right"];
 const herbPrice = 5;
 const dayMs = 24 * 60 * 60 * 1000;
@@ -62,11 +63,14 @@ function createQuestRules(core, catalog, HttpsError) {
     return invalid();
   }
   function parse(data) {
-    if (data?.action === "state" || data?.action === "fishJournal" || data?.action === "guild") return {action:data.action};
+    if (["state","fishJournal","guild","relics"].includes(data?.action)) return {action:data.action};
     if (typeof data?.requestId !== "string" || !requestPattern.test(data.requestId)) invalid();
     const action=data.action;
     const order={action};
-    if (DAILY_ACTIONS.has(action))parseDaily(order,data,invalid);
+    if (action==="pullRelic") {
+      if (typeof data.item!=="string" || !Object.hasOwn(relicGear,data.item))invalid();
+      order.item=data.item;
+    } else if (DAILY_ACTIONS.has(action))parseDaily(order,data,invalid);
     else if (FISHING_ACTIONS.has(action)) parseFishing(order,data,invalid,core.getFishingWater);
     else if (action==="restInn") {
       if (!Number.isSafeInteger(data.expectedCost) || data.expectedCost<0 || data.expectedCost>prices.inn) invalid();
@@ -120,6 +124,7 @@ function createQuestRules(core, catalog, HttpsError) {
   function validGear(g) {
     return g && typeof g.id === "string" && instancePattern.test(g.id)
       && Object.hasOwn(GEAR_CATALOG,g.gearId) && Number.isInteger(g.level) && g.level>=0 && g.level<=3
+      && (!GEAR_CATALOG[g.gearId].permanent || (g.level===0 && g.id===g.gearId))
       && (g.foundFloor===undefined || Number.isSafeInteger(g.foundFloor) && g.foundFloor>=1)
       && catalog.validGearAbilities(g.gearId,g.abilities);
   }
@@ -164,7 +169,7 @@ function createQuestRules(core, catalog, HttpsError) {
     const owned={weapon:{wood:false,iron:false},shield:{wood:false,iron:false}}, levels={wood:0,iron:0};
     for (const g of state.gear) {
       const design=GEAR_CATALOG[g.gearId];
-      if (design.rank) continue;
+      if (design.rank || design.permanent) continue;
       owned[design.slot][design.material]=true;
       if (design.slot==="shield") levels[design.material]=g.level;
     }
@@ -175,6 +180,16 @@ function createQuestRules(core, catalog, HttpsError) {
   }
   function townMaxHp(state) {
     return core.maxHp({xp:state.adventure.xp,gearLoadout:loadout(state)});
+  }
+  function relicClaims(state) {
+    const owned={};
+    for(const [item,gearId] of Object.entries(relicGear)) {
+      if(state.gear.some(g=>g.gearId===gearId) || state.guildStorage.gear.some(g=>g.gearId===gearId))owned[item]=true;
+    }
+    return owned;
+  }
+  function hasKit(state) {
+    return slots.every(slot=>state.gear.some(item=>GEAR_CATALOG[item.gearId].slot===slot));
   }
   function restoreHealth(state,savedHp) {
     const cap=townMaxHp(state);
@@ -202,7 +217,7 @@ function createQuestRules(core, catalog, HttpsError) {
     if (!state.run) {
       for (const item of state.gear) {
         const design=GEAR_CATALOG[item.gearId];
-        if (!design.rank || design.origin==="fishing") continue;
+        if (!design.rank || design.origin==="fishing" || design.permanent) continue;
         const floor=item.foundFloor ?? gearSaleBands[0].floor;
         const tier=Math.min(level,checkpointFloor,floor);
         const band=gearSaleBands.findLast(entry=>entry.floor<=tier);
@@ -249,13 +264,20 @@ function createQuestRules(core, catalog, HttpsError) {
     }
     if (event?.type === "return") {
       const runId=run.id, lost=event.reason==="exhausted";
-      state.lastOutcome={runId,kind:lost?"lost":"safe",count:lost?state.gear.length:run.finds.length};
+      let count=run.finds.length;
       if (lost) {
-        state.gear=[];state.equipped={weapon:null,shield:null};state.recovery={lossId:runId,work:0};
+        const kept=state.gear.filter(item=>GEAR_CATALOG[item.gearId].permanent);
+        count=state.gear.length-kept.length;
+        state.gear=kept;
+        for(const slot of slots) {
+          if(!kept.some(item=>item.id===state.equipped[slot]))state.equipped[slot]=null;
+        }
+        state.recovery=hasKit(state)?null:{lossId:runId,work:0};
       } else {
         const checkpoint=Math.floor(run.peakFloor/10)*10;
         state.adventure.checkpointFloor=Math.max(state.adventure.checkpointFloor,checkpoint);
       }
+      state.lastOutcome={runId,kind:lost?"lost":"safe",count};
       state.run=null;
     } else {
       run.revision++;
@@ -313,7 +335,15 @@ function createQuestRules(core, catalog, HttpsError) {
       } else state.adventure.hp=Math.min(state.adventure.hp,townMaxHp(state));
     } else {
       requireState(!state.run,"街に戻ってから利用できます。");
-      if (action==="restInn") {
+      if (action==="pullRelic") {
+        requireState(context.relicUnlocked===true,"実績「DOLLM＠STER」を解除すると引き抜けます。");
+        requireState(!relicClaims(state)[order.item],"この装備はすでに引き抜きました。");
+        const gearId=relicGear[order.item];
+        const item={id:gearId,gearId,level:0};
+        state.gear.push(item);
+        if(state.recovery && hasKit(state))state.recovery=null;
+        event={type:"pullRelic",item:order.item,gearId,itemId:item.id};
+      } else if (action==="restInn") {
         const cost=Math.min(prices.inn,balance);
         requireState(order.expectedCost===cost,"宿泊料が変わりました。最新の金額を確認してください。");
         event={type:"inn",amount:healTownHp(state),cost};
@@ -353,7 +383,7 @@ function createQuestRules(core, catalog, HttpsError) {
         const item=state.gear.find(g=>g.id===order.itemId);
         requireState(item,"この装備はすでに手元にありません。");
         const design=GEAR_CATALOG[item.gearId];
-        requireState(design.rank && design.origin!=="fishing","鍛冶屋で売れるのは、洞窟から持ち帰った装備です。");
+        requireState(design.rank && design.origin!=="fishing" && !design.permanent,"鍛冶屋で売れるのは、洞窟から持ち帰った装備です。");
         requireState(state.equipped[design.slot]!==item.id,design.slot==="shield"?"装備中です。先に盾を外すか、別の盾に持ち替えてください。":"装備中です。先に別の剣に持ち替えてください。");
         requireState(order.expectedLevel===undefined || order.expectedLevel===item.level,"強化段階が変わりました。最新の装備を確認してください。");
         const sale=gearSale(state,context.receivedAt);
@@ -369,6 +399,7 @@ function createQuestRules(core, catalog, HttpsError) {
       } else {
         const item=action==="upgradeGear"?state.gear.find(g=>g.id===order.itemId):state.gear.find(g=>g.gearId===baseId("shield",order.shield));
         requireState(item,"強化する装備は所持していません。");
+        requireState(!GEAR_CATALOG[item.gearId].permanent,"この装備は鍛冶屋で強化できません。");
         requireState(item.level+1===order.level,"強化段階が変わりました。最新の装備を確認してください。");
         const design=GEAR_CATALOG[item.gearId];
         payment={kind:design.slot==="weapon"?"quest_weapon_upgrade":"quest_shield_upgrade",
@@ -385,7 +416,7 @@ function createQuestRules(core, catalog, HttpsError) {
     else if (order.action==="buy" || order.action==="use") target=order.item;
     return target && prior.action===order.action && prior.target===target && prior.level===(order.level||0);
   }
-  return {prices,parse,load,projection,gearSale,apply,matchesLegacy};
+  return {prices,parse,load,projection,gearSale,relicClaims,apply,matchesLegacy};
 }
 const fingerprint=order=>createHash("sha256").update(JSON.stringify(order)).digest("hex");
 module.exports={createQuestRules,fingerprint};

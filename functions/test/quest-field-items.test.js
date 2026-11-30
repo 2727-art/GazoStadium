@@ -92,6 +92,35 @@ test("the guild north of the noticeboard and the board each have their own reach
   assert.equal(q.walkToLandmark(game,"guild"),false);
 });
 
+test("the sword, shield and guide lead across the bridge to the southwest bank", async () => {
+  const q=await core,game=q.createGame();
+  const relics=q.TOWN_OBJECTS.filter(object=>object.relic);
+  assert.deepEqual(relics.map(object=>object.relic),["sword","shield"]);
+  let crossedBridge=false;
+  for(const {x,y} of relics) {
+    assert.ok(q.walkTo(game,Math.floor(x),Math.floor(y)));
+    let event;
+    while(game.path.length) {
+      event=q.tickPath(game);
+      if(q.tileAt(game,game.player.x,game.player.y)==="bridge")crossedBridge=true;
+    }
+    assert.equal(event.type,"relics");
+    assert.deepEqual(game.player,{x:2,y:15,facing:"up"});
+    assert.equal(q.getInteraction(game).id,"relics");
+    assert.equal(q.interact(game).type,"relics");
+  }
+  assert.ok(crossedBridge);
+  for(const [x,y] of [[11,5],[12,5],[12,6]]) {
+    assert.ok(q.walkTo(game,x,y));
+    while(game.path.length)assert.equal(q.tickPath(game).type,"move");
+  }
+  assert.equal(arrive(q,game,"relics").type,"relics");
+  assert.equal(arrive(q,game,"guild").type,"guild");
+  assert.equal(arrive(q,game,"board").type,"board");
+  assert.equal(arrive(q,game,"gate").type,"enter");
+  assert.equal(q.walkToLandmark(game,"relics"),false);
+});
+
 test("the north inn can be reached from its building, town guide, or doorstep", async () => {
   const q=await core, game=q.createGame();
   assert.ok(q.walkTo(game,9,3));

@@ -1,6 +1,6 @@
-import {canUseQuestItem,maxHp} from './game-core.mjs?v=guild-v1';
-import {GEAR_CATALOG,abilityText} from './gear-catalog.mjs?v=shield-hp-v1';
-import {createBattleEffects} from './battle-effects.mjs?v=dungeon-sfx-v1';
+import {canUseQuestItem,maxHp} from './game-core.mjs?v=doll-relic-v1';
+import {GEAR_CATALOG,abilityText} from './gear-catalog.mjs?v=doll-relic-v1';
+import {createBattleEffects} from './battle-effects.mjs?v=doll-relic-v1';
 
 const $=id=>document.getElementById(id);
 const intentText={
