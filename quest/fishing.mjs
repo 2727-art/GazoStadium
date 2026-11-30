@@ -6,10 +6,11 @@ export {lengthText};
 const $=id=>document.getElementById(id);
 const missed={early:'まだ浮きが沈んでいなかった。',wrong:'魚が走る方向に引いてしまった。',late:'魚に逃げられた。'};
 
-export function createFishing({trade,locked}) {
+export function createFishing({trade,locked,audio}) {
   const dialog=$('fishing-dialog'), scene=$('river-scene'), buttons=[...dialog.querySelectorAll('[data-reel]')];
   const result=$('catch-result'), milestonePanel=$('catch-journal'), comparison=$('catch-sizes');
   let state=null, prices=null, balance=0, receivedAt=0, timer, attempted='', owner=null;
+  let audibleCastId=null;
   const journal=createFishJournal(dialog);
   let guide=[],healingTiers=[];
   const serverTime=()=>state.serverNow+performance.now()-receivedAt;
@@ -44,6 +45,8 @@ export function createFishing({trade,locked}) {
     const next=view.fishing;
     if(!next)return;
     const previousLevel=view.ownerUid===owner?state?.level:undefined;
+    const ownReel=audibleCastId!==null && command?.action==='reelLine' && command.castId===audibleCastId && view.ownerUid===owner;
+    if(view.ownerUid!==owner || next.cast?.id!==audibleCastId)audibleCastId=null;
     if(view.ownerUid!==owner || next.cast || command?.action==='castLine')result.hidden=true;
     owner=view.ownerUid;
     if(next.speciesGuide)guide=next.speciesGuide;
@@ -55,7 +58,10 @@ export function createFishing({trade,locked}) {
     }
     state=next;prices=view.prices;balance=view.balance;receivedAt=performance.now();
     if(!command || attempted!==next.cast?.id)attempted='';
-    if(command?.action==='reelLine' && !next.cast && ['catch','miss'].includes(view.event?.type))showResult(view.event,previousLevel);
+    if(command?.action==='reelLine' && !next.cast && ['catch','miss'].includes(view.event?.type)) {
+      showResult(view.event,previousLevel);
+      if(ownReel && view.event.type==='catch' && view.event.fish && dialog.open && !document.hidden)void audio.play();
+    }
     journal.receive(view,guide);
     const upcoming=guide.find(fish=>fish.level>next.level), nextHint=$('next-fish');
     nextHint.hidden=!guide.length;
@@ -68,7 +74,11 @@ export function createFishing({trade,locked}) {
     if(!dialog.open || !state?.cast || locked() || attempted===state.cast.id)return;
     const castId=state.cast.id;
     attempted=castId;
-    if(!trade({action:'reelLine',castId,direction}))attempted='';
+    if(!trade({action:'reelLine',castId,direction})){attempted='';return;}
+    if(direction!=='timeout') {
+      audibleCastId=castId;
+      audio.prepare();
+    }
   }
   function paint() {
     clearTimeout(timer);
@@ -150,7 +160,9 @@ export function createFishing({trade,locked}) {
   }
   $('buy-bait').addEventListener('click',()=>trade({action:'buyBait',quantity:1,expectedCost:prices.baitUnit}));
   $('buy-bait-pack').addEventListener('click',()=>trade({action:'buyBait',quantity:prices.baitPack,expectedCost:prices.bait}));
-  $('cast-line').addEventListener('click',()=>trade({action:'castLine'}));
+  $('cast-line').addEventListener('click',()=>{
+    if(trade({action:'castLine'}))audio.prepare();
+  });
   for(const b of buttons)b.addEventListener('click',()=>reel(b.dataset.reel));
   window.addEventListener('keydown',e=>{
     if(!dialog.open || e.altKey || e.ctrlKey || e.metaKey)return;
@@ -158,6 +170,8 @@ export function createFishing({trade,locked}) {
     if(!state?.cast || !['ArrowLeft','ArrowRight'].includes(e.key) || e.target.closest?.('#town-offer'))return;
     e.preventDefault();reel(e.key==='ArrowLeft'?'left':'right');
   });
-  dialog.addEventListener('close',()=>clearTimeout(timer));
+  function cancelCatchSound(){audibleCastId=null;audio.stop();}
+  dialog.addEventListener('close',()=>{clearTimeout(timer);cancelCatchSound();});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelCatchSound();});
   return {receive,paint,market,meals};
 }

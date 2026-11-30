@@ -33,7 +33,7 @@ function approachChest(q,game,chest) {
   assert.fail("chest must be approachable from an ordinary floor tile");
 }
 test("the public and Firebase packaged expedition engines are identical",()=>{
-  for(const file of ["game-core.mjs","dungeon-battle.mjs","gear-catalog.mjs","gear-abilities.mjs"]) {
+  for(const file of ["game-core.mjs","dungeon-battle.mjs","gear-catalog.mjs","gear-abilities.mjs","health-state.mjs"]) {
     const source=dir=>fs.readFileSync(path.join(__dirname,dir,file),"utf8").replaceAll("\r\n","\n");
     assert.equal(source("../quest-engine"),source("../../quest"),"Synchronize "+file+" into functions/quest-engine before shipping");
   }
@@ -48,12 +48,12 @@ test("walk batches replay at most five directions and save through the first fie
   for(const directions of [[],Array(6).fill("right"),["right","invalid"],[null],"right"]) {
     assert.throws(()=>command(0,{type:"walk",directions}),/invalid-argument/);
   }
+  assert.throws(()=>command(0,{type:"strike",x:10,y:8}),/invalid-argument/);
   const scenarios=[
     {start:[10,10],directions:Array(5).fill("right"),count:5,event:"move"},
     {start:[10,10],directions:["right","right","right"],count:2,event:"encounter",stepsToEncounter:2},
     {start:[12,10],directions:["right","up","right"],count:2,event:null},
-    {start:[7,10],directions:["right","right","right"],count:2,event:"move",damage:true},
-    {start:[7,10],directions:["right","right","right"],count:2,event:"return",hp:1},
+    {start:[7,10],directions:["right","right","left"],count:3,event:"move",hp:1},
     {start:[8,5],directions:["right","right","left"],count:2,event:"descend"},
     {start:[12,10],directions:["left","left","right"],count:2,event:"return"},
   ];
@@ -74,8 +74,7 @@ test("walk batches replay at most five directions and save through the first fie
     }
     assert.equal(event?.type??null,scenario.event);
     assert.deepEqual(event,last);
-    if(scenario.damage)assert.ok(event.damage>0);
-    if(scenario.hp===1)assert.equal(state.lastOutcome.kind,"lost");
+    if(scenario.hp===1)assert.equal(state.run.snapshot.hp,1);
     if(state.run) {
       assert.equal(state.run.revision,1);
       legacy.run.revision=1;
@@ -215,7 +214,9 @@ test("chests are discovered by hand and present or absent consistently across re
       if(floor%10===0)assert.ok(chest);
       if(chest) {
         const cmd={type:"chest",x:chest.x,y:chest.y};
-        assert.equal(q.walkTo(game,chest.x,chest.y),false,"a distant click cannot queue a collection");
+        assert.equal(q.visibleDungeonChest(game),null);
+        assert.equal(q.walkTo(game,chest.x,chest.y),true,"tapping hidden treasure routes like ordinary ground");
+        assert.ok(game.path.every(direction=>typeof direction==="string"),"a distant tap cannot queue collection");
         assert.equal(q.replayCommand(game,cmd),null,"cannot collect remotely");
         const facing=approachChest(q,game,chest);
         let reward;
@@ -250,6 +251,50 @@ test("chests are discovered by hand and present or absent consistently across re
       go(q,game,"down");
     }
   }
+});
+test("only manual exploration reveals nearby chests, including after save and stair travel",async()=>{
+  const q=await engine,game=enter(q,6);
+  const chest=game.dungeon.chest;
+  assert.deepEqual(chest,{x:12,y:9,opened:false});
+  const command={type:"chest",x:12,y:9};
+  game.stepsToEncounter=1000;
+  assert.ok(q.walkToLandmark(game,"down"));
+  for(let i=0;i<6;i++)assert.deepEqual(q.tickPath(game),{type:"move"});
+  assert.deepEqual(game.player,{x:11,y:9,facing:"down"});
+  assert.equal(q.visibleDungeonChest(game),null);
+  assert.equal(q.getInteraction(game),null);
+  assert.equal(q.replayCommand(game,command),null,"a blind adjacent command cannot loot without discovery");
+  assert.equal(q.walkTo(game,12,9),true);
+  assert.deepEqual(game.path,["right"]);
+  assert.deepEqual(q.tickPath(game),{type:"discoverChest"});
+  assert.equal(game.dungeon.chest.opened,false);
+  assert.equal(q.getInteraction(game).id,"chest");
+  const known=q.serializeExpedition(game);
+  assert.deepEqual(known.discoveredChests,[1]);
+  q.restoreExpedition(game,JSON.parse(JSON.stringify(known)));
+  assert.deepEqual(q.visibleDungeonChest(game),chest);
+  go(q,game,"down");go(q,game,"up");
+  assert.deepEqual(q.visibleDungeonChest(game),chest);
+  assert.equal(q.applyQuestItem(game,"scroll").type,"return");
+  q.beginExpedition(game,6);
+  assert.equal(q.visibleDungeonChest(game),null,"new visit starts a new hunt");
+
+  // At the same coordinates a hidden cache and a plain piece of floor offer
+  // the same distant tap route, even if the tap is directly on the cache.
+  const empty=enter(q,6);empty.dungeon.chest=null;
+  assert.equal(q.walkTo(game,12,9),q.walkTo(empty,12,9));
+  assert.deepEqual(game.path,empty.path);
+  game.stepsToEncounter=1000;
+  let last;
+  while(game.path.length)last=q.tickPath(game);
+  assert.deepEqual(last,{type:"move",discoveredChest:true});
+  assert.deepEqual(q.visibleDungeonChest(game),chest);
+  assert.equal(game.dungeon.chest.opened,false);
+  assert.equal(q.replayCommand(game,command).type,"loot");
+  const old=q.serializeExpedition(game);
+  delete old.discoveredChests;
+  q.restoreExpedition(game,old);
+  assert.equal(q.visibleDungeonChest(game).opened,true,"legacy claims remain visible");
 });
 test("replay resumes a random battle without changing its next roll or duplicating victory XP",async()=>{
   const q=await engine,game=enter(q,314159);

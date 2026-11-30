@@ -470,6 +470,10 @@ test("expedition restores, extracts, upgrades, loses all gear and permits exactl
     const [dx,dy,facing]=next;
     game.player={x:target.x+dx,y:target.y+dy,facing};
     await seedRunSnapshot(inventory,core.serializeExpedition(game));
+    if(place==="chest" && game.dungeon.chest && !core.visibleDungeonChest(game)) {
+      await turn({type:"step",direction:facing});
+      assert.equal(view.event.type,"discoverChest");
+    }
     await turn(place==="chest"?{type:"chest",x:target.x,y:target.y}:{type:"step",direction:facing});
   }
   async function wipe() {

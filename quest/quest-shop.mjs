@@ -1,7 +1,8 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
-import {adventureProgress,maxHp,canUseQuestItem} from './game-core.mjs?v=adventure-xp-v2';
+import {isHpInPeril} from './health-state.mjs';
+import {adventureProgress,maxHp,canUseQuestItem} from './game-core.mjs?v=cavern-ruins-v2';
 import {createForge,displayGear,renderBagGear} from './forge.mjs?v=shield-hp-v1';
-import {createFishing} from './fishing.mjs?v=river-fishing-v1';
+import {createFishing} from './fishing.mjs?v=town-fish-v1';
 
 const $=id=>document.getElementById(id);
 const herbHealing=10;
@@ -29,7 +30,7 @@ function itemRow(id,mode) {
   return row;
 }
 
-export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBattle,takeWalk}) {
+export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBattle,takeWalk,onBagChoice,fishingAudio}) {
   let view=null,busy=false,failed=false,note='',pending=null;
   let activeWalk=null;
   let saleRefreshTimer;
@@ -46,9 +47,10 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
   const retryButtons=document.querySelectorAll('[data-trade-retry]');
   const forge=createForge({redraw(){if(!failed)note='';render();},trade:send});
   const locked=()=>busy || !view || failed || Boolean(pending);
-  const fishing=createFishing({trade:send,locked});
+  const fishing=createFishing({trade:send,locked,audio:fishingAudio});
   function renderHealth() {
     const hp=maxHp(game),progress=adventureProgress(game.xp);
+    document.documentElement.toggleAttribute('data-hp-peril',isHpInPeril(game.hp,hp));
     document.querySelectorAll('[data-hp]').forEach(el=>el.textContent=game.hp+' / '+hp);
     $('hp-meter').max=hp;$('hp-meter').value=game.hp;$('field-hp').hidden=game.zone==='town' && game.hp===hp;
     document.querySelectorAll('[data-adventure-level]').forEach(el=>el.textContent=progress.level);
@@ -97,7 +99,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
       if(visible.id==='bag-dialog') {
         $('bag-hint').textContent=game.hp===maxHp(game)?'HPは満タンです。':!view?.run?'街では薬草や回復魚でHPを回復できます。':'';
         fishing.meals(game.zone==='town',disabled || game.hp>=maxHp(game));
-        renderBagGear(view,disabled,send);
+        renderBagGear(view,disabled,chooseBagItem);
       }
     }
     if(hint && view?.balance===0)hint+=' 通常1on1のミッションでPayを受け取れます。';
@@ -206,7 +208,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
       if(next && snapshot?.ownerUid===ownerUid && snapshot.run?.id===run.id &&
         snapshot.run.revision===run.revision+1 && saved.floor===next.floor &&
         saved.player.x===next.player.x && saved.player.y===next.player.y && saved.player.facing===next.player.facing &&
-        !saved.battle && (!snapshot.event || (snapshot.event.type==='move' && snapshot.event.damage===undefined))) {
+        !saved.battle && (!snapshot.event || snapshot.event.type==='move')) {
         sendNow(next.command);
       }
       return snapshot;
@@ -226,6 +228,9 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     if(activeWalk || flushWalk())return activeWalk.done;
     return synchronize();
   }
+  function chooseBagItem(command) {
+    if(send(command) && game.zone==='dungeon')onBagChoice();
+  }
   $('inn-rest').addEventListener('click',()=>{
     if(view && !view.run && Number.isSafeInteger(view.prices.inn))
       send({action:'restInn',expectedCost:Math.min(view.prices.inn,view.balance)});
@@ -237,7 +242,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
         if(event.detail>1 || !view)return;
         const command={action:mode,item:id};
         if(mode==='buy')command.expectedCost=view.prices[id];
-        send(command);
+        if(mode==='use')chooseBagItem(command);else send(command);
       });
       list.append(row);
     }

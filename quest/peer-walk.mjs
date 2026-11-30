@@ -1,6 +1,6 @@
 // The wire pose remains the authority for talking and duels. These segments
 // are only the path the map has yet to draw.
-import {COLS,ROWS} from './game-core.mjs?v=adventure-xp-v2';
+import {COLS,ROWS} from './game-core.mjs?v=cavern-ruins-v2';
 
 const directions = {
   u: {dx:0,dy:-1,facing:'up'},

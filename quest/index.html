@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#131b28">
   <title>貼り合いクエスト｜貼り合いスタジアム</title>
-  <link rel="stylesheet" href="./quest.css?v=town-channels-v1">
+  <link rel="stylesheet" href="./quest.css?v=dungeon-sfx-v1">
 </head>
 <body>
   <div class="shell">
@@ -16,7 +16,8 @@
       </div>
       <nav class="top-actions" aria-label="ゲームメニュー">
         <a class="menu-button back" href="../"><span aria-hidden="true">‹</span><span>スタジアムへ</span></a>
-        <button class="menu-button" id="sound" type="button" aria-pressed="false"><canvas data-glyph="mute" aria-hidden="true"></canvas><span>効果音</span></button>
+        <button class="menu-button" id="sound" type="button" data-sfx-toggle aria-label="効果音" aria-pressed="false"><canvas data-glyph="mute" aria-hidden="true"></canvas><span>効果音</span></button>
+        <button class="menu-button" id="bgm" type="button" data-bgm-toggle aria-label="BGM" aria-pressed="true"><canvas data-glyph="music" aria-hidden="true"></canvas><span>BGM</span></button>
         <button class="menu-button" id="help" type="button"><canvas data-glyph="book" aria-hidden="true"></canvas><span>操作方法</span></button>
       </nav>
     </header>
@@ -29,7 +30,7 @@
             <div id="town-stamp-layer" aria-live="polite" aria-relevant="additions"></div>
             <div class="location"><canvas data-glyph="pin" aria-hidden="true"></canvas><span id="location">こもれびの街</span><span id="town-period" title="日本時間" hidden></span></div>
             <div class="compass" aria-hidden="true"><b>N</b><canvas data-glyph="compass"></canvas></div>
-            <div id="field-hp" class="field-hp" hidden>HP <strong data-hp>20 / 20</strong></div>
+            <div id="field-hp" class="field-hp" hidden>HP <strong data-hp>20 / 20</strong><span class="hp-peril-label">瀕死</span></div>
             <button id="town-stamps" type="button" aria-haspopup="dialog" aria-controls="town-stamp-dialog" hidden disabled><span aria-hidden="true" class="stamp-chat-icon">···</span>スタンプ</button>
             <div id="loading" class="loading" role="status">フィールドを読み込み中…</div>
           </div>
@@ -91,11 +92,21 @@
     </main>
   </div>
   <dialog id="battle-dialog" aria-labelledby="battle-name">
-    <div class="dialog-head"><div><span class="small-label" id="battle-location"></span><h2 id="battle-name"></h2></div><span id="battle-turn"></span></div>
-    <div id="battle-scene" class="battle-scene"><img id="battle-monster" width="80" height="80" alt=""></div>
+    <div class="dialog-head">
+      <div><span class="small-label" id="battle-location"></span><h2 id="battle-name"></h2></div>
+      <div class="battle-tools">
+        <span id="battle-turn"></span>
+        <button id="battle-sound" class="menu-button" type="button" data-sfx-toggle aria-label="効果音" aria-pressed="false"><canvas data-glyph="mute" aria-hidden="true"></canvas></button>
+        <button id="battle-bgm" class="menu-button" type="button" data-bgm-toggle aria-label="BGM" aria-pressed="true"><canvas data-glyph="music" aria-hidden="true"></canvas><span>BGM</span></button>
+      </div>
+    </div>
+    <div id="battle-scene" class="battle-scene">
+      <div class="battle-subject"><img id="battle-monster" width="80" height="80" alt=""></div>
+      <canvas id="battle-effect" aria-hidden="true"></canvas>
+    </div>
     <div class="battle-health">
       <div><span>魔物 HP</span><b id="battle-enemy-hp"></b><meter id="battle-enemy-meter" min="0" max="1" value="1" aria-label="魔物のHP"></meter></div>
-      <div><span>あなた Lv.<b data-adventure-level>—</b></span><b data-hp></b><meter id="battle-hero-meter" min="0" max="1" value="1" aria-label="冒険者のHP"></meter></div>
+      <div class="battle-player-health"><span>あなた Lv.<b data-adventure-level>—</b> <span class="hp-peril-label">瀕死</span></span><b data-hp></b><meter id="battle-hero-meter" min="0" max="1" value="1" aria-label="冒険者のHP"></meter></div>
     </div>
     <p id="battle-intent"></p>
     <div id="battle-log" role="status" aria-live="polite"></div>
@@ -270,21 +281,22 @@
     <dl class="help-list">
       <dt>歩く・調べる</dt><dd>矢印キー・WASD・画面の方向ボタンで移動します。地面や案内板から行き先を選ぶこともできます。施設のそばで Enter・スペース・「調べる」を押してください。</dd>
       <dt>冒険者と話す</dt><dd>街で相手の姿か名前を選ぶと、そばへ歩いて通常1on1を申し込めます。</dd>
-      <dt>街の時間帯</dt><dd>街と川釣りの景色は、日本時間の5時に朝、10時に昼、18時に夜へ切り替わります。今の時間帯は街の名前の横に表示されます。</dd>
-      <dt>宝箱を探す</dt><dd>宝箱を見つけたら、上下左右の隣まで歩き、箱の方を向いてEnterか「宝箱を開ける」を押します。隣から箱を直接タップしても開けられます。出現率は地下1階の10%から1階ごとに10ポイント上がり、地下10階で100%になります。地下11階から同じ周期を繰り返します。</dd>
+      <dt>街の四季と時間帯</dt><dd>こもれびの街は日本時間の3月に桜の春、6月に緑の夏、9月に紅葉の秋、12月に雪の冬を迎えます。街と川釣りの景色は5時に朝、10時に昼、18時に夜へ切り替わります。</dd>
+      <dt>宝箱を探す</dt><dd>矢印キー・十字ボタンで歩くか、地面をタップして宝箱の上下左右の隣まで近づくと発見できます。案内板で階段へ向かう間は発見しません。見つけた箱は隣からタップするか、箱の方を向いてEnterで開けます。出現率は地下1階の10%から1階ごとに10ポイント上がり、地下10階で100%になります。地下11階から同じ周期を繰り返します。</dd>
       <dt>装備を拾って持ち帰る</dt><dd>宝箱と魔物からR・SR・SSR・LRの剣や盾が手に入ります。道具袋で持ち替えられ、街に生還すると戦利品が確定します。鍛冶屋では所持している剣・盾を個別に+3まで強化できます。装備中の剣や盾の縁は、+1で銀色、+2で金色、+3で紫色に輝きます。</dd>
       <dt>戦利品を売る</dt><dd>洞窟から持ち帰った剣や盾は初日から鍛冶屋で売れます。通常査定は1点1〜3 Pay、日本時間の1日につき合計15 Payまでです。冒険者Lv.、生還済みの階、拾った階がすべて50・70・90の各段階に届くと、通常枠を使わず深層価格で売れます。装備中の品は先に持ち替えてください。</dd>
       <dt>街でHPを回復する</dt><dd>階段や巻物で街に戻ると、残ったHPを引き継ぎます。薬草は1個5 PayでHPを最大10回復。広場北の宿屋は一泊15 Pay（薬草3個分）で全回復し、HPが31以上減っていれば宿の方が割安です。所持金が足りなければ手持ちの分で泊まれます。道具袋では川で釣れた回復魚も食べられます。ランクごとの回復量は釣り図鑑で確認できます。</dd>
       <dt>川辺で釣る</dt><dd>街の川岸で水面に向かって歩くと、釣りを選べます。どの岸でも魚の種類や釣れる確率は同じです。最初の餌は3個。浮きが沈んだら、魚が走る方向と逆のボタンか矢印キーを一度だけ押します。早合わせや時間切れでは餌を失います。道具屋で餌を買い、魚を売れます。釣りレベルが上がると、大物や釣り限定の剣・盾に出会えます。累計54,000匹で最高Lv.99になります。</dd>
       <dt>街の掲示板</dt><dd>広場の掲示板を調べると、大物釣りとダンジョン到達階の上位10人が分かります。通常1on1の申し込みは街にいる人同士でできます。</dd>
       <dt>全ロストと再出発</dt><dd>死亡すると予備を含む全装備とその強化値を失います。AnjuPayと道具は残ります。鍛冶屋で木装備一式を10 Payで買い直せます。残高が0 Payなら、鍛冶屋を3工程手伝うと一式がもらえます。中断した探索は次に開くと再開します。</dd>
+      <dt>音楽・効果音</dt><dd>BGMをオンにすると、街・洞窟・戦闘の曲がそれぞれループします。曲は初回利用時にこのブラウザに保存します。スピーカーボタンで効果音をオンにすると、魚を釣り上げたときや、洞窟でコマンドを選んだとき、剣が命中したときに音が鳴ります。</dd>
       <dt>モンスターと戦う</dt><dd>洞窟を歩くと魔物に遭遇します。相手の構えを見て、剣で攻撃・防御・薬草・逃げるから選んでください。深い階の魔物ほど勝利時の経験値が多く、冒険者レベルに比べて浅い階では少なくなります。冒険者はLv.99まで成長し、死亡しても経験値とレベルは残ります。</dd>
       <dt>剣の連撃とダメージ吸収</dt><dd>SSR・LRの剣には、攻撃で削った敵HPの一部を回復する「ダメージ吸収」が付きます。連撃が2枠あると、両方の発動で最大3回攻撃。それぞれの一撃に会心判定があります。吸収が2枠なら、両方の割合を足して全ヒット分をまとめて回復します。</dd>
       <dt>深層への再入場</dt><dd>10階ごとの節目に到達して生還すると、次回はその階からも出発できます。</dd>
-      <dt>ダンジョンを探索する</dt><dd>紫の結晶壁を調べると剣で近道を開けます。オレンジ色の結晶床を踏むとHPが減ります。探索中は出発階の上り階段か、道具袋の帰還の巻物で街に戻れます。戦闘から退くときは「逃げる」を選んでください。</dd>
+      <dt>ダンジョンを探索する</dt><dd>洞窟を歩くと魔物に遭遇します。宝箱は隣に立って調べると開きます。探索中は出発階の上り階段か、道具袋の帰還の巻物で街に戻れます。戦闘から退くときは「逃げる」を選んでください。</dd>
     </dl>
   </dialog>
   <noscript>遊ぶにはJavaScriptを有効にしてください。</noscript>
-  <script type="module" src="./game.mjs?v=town-solo-v1"></script>
+  <script type="module" src="./game.mjs?v=town-fish-v1"></script>
 </body>
 </html>

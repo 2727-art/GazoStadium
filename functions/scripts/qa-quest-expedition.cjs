@@ -6,7 +6,7 @@ const fs=require("node:fs/promises");
 const os=require("node:os");
 const path=require("node:path");
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || "playwright");
-const {provision,go,close,balance,bag,ready,enterTerrainScenario:enter,questView}=require("./qa-quest-shop.cjs");
+const {provision,go,close,balance,bag,ready,enterTerrainScenario:enter,questView,configureTerrainFixture,stepOnFloor}=require("./qa-quest-shop.cjs");
 const {enterChestScenario,openChestByHand}=require("./qa-quest-chests.cjs");
 const desktop={width:1280,height:900},mobile={width:390,height:844};
 // Chromium can keep a closed guest waiting on its emulator websocket at exit.
@@ -30,40 +30,17 @@ async function size(page,v) {
 async function screenshot(page,dir,file) {
   if(dir)await page.screenshot({path:path.join(dir,file+".png")});
 }
-async function tapsForShards(page) {
-  const {run}=await questView(page);
-  return page.evaluate(async snapshot=>{
-    const {createGame,restoreExpedition,walkTo}=await import("/quest/game-core.mjs");
-    const g=restoreExpedition(createGame(),snapshot), offsets={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
-    let best=null;
-    for(let y=1;y<g.dungeon.grid.length-1;y++)for(let x=1;x<g.dungeon.grid[y].length-1;x++) {
-      if(g.dungeon.grid[y][x]!=="shards" || !walkTo(g,x,y) || !g.path.length)continue;
-      const [dx,dy]=offsets[g.path.at(-1)],off={x:x-dx,y:y-dy};
-      if(g.dungeon.grid[off.y][off.x]!=="floor")continue;
-      if(!best || g.path.length<best.length)best={on:{x,y},off,length:g.path.length};
-    }
-    if(!best)throw new Error("No reachable shard with a safe adjoining tile");
-    return best;
-  },run.snapshot);
-}
-async function tapTile(page,tile) {
-  const c=page.locator("#field");
-  const point=await c.evaluate((field,p)=>{
-    const box=field.getBoundingClientRect();
-    return {x:(p.x+.5)*32*box.width/field.width,y:(p.y+.5)*32*box.height/field.height};
-  },tile);
-  return after(page,()=>c.tap({position:point}),v=>v && (!v.run && v.lastOutcome?.kind==="lost" ||
-    v.event?.type==="move" && v.run?.snapshot.player.x===tile.x && v.run?.snapshot.player.y===tile.y));
-}
 async function die(page) {
-  await size(page,desktop);
-  const {on,off}=await tapsForShards(page);
-  for(let i=0;i<21;i++) {
-    const v=await tapTile(page,on);
-    if(!v.run) {await atTown(page);return v;}
-    await tapTile(page,off);
+  const view=await questView(page);
+  await configureTerrainFixture(page,view,{stepsToEncounter:{integerValue:"1"}});
+  assert.equal((await stepOnFloor(page)).event.type,"encounter");
+  await page.locator("#battle-dialog[open]").waitFor();
+  for(let turn=0;turn<60;turn++) {
+    const next=await after(page,()=>page.locator('[data-battle="guard"]').tap(),
+      v=>v?.event?.type==="battle" || (!v?.run && v?.lastOutcome?.kind==="lost"));
+    if(!next.run) {await atTown(page);return next;}
   }
-  throw new Error("Repeated crystal floor damage did not end the expedition");
+  throw new Error("Monster did not end this expedition after 60 guard turns");
 }
 async function confirmEmpty(page) {
   await page.reload();
@@ -98,9 +75,9 @@ async function paid(browser,files) {
   assert.equal(await page.locator("#"+def.slot+"-name").innerText(),def.name);
   assert.notEqual(await portrait(),before,"ranked equipment changes the character portrait");
   await size(page,desktop);
-  const {on}=await tapsForShards(page);
-  const paused=await tapTile(page,on);
-  assert.ok(paused.run.snapshot.hp>0 && paused.run.snapshot.hp<20);
+  await configureTerrainFixture(page,await questView(page),{hp:{integerValue:"14"}});
+  const paused=await stepOnFloor(page);
+  assert.equal(paused.run.snapshot.hp,14);
   await page.addInitScript(()=>{
     const draw=CanvasRenderingContext2D.prototype.drawImage;
     CanvasRenderingContext2D.prototype.drawImage=function(image,...args) {

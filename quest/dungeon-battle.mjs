@@ -1,4 +1,5 @@
 import {abilityValues,gearPower} from './gear-catalog.mjs?v=shield-hp-v1';
+import {isHpInPeril} from './health-state.mjs';
 
 // Saved accounts store raw XP. Keep these original level thresholds stable
 // and tune future victory rewards independently.
@@ -72,7 +73,7 @@ function strikeEnemy(game,battle,roll,messages) {
   const armor=battle.armor*(1-effects.pierce/100);
   const base=Math.max(1,power-armor);
   let bonus=100;
-  if(game.hp<=maxHp(game)*.3)bonus+=effects.lastStandAttack;
+  if(isHpInPeril(game.hp,maxHp(game)))bonus+=effects.lastStandAttack;
   if(MONSTERS[battle.kind].dragon)bonus+=effects.dragonBane;
   if(battle.riposte)bonus+=effects.riposte;
   battle.riposte=false;
@@ -85,10 +86,13 @@ function strikeEnemy(game,battle,roll,messages) {
   if(hits===2)messages.push('連撃！');
   if(hits===3)messages.push('連撃！ 2枠とも発動。');
   const hpBeforeStrikes=battle.hp;
+  const weaponId=gear?.gearId ?? (game.weapon ? game.weapon+'-sword' : null);
+  const attack={weaponId,hits:[]};
   for(let i=0;i<hits && battle.hp>0;i++) {
     const critical=roll(100)<5+effects.critRate;
     const multiplier=critical?1.5+effects.critDamage/100:1;
     const damage=Math.max(1,Math.round(base*(bonus+(battle.enemyPoison?effects.poisonBane:0))/100*multiplier));
+    attack.hits.push({critical,damage:Math.min(battle.hp,damage)});
     battle.hp=Math.max(0,battle.hp-damage);
     messages.push((critical?'会心！ ':'')+damage+'ダメージ。');
     if(battle.hp && effects.poisonStrike && roll(100)<effects.poisonStrike) {
@@ -104,6 +108,7 @@ function strikeEnemy(game,battle,roll,messages) {
       messages.push('ダメージ吸収でHPが'+recovery+'回復。');
     }
   }
+  return attack;
 }
 function enemyAttack(game,battle,guard,roll,messages) {
   const item=game.gearLoadout?.shield, effects=abilityValues(item);
@@ -117,7 +122,7 @@ function enemyAttack(game,battle,guard,roll,messages) {
   if(magic)damage*=1-effects.magicResist/100;
   if(blocked)damage*=Math.max(.1,.65-effects.blockPower/100);
   const cap=maxHp(game);
-  if(game.hp<=cap*.3)damage*=1-effects.lastStandDefense/100;
+  if(isHpInPeril(game.hp,cap))damage*=1-effects.lastStandDefense/100;
   damage=Math.max(1,Math.round(damage));
   const attackName={attack:'攻撃',heavy:'強打',magic:'魔法',poison:'毒攻撃'}[battle.intent];
   messages.push((blocked?'盾受け！ ':'')+battle.name+'の'+attackName+'。'+damage+'ダメージ。');
@@ -161,7 +166,7 @@ export function battleTurn(game,action,roll) {
   else if(action==='herb') {
     const amount=Math.min(10,maxHp(game)-game.hp);
     game.hp+=amount;messages.push('薬草でHPを'+amount+'回復。');
-  } else strikeEnemy(game,battle,roll,messages);
+  } else event.attack=strikeEnemy(game,battle,roll,messages);
   if(battle.hp && battle.enemyPoison) {
     const damage=Math.max(1,Math.ceil(.07*battle.maxHp));
     battle.enemyPoison--;battle.hp=Math.max(0,battle.hp-damage);messages.push('毒で魔物に'+damage+'ダメージ。');
@@ -180,7 +185,8 @@ export function battleTurn(game,action,roll) {
     return event;
   }
   const damage=enemyAttack(game,battle,action==='guard',roll,messages);
-  if(!game.hp)return {type:'return',reason:'exhausted',kind:battle.kind,name:battle.name,damage,messages};
+  if(!game.hp)return {type:'return',reason:'exhausted',kind:battle.kind,name:battle.name,damage,messages,
+    ...(event.attack?{attack:event.attack}:{})};
   const pattern=MONSTERS[battle.kind].pattern;
   battle.intent=pattern[battle.turn%pattern.length];
   return event;

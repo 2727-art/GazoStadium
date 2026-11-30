@@ -116,8 +116,6 @@ async function enterTerrainScenario(page,seed,floor=1) {
   }
   const view=await questView(page);
   assert.equal(view.run.snapshot.floor,floor);
-  const ref=new URL(documents+"/questInventories/"+encodeURIComponent(view.ownerUid));
-  ref.searchParams.set("currentDocument.exists","true");
   const fields={stepsToEncounter:{integerValue:"1000"}};
   if(seed!==undefined) {
     assert.equal(view.run.revision,0,"only seed a newly entered test expedition");
@@ -126,15 +124,20 @@ async function enterTerrainScenario(page,seed,floor=1) {
     fields.seed={integerValue:String(seed)};
     fields.player={mapValue:{fields:{x:{integerValue:String(x)},y:{integerValue:String(y)},facing:{stringValue:"down"}}}};
   }
+  await configureTerrainFixture(page,view,fields);
+}
+async function configureTerrainFixture(page,view,fields) {
+  const ref=new URL(documents+"/questInventories/"+encodeURIComponent(view.ownerUid));
+  ref.searchParams.set("currentDocument.exists","true");
   for(const key of Object.keys(fields))ref.searchParams.append("updateMask.fieldPaths","run.snapshot."+key);
   const snapshot={mapValue:{fields}};
   const run={mapValue:{fields:{snapshot}}};
   const response=await fetch(ref,{method:"PATCH",headers:{...owner,"Content-Type":"application/json"},
     body:JSON.stringify({fields:{run}})});
   assert.ok(response.ok,await response.text());
-  // Local movement prediction also needs the fixture's updated encounter distance.
+  // Reload prediction and the HUD from the same local demo snapshot.
   await page.reload();
-  await page.locator("#location").filter({hasText:"地下"+floor+"階"}).waitFor();
+  await page.locator("#location").filter({hasText:"地下"+view.run.snapshot.floor+"階"}).waitFor();
 }
 async function questView(page) {
   return page.evaluate(async()=>{
@@ -142,51 +145,36 @@ async function questView(page) {
     return requestShop(await shopOwner(),{action:"state"});
   });
 }
-async function nearestTile(page,kind) {
-  const snapshot=(await questView(page)).run.snapshot;
-  return page.locator("#field").evaluate(async (field,{snapshot,kind})=>{
-    const {createGame,restoreExpedition,walkTo,TILE}=await import("/quest/game-core.mjs");
-    const game=restoreExpedition(createGame(),snapshot);
-    let target;
-    game.dungeon.grid.forEach((row,y)=>row.forEach((tile,x)=>{
-      if(tile===kind && walkTo(game,x,y) && (!target || game.path.length<target.length))
-        target={x,y,length:game.path.length};
-    }));
-    if(!target)throw new Error("No reachable "+kind+" on current floor");
-    const rect=field.getBoundingClientRect();
-    return {x:(target.x+0.5)*TILE*rect.width/field.width,y:(target.y+0.5)*TILE*rect.height/field.height};
-  },{snapshot,kind});
+async function stepOnFloor(page) {
+  const view=await questView(page),core=await import("../quest-engine/game-core.mjs");
+  const game=core.restoreExpedition(core.createGame(),view.run.snapshot);
+  const {x,y}=game.player;
+  const direction=[["Up",0,-1],["Down",0,1],["Left",-1,0],["Right",1,0]]
+    .find(([,dx,dy])=>core.isWalkable(game,x+dx,y+dy) && core.tileAt(game,x+dx,y+dy)==="floor");
+  assert.ok(direction,"ordinary floor beside the player");
+  const pending=page.waitForResponse(r=>r.url().endsWith("/questShopAction") && r.request().method()==="POST" &&
+    r.request().postDataJSON().data?.command?.type==="walk");
+  await page.locator("#field").focus();
+  const [response]=await Promise.all([pending,page.keyboard.press("Arrow"+direction[0])]);
+  const {result}=await response.json();
+  assert.equal(result.run.snapshot.player.x,x+direction[1]);
+  assert.equal(result.run.snapshot.player.y,y+direction[2]);
+  return result;
 }
-async function breakWall(page,wood) {
-  await page.setViewportSize({width:1280,height:900});
-  await page.waitForFunction(()=>document.querySelector("#field").width===768);
+async function safeWalk(page) {
   await enterTerrainScenario(page);
-  const canvas=page.locator("#field");
-  const position=await nearestTile(page,"vein");
-  await canvas.tap({position});
-  if(wood) {
-    await page.locator("#message").filter({hasText:"木の剣の一撃で結晶壁にひび"}).waitFor();
-    await canvas.tap({position});
-  }
-  await page.locator("#message").filter({hasText:(wood?"木の剣":"鉄の剣")+"で結晶壁を砕いた"}).waitFor();
+  const before=await questView(page);
+  const after=await stepOnFloor(page);
+  assert.equal(after.event.type,"move");
+  assert.equal(after.run.snapshot.hp,before.run.snapshot.hp);
   await page.locator('[data-place="up"]').tap();
-  await page.waitForFunction(()=>document.querySelector("#location").textContent.includes("こもれびの街"));
-  await page.setViewportSize({width:390,height:844});
-  console.log("PASS breaking a fresh crystal wall took "+(wood?"two wooden sword strikes":"one iron sword strike"));
+  await page.locator("#location").filter({hasText:"こもれびの街"}).waitFor();
 }
 async function portrait(observer,name,appearance) {
   const peer=observer.locator('#town-peers [data-appearance^="'+appearance+'"]').filter({hasText:name});
   await peer.waitFor({timeout:25000});
   return peer.locator("canvas").evaluate(canvas=>canvas.toDataURL());
 }
-async function reachShards(page) {
-  await page.setViewportSize({width:1280,height:900});
-  await page.waitForFunction(()=>document.querySelector("#field").width===768);
-  await page.locator("#field").tap({position:await nearestTile(page,"shards")});
-  await page.locator("#message").filter({hasText:"結晶床"}).waitFor();
-  await page.setViewportSize({width:390,height:844});
-}
-
 async function shopping(player,observer,screenshots) {
   const {page,wallet}=player;
   await go(page,"forge","forge-dialog");
@@ -229,7 +217,7 @@ async function shopping(player,observer,screenshots) {
   const newPortrait=await portrait(observer,"鍛冶屋の旅人","hero-iron-iron");
   assert.notEqual(oldPortrait,newPortrait,"the other guest's painted portrait switches sword overlays");
   console.log("PASS iron shield and sword purchases precede equip, six shield upgrade prices match, and the peer sees the sword change");
-  await breakWall(page,false);
+  await safeWalk(page);
   await go(page,"shop","shop-dialog");
   await balance(page,60);
   await ready(page,'[data-buy="herb"]');
@@ -285,7 +273,7 @@ async function shopping(player,observer,screenshots) {
   await count(page,"herb",1);
   assert.equal(await page.locator('[data-use="herb"]').isDisabled(),true,"a healthy adventurer keeps the herb");
   await close(page,"bag-dialog");
-  await reachShards(page);
+  await configureTerrainFixture(page,await questView(page),{hp:{integerValue:"19"}});
   await waitNumber(page,"#quest-hp",19);
   await bag(page);
   await ready(page,'[data-use="herb"]');
@@ -326,7 +314,8 @@ async function townRecovery(browser) {
   await balance(page,20);await close(page,"shop-dialog");
   async function returnHurt(startHp) {
     await enterTerrainScenario(page,72);
-    await waitNumber(page,"#quest-hp",startHp);await reachShards(page);
+    await waitNumber(page,"#quest-hp",startHp);
+    await configureTerrainFixture(page,await questView(page),{hp:{integerValue:String(startHp-5)}});
     await page.locator('[data-place="up"]').tap();
     await page.locator("#location").filter({hasText:"こもれびの街"}).waitFor();
     await waitNumber(page,"#quest-hp",startHp-5);
@@ -368,9 +357,9 @@ async function run() {
   const browser=await chromium.launch({channel:"chrome",headless:true});
   try {
     if(process.argv.includes("--inn"))return await townRecovery(browser);
-    const noFunds=await provision(browser,0,"壁を砕く旅人");
+    const noFunds=await provision(browser,0,"洞窟の旅人");
     await insufficient(noFunds);
-    await breakWall(noFunds.page,true);
+    await safeWalk(noFunds.page);
     const funded=await provision(browser,435,"鍛冶屋の旅人");
     const screenshots=process.argv.includes("--screenshots")?await fs.mkdtemp(path.join(os.tmpdir(),"hariai-shop-qa-")):null;
     if(screenshots)console.log("Shop screenshots",screenshots);
@@ -379,5 +368,5 @@ async function run() {
     await funded.context.close();assert.deepEqual(funded.errors,[]);
   } finally {await browser.close();}
 }
-module.exports={provision,go,close,waitNumber,balance,bag,ready,selectGear,enter,enterTerrainScenario,questView};
+module.exports={provision,go,close,waitNumber,balance,bag,ready,selectGear,enter,enterTerrainScenario,questView,configureTerrainFixture,stepOnFloor};
 if(require.main===module)run().then(()=>process.exit(0),error=>{console.error(error);process.exit(1);});

@@ -38,6 +38,7 @@ STONE = ["#858c79", "#9c9e83", "#a5aa8f", "#797e70", "#a5a48d"]
 ROOT = random.Random(84611)
 geometry = {}
 materials = {}
+roofs = {}
 collection = None
 offset = 0
 
@@ -134,6 +135,7 @@ def beam(name, start, end, radius, color, sides=6):
 
 
 def shingled_roof(x, y, eave, width, depth, rise, palette, rows=5, cols=9):
+    roofs[collection.name] = (x, y, eave, width, depth, rise, cols)
     ridge = eave + rise
     for way in (-1, 1):
         angle = -way * math.atan2(rise, depth/2)
@@ -431,7 +433,7 @@ def fountain():
         box("Water glint",x,y,.378,w,.033,.015,"#b4d9c6")
 
 
-def pine():
+def pine(snow=False):
     tiers("Pine trunk",0,0,[(0,.125,.105),(.23,.095,.087),(.83,.079,.074),(1.86,.052,.052)],
           "#82694d",7)
     # A jagged lip and a brighter second band define each staggered whorl.
@@ -459,6 +461,112 @@ def pine():
             faces += [(j,nxt,n+nxt,n+j),(n+j,n+nxt,n*2)]
             colors += [shadow if (j+index)%3 else needle,needle]
         mesh("Faceted evergreen tier",points,faces,colors)
+        if snow:
+            # Snow sits on the sloped tops of the whorls; the pointed dark
+            # needles still project from beneath the scalloped lip.
+            lip, shoulder = [], []
+            for j in range(n):
+                a = math.tau*j/n+phase
+                sag = (j*7 + index*3) % 5 / 5
+                r = radius*((.91-.08*sag) if j%2==0 else (.70-.10*sag))
+                lip.append((dx+r*math.cos(a), dy+r*.89*math.sin(a),
+                            z+height*(.18+.10*sag+.10*(j%2))))
+                r = radius*(.72 if j%2==0 else .61)
+                shoulder.append((dx+r*math.cos(a), dy+r*.89*math.sin(a), z+height*.59))
+            cap_colors = ["#889faf"]
+            for j in range(n):
+                cap_colors.extend(("#ccdde1" if (j+index)%4 else "#b7ced6", "#e9f1ed"))
+            mesh("Shelf of snow", lip+shoulder+[(dx-.026,dy+.008,z+height+.035)],
+                 faces, cap_colors)
+
+
+def spreading_boughs(snow=False):
+    bark = "#886d70" if snow else "#855c5b"
+    tiers("Old spreading trunk",0,0,[(0,.26,.19),(.10,.21,.17),
+          (.37,.12,.12,-.040,0),(.68,.105,.10,.045,0),(1.02,.07,.07,-.02,.01)],
+          bark,8)
+    for i in range(5):
+        a = i*math.tau/5
+        beam("Root flare",(0,0,.19),(math.cos(a)*.26,math.sin(a)*.18,.025),
+             .05,bark,5)
+    limbs = [
+        [(0,0,.65),(-.26,-.05,1.05),(-.60,-.08,1.26),(-.78,-.04,1.53),(-.94,0,1.65)],
+        [(-.33,-.05,1.10),(-.35,.12,1.40),(-.58,.16,1.65),(-.55,.18,1.92)],
+        [(0,0,.71),(.17,-.14,.99),(.47,-.20,1.14),(.72,-.21,1.42),(.89,-.16,1.53)],
+        [(.45,-.20,1.14),(.48,-.09,1.49),(.66,.03,1.73),(.79,.07,1.83)],
+        [(-.01,.01,.96),(.08,.14,1.39),(-.08,.18,1.70),(-.18,.17,2.03),(-.31,.17,2.16)],
+        [(.06,.13,1.38),(.31,.25,1.66),(.37,.28,1.99),(.48,.26,2.10)],
+        [(-.05,.17,1.68),(.03,.16,1.92),(.02,.19,2.20)],
+    ]
+    for k, limb in enumerate(limbs):
+        base = .091 if k in (0,2,4) else .051
+        for j, (start, end) in enumerate(zip(limb, limb[1:])):
+            r = base*(1-.72*j/(len(limb)-2))
+            beam("Tapered bough",start,end,r,bark,6)
+            if not snow:
+                continue
+            # Branches hold snow where they lean outward; the underside and
+            # the last narrow length of reddish twig remain visible.
+            if abs(end[0]-start[0]) > .11:
+                a,b = Vector(start),Vector(end)
+                p,q = a.lerp(b,.08),a.lerp(b,.87)
+                dz = Vector((0,-.004,r*.68))
+                beam("Snow tracing branch",p+dz,q+dz,max(.022,r*.65),"#d3e5e9",6)
+            if j == len(limb)-3:
+                x,y,z = end
+                side = -1 if x<0 else 1
+                beam("Terminal fork",end,(x-side*.10,y-.02,z+.15),.024,bark,5)
+                boulder("Snow at fork",x,y,z+.024,.10,.062,.065,"#eff3ee",83+k)
+    if snow:
+        for i,(x,y,z,rx) in enumerate([(-.68,-.08,1.36,.15),(.60,-.20,1.29,.13),
+                                       (.28,.24,1.66,.10),(-.45,.15,1.57,.11),
+                                       (-.12,.17,1.83,.09),(-.21,.04,.02,.18)]):
+            boulder("Pocket of settled snow",x,y,z+.035,rx*1.22,rx*.76,.089,"#e1e9e7",176+i)
+
+
+def blossom(x,y,z,size):
+    # Five petals open toward the evening sky above the canopy's front edge.
+    verts = [(x,y,z)]
+    for j in range(10):
+        a = math.tau*j/10
+        r = size*(1 if j%2==0 else .52)
+        verts.append((x+r*math.cos(a),y+r*.53*math.sin(a),z+r*.81*math.sin(a)))
+    mesh("Cherry flower", verts, [(0,j+1,(j+1)%10+1) for j in range(10)],
+         ["#ffe7dd" if j%4<2 else "#f9c7cd" for j in range(10)])
+
+
+def seasonal_crown(kind):
+    spreading_boughs()
+    tones = {
+        "cherry": ("#9e677b","#cd899b","#d899a9","#e9aab6","#f4c2c9","#f7d2d3"),
+        "maple":  ("#803c42","#a84644","#bd4d45","#d26044","#e17a4d","#e98a52"),
+        "gold":   ("#8b5e38","#b97b3b","#d59a42","#dfac51","#edbf66","#eed087"),
+    }[kind]
+    # Low stepped fans leave small windows between the sprays and reveal the
+    # forked trunk. The paler upper fans face the same key light as the roofs.
+    fans = [
+        (.00,.24,1.36,.64,.44,.44,0),(-.58,.11,1.29,.48,.38,.39,1),
+        (.64,.02,1.31,.46,.37,.37,1),(-.37,.28,1.65,.51,.36,.41,2),
+        (.45,.23,1.64,.47,.33,.38,3),(-.16,.21,1.94,.44,.34,.37,4),
+        (.21,.13,1.92,.33,.30,.34,5),(-.74,-.12,1.52,.36,.32,.27,3),
+        (.68,-.19,1.50,.38,.30,.30,2),(-.13,-.17,1.47,.43,.35,.41,2),
+        (.32,-.23,1.44,.35,.32,.31,1),(-.30,-.17,1.74,.42,.33,.34,4),
+        (.23,-.10,1.75,.40,.32,.33,3),(-.06,-.04,2.09,.30,.25,.25,5),
+    ]
+    for i,(x,y,z,w,d,h,tone) in enumerate(fans):
+        if kind=="gold":
+            x,w = x*.86,w*.84
+        if kind=="cherry":
+            h *= 1.15
+        boulder("Scalloped spray",x,y,z,w,d,h,tones[tone],852+i)
+        # Small clusters of two light leaves break up the broad lit planes.
+        for j in range(2):
+            px,py,pz = x-w*(.25-j*.27),y-d*.80,z+h*(.73+j*.10)
+            if kind=="cherry":
+                blossom(px,py,pz,.087 if not j else .056)
+            else:
+                boulder("Leaf tips",px,py,pz,.060,.040,.047,
+                        tones[min(5,tone+2)],901+i*2+j)
 
 
 def handcart():
@@ -540,7 +648,38 @@ def save_png(path, pixels):
                      +chunk(b"IDAT",zlib.compress(raw,9))+chunk(b"IEND",b""))
 
 
-def export_pixel_camera(name, width, height, destination):
+def roof_snow(x, y, eave, width, depth, rise, cols):
+    # Wind has scoured the eaves and drawn fingers of snow down the warmer tiles.
+    sections = cols*2
+    wind = random.Random(round(width*1300))
+    for side in (-1, 1):
+        verts, faces, colors = [], [], []
+        drift_center = wind.uniform(.22,.78)
+        for i in range(sections+1):
+            t = i/sections
+            xx = x+width*(t-.5)*.994
+            drift = .27*math.exp(-((t-drift_center)/.25)**2)
+            edge = .49 + drift + .12*math.sin(i*.83+side) + wind.uniform(-.064,.064)
+            for distance, lift in [(0,.160),(.22,.168),(edge-.07,.148),(edge,.122),(edge,.096)]:
+                verts.append((xx,y+side*depth*.5*distance,eave+rise*(1-distance)+lift))
+        for i in range(sections):
+            for row in range(4):
+                j = i*5+row
+                faces.append((j,j+1,j+6,j+5))
+                colors.append(["#e0e8e7","#dce7e6","#c8dbe0","#9db4bf"][row])
+        mesh("Wind-shaped snow blanket",verts,faces,colors)
+        angle = -side*math.atan2(rise,depth/2)
+        for i in range(cols):
+            distance = wind.uniform(.21,.39) if i%3 else wind.uniform(.77,.85)
+            lift = .166 if i%3 else .118
+            box("Wind ripple" if i%3 else "Isolated tile snow", x+width*((i+.45)/cols-.5),
+                y+side*depth*.5*distance, eave+rise*(1-distance)+lift, width/cols*wind.uniform(.4,.82),
+                depth*wind.uniform(.023,.039), .022, "#e9eeeb" if i%3 else "#d4e1e1", angle)
+    # Keep the last tiles of the clay ridge visible on each side.
+    box("Soft ridge crest",x-width*.015,y,eave+rise+.170,width*.90,.10,.052,"#e6ebe7")
+
+
+def export_pixel_camera(name, width, height, destination, frame_count=None):
     # Sample the real Blender meshes at pixel centres with a one-pixel ink contour.
     # Unfiltered samples and a fixed warm key light keep each tiny sprite readable.
     direction=np.array([.20,-1,.87])
@@ -557,7 +696,8 @@ def export_pixel_camera(name, width, height, destination):
         coords=np.array([list(v.co) for v in data.vertices])
         projected=np.stack([coords@right,coords@up,coords@direction],axis=1)
         all_mesh.append((data,projected,palette))
-    points=np.concatenate([v for _,v,_ in all_mesh])
+    # A snow topping must not shift the original building, doorway or sign.
+    points=np.concatenate([v for _,v,_ in all_mesh[:frame_count]])
     low,high=points.min(axis=0),points.max(axis=0)
     scale=min((width-4)/(high[0]-low[0]),(height-4)/(high[1]-low[1]))
     cx=(high[0]+low[0])/2
@@ -625,12 +765,18 @@ def export_pixel_camera(name, width, height, destination):
     print("Sprite:",name,width,height,flush=True)
 
 
-for index,(name,width,height,builder) in enumerate([
+models = [
         ("smithy",125,105,shop),("cottage",95,82,cottage),("gate",110,88,grotto),
         ("tree",49,64,tree),("fountain",57,52,fountain),
         ("pine",49,64,pine),("cart",43,40,handcart),
         ("item-shop",109,87,item_shop),("herb",40,40,herb_bundle),("scroll",40,40,return_scroll),
-        ("ranch-gate",106,70,ranch_gate)]):
+        ("ranch-gate",106,70,ranch_gate),
+        ("tree-spring",49,64,lambda: seasonal_crown("cherry")),
+        ("tree-autumn",49,64,lambda: seasonal_crown("maple")),
+        ("tree-autumn-gold",49,64,lambda: seasonal_crown("gold")),
+        ("tree-winter",49,64,lambda: spreading_boughs(snow=True)),
+        ("pine-winter",49,64,lambda: pine(snow=True))]
+for index,(name,width,height,builder) in enumerate(models):
     collection=bpy.data.collections.new(name.title())
     scene.collection.children.link(collection)
     geometry[collection.name]=[]
@@ -638,6 +784,24 @@ for index,(name,width,height,builder) in enumerate([
     builder()
     destination = ASSETS.parent/"items" if name in {"herb","scroll"} else ASSETS
     export_pixel_camera(name,width,height,destination)
+
+for index,(name,width,height,_) in enumerate(models):
+    base = name.title()
+    if base not in roofs:
+        continue
+    # Link the original meshes so the winter and summer facades edit together.
+    collection=bpy.data.collections.new(base+" Winter")
+    scene.collection.children.link(collection)
+    meshes=geometry[collection.name]=[]
+    offset=(len(models)+index)*6
+    for original,palette in geometry[base]:
+        linked=original.copy()
+        collection.objects.link(linked)
+        linked.location.x=offset
+        meshes.append((linked,palette))
+    frame_count=len(meshes)
+    roof_snow(*roofs[base])
+    export_pixel_camera(name+"-winter",width,height,ASSETS,frame_count)
 
 scene.render.resolution_x=500
 scene.render.resolution_y=420

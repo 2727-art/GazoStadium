@@ -44,10 +44,15 @@ function createQuestRules(core, catalog, HttpsError) {
     }
     if (value?.type === "walk" && Array.isArray(value.directions) && value.directions.length >= 1 && value.directions.length <= 5) {
       const steps = [...value.directions];
-      if (steps.every(direction => directions.includes(direction))) return {type:"walk", directions:steps};
+      // One bit per step keeps manually interrupted stair routes in the same walk packet.
+      const guidedSteps=value.guidedSteps===undefined?0:value.guidedSteps;
+      if (steps.every(direction => directions.includes(direction)) && Number.isInteger(guidedSteps)
+          && guidedSteps>=0 && guidedSteps<(1<<steps.length)) {
+        return {type:"walk",directions:steps,...(guidedSteps?{guidedSteps}:{})};
+      }
     }
     if (value?.type === "interact") return {type:"interact"};
-    if (["combat","strike","chest"].includes(value?.type)
+    if (["combat","chest"].includes(value?.type)
         && Number.isInteger(value.x) && value.x >= 0 && value.x < core.COLS
         && Number.isInteger(value.y) && value.y >= 0 && value.y < core.ROWS) {
       return {type:value.type, x:value.x, y:value.y};
@@ -273,9 +278,9 @@ function createQuestRules(core, catalog, HttpsError) {
       } else {
         requireState(Boolean(game.battle)===(order.command.type==="battle"),"現在の戦闘と探索の状態を確認してください。");
         if (order.command.type === "walk") {
-          for (const direction of order.command.directions) {
-            event=core.replayCommand(game,{type:"step",direction});
-            if (event?.type !== "move" || event.damage !== undefined) break;
+          for (const [i,direction] of order.command.directions.entries()) {
+            event=core.replayCommand(game,{type:"step",direction,guided:Boolean(order.command.guidedSteps & (1<<i))});
+            if (event?.type !== "move") break;
           }
         } else event=core.replayCommand(game,order.command);
       }

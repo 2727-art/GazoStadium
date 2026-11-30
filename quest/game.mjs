@@ -1,11 +1,16 @@
-import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark} from './game-core.mjs?v=adventure-xp-v2';
-import {createBattle,lootText} from './battle.mjs?v=adventure-xp-v2';
-import {loadImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=town-walk-v1';
-import {townPeriodAt} from './town-time.mjs?v=town-time-v1';
-import {paintGlyph} from './glyphs.mjs?v=town-lobby-v1';
-import {createTownLobby} from './town-lobby.mjs?v=town-solo-v1';
-import {createQuestShop} from './quest-shop.mjs?v=adventure-xp-v2';
-import {createDungeonWalk} from './dungeon-walk.mjs?v=adventure-xp-v2';
+import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest} from './game-core.mjs?v=cavern-ruins-v2';
+import {createBattle,lootText} from './battle.mjs?v=dungeon-sfx-v1';
+import {createDungeonSfx} from './dungeon-sfx.mjs?v=town-fish-v1';
+import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=cavern-ruins-v2';
+import {drawStair} from './dungeon-scenery.mjs?v=cavern-ruins-v2';
+import {townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
+import {paintGlyph} from './glyphs.mjs?v=quest-music-v1';
+import {createBgmLibrary} from './bgm-cache.mjs';
+import {createDungeonMusic} from './dungeon-music.mjs?v=town-fish-v1';
+import {QUEST_MUSIC_TRACKS} from './quest-music-tracks.mjs?v=town-fish-v1';
+import {createTownLobby} from './town-lobby.mjs?v=cavern-ruins-v2';
+import {createQuestShop} from './quest-shop.mjs?v=town-fish-v1';
+import {createDungeonWalk} from './dungeon-walk.mjs?v=cavern-ruins-v2';
 import {displayGear,visualGear} from './forge.mjs?v=shield-hp-v1';
 import {installTownNotices} from './noticeboard.mjs?v=town-presence-v2';
 
@@ -13,7 +18,9 @@ const $ = id => document.getElementById(id);
 const canvas = $('field');
 const periodLabel = $('town-period');
 const periodNames = {morning:'朝',day:'昼',night:'夜'};
+const seasonNames = {spring:'春',summer:'夏',autumn:'秋',winter:'冬'};
 let displayedTownPeriod = null;
+let displayedTownSeason = 'summer', lastTownMinute = null, loadingSeason = false;
 const forgeDialog = $('forge-dialog');
 const innDialog = $('inn-dialog');
 const helpDialog = $('help-dialog');
@@ -46,12 +53,22 @@ let legacyShield=saved.armoryVersion===1?saved.legacyShield===true:(saved.shield
 const localIron=uid=>legacyShield && (!uid || !armoryOwner || armoryOwner===uid);
 const record = {forge:saved.forge===true,cave:saved.cave===true};
 let soundOn=saved.sound===true, audio, assets, field;
+const soundButtons=document.querySelectorAll('[data-sfx-toggle]');
+const dungeonSfx=createDungeonSfx({getContext:soundContext,isEnabled:()=>soundOn && !document.hidden});
+let bgmOn=saved.bgm!==false, bgmPlayback='idle';
+const bgmButtons=document.querySelectorAll('[data-bgm-toggle]');
+const bgmLibrary=createBgmLibrary(QUEST_MUSIC_TRACKS);
+const music=createDungeonMusic({library:bgmLibrary,onStatus(status){
+  bgmPlayback=status;
+  updateMusicButtons();
+}});
+const battleDialog=$('battle-dialog');
 let lobby, commerce;
 let motion=null, leg=0, transitionAt=-1000, nextStep=0, goal=null, lastFrame=0, loopId=0;
 const held=new Map();
 let navigating=false;
 let queuedDirection=null;
-const battle=createBattle({game,trade:command=>commerce.send(command),open:openDialog});
+const battle=createBattle({game,trade:command=>commerce.send(command),open:openDialog,sfx:dungeonSfx,onSelect:selectDungeonCommand});
 const dungeonWalk=createDungeonWalk(game,{
   showStep(event,before,time){act(event,before,time);finishStep(event,time);},
   flush:()=>commerce.flushWalk(),
@@ -69,22 +86,54 @@ function stopWalking() {
 const dialogOpen=()=>Boolean(document.querySelector('dialog[open]'));
 
 function persist() {
-  try { localStorage.setItem(saveKey,JSON.stringify({shield:game.shield,weapon:game.weapon,armoryVersion:1,armoryOwner,legacyShield,avatar:game.avatar,seed:game.seed,sound:soundOn,...record})); return true; }
+  try { localStorage.setItem(saveKey,JSON.stringify({shield:game.shield,weapon:game.weapon,armoryVersion:1,armoryOwner,legacyShield,avatar:game.avatar,seed:game.seed,sound:soundOn,bgm:bgmOn,...record})); return true; }
   catch { return false; }
 }
 function updateSound() {
-  $('sound').setAttribute('aria-pressed',String(soundOn));
-  $('sound').title='効果音'+(soundOn?'オン':'オフ');
-  paintGlyph($('sound').querySelector('canvas'),soundOn?'sound':'mute');
+  for(const button of soundButtons) {
+    button.setAttribute('aria-pressed',String(soundOn));
+    button.title='効果音'+(soundOn?'オン':'オフ');
+    paintGlyph(button.querySelector('canvas'),soundOn?'sound':'mute');
+  }
 }
-function unlockSound() {
-  if(!soundOn) return;
+function updateMusicButtons() {
+  const status={loading:'（読み込み中）',blocked:'（画面を操作すると再生します）',error:'（曲を読み込めませんでした）'};
+  const description='BGM'+(bgmOn?'オン':'オフ')+(bgmOn?status[bgmPlayback] || '':'');
+  for(const button of bgmButtons) {
+    button.setAttribute('aria-pressed',String(bgmOn));
+    button.title=description;
+    button.dataset.playback=bgmPlayback;
+  }
+}
+function syncMusicScene() {
+  const scene=game.zone==='dungeon'?(battleDialog.open?'battle':'dungeon'):'town';
+  music.setScene(scene);
+}
+function unlockMusic(event) {
+  if(bgmOn && event.isTrusted && !event.repeat && !event.target.closest?.('[data-bgm-toggle]'))music.unlock();
+}
+function soundContext() {
   try {
     const Context=window.AudioContext || window.webkitAudioContext;
-    if(!Context) return;
-    audio ??= new Context();
-    if(audio.state==='suspended') void audio.resume().catch(()=>{});
+    if(Context)audio ??= new Context();
   } catch { /* Text and visuals also convey every interaction. */ }
+  return audio;
+}
+function unlockSound() {
+  if(!soundOn)return;
+  const context=soundContext();
+  if(context?.state==='suspended')void context.resume().catch(()=>{});
+}
+function selectDungeonCommand() {
+  if(!soundOn || document.hidden)return;
+  unlockSound();
+  void dungeonSfx.prepare();
+  dungeonSfx.select();
+}
+function prepareFishingSound() {
+  if(!soundOn || document.hidden)return;
+  unlockSound();
+  void dungeonSfx.prepareCatch();
 }
 function chime(notes) {
   if(!soundOn || audio?.state!=='running') return;
@@ -154,18 +203,33 @@ function updateAction() {
   $('interact').hidden=!action && !peer;
   if($('interact').textContent!==label)$('interact').textContent=label;
   if($('touch-action').getAttribute('aria-label')!==label)$('touch-action').setAttribute('aria-label',label);
-  const touchLabel=peer?'話す':action?.id==='fishing'?'釣る':action?.id==='chest'?'開ける':action?.id==='vein'?'砕く':'調べる';
+  const touchLabel=peer?'話す':action?.id==='fishing'?'釣る':action?.id==='chest'?'開ける':'調べる';
   if($('touch-action').textContent!==touchLabel)$('touch-action').textContent=touchLabel;
 }
+function paintTownPeriod() {
+  periodLabel.hidden=displayedTownPeriod===null;
+  periodLabel.textContent=displayedTownPeriod ? seasonNames[displayedTownSeason]+'・'+periodNames[displayedTownPeriod] : '';
+}
 function syncTownPeriod() {
-  const period = game.zone==='town' ? townPeriodAt() : null;
-  if (period!==displayedTownPeriod) {
-    displayedTownPeriod=period;
-    periodLabel.hidden=period===null;
-    periodLabel.textContent=periodNames[period] || '';
-    $('river-scene').dataset.period=period || '';
+  const now=Date.now();
+  const minute=game.zone==='town' ? Math.floor(now/60000) : -1;
+  if(minute===lastTownMinute)return displayedTownPeriod;
+  lastTownMinute=minute;
+  displayedTownPeriod=game.zone==='town' ? townPeriodAt(now) : null;
+  $('river-scene').dataset.period=displayedTownPeriod || '';
+  paintTownPeriod();
+  if(displayedTownPeriod && assets) {
+    const season=townSeasonAt(now);
+    if(season!==displayedTownSeason && !loadingSeason) {
+      // Switch ground, trees and HUD together after the seasonal sprites decode.
+      // A failed download leaves the previous scenery in place until the next check.
+      loadingSeason=true;
+      void loadTownSeasonImages(assets,season).then(()=>{
+        if(townSeasonAt()===season){displayedTownSeason=season;paintTownPeriod();}
+      }).catch(()=>{}).finally(()=>{loadingSeason=false;});
+    }
   }
-  return period;
+  return displayedTownPeriod;
 }
 function renderPlaces() {
   const town=game.zone==='town';
@@ -181,8 +245,8 @@ function renderPlaces() {
     {id:'ranch',name:'お貢ぎ牧場',detail:'街の南東にある牧場へ（18歳以上）',icon:'town/ranch-gate'},
     {id:'gate',name:'洞窟の入口',detail:'地下へ降りる',icon:'town/gate'},
   ]:[
-    {id:'down',name:'下り階段',detail:'地下'+(game.floor+1)+'階へ',icon:'props/crystal'},
-    {id:'up',name:'上り階段',detail:game.floor===game.entryFloor?'街へ戻る':'地下'+(game.floor-1)+'階へ',icon:'town/gate'},
+    {id:'down',name:'下り階段',detail:'地下'+(game.floor+1)+'階へ'},
+    {id:'up',name:'上り階段',detail:game.floor===game.entryFloor?'街へ戻る':'地下'+(game.floor-1)+'階へ'},
   ];
   const list=$('destinations');
   list.replaceChildren();
@@ -190,8 +254,17 @@ function renderPlaces() {
     const button=document.createElement('button');
     button.className='destination';button.type='button';button.dataset.place=place.id;
     button.disabled=!field || (place.id==='gate' && !commerce?.current());
-    button.innerHTML='<span class="dest-icon"><img alt=""></span><span class="dest-text"><strong></strong><small></small></span><span class="chevron" aria-hidden="true">›</span>';
-    button.querySelector('img').src='./assets/'+place.icon+'.png';
+    button.innerHTML='<span class="dest-icon" aria-hidden="true"></span><span class="dest-text"><strong></strong><small></small></span><span class="chevron" aria-hidden="true">›</span>';
+    const icon=button.querySelector('.dest-icon');
+    if(town) {
+      const image=new Image();
+      image.alt='';image.src='./assets/'+place.icon+'.png';icon.append(image);
+    } else {
+      const stair=document.createElement('canvas');
+      stair.width=32;stair.height=32;
+      drawStair(stair.getContext('2d'),{x:0,y:0},place.id==='up');
+      icon.append(stair);
+    }
     button.querySelector('strong').textContent=place.name;
     button.querySelector('small').textContent=place.detail;
     button.addEventListener('click',()=>{
@@ -200,6 +273,7 @@ function renderPlaces() {
       stopWalking();
       if(game.zone==='dungeon' && commerce.locked())return;
       if(walkToLandmark(game,place.id)) {
+        if(!town)selectDungeonCommand();
         goal=town?TOWN_TARGETS[place.id]:game.dungeon[place.id];
         navigating=true;
         message(place.name+'へ向かっている。');
@@ -216,13 +290,14 @@ function openDialog(dialog) {
 }
 function act(event,previous,time) {
   if(!event) {lobby?.publish();updateAction();return;}
+  if(event.discoveredChest || event.type==='discoverChest') {
+    stopWalking();
+    message('宝箱を見つけた。隣から調べよう。','宝箱');
+  }
   if(event.type==='move') {
     motion={x:previous.x,y:previous.y,start:time};leg=leg===1?2:1;
-    if(event.damage) {
-      commerce.renderHealth();
-      message('結晶床を踏み、'+event.damage+'のダメージを受けた。','鉱石の洞窟');
-      chime([196,147]);
-    }
+  } else if(event.type==='discoverChest') {
+    motion=null;
   } else if(event.type==='forge') {
     motion=null; openDialog(forgeDialog); commerce.openForge(); chime([330,440]);
     void commerce.refresh();
@@ -231,16 +306,11 @@ function act(event,previous,time) {
     motion=null;stopWalking();
     const report=event.type==='encounter'?event.name+'が現れた！':event.messages.join(' ');
     message(report+(event.loot?' '+lootText(event.loot):''),'戦闘');
-    chime(event.outcome==='victory'?[330,440,660]:[330,185]);
+    if(event.outcome==='victory')chime([330,440,660]);
+    else if(!event.attack)chime([330,185]);
   } else if(event.type==='loot') {
     motion=null;goal=null;navigating=false;clearInput();
     message(lootText(event.loot),'宝箱');chime([440,554,659,880]);
-  } else if(event.type==='strike') {
-    motion=null;goal=null;navigating=false;
-    field.strike(event,time);
-    const blade=displayGear(game.gearLoadout.weapon);
-    message(event.remaining?blade+'の一撃で結晶壁にひびが入った。もう一撃で砕けそうだ。':blade+'で結晶壁を砕いた。ここを通り抜けられる！','鉱石の洞窟');
-    chime(event.remaining?[300,200]:[250,400,650]);
   } else if(event.type==='inn') {
     motion=null;openDialog(innDialog);$('inn-invite').append(offer);
     commerce.render();void commerce.refresh();
@@ -296,7 +366,7 @@ function act(event,previous,time) {
 }
 function finishStep(event,time) {
   nextStep=time+duration;
-  if(!game.path.length && navigating) {navigating=false;goal=null;if(event?.type==='move' && !event.damage)message('目的地に着いた。まわりを調べてみよう。');}
+  if(!game.path.length && navigating) {navigating=false;goal=null;if(event?.type==='move')message('目的地に着いた。まわりを調べてみよう。');}
 }
 function townAction(operation,time) {
   const previous={...game.player};
@@ -330,10 +400,11 @@ function runStep(direction,time) {
   if(!next)return;
   if(typeof next==='object' || next==='interact') {
     commerce.send({action:'runTurn',command:next==='interact'?{type:'interact'}:next});
-  } else dungeonWalk.add(next,time);
+  } else dungeonWalk.add(next,time,!direction && game.path.at(-1)==='interact');
 }
 function enterAt(floor) {
   if(!commerce.send({action:'startRun',floor}))return;
+  selectDungeonCommand();
   if($('entry-dialog').open)$('entry-dialog').close();
   message('装備を確認して洞窟へ向かっている。');
 }
@@ -348,7 +419,9 @@ function immediateAction() {
   const peer=lobby?.nearby();
   if(peer){lobby.approach(peer.id);return;}
   if(game.zone==='town')townAction(interact,performance.now());
-  else if(getInteraction(game))commerce.send({action:'runTurn',command:{type:'interact'}});
+  else if(getInteraction(game)) {
+    if(commerce.send({action:'runTurn',command:{type:'interact'}}))selectDungeonCommand();
+  }
   else message('宝箱や階段のそばで調べられます。');
 }
 function beginWalk(key,direction) {
@@ -374,7 +447,7 @@ function drawLoop(time) {
   }
   const p=motion?Math.min(1,(time-motion.start)/duration):1;
   const view={
-    townPeriod:syncTownPeriod(),
+    townPeriod:syncTownPeriod(),townSeason:displayedTownSeason,
     fishing:fishingDialog.open,
     x:motion?motion.x+(game.player.x-motion.x)*p:game.player.x,
     y:motion?motion.y+(game.player.y-motion.y)*p:game.player.y,
@@ -385,10 +458,28 @@ function drawLoop(time) {
   if(p===1) motion=null;
 }
 document.querySelectorAll('canvas[data-glyph]').forEach(c=>paintGlyph(c));
+music.setVisible(!document.hidden);
+music.setEnabled(bgmOn);
+updateMusicButtons();
+for(const button of bgmButtons)button.addEventListener('click',()=>{
+  bgmOn=!bgmOn;
+  music.setEnabled(bgmOn);
+  if(bgmOn)music.unlock();
+  persist();updateMusicButtons();
+});
+for(const type of ['pointerup','keydown','click'])document.addEventListener(type,unlockMusic,{capture:true});
+battleDialog.addEventListener('close',syncMusicScene);
 updateSound();updateJournal();renderPlaces();updateAction();
-$('sound').addEventListener('click',()=>{soundOn=!soundOn;persist();updateSound();unlockSound();chime([392,523]);});
+for(const button of soundButtons)button.addEventListener('click',()=>{
+  soundOn=!soundOn;
+  if(soundOn)selectDungeonCommand();else dungeonSfx.stop();
+  persist();updateSound();
+});
 $('help').addEventListener('click',()=>openDialog(helpDialog));
-$('bag-button').addEventListener('click',()=>{openDialog($('bag-dialog'));void commerce.refresh();});
+$('bag-button').addEventListener('click',()=>{
+  if(game.zone==='dungeon')selectDungeonCommand();
+  openDialog($('bag-dialog'));void commerce.refresh();
+});
 $('character-button').addEventListener('click',()=>{
   for(const option of characterOptions) {
     paintLocalPortrait(option.querySelector('canvas'),option.dataset.avatar);
@@ -437,7 +528,10 @@ function adoptJourney(view,prior,command) {
   }
   setGearLoadout(game,loadout);
   if(Number.isSafeInteger(view.adventure?.hp))game.hp=view.adventure.hp;
+  if(zone==='dungeon' && !run)dungeonSfx.stop();
+  if(zone==='town' && run)void dungeonSfx.prepare();
   battle.receive(view,event);
+  syncMusicScene();
   armoryOwner=view.ownerUid;legacyShield=false;
   const time=performance.now();
   if(command?.action==='equipGear') {
@@ -449,7 +543,7 @@ function adoptJourney(view,prior,command) {
   }
   if(command?.action==='use' && event && $('bag-dialog').open)$('bag-dialog').close();
   const walk=command?.command?.type==='walk';
-  const alreadyShown=walk && event?.type==='move' && event.damage===undefined &&
+  const alreadyShown=walk && event?.type==='move' &&
     before.x===game.player.x && before.y===game.player.y && before.facing===game.player.facing;
   if(event && !alreadyShown){act(event,before,time);finishStep(event,time);}
   else if(run && (!sameRun || floor!==game.floor)) {
@@ -493,7 +587,7 @@ canvas.addEventListener('click',e=>{
   goal=walkTo(game,target.x,target.y)?target:null;
   navigating=Boolean(goal && game.path.length);
   if(!goal) {
-    const chest=game.dungeon?.chest;
+    const chest=visibleDungeonChest(game);
     if(chest && chest.x===target.x && chest.y===target.y) {
       message(chest.opened?'この宝箱は空だ。':'宝箱の隣まで歩くと開けられる。','宝箱');
     } else message('そこへは歩いて行けない。近くの道を選んでみよう。');
@@ -519,30 +613,44 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>held.delete(e.key.length===1?e.key.toLowerCase():e.key));
 window.addEventListener('blur',clearInput);
-window.addEventListener('pagehide',()=>commerce?.flushWalk());
+window.addEventListener('pagehide',event=>{
+  dungeonSfx.stop();
+  music.setVisible(false);
+  if(!event.persisted)bgmLibrary.dispose();
+  commerce?.flushWalk();
+});
+window.addEventListener('pageshow',()=>music.setVisible(!document.hidden));
 document.addEventListener('visibilitychange',()=>{
+  music.setVisible(!document.hidden);
   clearInput();
-  if(document.hidden) {commerce?.flushWalk();cancelAnimationFrame(loopId);loopId=0;}
+  if(document.hidden) {dungeonSfx.stop();commerce?.flushWalk();cancelAnimationFrame(loopId);loopId=0;}
   else if(field && !loopId) loopId=requestAnimationFrame(drawLoop);
 });
 try {
   assets=await loadImages();
+  const arrivalSeason=townSeasonAt();
+  try {
+    await loadTownSeasonImages(assets,arrivalSeason);
+    displayedTownSeason=arrivalSeason;
+    paintTownPeriod();
+  } catch { /* The base town is playable while a seasonal download retries. */ }
   field=makeField(canvas,assets);updateJournal();
   lobby=createTownLobby({game,message,openDialog,stopWalking,onChange:updateAction,
     showStamp:field.showStamp,clearStamps:field.clearStamps,
     equipment:()=>({...equippedAppearance(),fishing:fishingDialog.open}),showPeers:peers=>field.setPeers(peers),
     portrait:(canvas,peer)=>paintPortrait(canvas,assets,peer.shield,peer.avatar,peer.weapon,peer)});
   commerce=createQuestShop({game,legacyInfo:uid=>({legacyIron:localIron(uid),legacyLoadout:!armoryOwner || armoryOwner===uid?{shield:saved.shield==='iron'?'iron':'wood',weapon:saved.weapon==='iron'?'iron':'wood'}:{} }),
-    takeWalk:dungeonWalk.take,onSnapshot:adoptJourney,renderBattle:battle.paint,onProblem:text=>{stopWalking();message(text);}});
+    fishingAudio:{prepare:prepareFishingSound,play:dungeonSfx.catchFish,stop:dungeonSfx.stopCatch},
+    takeWalk:dungeonWalk.take,onSnapshot:adoptJourney,renderBattle:battle.paint,onBagChoice:selectDungeonCommand,onProblem:text=>{stopWalking();message(text);}});
   renderPlaces();updateAction();
   $('bag-button').disabled=false;
   $('character-button').disabled=false;
   if(lobby.returned)message('こもれびの街に戻ってきた。','街の冒険者');
   else if(lobby.returnedFromRanch)message('お貢ぎ牧場から街に戻った。','牧場の入口');
   else if(record.forge) message('北東の道具屋で旅支度ができる。洞窟の入口は東だ。');
-  void commerce.refresh().finally(()=>{lobby.syncZone();void notices.connectCounts();});
+  void commerce.refresh().finally(()=>{syncMusicScene();lobby.syncZone();void notices.connectCounts();});
   new ResizeObserver(()=>field.resize()).observe(canvas);
-  field.draw(game,{...game.player,townPeriod:syncTownPeriod(),frame:0,goal:null,flash:0},performance.now());
+  field.draw(game,{...game.player,townPeriod:syncTownPeriod(),townSeason:displayedTownSeason,frame:0,goal:null,flash:0},performance.now());
   $('loading').hidden=true;
   if(!document.hidden) loopId=requestAnimationFrame(drawLoop);
 } catch(error) {

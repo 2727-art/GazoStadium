@@ -19,6 +19,36 @@ test("town lighting changes at 05:00, 10:00 and 18:00 Japan time and stays night
   }
 });
 
+test("town seasons change at midnight in Japan on the first of March, June, September and December", async () => {
+  const {townSeasonAt}=await import("../../quest/town-time.mjs");
+  for(const [instant,before,after] of [
+    ["2028-03-01T00:00:00+09:00","winter","spring"],
+    ["2028-06-01T00:00:00+09:00","spring","summer"],
+    ["2028-09-01T00:00:00+09:00","summer","autumn"],
+    ["2028-12-01T00:00:00+09:00","autumn","winter"],
+    ["2029-01-01T00:00:00+09:00","winter","winter"],
+  ]) {
+    const midnight=Date.parse(instant);
+    assert.equal(townSeasonAt(midnight-1),before,instant);
+    assert.equal(townSeasonAt(midnight),after,instant);
+  }
+});
+
+test("seasonal trees cast towards the same world direction even when their artwork is mirrored", async () => {
+  const {townShadowFrame}=await import("../../quest/town-shadow-frames.mjs");
+  for(const tree of ["tree","pine","tree-spring","tree-autumn","tree-autumn-gold","tree-winter","pine-winter"]) {
+    for(const flip of [false,true]) {
+      const frame=period=>townShadowFrame(tree,period,flip);
+      const [,,morningWidth,,morningLeft]=frame("morning");
+      const [,,dayWidth,,dayLeft]=frame("day");
+      const [,,rootWidth,,rootLeft]=frame("night");
+      const root=rootLeft+rootWidth/2;
+      assert.ok(morningLeft+morningWidth/2<root && dayLeft+dayWidth/2>root,tree);
+      assert.ok(morningWidth>dayWidth && dayWidth>rootWidth,tree);
+    }
+  }
+});
+
 function arrive(q, game, landmark) {
   // These cases isolate terrain and items. Encounter cadence has its own suite.
   game.stepsToEncounter=1000;
@@ -26,15 +56,9 @@ function arrive(q, game, landmark) {
   let event;
   while (game.path.length) {
     event = q.tickPath(game);
-    assert.equal(event?.damage, undefined, "an automatic route should avoid crystal floors");
+    assert.equal(event?.damage, undefined, "walking must preserve HP");
   }
   return event;
-}
-
-function nextCrystal(q, game) {
-  return Object.entries({up:[0,-1], down:[0,1], left:[-1,0], right:[1,0]}).find(
-    ([, [dx,dy]]) => q.tileAt(game, game.player.x + dx, game.player.y + dy) === "shards",
-  )?.[0];
 }
 
 test("the shop building and entrance lead to the shop without crossing the cave gate", async () => {
@@ -159,39 +183,62 @@ test("the side pier is water and unfinished casts there resume from the main bri
   assert.deepEqual(q.resumeFishingShore(otherBank),otherBank);
 });
 
-test("each seeded floor has visible crystals and a safe walk between both stairs", async () => {
-  const q = await core;
-  for (let seed=0; seed<50; seed++) {
-    const game = q.createGame({seed});
-    arrive(q,game,"gate");
-    const first = game.dungeon.grid;
-    assert.equal(first.flat().filter(tile => tile === "shards").length, 6);
-    assert.ok(nextCrystal(q,game));
-    assert.equal(arrive(q,game,"down").type, "descend");
-    assert.equal(arrive(q,game,"up").type, "ascend");
-    assert.deepEqual(game.dungeon.grid, first);
-    assert.equal(arrive(q,game,"up").type, "return");
-    assert.equal(game.hp, q.MAX_HP);
+test("all dungeon terrain is either ordinary floor, natural wall or stairs; both stairs are reachable at 1 HP", async () => {
+  const q=await core;
+  const kinds=new Set(["floor","wall","up","down"]);
+  for (let seed=0;seed<40;seed++) {
+    for (const floor of [1,10,11,99,200,10001]) {
+      const game=q.createGame();
+      q.beginExpedition(game,seed,floor);
+      game.hp=1;
+      const first=game.dungeon.grid;
+      for (const row of first) for (const tile of row) assert.ok(kinds.has(tile));
+      assert.equal(arrive(q,game,"down").type,"descend");
+      assert.equal(arrive(q,game,"up").type,"ascend");
+      assert.deepEqual(game.dungeon.grid,first);
+      assert.equal(arrive(q,game,"up").type,"return");
+      assert.equal(game.hp,1);
+    }
   }
 });
 
-test("the equipped shield's level controls damage and items take effect in the dungeon", async () => {
-  const q = await core;
-  const game = q.createGame({seed:42,avatar:"heroine"});
+test("old mined passages and crystal patches load as ordinary floor without moving the player or their opened chest", async () => {
+  const q=await core;
+  // Coordinates from floor 10 of seed 314159 before removal of mining.
+  const game=q.createGame(), pose={x:7,y:4,facing:"left"};
+  q.restoreExpedition(game,{seed:314159,floor:10,entryFloor:1,hp:1,xp:12,player:pose,
+    mined:{10:{103:"floor",122:"vein-cracked"}},looted:["10:chest"],stepsToEncounter:100});
+  assert.deepEqual(game.player,pose);
+  assert.deepEqual(game.dungeon.chest,{x:1,y:6,opened:true});
+  assert.equal(game.hp,1);
+  assert.equal(game.xp,12);
+  for (const [x,y] of [[7,4],[2,5],[3,3]]) {
+    assert.equal(q.tileAt(game,x,y),"floor");
+    assert.ok(q.walkTo(game,x,y));
+    while(game.path.length)assert.deepEqual(q.tickPath(game),{type:"move"});
+    assert.equal(game.hp,1);
+  }
+  assert.equal(q.serializeExpedition(game).mined,undefined);
+  assert.equal(arrive(q,game,"down").type,"descend");
+  assert.equal(arrive(q,game,"up").type,"ascend");
+  assert.deepEqual(game.dungeon.chest,{x:1,y:6,opened:true});
+  assert.equal(q.tileAt(game,2,5),"floor");
+});
+
+test("herbs, scrolls and equipped gear persist across the path back to town", async () => {
+  const q=await core;
+  const game=q.createGame({seed:42,avatar:"heroine"});
   q.setShieldLevels(game,{wood:1,iron:3});
-  assert.equal(q.canUseQuestItem(game,"scroll"), false);
+  assert.equal(q.canUseQuestItem(game,"scroll"),false);
   arrive(q,game,"gate");
-  assert.equal(q.applyQuestItem(game,"herb"), null);
-  assert.equal(q.step(game,nextCrystal(q,game)).damage, 4);
-  assert.equal(game.hp, 16);
-  assert.deepEqual(q.applyQuestItem(game,"herb"), {type:"heal",amount:4});
+  assert.equal(q.applyQuestItem(game,"herb"),null);
+  game.hp=16;
+  assert.deepEqual(q.applyQuestItem(game,"herb"),{type:"heal",amount:4});
   arrive(q,game,"down");
   q.setShield(game,"iron");
-  assert.equal(q.step(game,nextCrystal(q,game)).damage, 1);
   game.hp=2;
-  assert.deepEqual(q.applyQuestItem(game,"herb"), {type:"heal",amount:10});
-  assert.equal(game.hp,12);
-  assert.deepEqual(q.applyQuestItem(game,"scroll"), {type:"return",reason:"scroll"});
+  assert.deepEqual(q.applyQuestItem(game,"herb"),{type:"heal",amount:10});
+  assert.deepEqual(q.applyQuestItem(game,"scroll"),{type:"return",reason:"scroll"});
   assert.equal(game.zone,"town");
   assert.equal(game.hp,12);
   assert.equal(game.shield,"iron");
@@ -202,69 +249,4 @@ test("the equipped shield's level controls damage and items take effect in the d
   game.hp=9;
   arrive(q,game,"gate");
   assert.equal(game.hp,9);
-  game.hp=1;
-  assert.deepEqual(q.step(game,nextCrystal(q,game)),{type:"return",reason:"exhausted",damage:1});
-  assert.equal(game.zone,"town");
-  assert.equal(game.hp,1);
-});
-
-function crystalWalls(q,game) {
-  return game.dungeon.grid.flatMap((row,y)=>row.flatMap((tile,x)=>q.isCrystalWall(tile)?[{x,y}]:[]));
-}
-
-function tapCrystal(q,game,wall) {
-  game.stepsToEncounter=1000;
-  assert.ok(q.walkTo(game,wall.x,wall.y));
-  let action;
-  while (game.path.length) {
-    action=q.tickPath(game);
-    if(action?.type!=="strike") assert.equal(action?.type,"move");
-  }
-  assert.equal(action.type,"strike");
-  return action;
-}
-
-test("crystal walls give a safe two-sided passage and respond to a field tap", async () => {
-  const q = await core;
-  for (let seed=0;seed<80;seed++) {
-    const game=q.createGame({seed,weapon:"iron"});
-    arrive(q,game,"gate");
-    const walls=crystalWalls(q,game);
-    assert.ok(walls.length);
-    for (const wall of walls) {
-      const {x,y}=wall;
-      assert.equal(q.isWalkable(game,x,y),false);
-      const open=(x,y)=>q.tileAt(game,x,y)==="floor";
-      assert.ok(open(x-1,y) && open(x+1,y) || open(x,y-1) && open(x,y+1));
-      assert.deepEqual(tapCrystal(q,game,wall),{type:"strike",damage:4,remaining:0,weapon:"iron",x,y});
-      assert.equal(q.isWalkable(game,x,y),true);
-      assert.equal(game.hp,q.MAX_HP);
-    }
-    assert.equal(arrive(q,game,"down").type,"descend");
-  }
-});
-
-test("wood strikes twice, a mined passage lasts across stairs, and a new expedition renews it", async () => {
-  const q=await core;
-  const game=q.createGame({seed:314159});
-  arrive(q,game,"gate");
-  const wall=crystalWalls(q,game)[0];
-  const {x,y}=wall;
-  assert.equal(game.weapon,"wood");
-  assert.equal(q.setWeapon(game,"unknown"),false);
-  assert.deepEqual(tapCrystal(q,game,wall),{type:"strike",damage:2,remaining:2,weapon:"wood",x,y});
-  assert.equal(q.isWalkable(game,x,y),false);
-  assert.equal(q.tileAt(game,x,y),"vein-cracked");
-  assert.deepEqual(q.getInteraction(game),{id:"vein",label:"結晶壁を砕く",x,y});
-  assert.equal(q.interact(game).remaining,0);
-  assert.equal(q.step(game,game.player.facing).type,"move");
-  assert.deepEqual({x:game.player.x,y:game.player.y},wall);
-  arrive(q,game,"down");
-  arrive(q,game,"up");
-  assert.equal(q.tileAt(game,x,y),"floor");
-  assert.equal(q.applyQuestItem(game,"scroll").type,"return");
-  assert.equal(q.setWeapon(game,"iron"),true);
-  arrive(q,game,"gate");
-  assert.equal(q.tileAt(game,x,y),"vein");
-  assert.equal(tapCrystal(q,game,wall).remaining,0);
 });
