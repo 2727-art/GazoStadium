@@ -20,6 +20,11 @@ const {DOLLMASTER_ACHIEVEMENT_ID}=require("./achievement-code");
 const ARMORY_CUTOVER = Date.parse("2026-11-29T12:40:00Z");
 const JOURNAL_PAGE_SIZE = 400;
 const ACTIVITY_ACTIONS=new Set(["startRun","runTurn","castLine","reelLine","leviathanAction"]);
+// These operations neither change Pay nor use its balance to decide eligibility.
+// Guild views include the zero-balance starter grant, even after a free guild action.
+const WALLET_INDEPENDENT_ACTIONS=new Set([...ACTIVITY_ACTIONS,"state","fishJournal","relics","pullRelic","worship","recruitCompanion",
+  "use","eatMeal","cookFish","cookFishBatch","setFishReserved","equipGear","unequipShield",
+  "equipAccessory","unequipAccessory","reserveGear","discardGear"]);
 
 function expeditionDelta(previous,run) {
   const delta={id:run.id,baseRevision:previous.revision,revision:run.revision,snapshot:{}};
@@ -36,8 +41,9 @@ function expeditionDelta(previous,run) {
 }
 
 function activityReply(view,order,raw,gearChanged,previousRun) {
-  const {ownerUid,sequence,balance,event,fishing}=view;
-  const patch={replyVersion:1,baseSequence:raw.sequence,ownerUid,sequence,balance,event,replayed:false,fishing};
+  const {ownerUid,sequence,event,fishing}=view;
+  const patch={replyVersion:1,baseSequence:raw.sequence,ownerUid,sequence,event,replayed:false,fishing};
+  if(Object.hasOwn(view,"balance"))patch.balance=view.balance;
   const lost=event?.outcome==="lost" || (event?.type==="return" && event.reason==="exhausted");
   const expedition=order.action==="startRun" || Boolean(order.runId);
   if(previousRun && previousRun.id===view.run?.id)patch.runDelta=expeditionDelta(previousRun,view.run);
@@ -177,19 +183,18 @@ function createQuestShopService({
     const bossTicket=order.action==="reelLine"?randomInt(12000):undefined;
     // Re-use each draw when Firestore retries this turn's transaction.
     const bossDraws=[];
-    const usesWallet=["buyGear","buyKit","upgradeGear","upgrade","buy","sellGear","sellGearBatch","sellFish","sellFishBatch","buyBait","restInn","expandStorage","claimDaily"].includes(order.action);
+    const maySettlePayment=["buyGear","buyKit","upgradeGear","upgrade","buy","sellGear","sellGearBatch","sellFish","sellFishBatch","buyBait","restInn","expandStorage","claimDaily"].includes(order.action);
+    const mayReuseBalance=data.reuseBalance===true && data.expectedUid===uid && Number.isSafeInteger(data.baseSequence) &&
+      data.baseSequence>=0 && WALLET_INDEPENDENT_ACTIONS.has(order.action);
     let authCreatedAt;
 
     async function transact(tx) {
-      const [walletSnapshot,questSnapshot,receiptSnapshot,config,achievement,proofRun]=await Promise.all([
-        tx.get(walletDoc),tx.get(questDoc),receipt && tx.get(receipt),usesWallet && tx.get(anjuPayLedgerConfigRef()),
+      const [requiredWallet,questSnapshot,receiptSnapshot,config,achievement,proofRun]=await Promise.all([
+        mayReuseBalance ? null : tx.get(walletDoc),tx.get(questDoc),receipt && tx.get(receipt),maySettlePayment && tx.get(anjuPayLedgerConfigRef()),
         relicRequest && tx.get(firestore.collection("achievementProfiles").doc(uid)),
         proofRequest && tx.get(crownCircuitRunRef(uid,proofDay)),
       ]);
-      if (!walletSnapshot.exists) return null;
-      const wallet=readWallet(walletSnapshot), raw=questSnapshot.data() || {};
-      if((rankPageRequest || blessingAction) && raw.run)throw new HttpsError("failed-precondition","街に戻ってからギルドを利用してください。");
-      if(relicRequest && raw.run)throw new HttpsError("failed-precondition","街に戻ってから石座を調べてください。");
+      const raw=questSnapshot.data() || {};
       const unlockedAt=relicRequest && achievement.get("unlocked."+DOLLMASTER_ACHIEVEMENT_ID);
       const relicUnlocked=Number.isSafeInteger(unlockedAt) && unlockedAt>0;
       const proofProgress=proofRequest?proofMatchCount(proofRun.data(),proofDay):undefined;
@@ -200,7 +205,19 @@ function createQuestShopService({
       const hasFirstSword=items=>Array.isArray(items) && items.some(g=>g.id==="first-wood-sword");
       const originalKit=migrating || (!raw.originalKitLost && raw.lastOutcome?.kind!=="lost" && !raw.run &&
         (hasFirstSword(raw.gear) || hasFirstSword(raw.guildStorage?.gear)));
-      if (originalKit && !raw.leviathan?.encounter && !raw.legacyIronRetired && stateRequest && data.legacyIron===true && !raw.owned?.shield?.iron) {
+      const checkLegacyIron=originalKit && !raw.leviathan?.encounter && !raw.legacyIronRetired && stateRequest && data.legacyIron===true && !raw.owned?.shield?.iron;
+      const prior=!readOnly && (receiptSnapshot?.data() || (!migrating && raw.lastTurn?.requestId===data.requestId ? raw.lastTurn : null));
+      // A reply may omit balance only for an established same-revision account.
+      // Replays, new inventories, old equipment and stale tabs need a fresh balance.
+      // A fishing journal backfill is independent of both the wallet and equipment.
+      const reuseBalance=mayReuseBalance && data.baseSequence===raw.sequence && !prior && !migrating && !checkLegacyIron &&
+        raw.adventure?.startedAt!=null;
+      const walletSnapshot=reuseBalance ? null : requiredWallet || await tx.get(walletDoc);
+      if (walletSnapshot && !walletSnapshot.exists) return null;
+      const wallet=walletSnapshot ? readWallet(walletSnapshot) : null;
+      if((rankPageRequest || blessingAction) && raw.run)throw new HttpsError("failed-precondition","街に戻ってからギルドを利用してください。");
+      if(relicRequest && raw.run)throw new HttpsError("failed-precondition","街に戻ってから石座を調べてください。");
+      if (checkLegacyIron) {
         const createdAt=walletSnapshot.createTime.toMillis();
         if (createdAt>0 && createdAt<ARMORY_CUTOVER) legacyIron=true;
         else {
@@ -225,10 +242,9 @@ function createQuestShopService({
         state.gear.push({id:"first-iron-shield",gearId:"iron-shield",level:0});
         state.sequence++;
       }
-      const prior=!readOnly && (receiptSnapshot?.data() || (state.lastTurn?.requestId===data.requestId ? state.lastTurn : null));
       // The previous view must describe this exact revision. A retry, migration
       // or another tab's command receives an authoritative full snapshot.
-      const compact=activityRequest && Number.isSafeInteger(data.baseSequence) && data.baseSequence===state.sequence &&
+      const compact=activityRequest && data.fullView!==true && Number.isSafeInteger(data.baseSequence) && data.baseSequence===state.sequence &&
         !prior && !migrating && !grantLateLegacy && !initializedJournal && !state.fishing.journalMigration;
       const previousGearCount=state.gear.length;
       // saveTurn updates the loaded run and appends finds in place.
@@ -268,7 +284,7 @@ function createQuestShopService({
           state.marks+=amount;
           result={event:{type:"rankMarks",amount,awardIds:order.awardIds}};
         } else {
-          result=engine.apply(state,order,{requestId:data.requestId,seed,balance:wallet.balance,receivedAt,now:Date.now(),
+          result=engine.apply(state,order,{requestId:data.requestId,seed,balance:wallet?.balance,receivedAt,now:Date.now(),
             relicUnlocked,proofProgress,recruitRoll,bossTicket,...(bossAction?{battleRoll:replayableBattleRoll(bossDraws)}:{})});
         }
         recordDailyActivity(state,order,result,receivedAt);
@@ -323,7 +339,7 @@ function createQuestShopService({
       const includeFishingGuide=activityRequest || (!turn && !(bossAction && state.leviathan?.encounter?.phase==="battle"));
       const gearChanged=gear.length!==previousGearCount;
       const refreshSale=!compact || gearChanged || order.action==="startRun" || event?.type==="return";
-      const view={ownerUid:uid,balance:wallet.balance,gear,equipped,inventory,adventure,run,recovery,lastOutcome,
+      const view={ownerUid:uid,...(wallet?{balance:wallet.balance}:{}),gear,equipped,inventory,adventure,run,recovery,lastOutcome,
         ...(refreshSale?{gearSale:engine.gearSale(state,receivedAt)}:{}),
         sequence,owned,levels,prices:engine.prices,event,replayed:Boolean(prior),
         fishing:compact?fishingActivityView(state.fishing,order,event):fishingView(state.fishing,Date.now(),includeFishingGuide)};

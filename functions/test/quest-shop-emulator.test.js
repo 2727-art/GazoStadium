@@ -980,7 +980,7 @@ test("bulk fish sales pay once for the previewed catches and preserve reservatio
 test("the fishing journal restores sold and held fish once per cast across receipt pages",emulatorOnly,async t=>{
   const {act,uid}=await createGuest(t,0);
   const state=()=>act({action:"state"});
-  const journal=()=>act({action:"fishJournal"});
+  const journal=sequence=>act({action:"fishJournal",expectedUid:uid,baseSequence:sequence,reuseBalance:true});
   const sell=fish=>act({action:"sellFish",requestId:randomUUID(),fishId:fish.id,expectedPrice:fish.price});
   await state();
   // Leave a real pair of successful catch and sale receipts in the old account.
@@ -1022,8 +1022,9 @@ test("the fishing journal restores sold and held fish once per cast across recei
     body:JSON.stringify({writes})});
   assert.ok(seeded.ok,await seeded.text());
 
-  const before=await state();
+  const before=await act({action:"state",expectedUid:uid,baseSequence:sequence,reuseBalance:true});
   assert.equal(before.fishing.journalReady,false);
+  assert.equal(Object.hasOwn(before,"balance"),false);
   // Before opening the journal, every catchable species occurs only in past receipts.
   const [sold,caught]=await Promise.all([sell(basketOnly),catchOne(act)]);
   assert.equal(sold.event.type,"fishSale");
@@ -1039,18 +1040,20 @@ test("the fishing journal restores sold and held fish once per cast across recei
     entry.count++;
     entry.maxLengthMm=Math.max(entry.maxLengthMm,lengthMm);
   }
-  const first=await journal();
+  const currentSequence=Math.max(caught.sequence,sold.sequence);
+  const first=await journal(currentSequence);
+  assert.equal(Object.hasOwn(first,"balance"),false);
   assert.equal(first.fishing.journalReady,false);
   // Two clients can ask for the next page together.
-  await Promise.all([journal(),journal()]);
-  const completed=await journal();
+  await Promise.all([journal(currentSequence),journal(currentSequence)]);
+  const completed=await journal(currentSequence);
   assert.equal(completed.fishing.journalReady,true);
   assert.deepEqual(completed.fishing.journal,expected);
   assert.equal(completed.fishing.xp,allCatches.length+7);
   const afterSale=await sell(held);
   assert.deepEqual(afterSale.fishing.journal,expected);
   assert.deepEqual((await state()).fishing.journal,expected);
-  assert.deepEqual((await journal()).fishing.journal,expected);
+  assert.deepEqual((await journal(afterSale.sequence)).fishing.journal,expected);
 });
 
 test("only accepting a real town duel refunds unfinished fishing for its participants",emulatorOnly,async t=>{
@@ -1226,7 +1229,7 @@ test("AnjuPay shop commits purchases, shield tiers, inventory and retries once p
 });
 
 test("expedition restores, extracts, upgrades, loses all gear and permits exactly one recovery per wipe",emulatorOnly,async t=>{
-  const {act,inventory}=await createGuest(t,90);
+  const {act,inventory,uid}=await createGuest(t,90);
   const core=await import("../quest-engine/game-core.mjs");
   const catalog=await import("../quest-engine/gear-catalog.mjs");
   let view=await act({action:"state"});
@@ -1324,10 +1327,11 @@ test("expedition restores, extracts, upgrades, loses all gear and permits exactl
   assert.equal(view.balance,remaining);
   assert.equal(view.inventory.herb,1);
   const lossId=view.recovery.lossId;
-  await assert.rejects(act({action:"help",lossId,step:1,requestId:randomUUID()}),rejected);
+  const reuse=()=>({reuseBalance:true,expectedUid:uid,baseSequence:view.sequence});
+  await assert.rejects(act({action:"help",lossId,step:1,requestId:randomUUID(),...reuse()}),rejected);
   await assert.rejects(act({action:"equipGear",itemId:find.id,requestId:randomUUID()}),rejected);
   await assert.rejects(act({action:"startRun",requestId:randomUUID()}),rejected);
-  const paid={action:"buyKit",lossId,expectedCost:10,requestId:randomUUID()};
+  const paid={action:"buyKit",lossId,expectedCost:10,requestId:randomUUID(),...reuse()};
   const kits=await Promise.all([act(paid),act(paid)]);
   assert.deepEqual(kits.map(v=>v.replayed).sort(),[false,true]);
   view=kits[1];
@@ -1347,7 +1351,8 @@ test("expedition restores, extracts, upgrades, loses all gear and permits exactl
   assert.equal(view.balance,0);
   await assert.rejects(act({action:"help",lossId,step:1,requestId:randomUUID()}),rejected);
   await assert.rejects(act({action:"help",lossId:nextLoss,step:3,requestId:randomUUID()}),rejected);
-  await doAction("help",{lossId:nextLoss,step:1});
+  await doAction("help",{lossId:nextLoss,step:1,...reuse()});
+  assert.equal(view.balance,0);
   assert.equal((await act({action:"state",legacyIron:true})).recovery.work,1);
   await doAction("help",{lossId:nextLoss,step:2});
   const ended=await Promise.allSettled([0,1].map(()=>act({action:"help",lossId:nextLoss,step:3,requestId:randomUUID()})));
@@ -1858,15 +1863,17 @@ test("archived weekly and monthly marks fund permanent blessings exactly once ac
 });
 
 test("the guild can restart fishing at zero Pay, with one supply per day and no reimbursement for the grant",emulatorOnly,async t=>{
-  const {act,inventory}=await createGuest(t,0);
-  const {guildDaily}=await act({action:"guild"});
-  const order={action:"guildBait",day:guildDaily.day,requestId:randomUUID()};
+  const {act,inventory,uid}=await createGuest(t,0);
+  const {guildDaily,sequence}=await act({action:"guild"});
+  const reuse={reuseBalance:true,baseSequence:sequence,expectedUid:uid};
+  const order={action:"guildBait",day:guildDaily.day,requestId:randomUUID(),...reuse};
   await assert.rejects(act(order),{code:"FAILED_PRECONDITION"}); // Initial three bait remain.
   const url=new URL(inventory);url.searchParams.set("updateMask.fieldPaths","fishing.bait");
   const empty=await fetch(url,{method:"PATCH",headers:{...adminHeaders,"Content-Type":"application/json"},
     body:JSON.stringify({fields:{fishing:firestoreValue({bait:0})}})});
   assert.ok(empty.ok);
-  assert.equal((await act({action:"guild"})).guildDaily.starterBait.available,true);
+  const eligible=await act({action:"guild",...reuse});
+  assert.equal(eligible.balance,0);assert.equal(eligible.guildDaily.starterBait.available,true);
   const grants=await Promise.all([act(order),act(order)]);
   assert.deepEqual(grants.map(v=>v.replayed).sort(),[false,true]);
   assert.ok(grants.every(v=>v.fishing.bait===3 && v.guildDaily.starterBait.claimed &&
@@ -2036,4 +2043,63 @@ test("compact negotiation falls back to a full result for a stale tab and an alr
   assert.equal(recovered.run.revision,dungeon.run.revision+1);
   assert.deepEqual(recovered.fishing.speciesGuide,dungeon.fishing.speciesGuide);
   assert.deepEqual(recovered.run,(await act({action:"state"})).run);
+});
+
+test("Pay-independent quest actions skip exactly the wallet read for a synchronized client",emulatorOnly,async t=>{
+  const {Firestore}=require("firebase-admin/firestore");
+  const {HttpsError}=require("firebase-functions/v2/https");
+  const {createQuestShopService}=require("../quest-shop-service");
+  const host=process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8080";
+  assert.match(host,/^127\.0\.0\.1:\d+$/);
+  const db=new Firestore({projectId:project,host,ssl:false});
+  t.after(()=>db.terminate());
+  const reads=[];
+  // Record the document references passed to the real emulator transaction.
+  const firestore={collection:name=>db.collection(name),runTransaction:execute=>db.runTransaction(tx=>{
+    const get=tx.get.bind(tx);
+    const getAll=tx.getAll.bind(tx);
+    tx.get=ref=>{reads.push(ref.path);return get(ref);};
+    tx.getAll=(...refs)=>{reads.push(...refs.filter(ref=>ref.path).map(ref=>ref.path));return getAll(...refs);};
+    return execute(tx);
+  })};
+  const service=createQuestShopService({firestore,HttpsError,walletRef:uid=>db.doc("wallets/"+uid),
+    readWallet:snapshot=>snapshot.data()});
+  const core=await import("../quest-engine/game-core.mjs");
+  const {createEncounter}=await import("../quest-engine/dungeon-battle.mjs");
+  for(const reuse of [false,true]) {
+    const {act,uid,inventory}=await createGuest(t,8);
+    let view=await act({action:"state",reuseBalance:true,baseSequence:0,expectedUid:uid});
+    assert.equal(view.balance,8); // First visit still initializes the actual shared wallet.
+    async function measure(action,fields,gameReads,expectWallet=!reuse) {
+      const baseline=view.sequence;
+      reads.length=0;
+      const data={action,expectedUid:uid,bestiary:2,...(reuse?{reuseBalance:true,baseSequence:baseline}:{}),...fields};
+      view=await service.performAction(uid,data);
+      assert.equal(reads.filter(path=>path==="wallets/"+uid).length,Number(expectWallet),action);
+      assert.equal(reads.length,gameReads+Number(expectWallet),action);
+      assert.equal(Object.hasOwn(view,"balance"),expectWallet,action);
+      if(expectWallet)assert.equal(view.balance,8);
+      return data;
+    }
+    await measure("state",{},1);
+    const castOrder=await measure("castLine",{requestId:randomUUID()},2);
+    const cast=view.fishing.cast;
+    await measure("castLine",castOrder,2,true);
+    assert.ok(view.replayed);assert.equal(view.fishing.bait,2);
+    await new Promise(resolve=>setTimeout(resolve,Math.max(0,cast.biteAt+60-Date.now())));
+    await measure("reelLine",{castId:cast.id,direction:cast.direction==="left"?"right":"left",requestId:randomUUID()},2);
+    assert.equal(view.event.type,"catch");
+    await measure("startRun",{requestId:randomUUID()},2);
+    // A pending journal backfill is independent of Pay while this traveler explores.
+    await db.doc("questInventories/"+uid).update({"fishing.journalMigration":{throughSequence:view.sequence,knownIds:[]}});
+    const turn=command=>measure("runTurn",{runId:view.run.id,revision:view.run.revision,command,requestId:randomUUID()},1);
+    await turn({type:"step",direction:floorDirection(core,view)});
+    await seedRunSnapshot(inventory,{...view.run.snapshot,battle:createEncounter(1,()=>0)});
+    await turn({type:"battle",action:"guard"});
+    const stale=view.sequence-1;
+    await measure("state",{baseSequence:stale},1,true);
+    assert.equal((await act({action:"state",reuseBalance:true,baseSequence:view.sequence})).balance,8);
+    await assert.rejects(act({action:"state",reuseBalance:true,baseSequence:view.sequence,expectedUid:uid+"-other"}),
+      {code:"FAILED_PRECONDITION"});
+  }
 });

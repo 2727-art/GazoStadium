@@ -4,10 +4,10 @@ import {isHpInPeril} from './health-state.mjs';
 import {adventureProgress,maxHp,canUseQuestItem,herbRecovery,canRecall} from './game-core.mjs?v=rare-cave-v1';
 import {renderBagAccessories} from './accessory-ui.mjs?v=leviathan-v1';
 import {createForge,displayGear,renderBagGear} from './forge.mjs?v=leviathan-v1';
-import {createFishing} from './fishing.mjs?v=action-replies-v1';
+import {createFishing} from './fishing.mjs?v=wallet-reads-v1';
 import {createGuild} from './guild.mjs?v=rare-cave-v1';
 import {createTownShrines} from './town-shrines.mjs?v=ranch-shrines-v1';
-import {requestActionView} from './action-reply.mjs?v=1';
+import {requestActionView} from './action-reply.mjs?v=wallet-reads-v1';
 import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
 
 const $=id=>document.getElementById(id);
@@ -71,6 +71,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
   }
   let detailReadNeeded=false;
   let shopReady=Promise.resolve();
+  const walletVisible=()=>Boolean(document.querySelector('dialog[open] [data-shop-balance]'));
   function refreshDetails() {
     detailReadNeeded=true;
     return refresh();
@@ -235,10 +236,11 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
   }
   async function synchronize(command,pageRequest=null) {
     if(busy)return;
+    const recovering=failed;
     let release;
     shopReady=new Promise(resolve=>{release=resolve;});
     busy=true;failed=false;note='';render();
-    let network,uid,entry;
+    let network,uid,entry,walletOmitted=false;
     const query=()=>pageRequest?.expectedUid===uid?pageRequest:{action:relicDialog.open?'relics':guildDialog.open?'guild':'state',...legacyInfo(uid)};
     try {
       network=await import('./shop-network.mjs?v=rare-cave-v1');
@@ -249,7 +251,13 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
       pending=entry;
       const request=entry?.data || query();
       if(request.action==='guild' || request.action==='relics')detailReadNeeded=false;
-      const snapshot=await requestActionView(view,request,data=>network.requestShop(uid,data));
+      const passiveState=document.querySelector('#fishing-dialog[open], #campfire-dialog[open], #bag-dialog[open]');
+      const reuseBalance=!recovering && !walletVisible() && (request.action!=='state' || Boolean(passiveState));
+      const snapshot=await requestActionView(view,request,async data=>{
+        const reply=await network.requestShop(uid,data);
+        walletOmitted=!Object.hasOwn(reply,'balance');
+        return reply;
+      },reuseBalance);
       adopt(snapshot,entry?.data);
       finish(entry?.data,snapshot);
       if(entry)clearPending(uid);
@@ -269,7 +277,9 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
       onProblem(note);
     } finally {
       busy=false;release();render();refreshAtSaleReset();
-      if(detailReadNeeded && (guildDialog.open || relicDialog.open) && !failed && !view?.run)void synchronize();
+      const needsDetails=detailReadNeeded && (guildDialog.open || relicDialog.open) && !view?.run;
+      // A shop may have opened while the bag or a fishing turn was in flight.
+      if(!failed && (needsDetails || (walletOmitted && walletVisible())))void synchronize();
     }
   }
   async function readRankPage(cursor=null) {
