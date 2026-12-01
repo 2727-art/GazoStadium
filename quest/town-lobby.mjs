@@ -128,14 +128,16 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
     const pending=invite?.state==='pending', accepted=invite?.state==='accepted';
     const incoming=pending && invite.direction==='incoming';
     const box=$('town-offer');
-    box.hidden=!pending && !accepted;
+    box.hidden=game.zone!=='town' || game.leviathanBattle || (!pending && !accepted);
     box.classList.toggle('incoming',Boolean(incoming));
     $('town-accept').hidden=!incoming;
     $('town-decline').hidden=!incoming;
     $('town-cancel').hidden=(!pending || incoming) && !accepted;
     $('town-resume').hidden=!accepted;
-    $('town-offer-message').textContent=incoming?invite.name+'さんから通常1on1のお誘いです。':
+    const text=incoming?invite.name+'さんから通常1on1のお誘いです。':
       pending?invite.name+'さんのお返事を待っています。':accepted?'お互いの申し込みが成立しました。':'';
+    const label=$('town-offer-message');
+    if(label.textContent!==text)label.textContent=text;
     for(const button of box.querySelectorAll('button')) button.disabled=sending || !network || status!=='online';
     $('town-accept').disabled ||= Boolean(game.leviathanBattle);
     $('town-invite').disabled=!canInvite() || !peers.has(talking) || peers.get(talking).leviathan;
@@ -193,7 +195,7 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
     const old=invite;
     invite=value;
     if(value?.state==='accepted' && stored(handoffKey,true)!==value.id) {handoff();return;}
-    if(value?.state==='pending' && value.direction==='incoming' && old?.id!==value.id) {
+    if(game.zone==='town' && !game.leviathanBattle && value?.state==='pending' && value.direction==='incoming' && old?.id!==value.id) {
       stopWalking(); target=null;
       if(talk.open)talk.close();
       message(value.name+'さんから通常1on1のお誘いが届いた。','街の冒険者');
@@ -336,7 +338,7 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
       if(talk.open)talk.close();
     });
   });
-  $('town-accept').addEventListener('click',()=>{if(invite && !game.leviathanBattle)void perform(c=>c.respond(invite.id,true));});
+  $('town-accept').addEventListener('click',()=>{if(invite && game.zone==='town' && !game.leviathanBattle)void perform(c=>c.respond(invite.id,true));});
   $('town-decline').addEventListener('click',()=>{if(invite)void perform(c=>c.respond(invite.id,false));});
   $('town-cancel').addEventListener('click',()=>{if(invite)void perform(c=>c.cancel(invite.id));});
   $('town-resume').addEventListener('click',handoff);

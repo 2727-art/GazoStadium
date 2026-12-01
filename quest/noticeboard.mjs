@@ -2,9 +2,20 @@ import {lengthText} from './fish-journal.mjs?v=town-recovery-v1';
 
 const $=id=>document.getElementById(id);
 export function installTownNotices() {
-  const sample=$('population');
+  const sample=$('population'),offer=$('town-offer'),home=offer.parentElement;
   for(const header of document.querySelectorAll('dialog .dialog-head')) {
-    const counts=sample.cloneNode(true);counts.removeAttribute('id');header.after(counts);
+    const strip=document.createElement('div');
+    strip.className='dialog-notices';
+    const counts=sample.cloneNode(true);counts.removeAttribute('id');
+    strip.append(counts);header.after(strip);
+  }
+  function placeTownOffer(dialog) {
+    const strip=dialog?.querySelector('.dialog-notices');
+    if(strip) {
+      if(offer.parentElement!==strip)strip.append(offer);
+    } else if(offer.parentElement!==home) {
+      home.insertBefore(offer,$('town-retry'));
+    }
   }
   const dialog=$('board-dialog');
   let boardRequest=0,attendance;
@@ -53,5 +64,5 @@ export function installTownNotices() {
     } catch {population(null);setTimeout(connectCounts,10000);}
     finally {connecting=false;}
   }
-  return {readBoard,connectCounts};
+  return {readBoard,connectCounts,placeTownOffer};
 }

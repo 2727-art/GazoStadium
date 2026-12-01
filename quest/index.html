@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#131b28">
   <title>貼り合いクエスト｜貼り合いスタジアム</title>
-  <link rel="stylesheet" href="./quest.css?v=leviathan-v1">
+  <link rel="stylesheet" href="./quest.css?v=town-invite-v1">
 </head>
 <body>
   <div class="shell">
@@ -187,7 +187,6 @@
     <div class="shop-wallet"><span>AnjuPay残高</span><strong data-shop-balance>—</strong></div>
     <p id="inn-rate" class="quest-rule"></p><button id="inn-rest" type="button" class="primary" disabled>宿泊する</button>
     <p data-trade-status class="trade-status" role="status"></p><button type="button" data-trade-retry class="trade-retry" hidden>再確認する</button>
-    <div id="inn-invite"></div>
   </dialog>
   <dialog id="forge-dialog" aria-labelledby="forge-title">
     <div class="dialog-head"><div><span class="small-label">こもれびの街</span><h2 id="forge-title">街の鍛冶屋</h2></div><button type="button" class="close" aria-label="鍛冶屋を閉じる">×</button></div>
@@ -255,7 +254,6 @@
   </dialog>
   <dialog id="fishing-dialog" aria-labelledby="fishing-title">
     <div class="dialog-head"><div><span class="small-label">こもれびの街</span><h2 id="fishing-title">川釣り</h2></div><button type="button" class="close" aria-label="川釣りを閉じる">×</button></div>
-    <div id="fishing-invite"></div>
     <div class="river-scene" id="river-scene" aria-hidden="true"><i class="float-line"></i><i class="river-float"></i><i class="river-ripple"></i></div>
     <div class="angling-stats"><span>釣り Lv.<b id="angler-level">—</b><small id="angler-cap"></small></span><span>餌 <b data-bait>—</b> 個</span></div>
     <div class="angler-progress"><meter id="angler-meter" min="0" max="1" value="0" aria-label="釣り経験値"></meter><small id="angler-progress-text"></small></div>
@@ -319,7 +317,6 @@
   </dialog>
   <dialog id="campfire-dialog" aria-labelledby="campfire-title">
     <div class="dialog-head"><div><span class="small-label">広場の南西・川辺</span><h2 id="campfire-title">川辺の焚き火</h2></div><button type="button" class="close" aria-label="焚き火を閉じる">×</button></div>
-    <div id="campfire-invite"></div>
     <div class="campfire-hearth"><img src="./assets/town/campfire.png" width="72" height="72" alt=""><p>魚籠から一匹選んで、炭火で焼こう。焼き魚は道具袋に入れて持ち歩けます。</p></div>
     <div class="bag-vitals"><span>冒険者のHP</span><strong data-hp>—</strong></div>
     <p data-trade-status role="status" class="trade-status"></p><button type="button" data-trade-retry class="trade-retry" hidden>再確認する</button>
@@ -504,6 +501,6 @@
     </dl>
   </dialog>
   <noscript>遊ぶにはJavaScriptを有効にしてください。</noscript>
-  <script type="module" src="./game.mjs?v=leviathan-v1"></script>
+  <script type="module" src="./game.mjs?v=town-invite-v1"></script>
 </body>
 </html>
