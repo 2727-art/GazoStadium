@@ -8,7 +8,7 @@ export function createFishJournal(dialog) {
   const list=document.getElementById('fish-species-list'), template=document.getElementById('fish-journal-entry');
   const status=document.getElementById('journal-status'), retry=document.getElementById('journal-retry');
   const filters=Array.from(panel.querySelectorAll('[data-journal-filter]'));
-  let owner=null, guide=[], records={}, level=1, ready=false, casting=false;
+  let owner=null, sequence=null, guide=[], records={}, level=1, ready=false, casting=false;
   let filter='all', loading=false, failed=false, dirty=true;
 
   function merge(fishing) {
@@ -61,7 +61,7 @@ export function createFishJournal(dialog) {
     loading=true;
     try {
       const {requestShop}=await import('./shop-network.mjs?v=rare-cave-v1');
-      const view=await requestShop(uid,{action:'fishJournal'});
+      const view=await requestShop(uid,{action:'fishJournal',baseSequence:sequence,reuseBalance:true});
       if(uid===owner)merge(view.fishing);
     } catch {
       if(uid===owner){failed=true;dirty=true;}
@@ -79,6 +79,7 @@ export function createFishJournal(dialog) {
       owner=view.ownerUid;records={};ready=false;failed=false;loading=false;filter='all';
     }
     const fishing=view.fishing;
+    sequence=view.sequence;
     guide=speciesGuide;level=fishing.level;casting=Boolean(fishing.cast);
     merge(fishing);
     panel.hidden=!guide.length;

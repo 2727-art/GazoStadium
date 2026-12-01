@@ -1,6 +1,6 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
 import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
-import {createFishJournal,fishImage,lengthText} from './fish-journal.mjs?v=rare-cave-v1';
+import {createFishJournal,fishImage,lengthText} from './fish-journal.mjs?v=wallet-reads-v1';
 import {ACCESSORIES} from './accessories.mjs?v=leviathan-v1';
 import {accessoryCard} from './accessory-ui.mjs?v=leviathan-v1';
 import {createSkewerCooking} from './campfire-skewer.mjs?v=rare-cave-v1';

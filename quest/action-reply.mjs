@@ -7,8 +7,14 @@ function hasBaseline(view) {
     Array.isArray(view.fishing.cookingTiers) && view.fishing.journalReady===true);
 }
 
+function hasBalance(view) {
+  return Boolean(view?.ownerUid && Number.isSafeInteger(view.balance) && view.balance>=0);
+}
+
 export function mergeActionView(view,reply) {
-  if(reply?.replyVersion===undefined)return reply;
+  if(!reply)return null;
+  if(!Object.hasOwn(reply,'balance') && (!hasBalance(view) || view.ownerUid!==reply.ownerUid))return null;
+  if(reply.replyVersion===undefined)return Object.hasOwn(reply,'balance')?reply:{...reply,balance:view.balance};
   if(reply.replyVersion!==1 || !hasBaseline(view) || view.ownerUid!==reply.ownerUid ||
     view.sequence!==reply.baseSequence || reply.sequence!==view.sequence+1 ||
     !Object.hasOwn(reply,'event') || reply.replayed!==false || !Number.isFinite(reply.fishing?.serverNow))return null;
@@ -35,12 +41,18 @@ export function mergeActionView(view,reply) {
   return next;
 }
 
-export async function requestActionView(view,request,send) {
+export async function requestActionView(view,request,send,reuseBalance=request.action!=='state') {
   const eligible=activityActions.has(request.action) || (request.runId && runActions.has(request.action));
-  if(!eligible)return send(request);
-  const fullRequest={...request,replyVersion:1};
-  if(!hasBaseline(view))return send(fullRequest);
-  const reply=await send({...fullRequest,baseSequence:view.sequence});
+  const fullRequest=eligible?{...request,replyVersion:1}:request;
+  if(!view?.ownerUid || !Number.isSafeInteger(view.sequence) ||
+    (request.expectedUid!==undefined && request.expectedUid!==view.ownerUid))return send(fullRequest);
+  const reuse=reuseBalance && hasBalance(view);
+  const compact=eligible && hasBaseline(view);
+  if(!reuse && !compact)return send(fullRequest);
+  const query={...fullRequest,baseSequence:view.sequence};
+  if(reuse)Object.assign(query,{reuseBalance:true,expectedUid:view.ownerUid});
+  if(eligible && !compact)query.fullView=true;
+  const reply=await send(query);
   const snapshot=mergeActionView(view,reply);
   // Replaying the same operation ID returns its full result if the local baseline cannot be used.
   return snapshot ?? send(fullRequest);
