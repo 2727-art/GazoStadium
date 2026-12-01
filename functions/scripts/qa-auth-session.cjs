@@ -100,7 +100,7 @@ const server = http.createServer(async (req, res) => {
     res.statusCode = 404; res.end(); return;
   }
   let body = fs.readFileSync(file, "utf8");
-  if (url.pathname === "/firebase-services.js") {
+  if (["/firebase-services.js", "/firebase-session-services.mjs"].includes(url.pathname)) {
     body = body.replace('127.0.0.1:9099', authHost)
       .replace('"127.0.0.1", 5001', `"127.0.0.1", ${port}`);
   }

@@ -509,8 +509,8 @@
     </dl>
   </dialog>
   <noscript>遊ぶにはJavaScriptを有効にしてください。</noscript>
-  <!-- Older feature modules share the same field engine as the new town entry. -->
-  <script type="importmap">{"imports":{"./game-core.mjs?v=rare-cave-v1":"./game-core.mjs?v=goddess-v1"}}</script>
-  <script type="module" src="./game.mjs?v=town-heartbeat-v1"></script>
+  <!-- Older feature modules share the current field engine and quest network client. -->
+  <script type="importmap">{"imports":{"./game-core.mjs?v=rare-cave-v1":"./game-core.mjs?v=goddess-v1","./shop-network.mjs?v=rare-cave-v1":"./shop-network.mjs?v=quest-facilities-v1"}}</script>
+  <script type="module" src="./game.mjs?v=quest-facilities-v1"></script>
 </body>
 </html>

@@ -14,7 +14,7 @@ test('Auth retains the existing persistence search order without starting popup 
     indexedDBLocalPersistence:idb,browserLocalPersistence:local,browserSessionPersistence:session,database:{},
     initializeAuth:(a,deps)=>{calls.push([a,deps]);return {};},getFirestore:()=>({}),getFunctions:()=>({}),
     connectAuthEmulator:()=>{throw Error('production emulator');},connectFirestoreEmulator(){},connectFunctionsEmulator(){}};
-  vm.runInNewContext(read('firebase-services.js').replace(/^import[\s\S]*?;\r?\n/gm,'').replace(/^export \{ database \};\r?\n/gm,'').replace(/^export /gm,''),context);
+  vm.runInNewContext(read('firebase-session-services.mjs').replace(/^import[\s\S]*?;\r?\n/gm,'').replace(/^export \{ database \};\r?\n/gm,'').replace(/^export /gm,''),context);
   assert.equal(calls.length,1);assert.equal(calls[0][0],app);
   assert.deepEqual([...calls[0][1].persistence],[idb,local,session]);
   assert.equal(calls[0][1].popupRedirectResolver,undefined);

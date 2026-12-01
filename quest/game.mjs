@@ -1,18 +1,18 @@
 import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest,activeStatueTargets} from './game-core.mjs?v=goddess-v1';
 import {createBattle,lootText} from './battle.mjs?v=rare-cave-v1';
 import {createDungeonSfx} from './dungeon-sfx.mjs?v=rare-cave-v1';
-import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=goddess-v1';
+import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=quest-facilities-v1';
 import {drawStair} from './dungeon-scenery.mjs?v=rare-cave-v1';
 import {townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
 import {paintGlyph} from './glyphs.mjs?v=quest-music-v1';
 import {createBgmLibrary} from './bgm-cache.mjs';
 import {createDungeonMusic} from './dungeon-music.mjs?v=goddess-v1';
 import {QUEST_MUSIC_TRACKS} from './quest-music-tracks.mjs?v=goddess-v1';
-import {createTownLobby} from './town-lobby.mjs?v=town-heartbeat-v1';
-import {createQuestShop} from './quest-shop.mjs?v=wallet-reads-v1';
+import {createTownLobby} from './town-lobby.mjs?v=quest-facilities-v1';
+import {createQuestShop} from './quest-shop.mjs?v=quest-facilities-v1';
 import {createDungeonWalk} from './dungeon-walk.mjs?v=rare-cave-v1';
 import {displayGear,visualGear} from './forge.mjs?v=leviathan-v1';
-import {installTownNotices} from './noticeboard.mjs?v=town-heartbeat-v1';
+import {installTownNotices} from './noticeboard.mjs?v=quest-facilities-v1';
 import {createGoddessRift} from './goddess-rift.mjs?v=goddess-v1';
 import {installGoddessUI} from './goddess-ui.mjs?v=goddess-v1';
 import {createGoddessStore} from './goddess-network.mjs?v=goddess-v1';
@@ -350,7 +350,7 @@ function act(event,previous,time) {
     motion=null;
   } else if(event.type==='forge') {
     motion=null; openDialog(forgeDialog); commerce.openForge(); chime([330,440]);
-    void commerce.refresh();
+    void commerce.refreshFacility();
     message('剣と盾が並んでいる。気になる装備を選んでみよう。','鍛冶屋');
   } else if(event.type==='encounter' || event.type==='battle') {
     motion=null;stopWalking();
@@ -363,18 +363,18 @@ function act(event,previous,time) {
     message(lootText(event.loot),'宝箱');chime([440,554,659,880]);
   } else if(event.type==='inn') {
     motion=null;openDialog(innDialog);
-    commerce.render();void commerce.refresh();
+    commerce.render();void commerce.refreshFacility();
     message('広場の宿屋に着いた。','宿屋');
   } else if(event.type==='shop') {
-    motion=null;openDialog($('shop-dialog'));void commerce.refresh();chime([392,494]);
+    motion=null;openDialog($('shop-dialog'));void commerce.refreshFacility();chime([392,494]);
     message('旅の道具と釣り餌を販売中。魚籠の魚はここで売れます。','道具屋');
   } else if(event.type==='fishing') {
     motion=null;openDialog(fishingDialog);commerce.render();
-    void commerce.refresh();lobby?.publish();
+    void commerce.refreshFacility();lobby?.publish();
     message('ここで釣りながら対戦相手を待てます。','街の川辺');
   } else if(event.type==='campfire') {
     motion=null;openDialog(campfireDialog);commerce.render();
-    void commerce.refresh();
+    void commerce.refreshFacility();
     message('焚き火を囲んで、釣った魚を焼けます。','川辺の焚き火');
   } else if(event.type==='statue') {
     motion=null;openDialog($('shrine-dialog'));commerce.openShrine(event.kind);
@@ -545,7 +545,7 @@ for(const button of soundButtons)button.addEventListener('click',()=>{
 $('help').addEventListener('click',()=>openDialog(helpDialog));
 $('bag-button').addEventListener('click',()=>{
   if(game.zone==='dungeon')selectDungeonCommand();
-  openDialog($('bag-dialog'));void commerce.refresh();
+  openDialog($('bag-dialog'));void commerce.refreshFacility();
 });
 $('character-button').addEventListener('click',()=>{
   for(const option of characterOptions) {

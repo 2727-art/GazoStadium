@@ -7,7 +7,8 @@ import {createForge,displayGear,renderBagGear} from './forge.mjs?v=leviathan-v1'
 import {createFishing} from './fishing.mjs?v=wallet-reads-v1';
 import {createGuild} from './guild.mjs?v=rare-cave-v1';
 import {createTownShrines} from './town-shrines.mjs?v=ranch-shrines-v1';
-import {requestActionView} from './action-reply.mjs?v=wallet-reads-v1';
+import {requestActionView} from './action-reply.mjs?v=facility-refresh-v1';
+import {createFacilityCache,confirmedFacilityView} from './facility-cache.mjs?v=facility-refresh-v1';
 import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
 
 const $=id=>document.getElementById(id);
@@ -39,6 +40,23 @@ function itemRow(id,mode) {
 export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBattle,takeWalk,onBagChoice,fishingAudio,updateShrines}) {
   let view=null,busy=false,failed=false,note='',pending=null;
   let activeWalk=null;
+  const facilityCache=createFacilityCache();
+  const changes=typeof BroadcastChannel==='function'?new BroadcastChannel('hariai-quest-inventory'):null;
+  changes?.addEventListener('message',({data})=>{
+    if(view && data?.uid===view.ownerUid && Number.isSafeInteger(data.sequence) && data.sequence>view.sequence)
+      facilityCache.invalidate();
+  });
+  const ordinaryFacility=()=>document.querySelector('#shop-dialog[open], #forge-dialog[open], #inn-dialog[open], #fishing-dialog[open], #campfire-dialog[open], #bag-dialog[open]');
+  function resumeFacility() {
+    facilityCache.invalidate();
+    if(!document.hidden && ordinaryFacility())void refresh();
+  }
+  window.addEventListener('offline',facilityCache.invalidate);
+  window.addEventListener('online',resumeFacility);
+  window.addEventListener('pageshow',event=>{if(event.persisted)resumeFacility();});
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)facilityCache.invalidate();else resumeFacility();
+  });
   let saleRefreshTimer;
   const forgeDialog=$('forge-dialog');
   forgeDialog.addEventListener('close',()=>clearTimeout(saleRefreshTimer));
@@ -234,9 +252,10 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
         note=snapshot.recovery?'手伝いが進みました。':'木の剣と木の盾を装備しました。洞窟へ向かえます。';break;
     }
   }
-  async function synchronize(command,pageRequest=null) {
+  async function synchronize(command,pageRequest=null,facility=false) {
     if(busy)return;
     const recovering=failed;
+    const check=facilityCache.begin();
     let release;
     shopReady=new Promise(resolve=>{release=resolve;});
     busy=true;failed=false;note='';render();
@@ -253,14 +272,29 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
       if(request.action==='guild' || request.action==='relics')detailReadNeeded=false;
       const passiveState=document.querySelector('#fishing-dialog[open], #campfire-dialog[open], #bag-dialog[open]');
       const reuseBalance=!recovering && !walletVisible() && (request.action!=='state' || Boolean(passiveState));
-      const snapshot=await requestActionView(view,request,async data=>{
+      let snapshot;
+      if(facility && !recovering && !entry && !pageRequest && request.action==='state' && game.zone==='town' &&
+        ordinaryFacility() && changes && facilityCache.fresh(view,uid)) {
+        if(!walletVisible())return view;
+        if(view.facilityRevision) {
+          const reply=await network.requestShop(uid,{...request,stateIfCurrent:true,expectedUid:uid,
+            baseSequence:view.sequence,stateAsOf:view.fishing.serverNow,facilityRevision:view.facilityRevision});
+          // An invalidation during the check or an unusable confirmation requires an authoritative read.
+          if(!reply.stateUnchanged || facilityCache.fresh(view,uid))snapshot=confirmedFacilityView(view,reply);
+        }
+      }
+      snapshot??=await requestActionView(view,request,async data=>{
         const reply=await network.requestShop(uid,data);
         walletOmitted=!Object.hasOwn(reply,'balance');
         return reply;
       },reuseBalance);
       adopt(snapshot,entry?.data);
+      facilityCache.remember(snapshot,check);
       finish(entry?.data,snapshot);
-      if(entry)clearPending(uid);
+      if(entry){
+        clearPending(uid);
+        if(!snapshot.run || entry.data.action==='startRun')changes?.postMessage({uid,sequence:snapshot.sequence});
+      }
       return snapshot;
     } catch(error) {
       if(pageRequest && !entry)return;
@@ -336,9 +370,9 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     }
     return !locked() && sendNow(command);
   }
-  function refresh() {
+  function refresh(facility=false) {
     if(activeWalk || flushWalk())return activeWalk.done;
-    return synchronize();
+    return synchronize(null,null,facility);
   }
   function chooseBagItem(command) {
     if(send(command) && game.zone==='dungeon')onBagChoice();
@@ -364,6 +398,6 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     }
   }
   for(const button of retryButtons)button.addEventListener('click',()=>void synchronize());
-  return {refresh,send,flushWalk,locked,current:()=>view,openForge:forge.open,openGuild(){guild.open();return refreshDetails();},openRelics:refreshDetails,
+  return {refresh,refreshFacility:()=>refresh(true),send,flushWalk,locked,current:()=>view,openForge:forge.open,openGuild(){guild.open();return refreshDetails();},openRelics:refreshDetails,
     openShrine(kind){if(!failed && !pending)note='';shrines.open(kind);render();},refreshShrines:shrines.invalidate,render,renderHealth};
 }

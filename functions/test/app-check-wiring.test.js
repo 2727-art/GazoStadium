@@ -167,10 +167,11 @@ test("local integration mode redirects Authentication as well as data services",
   assert.equal(firebaseConfig.emulators.firestore.port, 8080);
   assert.equal(firebaseConfig.emulators.functions.port, 5001);
   const servicesSource = read("firebase-services.js");
-  assert.match(servicesSource, /connectAuthEmulator/);
+  const sessionSource = read("firebase-session-services.mjs");
+  assert.match(sessionSource, /connectAuthEmulator/);
   assert.match(read("firebase-database-client.mjs"), /connectDatabaseEmulator/);
   assert.match(servicesSource, /connectFirestoreEmulator/);
-  assert.match(servicesSource, /connectFunctionsEmulator/);
+  assert.match(sessionSource, /connectFunctionsEmulator/);
   const clientSource = read("firebase-client.js");
   const functionsSource = read("functions/index.js");
   assert.match(clientSource, /useFirebaseEmulators/);
