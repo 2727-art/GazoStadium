@@ -81,7 +81,7 @@ export function createFishing({trade,locked,audio}) {
     owner=view.ownerUid;
     equippedAccessories=view.equippedAccessories ?? [];
     if(next.speciesGuide)guide=next.speciesGuide;
-    if(next.cookingTiers) {
+    if(next.cookingTiers && next.cookingTiers!==cookingTiers) {
       cookingTiers=next.cookingTiers;
       $('cooking-fish-guide').textContent='焚き火で焼いた魚の回復量は、魚種の解放レベルで決まります。'+cookingTiers.map(tier=>
         'Lv.'+tier.level+'～ '+tier.rank+'（HP＋'+tier.healHp+'）').join('、')+'。';

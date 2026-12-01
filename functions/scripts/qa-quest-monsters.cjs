@@ -6,7 +6,7 @@ const fs=require("node:fs/promises");
 const os=require("node:os");
 const path=require("node:path");
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || "playwright");
-const {provision,go,close,balance,bag,selectGear,enter,enterTerrainScenario,questView}=require("./qa-quest-shop.cjs");
+const {provision,go,close,balance,bag,selectGear,enter,enterTerrainScenario,questView,actionView}=require("./qa-quest-shop.cjs");
 const corePromise=import("../quest-engine/game-core.mjs");
 const directions=[["left",-1,0],["right",1,0],["up",0,-1],["down",0,1]];
 
@@ -14,9 +14,7 @@ function reply(page,match) {
   return page.waitForResponse(response=>{
     if(!response.url().endsWith("/questShopAction") || response.request().method()!=="POST")return false;
     return match(response.request().postDataJSON().data);
-  },{timeout:18000}).then(async response=>{
-    const data=await response.json();assert.ok(data.result,JSON.stringify(data));return data.result;
-  });
+  },{timeout:18000}).then(actionView);
 }
 async function pressTurn(page,action) {
   const pending=reply(page,data=>action==="herb"?data.action==="use" && data.item==="herb":

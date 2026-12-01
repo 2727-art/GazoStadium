@@ -1873,3 +1873,167 @@ test("the guild can restart fishing at zero Pay, with one supply per day and no 
     v.balance===0 && v.guildDaily.quests.fishing.spent===0));
   await assert.rejects(act({...order,requestId:randomUUID()}),{code:"FAILED_PRECONDITION"});
 });
+
+async function compactAction(t,act,view,order,label) {
+  const {requestActionView}=await import("../../quest/action-reply.mjs");
+  const replies=[];
+  const merged=await requestActionView(view,order,async data=>{
+    const reply=await act(data);replies.push(reply);return reply;
+  });
+  assert.equal(replies.length,1);
+  const [reply]=replies;
+  assert.equal(reply.replyVersion,1);
+  assert.equal(reply.baseSequence,view.sequence);
+  assert.equal(reply.prices,undefined);
+  assert.equal(reply.fishing.fish,undefined);
+  assert.equal(reply.fishing.speciesGuide,undefined);
+  if(order.command?.type==="step") {
+    assert.equal(reply.run,undefined);
+    assert.equal(reply.runDelta.finds,undefined);
+    assert.equal(reply.runDelta.snapshot?.looted,undefined);
+    assert.equal(reply.runDelta.snapshot?.discoveredChests,undefined);
+  }
+  if(reply.event?.type==="catch") assert.deepEqual(Object.keys(reply.fishing.journal),[reply.event.fish.speciesId]);
+  // A legacy client retrying this exact ID receives the complete result of the same operation.
+  const legacy=await act(order);
+  assert.equal(legacy.replyVersion,undefined);assert.equal(legacy.replayed,true);
+  for(const key of ["gear","equipped","adventure","inventory","run","recovery","lastOutcome","sequence","balance","prices"])
+    assert.deepEqual(merged[key],legacy[key],key);
+  assert.deepEqual({...merged.gearSale,serverNow:0},{...legacy.gearSale,serverNow:0});
+  const full=await act({action:"state"});
+  const {serverNow,...fishing}=merged.fishing;
+  assert.ok(Number.isFinite(serverNow));
+  const fullFishing={...full.fishing};delete fullFishing.serverNow;
+  assert.deepEqual({xpRemainder:0,...fishing},{xpRemainder:0,...fullFishing});
+  if(label) {
+    const bytes=value=>Buffer.byteLength(JSON.stringify({result:value}));
+    const before=bytes({...legacy,replayed:false}),after=bytes(reply);
+    assert.ok(after<before,label);
+    t.diagnostic(label+": "+before+" -> "+after+" bytes (callable JSON body)");
+  }
+  return merged;
+}
+
+function floorDirection(core,view) {
+  const game=restoreGame(core,view);
+  return [[1,0,"right"],[-1,0,"left"],[0,1,"down"],[0,-1,"up"]].find(([dx,dy])=>
+    core.isWalkable(game,game.player.x+dx,game.player.y+dy) && core.tileAt(game,game.player.x+dx,game.player.y+dy)==="floor")[2];
+}
+
+test("compact dungeon turns retain loot, equipment and death results with an empty basket",emulatorOnly,async t=>{
+  const {act,inventory,uid}=await createGuest(t,0);
+  const sid=randomUUID().replaceAll("-","");
+  const townNode=path=>"http://127.0.0.1:9000/questTown/"+path+".json?ns="+project+"-default-rtdb";
+  const attendance=townNode("occupancy/"+sid);
+  await act({action:"attendance",sid},true,"questLobbyAction");
+  t.after(()=>Promise.all([attendance,townNode("attendanceKeys/"+uid)].map(url=>fetch(url,{method:"DELETE",headers:adminHeaders}))));
+  async function zone() {
+    const response=await fetch(attendance,{headers:adminHeaders});
+    assert.ok(response.ok);return (await response.json()).zone;
+  }
+  const core=await import("../quest-engine/game-core.mjs");
+  const {createEncounter}=await import("../quest-engine/dungeon-battle.mjs");
+  let view=await act({action:"state"});
+  const run=async(action,fields={},label)=>view=await compactAction(t,act,view,{action,requestId:randomUUID(),...fields},label);
+  const turn=(command,label)=>run("runTurn",{runId:view.run.id,revision:view.run.revision,command},label);
+  await run("startRun",{},"empty basket - dungeon entry");
+  assert.equal(await zone(),"dungeon");
+  await turn({type:"step",direction:floorDirection(core,view)},"empty basket - dungeon step");
+  assert.equal(await zone(),"dungeon");
+
+  const game=core.createGame();
+  core.beginExpedition(game,36552,30);
+  const {x,y}=game.dungeon.chest;
+  const [dx,dy,facing]=[[1,0,"left"],[-1,0,"right"],[0,1,"up"],[0,-1,"down"]]
+    .find(([dx,dy])=>core.isWalkable(game,x+dx,y+dy));
+  game.player={x:x+dx,y:y+dy,facing};game.discoveredChests.add(game.floor);
+  for(let floor=1;floor<game.floor;floor++)game.lootedSources.add(floor+":chest");
+  await seedRunSnapshot(inventory,core.serializeExpedition(game));
+  const finds=Array.from({length:29},(_,index)=>"find-"+String(index+1).padStart(32,"0"));
+  const gear=[...view.gear,...finds.map((id,index)=>({id,gearId:"bronze-edge",level:0,foundFloor:index+1}))];
+  const history=new URL(inventory);
+  history.searchParams.append("updateMask.fieldPaths","run.finds");
+  history.searchParams.append("updateMask.fieldPaths","gear");
+  const seeded=await fetch(history,{method:"PATCH",headers:{...adminHeaders,"Content-Type":"application/json"},
+    body:JSON.stringify({fields:{run:firestoreValue({finds}),gear:firestoreValue(gear)}})});
+  assert.ok(seeded.ok);
+  view=await act({action:"state"});
+  await turn({type:"chest",x,y});
+  const loot=view.gear.find(item=>item.id===view.event.loot.itemId);
+  assert.deepEqual(loot.abilities.map(a=>a.id).sort(),["lifeSteal","multiHit","multiHit"]);
+  assert.equal(view.run.snapshot.discoveredChests,undefined);
+  assert.deepEqual(view.run.finds,[...finds,loot.id]);
+  assert.equal(view.run.snapshot.looted.length,30);
+  await turn({type:"step",direction:floorDirection(core,view)},"B30 with 30 collected items - dungeon step");
+  await run("equipGear",{itemId:loot.id,runId:view.run.id,revision:view.run.revision});
+  assert.equal(view.equipped.weapon,loot.id);
+
+  await seedRunSnapshot(inventory,{...view.run.snapshot,hp:1,battle:createEncounter(100,()=>0)});
+  view=await act({action:"state"});
+  await turn({type:"battle",action:"guard"},"empty basket - fatal battle turn");
+  assert.equal(view.lastOutcome.kind,"lost");
+  assert.equal(view.run,null);assert.deepEqual(view.gear,[]);
+  assert.equal(await zone(),"town");
+});
+
+test("compact fishing appends once, keeps recipes and journals, and skips a full basket in the dungeon",emulatorOnly,async t=>{
+  const {act,inventory}=await createGuest(t,0);
+  let view=await act({action:"state"});
+  const fish=Array.from({length:199},(_,i)=>({id:String(i).padStart(32,"0"),name:"ハゼ",speciesId:"goby",lengthMm:100,price:1}));
+  const url=new URL(inventory);url.searchParams.append("updateMask.fieldPaths","fishing.fish");
+  url.searchParams.append("updateMask.fieldPaths","fishing.journal");
+  const journal={goby:{count:199,maxLengthMm:100},oarfish:{count:3,maxLengthMm:7210}};
+  const seeded=await fetch(url,{method:"PATCH",headers:{...adminHeaders,"Content-Type":"application/json"},
+    body:JSON.stringify({fields:{fishing:firestoreValue({fish,journal})}})});
+  assert.ok(seeded.ok);
+  view=await act({action:"state"});
+  view=await compactAction(t,act,view,{action:"castLine",requestId:randomUUID()},"199 fish - cast");
+  const {cast}=view.fishing;
+  await new Promise(resolve=>setTimeout(resolve,Math.max(0,cast.biteAt+60-Date.now())));
+  const reel={action:"reelLine",requestId:randomUUID(),castId:cast.id,direction:cast.direction==="right"?"left":"right"};
+  view=await compactAction(t,act,view,reel,"200th fish - catch");
+  assert.equal(view.event.type,"catch");
+  assert.equal(view.fishing.fish.length,200);
+  assert.equal(view.fishing.fish.at(-1).id,view.event.fish.id);
+  assert.ok(view.fishing.fish.at(-1).cookHp>0);
+  assert.equal(view.fishing.journal[view.event.fish.speciesId].count,(journal[view.event.fish.speciesId]?.count ?? 0)+1);
+  assert.deepEqual(view.fishing.journal.oarfish,journal.oarfish);
+  view=await compactAction(t,act,view,{action:"startRun",requestId:randomUUID()},"200 fish - dungeon entry");
+  const core=await import("../quest-engine/game-core.mjs");
+  const player=view.run.snapshot.player;
+  view=await compactAction(t,act,view,{action:"runTurn",command:{type:"step",direction:floorDirection(core,view)},runId:view.run.id,
+    revision:view.run.revision,requestId:randomUUID()},"200 fish - dungeon step");
+  assert.equal(view.fishing.fish.length,200);
+  assert.notDeepEqual(view.run.snapshot.player,player);
+});
+
+test("compact negotiation falls back to a full result for a stale tab and an already settled request",emulatorOnly,async t=>{
+  const {act}=await createGuest(t,5);
+  const {requestActionView}=await import("../../quest/action-reply.mjs");
+  const stale=await act({action:"state"});
+  const bought=await act({action:"buyBait",quantity:1,expectedCost:1,requestId:randomUUID()});
+  const cast={action:"castLine",requestId:randomUUID()};
+  const replies=[];
+  const capture=async request=>{const reply=await act(request);replies.push(reply);return reply;};
+  const refreshed=await requestActionView(stale,cast,capture);
+  assert.equal(replies.length,1);assert.equal(replies[0].replyVersion,undefined);
+  assert.equal(refreshed.balance,bought.balance);
+  assert.equal(refreshed.fishing.bait,bought.fishing.bait-1);
+  const replay=await requestActionView(bought,cast,capture);
+  assert.equal(replies.length,2);assert.equal(replay.replyVersion,undefined);
+  assert.equal(replay.replayed,true);assert.equal(replay.fishing.bait,refreshed.fishing.bait);
+  assert.deepEqual(replay.fishing.cast,refreshed.fishing.cast);
+  await act({action:"reelLine",castId:replay.fishing.cast.id,direction:replay.fishing.cast.direction,requestId:randomUUID()});
+  const dungeon=await act({action:"startRun",requestId:randomUUID()});
+  const core=await import("../quest-engine/game-core.mjs");
+  const request={action:"runTurn",runId:dungeon.run.id,revision:dungeon.run.revision,requestId:randomUUID(),
+    command:{type:"step",direction:floorDirection(core,dungeon)}};
+  // The sequence matches, but the local run revision does not. Recover the original action's result.
+  const badRun={...dungeon,run:{...dungeon.run,revision:dungeon.run.revision+10}};
+  const recovered=await requestActionView(badRun,request,capture);
+  assert.equal(replies.length,4);assert.equal(replies[2].replyVersion,1);
+  assert.equal(recovered.replyVersion,undefined);assert.equal(recovered.replayed,true);
+  assert.equal(recovered.run.revision,dungeon.run.revision+1);
+  assert.deepEqual(recovered.fishing.speciesGuide,dungeon.fishing.speciesGuide);
+  assert.deepEqual(recovered.run,(await act({action:"state"})).run);
+});

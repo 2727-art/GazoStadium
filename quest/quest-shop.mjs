@@ -4,9 +4,10 @@ import {isHpInPeril} from './health-state.mjs';
 import {adventureProgress,maxHp,canUseQuestItem,herbRecovery,canRecall} from './game-core.mjs?v=rare-cave-v1';
 import {renderBagAccessories} from './accessory-ui.mjs?v=leviathan-v1';
 import {createForge,displayGear,renderBagGear} from './forge.mjs?v=leviathan-v1';
-import {createFishing} from './fishing.mjs?v=bait-bulk-v1';
+import {createFishing} from './fishing.mjs?v=action-replies-v1';
 import {createGuild} from './guild.mjs?v=rare-cave-v1';
 import {createTownShrines} from './town-shrines.mjs?v=ranch-shrines-v1';
+import {requestActionView} from './action-reply.mjs?v=1';
 import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
 
 const $=id=>document.getElementById(id);
@@ -248,7 +249,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
       pending=entry;
       const request=entry?.data || query();
       if(request.action==='guild' || request.action==='relics')detailReadNeeded=false;
-      const snapshot=await network.requestShop(uid,request);
+      const snapshot=await requestActionView(view,request,data=>network.requestShop(uid,data));
       adopt(snapshot,entry?.data);
       finish(entry?.data,snapshot);
       if(entry)clearPending(uid);

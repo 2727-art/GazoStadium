@@ -3,7 +3,7 @@
 // Only uses fresh local demo accounts on the quest/emulators at 127.0.0.1.
 const assert=require("node:assert/strict");
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || "playwright");
-const {provision,go,close,balance,bag,enter,questView}=require("./qa-quest-shop.cjs");
+const {provision,go,close,balance,bag,enter,questView,actionView}=require("./qa-quest-shop.cjs");
 const fs=require("node:fs/promises"),os=require("node:os"),path=require("node:path");
 const visible=(page,selector)=>page.locator(selector).filter({visible:true});
 async function tapWorldTile(page,x,y) {
@@ -180,7 +180,7 @@ async function fish(page,outcome) {
     const right=await cue.jsonValue()==="right";
     await page.keyboard.press((outcome==="catch"?right:!right)?"ArrowRight":"ArrowLeft");
   }
-  const data=(await (await reply).json()).result;
+  const data=await actionView(await reply);
   assert.ok(data?.event,JSON.stringify(data));
   assert.equal(data.event.type,outcome==="catch"?"catch":"miss",JSON.stringify(data.event));
   if(outcome!=="catch")assert.equal(data.event.reason,outcome);

@@ -6,7 +6,7 @@ const fs=require("node:fs/promises");
 const os=require("node:os");
 const path=require("node:path");
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || "playwright");
-const {provision,go,close,balance,bag,ready,enterTerrainScenario:enter,questView,configureTerrainFixture,stepOnFloor}=require("./qa-quest-shop.cjs");
+const {provision,go,close,balance,bag,ready,enterTerrainScenario:enter,questView,actionView,configureTerrainFixture,stepOnFloor}=require("./qa-quest-shop.cjs");
 const {enterChestScenario,openChestByHand}=require("./qa-quest-chests.cjs");
 const desktop={width:1280,height:900},mobile={width:390,height:844};
 // Chromium can keep a closed guest waiting on its emulator websocket at exit.
@@ -16,11 +16,11 @@ function closeChrome(resource) {
 async function after(page,act,accept) {
   const reply=page.waitForResponse(async r=>{
     if(!r.ok() || r.request().method()!=="POST" || !r.url().endsWith("/questShopAction"))return false;
-    return accept((await r.json()).result);
+    return accept(await actionView(r));
   },{timeout:60000});
   const [response]=await Promise.all([reply,act()]);
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-  return (await response.json()).result;
+  return actionView(response);
 }
 const atTown=page=>page.waitForFunction(()=>document.querySelector("#location").textContent.includes("こもれび"));
 async function size(page,v) {
