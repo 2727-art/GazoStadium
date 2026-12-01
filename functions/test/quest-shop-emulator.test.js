@@ -332,6 +332,56 @@ function restoreGame(core,view) {
   return core.restoreExpedition(game,view.run.snapshot);
 }
 
+test("a victory offer survives reload, recruits once, unlocks colors and keeps its training after defeat",emulatorOnly,async t=>{
+  const {act,uid,inventory}=await createGuest(t,0);
+  const {createEncounter}=await import("../quest-engine/dungeon-battle.mjs");
+  const order=(action,fields={})=>({action,expectedUid:uid,requestId:randomUUID(),...fields});
+  const rejected={code:"FAILED_PRECONDITION"};
+  await act({action:"state"});
+  let view=await act(order("startRun"));
+  const boundary=await fetch(inventory+"?updateMask.fieldPaths=companions",{method:"PATCH",
+    headers:{...adminHeaders,"Content-Type":"application/json"},body:JSON.stringify({fields:{
+      companions:firestoreValue({firstWins:9,active:null,pending:null,members:{}})}})});
+  assert.ok(boundary.ok);
+  const turn=action=>order("runTurn",{runId:view.run.id,revision:view.run.revision,command:{type:"battle",action}});
+  const encounter=createEncounter(1,()=>0);
+  async function meet(battle,hp=view.run.snapshot.hp){
+    await seedRunSnapshot(inventory,{...view.run.snapshot,encounterSerial:view.run.snapshot.encounterSerial+1,battle,hp});
+  }
+  await meet({...encounter,hp:1});
+  const attack=turn("attack");
+  const [first,retry]=await Promise.all([act(attack),act(attack)]);
+  assert.equal(first.event.outcome,"victory");
+  const offer=first.companionOffer;
+  assert.equal(offer.kind,"gel");
+  assert.deepEqual(retry.companionOffer,offer);
+  assert.deepEqual((await act({action:"state"})).companionOffer,offer);
+  const accept=order("recruitCompanion",{offerId:offer.id,accept:true});
+  await assert.rejects(act({...accept,expectedUid:uid+"-other"}),rejected);
+  const [a,b]=await Promise.all([act(accept),act(accept)]);
+  assert.deepEqual(a.activeCompanion,{kind:"gel",variant:0,level:1,wins:0});
+  assert.deepEqual(a.activeCompanion,b.activeCompanion);
+  assert.ok(!a.companionOffer);
+  await assert.rejects(act({...accept,requestId:randomUUID(),accept:false}),rejected);
+  await assert.rejects(act(order("selectCompanion",{kind:null})),rejected);
+  view=a;
+  await meet({...encounter,variant:1,name:"蒼紋のしずくスライム",hp:1});
+  view=await act(turn("attack"));
+  assert.deepEqual(view.event.companionColor,{kind:"gel",variant:1});
+  assert.equal(view.activeCompanion.wins,1);
+  await meet(createEncounter(100,()=>0),1);
+  view=await act(turn("guard"));
+  assert.equal(view.lastOutcome.kind,"lost");
+  assert.ok(view.event.enemyStrike);
+  assert.deepEqual(view.activeCompanion,{kind:"gel",variant:0,level:1,wins:1});
+  const guild=await act({action:"guild",expectedUid:uid});
+  assert.deepEqual(guild.companionBook.members,{gel:{colors:[0,1],wins:1}});
+  await assert.rejects(act(order("selectCompanion",{kind:"gel",variant:2})),rejected);
+  assert.equal((await act(order("selectCompanion",{kind:"gel",variant:1}))).activeCompanion.variant,1);
+  assert.ok(!(await act(order("selectCompanion",{kind:null}))).activeCompanion);
+  assert.deepEqual((await act({action:"guild",expectedUid:uid})).companionBook,guild.companionBook);
+});
+
 test("fishing accessories share three slots and warehouse space, cook in batches, and only stored copies survive death",emulatorOnly,async t=>{
   const {act,uid,inventory}=await createGuest(t,0);
   const command=(action,data={})=>({action,expectedUid:uid,requestId:randomUUID(),...data});

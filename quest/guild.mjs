@@ -1,8 +1,9 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
 import {gearCard} from './forge.mjs?v=town-trade-v1';
-import {createGuildBlessings} from './guild-blessings.mjs?v=fishing-accessories-v1';
+import {createGuildBlessings} from './guild-blessings.mjs?v=companions-v1';
 import {ACCESSORIES} from './accessories.mjs?v=fishing-accessories-v1';
 import {accessoryCard} from './accessory-ui.mjs?v=fishing-accessories-v1';
+import {createCompanionJournal} from './companion-journal.mjs?v=companions-v1';
 
 const $=id=>document.getElementById(id);
 const quests={
@@ -15,6 +16,7 @@ export function createGuild({trade,redraw,refresh,readRankPage}) {
   const tabs=[...dialog.querySelectorAll('[data-guild-tab]')];
   const cards={};
   const blessings=createGuildBlessings({trade,redraw,readRankPage});
+  const journal=createCompanionJournal(trade);
   let tab='daily',view=null,quote=null,deadline=null,timer,lastProof=null;
 
   for(const [id,def] of Object.entries(quests)) {
@@ -60,6 +62,7 @@ export function createGuild({trade,redraw,refresh,readRankPage}) {
     },Math.max(0,deadline-performance.now()+100));
   }
   function receive(snapshot,command) {
+    journal.receive(snapshot);
     if(command?.action==='claimRankMarks')blessings.receivedClaim(snapshot);
     const daily=snapshot.guildDaily;
     // Storage and other guild transactions do not read the separate stadium record.
@@ -155,11 +158,13 @@ export function createGuild({trade,redraw,refresh,readRankPage}) {
   function render(snapshot,locked) {
     view=snapshot;
     $('guild-daily').hidden=tab!=='daily';$('guild-storage').hidden=tab!=='storage';
-    $('guild-blessings').hidden=tab!=='blessings';$('guild-pay-wallet').hidden=tab==='blessings';
+    $('guild-blessings').hidden=tab!=='blessings';$('guild-companions').hidden=tab!=='companions';
+    $('guild-pay-wallet').hidden=tab==='blessings' || tab==='companions';
     for(const b of tabs)b.setAttribute('aria-pressed',String(b.dataset.guildTab===tab));
     if(tab==='daily')paintDaily(locked);
     else if(tab==='blessings')blessings.render(snapshot,locked);
+    else if(tab==='companions')journal.render(snapshot,locked);
     else paintStorage(locked);
   }
-  return {open(){tab='daily';quote=null;blessings.reset();},receive,render,invalidateRewards:blessings.invalidateRewards};
+  return {open(){tab='daily';quote=null;blessings.reset();journal.open();},receive,render,invalidateRewards:blessings.invalidateRewards};
 }

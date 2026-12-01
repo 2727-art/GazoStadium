@@ -1,4 +1,4 @@
-import {approachPlayer, isWalkable, TOWN_TARGETS} from './game-core.mjs?v=fishing-accessories-v1';
+import {approachPlayer, isWalkable, TOWN_TARGETS} from './game-core.mjs?v=companions-v1';
 import {createTownStamps} from './town-stamps.mjs?v=town-stamps-v1';
 import {createTownMatchList} from './town-match-list.mjs?v=town-channels-v1';
 import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
@@ -87,7 +87,11 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
     }
     link.addEventListener('click',()=>rememberReturn());
   }
-  function self() {return {name,x:game.player.x,y:game.player.y,facing:game.player.facing,...equipment(),avatar:game.avatar};}
+  function self() {
+    const active=game.activeCompanion;
+    return {name,x:game.player.x,y:game.player.y,facing:game.player.facing,...equipment(),avatar:game.avatar,
+      companion:active ? active.kind+':'+active.variant : active===null?'':undefined};
+  }
   function rememberReturn() {
     returning=true;
     preferredChannel=channelNumber || preferredChannel;
@@ -247,7 +251,7 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
     const token=++generation;
     joining=true;status='connecting';paintRoster();
     try {
-      const {connectTownLobby}=await import('./lobby-network.mjs?v=ranch-shrines-v1');
+      const {connectTownLobby}=await import('./lobby-network.mjs?v=companions-v1');
       if(token!==generation)return;
       const connection=await connectTownLobby({self:self(),resumeDuelId:stored(handoffKey,true),returning,preferredChannel,
         onSafetyChange:version=>{

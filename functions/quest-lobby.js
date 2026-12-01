@@ -22,11 +22,15 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
     return id;
   };
   const nameOf = cleanName;
-  async function requireTown(uid,name) {
+  async function requireTown(uid,name,withCompanion=false) {
     const inventory=firestore.collection("questInventories").doc(uid);
     const check=snapshot=>{
       if(snapshot.get("run"))fail("failed-precondition","探索中の冒険者は街での操作ができません。");
-      return snapshot.get("sequence") || 0;
+      const sequence=snapshot.get("sequence") || 0;
+      if(!withCompanion)return sequence;
+      const active=snapshot.get("companions.active");
+      return {sequence,companion:active ? active.kind+":"+active.variant : null,
+        companionAt:snapshot.updateTime?.toMillis() || 0};
     };
     if(name===undefined)return check(await inventory.get());
     return firestore.runTransaction(async tx=>{
@@ -144,7 +148,7 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
     };
     const shieldLevel=gearLevel("shield"),weaponLevel=gearLevel("weapon");
     const name=nameOf(data.name);
-    const townSequence=await requireTown(uid,name);
+    const {sequence:townSequence,companion,companionAt}=await requireTown(uid,name,true);
     const appearance=slot=>{
       const value=data[slot];
       if (value==="iron" || value==="none") return value;
@@ -155,6 +159,7 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
       facing:["up","down","left","right"].includes(data.facing) ? data.facing : "down",
       shield:appearance("shield"),weapon:appearance("weapon"),shieldLevel,weaponLevel,avatar,at:now()};
     if (data.soloWalk===true) presence.sharing=false;
+    if(companion)presence.companion=companion;
     const previous=(await session(sid).get()).val();
     if (previous && previous.uid!==uid) fail("already-exists","街への接続をやり直してください。");
     const resume=live(previous) && previous.channel && await channels.isMember(uid,sid,previous.channel);
@@ -163,7 +168,10 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
     try {
       const entry=await session(sid).transaction(old=>{
         if (old && (old.uid!==uid || old.townSequence>townSequence)) return old;
-        return {...(resume && old?.channel===seat.channel?old:{}),uid,presence,townSequence,channel:seat.channel};
+        const newer=old?.companionAt>companionAt;
+        return {...(resume && old?.channel===seat.channel?old:{}),uid,townSequence,channel:seat.channel,
+          presence:newer?{...presence,companion:old.presence.companion || null}:presence,
+          companionAt:newer?old.companionAt:companionAt};
       });
       if (entry.snapshot.val()?.uid!==uid || entry.snapshot.val()?.townSequence!==townSequence) {
         fail("failed-precondition","街への接続をやり直してください。");
@@ -175,7 +183,21 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
       throw error;
     }
     await notifyChannel(seat.channel);
-    return {name:presence.name,channel:seat.channel,channelSize:seat.channelCount,capacity:CHANNEL_CAPACITY};
+    return {name:presence.name,channel:seat.channel,channelSize:seat.channelCount,capacity:CHANNEL_CAPACITY,companion};
+  }
+  async function refreshCompanion(uid,data) {
+    const sid=validateId(data.sid);
+    const [own,{companion,companionAt}]=await Promise.all([requireSession(uid,sid),requireTown(uid,undefined,true)]);
+    const updated=await session(sid).transaction(row=>{
+      // An Admin SDK instance with a cold transaction cache sees null first.
+      // Returning null allows RTDB to supply the current value and retry.
+      if(!row)return null;
+      if(!live(row) || row.uid!==uid || row.channel!==own.channel || row.companionAt>companionAt)return row;
+      return {...row,companionAt,presence:{...row.presence,companion}};
+    });
+    const row=updated.snapshot.val();
+    if(!live(row) || row.uid!==uid || row.channel!==own.channel)fail("failed-precondition","街に入り直してください。");
+    return {companion:row.presence.companion || null};
   }
   async function leave(uid,data) {
     const sid=validateId(data.sid), ref=session(sid);
@@ -432,6 +454,7 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
         await requireTown(uid,nameOf(data.name));return {ok:true};
       }
       case "join":return join(uid,data);
+      case "companion":return refreshCompanion(uid,data);
       case "leave":return leave(uid,data);
       case "seeking":return setSeeking(uid,data);
       case "seekers":return seekers(uid,data);

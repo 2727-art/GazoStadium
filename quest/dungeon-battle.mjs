@@ -1,5 +1,6 @@
 import {abilityValues,gearPower} from './gear-catalog.mjs?v=doll-relic-v1';
 import {isHpInPeril} from './health-state.mjs';
+import {COMPANIONS} from './companions.mjs?v=companions-v1';
 
 // Saved accounts store raw XP. Keep these original level thresholds stable
 // and tune future victory rewards independently.
@@ -70,7 +71,7 @@ export function surviveHit(game,damage) {
   if(game.hp || game.endureUsed || !abilityValues(game.gearLoadout?.shield).endure)return false;
   game.endureUsed=true;game.hp=1;return true;
 }
-function strikeEnemy(game,battle,roll,messages) {
+function strikeEnemy(game,battle,roll,messages,assistRoll) {
   const gear=game.gearLoadout?.weapon, effects=abilityValues(gear);
   const level=adventureProgress(game.xp).level;
   const equipped=(gear?gearPower(gear.gearId,gear.level):game.weapon==='iron'?4:2)+Math.floor(.85*(level-1))+effects.attack;
@@ -116,7 +117,15 @@ function strikeEnemy(game,battle,roll,messages) {
       messages.push('ダメージ吸収でHPが'+recovery+'回復。');
     }
   }
-  return attack;
+  const follower=game.activeCompanion;
+  if(battle.hp && follower && assistRoll && assistRoll(100)<25) {
+    const {kind,variant,level}=follower;
+    const damage=Math.min(battle.hp,Math.max(1,Math.round(base*(.25+.15*(level-1)/98))));
+    battle.hp-=damage;
+    messages.push(COMPANIONS[kind].name+'の援護！ '+damage+'ダメージ。');
+    return {attack,assist:{kind,variant,damage}};
+  }
+  return {attack};
 }
 function enemyAttack(game,battle,guard,roll,messages) {
   const item=game.gearLoadout?.shield, effects=abilityValues(item);
@@ -160,7 +169,7 @@ function enemyAttack(game,battle,guard,roll,messages) {
 
 // Commands have already been checked against inventory and run revision by the
 // service. A turn cannot continue after a kill or escape.
-export function battleTurn(game,action,roll,mealHp=0) {
+export function battleTurn(game,action,roll,mealHp=0,assistRoll) {
   const battle=game.battle;
   if(!battle || !['attack','guard','herb','flee','meal'].includes(action))return null;
   const messages=[];
@@ -175,7 +184,7 @@ export function battleTurn(game,action,roll,mealHp=0) {
   else if(action==='herb' || action==='meal') {
     const amount=Math.min(action==='herb'?herbRecovery(game):mealHp,maxHp(game)-game.hp);
     game.hp+=amount;messages.push((action==='herb'?'薬草':'焼き魚')+'でHPを'+amount+'回復。');
-  } else event.attack=strikeEnemy(game,battle,roll,messages);
+  } else Object.assign(event,strikeEnemy(game,battle,roll,messages,assistRoll));
   if(battle.hp && battle.enemyPoison) {
     const damage=Math.max(1,Math.ceil(.07*battle.maxHp));
     battle.enemyPoison--;battle.hp=Math.max(0,battle.hp-damage);messages.push('毒で魔物に'+damage+'ダメージ。');
@@ -197,9 +206,10 @@ export function battleTurn(game,action,roll,mealHp=0) {
     }
     return event;
   }
+  event.enemyStrike={kind:battle.kind,variant:battle.variant,intent:battle.intent};
   const damage=enemyAttack(game,battle,action==='guard',roll,messages);
   if(!game.hp)return {type:'return',reason:'exhausted',kind:battle.kind,name:battle.name,damage,messages,
-    ...(event.attack?{attack:event.attack}:{})};
+    enemyStrike:event.enemyStrike,...(event.attack?{attack:event.attack}:{}),...(event.assist?{assist:event.assist}:{})};
   const pattern=MONSTERS[battle.kind].pattern;
   battle.intent=pattern[battle.turn%pattern.length];
   return event;

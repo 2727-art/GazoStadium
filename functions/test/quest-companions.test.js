@@ -1,0 +1,170 @@
+"use strict";
+
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const {initialCompanions,activeCompanion,applyCompanionOrder,recordCompanionVictory}=require("../quest-companions");
+const {createQuestRules}=require("../quest-expedition");
+const core=require("../quest-engine/game-core.mjs");
+const battle=require("../quest-engine/dungeon-battle.mjs");
+const catalog=require("../quest-engine/gear-catalog.mjs");
+const {COMPANIONS,companionProgress}=require("../quest-engine/companions.mjs");
+const rules=createQuestRules(core,catalog,Error);
+const offerId="a".repeat(32), requestId="test-monster-companion";
+const requireState=(ok,message)=>assert.ok(ok,message);
+function victory(book,kind="gel",variant=0,roll=99) {
+  const event={messages:[]};
+  recordCompanionVictory(book,{kind,variant},event,offerId,roll);
+  return event;
+}
+function recruit(state,accept=true) {
+  return applyCompanionOrder(state,{action:"recruitCompanion",offerId,accept},requireState);
+}
+function select(state,kind,variant=0) {
+  return applyCompanionOrder(state,{action:"selectCompanion",kind,variant},requireState);
+}
+
+test("all twelve monster families have the agreed recruitment thresholds, independent of color",()=>{
+  assert.deepEqual(Object.keys(COMPANIONS),Object.keys(battle.MONSTERS));
+  const chances=Object.values(COMPANIONS).map(row=>row.chance);
+  assert.deepEqual(chances,[3,3,3,3,2,2,2,2,1,1,1,1]);
+  for(const [kind,{chance,name}] of Object.entries(COMPANIONS)) {
+    assert.equal(name,battle.MONSTERS[kind].name);
+    for(const variant of [0,1,2,3]) {
+      const book=initialCompanions();
+      victory(book,kind,variant,chance);
+      assert.equal(book.pending,null);
+      victory(book,kind,variant,chance-1);
+      assert.deepEqual(book.pending,{id:offerId,kind,variant});
+    }
+  }
+});
+test("first offer is guaranteed on the tenth eligible victory and declining spends the guarantee",()=>{
+  const book=initialCompanions(), state={companions:book};
+  for(let i=1;i<10;i++) {
+    victory(book);
+    assert.equal(book.pending,null);assert.equal(book.firstWins,i);
+  }
+  victory(book);
+  assert.equal(book.pending.id,offerId);
+  for(let i=0;i<15;i++)victory(book,"dragon",2,0);
+  assert.deepEqual(book.pending,{id:offerId,kind:"gel",variant:0});
+  recruit(state,false);
+  assert.throws(()=>recruit(state));
+  for(let i=0;i<15;i++)victory(book);
+  assert.equal(book.pending,null);
+  assert.equal(book.firstWins,10);
+  assert.deepEqual(book.members,{});
+  victory(book,"dragon",3,0);recruit(state);
+  assert.deepEqual(activeCompanion(book),{kind:"dragon",variant:3,wins:0,level:1});
+});
+test("only the follower grows; caught colors share a level and the guild can rest the follower",()=>{
+  const book=initialCompanions(), state={companions:book};
+  victory(book,"gel",1,0);recruit(state);
+  victory(book,"dragon",0,0);recruit(state);
+  assert.equal(book.active.kind,"gel");
+  const event=victory(book,"dragon",2);
+  assert.deepEqual(event.companionColor,{kind:"dragon",variant:2});
+  assert.deepEqual(book.members,{gel:{wins:2,colors:[1]},dragon:{wins:0,colors:[0,2]}});
+  assert.equal(victory(book,"gel",1).companionLevel.level,2);
+  assert.equal(victory(book,"dragon",2).companionColor,undefined);
+  assert.throws(()=>select(state,"dragon",1));
+  state.run={revision:7};
+  assert.throws(()=>select(state,"dragon",2));
+  state.run=null;
+  select(state,"dragon",2);victory(book);select(state,null);victory(book);
+  assert.equal(book.members.dragon.wins,1);assert.equal(book.active,null);
+  victory(book,"wolf",1,0);recruit(state);
+  assert.equal(book.active,null,"a rested party is preserved on later recruits");
+  select(state,"dragon",0);
+  assert.deepEqual(activeCompanion(book),{kind:"dragon",variant:0,wins:1,level:1});
+});
+test("level anchors use cumulative wins, thresholds are strictly increasing and cap at 99",()=>{
+  for(const [level,wins] of [[1,0],[10,30],[30,220],[50,650],[75,1400],[99,2400]]) {
+    assert.equal(companionProgress(wins).level,level);
+    if(wins)assert.equal(companionProgress(wins-1).level,level-1);
+  }
+  let progress=companionProgress(0);
+  while(progress.nextWins!==null) {
+    assert.ok(progress.nextWins>progress.wins);
+    const next=companionProgress(progress.nextWins);
+    assert.equal(next.level,progress.level+1);
+    progress=next;
+  }
+  assert.deepEqual(companionProgress(9999),{level:99,wins:2400,nextWins:null});
+});
+test("recruitment orders accept only offer decisions or catalogued family and color",()=>{
+  for(const invalid of [
+    {action:"recruitCompanion",offerId:"f",accept:true},
+    {action:"recruitCompanion",offerId,accept:"false"},
+    {action:"selectCompanion",kind:"__proto__",variant:0},
+    {action:"selectCompanion",kind:"gel",variant:4},
+    {action:"selectCompanion",kind:"leviathan",variant:0},
+  ])assert.throws(()=>rules.parse({...invalid,requestId}));
+  assert.deepEqual(rules.parse({action:"recruitCompanion",offerId,accept:false,requestId}),
+    {action:"recruitCompanion",offerId,accept:false});
+});
+
+function fight(level,enemyHp=800) {
+  const game=core.createGame({seed:137,xp:battle.MAX_ADVENTURE_XP});
+  core.setGearLoadout(game,{
+    weapon:{id:"lr",gearId:"dawn-brand",level:3,abilities:[{id:"multiHit",value:25},{id:"critRate",value:7},{id:"lifeSteal",value:15}]},
+    shield:null,
+  });
+  game.hp=60;
+  game.battle={...battle.createEncounter(1,()=>0),hp:enemyHp,maxHp:enemyHp,attack:1,armor:0};
+  if(level)game.activeCompanion={kind:"dragon",variant:3,level};
+  return game;
+}
+test("one support roll per surviving target; support uses a single normal hit and grants no extra drain",()=>{
+  const normal=fight(0), normalHit=battle.battleTurn(normal,"attack",()=>99).attack.hits[0].damage;
+  for(const [level,part] of [[1,.25],[99,.4]]) {
+    const base=fight(0), withFriend=fight(level);
+    const ref=battle.battleTurn(base,"attack",()=>0);
+    let calls=0;
+    const result=battle.battleTurn(withFriend,"attack",()=>0,0,()=>{calls++;return 24;});
+    assert.equal(calls,1);
+    assert.equal(result.attack.hits.length,2);
+    assert.ok(result.attack.hits.every(hit=>hit.critical));
+    assert.deepEqual(result.attack,ref.attack);
+    assert.deepEqual(result.assist,{kind:"dragon",variant:3,damage:Math.round(normalHit*part)});
+    assert.equal(base.battle.hp-withFriend.battle.hp,result.assist.damage);
+    assert.equal(base.hp,withFriend.hp);
+    assert.deepEqual(result.enemyStrike,{kind:"gel",variant:0,intent:"attack"});
+    assert.equal(battle.battleTurn(fight(level),"attack",()=>99,0,()=>25).assist,undefined);
+  }
+  const kill=fight(99,normalHit+1);
+  const killEvent=battle.battleTurn(kill,"attack",()=>99,0,()=>0);
+  assert.equal(killEvent.outcome,"victory");assert.equal(killEvent.assist.damage,1);
+  assert.equal(killEvent.enemyStrike,undefined);
+  assert.equal(battle.battleTurn(kill,"attack",()=>99),null);
+  const never=()=>assert.fail("no support roll expected");
+  for(const action of ["guard","herb","meal","flee"])assert.equal(battle.battleTurn(fight(99),action,()=>99,10,never).assist,undefined);
+  assert.equal(battle.battleTurn(fight(99,1),"attack",()=>99,0,never).assist,undefined);
+});
+
+test("authoritative victory saves an offer, poison victory credits the follower and death preserves the journal",()=>{
+  const state=rules.load({},false,null,1);
+  state.adventure.xp=battle.MAX_ADVENTURE_XP;
+  rules.apply(state,{action:"startRun"},{requestId,seed:1234,balance:0});
+  const command=action=>rules.apply(state,{action:"runTurn",runId:requestId,revision:state.run.revision,command:{type:"battle",action}},
+    {requestId,seed:0,balance:0,recruitRoll:0}).event;
+  const enemy=()=>({...battle.createEncounter(1,()=>0),hp:1});
+  state.run.snapshot.battle=enemy();
+  assert.equal(command("attack").outcome,"victory");
+  const offer=state.companions.pending;
+  assert.equal(offer.kind,"gel");
+  const before=state.run.revision;
+  rules.apply(state,{action:"recruitCompanion",offerId:offer.id,accept:true},{requestId,balance:0});
+  assert.equal(state.run.revision,before+1);
+  state.run.snapshot.battle={...enemy(),variant:2,enemyPoison:2};
+  const poison=command("guard");
+  assert.equal(poison.outcome,"victory");assert.equal(poison.xpGain,0);
+  assert.deepEqual(poison.companionColor,{kind:"gel",variant:2});
+  assert.equal(state.companions.members.gel.wins,1);
+  state.run.snapshot.hp=1;
+  state.run.snapshot.battle={...enemy(),attack:99};
+  assert.equal(command("guard").reason,"exhausted");
+  assert.equal(state.run,null);assert.equal(state.gear.length,0);
+  assert.deepEqual(activeCompanion(state.companions),{kind:"gel",variant:0,wins:1,level:1});
+  assert.deepEqual(state.companions.members.gel.colors,[0,2]);
+});

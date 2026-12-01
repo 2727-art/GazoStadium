@@ -1,3 +1,5 @@
+import {drawMonsterImpact} from './monster-effects.mjs?v=companions-v1';
+
 // Local coordinates are native sprite pixels around the point of impact.
 // Each palette runs from the coloured underside to the bright cutting edge.
 const palettes={
@@ -256,34 +258,39 @@ export function drawWeaponImpact(canvas,weaponId,progress,{critical=false,direct
 
 export function createBattleEffects(canvas){
   const ctx=canvas.getContext('2d');
-  let animation=0,timeout=0;
+  let animation=0;
   function clear(){
-    cancelAnimationFrame(animation);clearTimeout(timeout);
-    animation=0;timeout=0;
+    cancelAnimationFrame(animation);animation=0;
     ctx.clearRect(0,0,canvas.width,canvas.height);
   }
-  function play(weaponId,hits,{targetY=.57}={}){
+  function playTurn({attack,assist,enemyStrike},{targetY=.57,onEnd}={}){
     clear();
-    if(!Array.isArray(hits) || !hits.length || !fit(canvas))return;
-    const id=weaponKey(weaponId),strikes=hits.slice(0,3),y=clamp01(targetY);
-    if(matchMedia('(prefers-reduced-motion: reduce)').matches){
-      // One stationary, modest mark for the whole attack, including multi-hits.
-      ctx.save();ctx.translate(Math.round(canvas.width*.5),Math.round(canvas.height*y));ctx.scale(.65,.65);
-      slash(ctx,id,.47,strikes.some(hit=>hit.critical));ctx.restore();
-      timeout=setTimeout(clear,170);
-      return;
-    }
-    const start=performance.now(),duration=strikeMs+repeatMs*(strikes.length-1);
+    const strikes=attack?.weaponId && Array.isArray(attack.hits)?attack.hits.slice(0,3):[];
+    if((!strikes.length && !assist && !enemyStrike) || !fit(canvas)){onEnd?.();return;}
+    const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const id=weaponKey(attack?.weaponId),y=clamp01(targetY);
+    const bladeMs=strikes.length?(still?150:strikeMs+repeatMs*(strikes.length-1)):0;
+    const monsterMs=still?165:410;
+    const monsters=[{strike:assist,ally:true},{strike:enemyStrike,ally:false}].filter(part=>part.strike);
+    const start=performance.now(),duration=bladeMs+monsterMs*monsters.length;
     function frame(now){
       const elapsed=now-start;
       ctx.clearRect(0,0,canvas.width,canvas.height);
-      for(let i=0;i<strikes.length;i++){
-        const age=(elapsed-i*repeatMs)/strikeMs;
-        layer(ctx,canvas,id,age,strikes[i].critical,i%2?-1:1,y);
+      if(elapsed<bladeMs){
+        if(still){
+          ctx.save();ctx.translate(Math.round(canvas.width*.5),Math.round(canvas.height*y));ctx.scale(.65,.65);
+          slash(ctx,id,.47,strikes.some(hit=>hit.critical));ctx.restore();
+        } else for(let i=0;i<strikes.length;i++){
+          layer(ctx,canvas,id,(elapsed-i*repeatMs)/strikeMs,strikes[i].critical,i%2?-1:1,y);
+        }
+      } else {
+        const offset=(elapsed-bladeMs)/monsterMs,part=monsters[Math.floor(offset)];
+        if(part)drawMonsterImpact(ctx,canvas,part.strike,offset%1,{ally:part.ally,targetY:y,still});
       }
       animation=elapsed<duration?requestAnimationFrame(frame):0;
+      if(!animation)onEnd?.();
     }
     animation=requestAnimationFrame(frame);
   }
-  return {play,clear};
+  return {playTurn,play:(weaponId,hits,options)=>playTurn({attack:{weaponId,hits}},options),clear};
 }

@@ -1,6 +1,7 @@
 "use strict";
 
-const {createHash} = require("node:crypto");
+const {createHash,randomInt} = require("node:crypto");
+const {COMPANION_ACTIONS,initialCompanions,activeCompanion,parseCompanionOrder,applyCompanionOrder,recordCompanionVictory}=require("./quest-companions");
 const {FISHING_ACTIONS,parseFishing,applyFishing,cookingTiers} = require("./quest-fishing");
 const {DAILY_ACTIONS,parseDaily,applyDaily}=require("./quest-guild-daily");
 const {BLESSING_ACTIONS,parseRankPage,parseBlessingOrder,applyUpgrade,loadBlessingRanks}=require("./quest-blessings");
@@ -75,6 +76,7 @@ function createQuestRules(core, catalog, HttpsError) {
     if (["state","fishJournal","guild","relics","shrines"].includes(data?.action)) return {action:data.action};
     if (typeof data?.requestId !== "string" || !requestPattern.test(data.requestId)) invalid();
     const action=data.action;
+    if(COMPANION_ACTIONS.has(action))return parseCompanionOrder(data,invalid);
     if(action==="worship")return parseWorship(data,invalid);
     const order={action};
     if (["sellGearBatch","discardGear","reserveGear"].includes(action)) {
@@ -160,6 +162,7 @@ function createQuestRules(core, catalog, HttpsError) {
       && catalog.validGearAbilities(g.gearId,g.abilities);
   }
   function load(raw, hasLegacyIron, preferences, initialStartedAt = Date.now()) {
+    const companions=raw.companions ?? initialCompanions();
     const blessings=loadBlessingRanks(raw.blessings);
     const accessoryState=loadAccessories(raw,requireState);
     const inventory=readCounts(raw.inventory,items,Number.MAX_SAFE_INTEGER);
@@ -187,7 +190,7 @@ function createQuestRules(core, catalog, HttpsError) {
           gear.some(g=>g.id===equipped[slot] && GEAR_CATALOG[g.gearId].slot===slot))
         && Number.isSafeInteger(sequence) && sequence>=0,"装備の保存状態を確認できません。");
       const guildStorage=loadStorage(raw.guildStorage,gear,validGear,requireState);
-      return restoreHealth({gear,equipped,...accessoryState,inventory,adventure,blessings,run,recovery,lastOutcome,sequence,lastTurn:lastTurn??null,guildStorage},raw.adventure?.hp);
+      return restoreHealth({gear,equipped,...accessoryState,inventory,adventure,blessings,companions,run,recovery,lastOutcome,sequence,lastTurn:lastTurn??null,guildStorage},raw.adventure?.hp);
     }
     requireState(raw.equipmentVersion == null,"新しいクエストの保存形式です。更新してから開いてください。");
     const levels=readCounts(raw.levels,materials,3);
@@ -201,7 +204,7 @@ function createQuestRules(core, catalog, HttpsError) {
       equipped[slot]="first-"+baseId(slot,hasIron && preferences?.[slot]==="iron"?"iron":"wood");
     }
     const guildStorage=loadStorage(raw.guildStorage,gear,validGear,requireState);
-    return restoreHealth({gear,equipped,...accessoryState,inventory,adventure,blessings,run:null,recovery:null,lastOutcome:null,sequence:0,lastTurn:null,guildStorage},raw.adventure?.hp);
+    return restoreHealth({gear,equipped,...accessoryState,inventory,adventure,blessings,companions,run:null,recovery:null,lastOutcome:null,sequence:0,lastTurn:null,guildStorage},raw.adventure?.hp);
   }
   function projection(state) {
     const owned={weapon:{wood:false,iron:false},shield:{wood:false,iron:false}}, levels={wood:0,iron:0};
@@ -315,6 +318,7 @@ function createQuestRules(core, catalog, HttpsError) {
     const game=core.createGame({blessings:state.blessings});
     game.equippedAccessories=state.equippedAccessories ?? [];
     core.restoreExpedition(game,{...state.run.snapshot,xp:state.adventure.xp,xpRemainder:state.adventure.xpRemainder});
+    game.activeCompanion=activeCompanion(state.companions);
     core.setGearLoadout(game,loadout(state));
     return game;
   }
@@ -325,12 +329,16 @@ function createQuestRules(core, catalog, HttpsError) {
     game.hp=state.adventure.hp;
     return game;
   }
-  function saveTurn(state, game, event) {
+  function saveTurn(state, game, event, recruitRoll) {
     state.adventure.xp=game.xp;
     if(game.xpRemainder)state.adventure.xpRemainder=game.xpRemainder;
     else delete state.adventure.xpRemainder;
     state.adventure.hp=game.hp;
     const run=state.run;
+    if(event?.outcome==="victory") {
+      const offerId=fingerprint(["companion",run.id,game.encounterSerial]).slice(0,32);
+      recordCompanionVictory(state.companions,run.snapshot.battle,event,offerId,recruitRoll ?? randomInt(100));
+    }
     run.peakFloor=Math.max(run.peakFloor ?? 1,run.snapshot.floor,game.floor);
     if (event?.loot) {
       const {gearId}=event.loot;
@@ -376,6 +384,7 @@ function createQuestRules(core, catalog, HttpsError) {
   function apply(state,order,context) {
     const {requestId,seed,balance}=context;
     const {action}=order;
+    if(COMPANION_ACTIONS.has(action))return applyCompanionOrder(state,order,requireState);
     if(action==="upgradeBlessing")return applyUpgrade(state,order,requireState);
     if (DAILY_ACTIONS.has(action))return applyDaily(state,order,context,requireState);
     if (STORAGE_ACTIONS.has(action))return applyStorage(state,order,{balance,requireState,catalog:GEAR_CATALOG,townMaxHp});
@@ -410,7 +419,7 @@ function createQuestRules(core, catalog, HttpsError) {
           }
         } else event=core.replayCommand(game,order.command);
       }
-      if(state.run)event=saveTurn(state,game,event);
+      if(state.run)event=saveTurn(state,game,event,context.recruitRoll);
       else state.adventure.hp=game.hp;
     } else if (action==="equipAccessory" || action==="unequipAccessory") {
       if(state.run || order.runId)requireRun(state,order);

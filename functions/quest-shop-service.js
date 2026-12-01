@@ -1,6 +1,7 @@
 "use strict";
 
-const {randomBytes} = require("node:crypto");
+const {randomBytes,randomInt} = require("node:crypto");
+const {COMPANION_ACTIONS,activeCompanion}=require("./quest-companions");
 const {FieldPath} = require("firebase-admin/firestore");
 const {createQuestRules, fingerprint} = require("./quest-expedition");
 const {FISHING_ACTIONS,initialFishing,initializeFishingJournal,recordJournalFish,catchMilestone,
@@ -95,7 +96,8 @@ function createQuestShopService({
     const rankPageRequest=order.action==="rankRewards";
     const blessingAction=BLESSING_ACTIONS.has(order.action);
     const shrineRequest=order.action==="shrines" || order.action==="worship";
-    if ((relicRequest || rankPageRequest || blessingAction || shrineRequest || order.action==="claimProofSupplies" || data.expectedUid !== undefined) && data.expectedUid !== uid) {
+    const companionAction=COMPANION_ACTIONS.has(order.action);
+    if ((relicRequest || rankPageRequest || blessingAction || shrineRequest || companionAction || order.action==="claimProofSupplies" || data.expectedUid !== undefined) && data.expectedUid !== uid) {
       throw new HttpsError("failed-precondition", "アカウントが切り替わりました。お店を開き直してください。");
     }
     const walletDoc=walletRef(uid);
@@ -115,11 +117,12 @@ function createQuestShopService({
     const guildRequest=order.action==="guild";
     const proofRequest=guildRequest || order.action==="claimProofSupplies";
     const proofDay=jstDay(receivedAt);
-    const guildResponse=guildRequest || rankPageRequest || blessingAction || DAILY_ACTIONS.has(order.action) || STORAGE_ACTIONS.has(order.action);
+    const guildResponse=guildRequest || order.action==="selectCompanion" || rankPageRequest || blessingAction || DAILY_ACTIONS.has(order.action) || STORAGE_ACTIONS.has(order.action);
     const readOnly=stateRequest || journalRequest || guildRequest || rankPageRequest || order.action==="relics";
     const receipt=readOnly || turn ? null : questDoc.collection("operations").doc(data.requestId);
     const signature=fingerprint(order);
     const seed=order.action==="startRun"?randomBytes(4).readUInt32LE():0;
+    const recruitRoll=(order.command?.type==="battle" || order.action==="use")?randomInt(100):undefined;
     const usesWallet=["buyGear","buyKit","upgradeGear","upgrade","buy","sellGear","sellGearBatch","sellFish","sellFishBatch","buyBait","restInn","expandStorage","claimDaily"].includes(order.action);
     let authCreatedAt;
 
@@ -193,7 +196,7 @@ function createQuestShopService({
           state.marks+=amount;
           result={event:{type:"rankMarks",amount,awardIds:order.awardIds}};
         } else {
-          result=engine.apply(state,order,{requestId:data.requestId,seed,balance:wallet.balance,receivedAt,now:Date.now(),relicUnlocked,proofProgress});
+          result=engine.apply(state,order,{requestId:data.requestId,seed,balance:wallet.balance,receivedAt,now:Date.now(),relicUnlocked,proofProgress,recruitRoll});
         }
         recordDailyActivity(state,order,result,receivedAt);
         event=result.event;
@@ -228,6 +231,7 @@ function createQuestShopService({
         if (lastOutcome?.kind==="lost" && !raw.originalKitLost)fields.originalKitLost=true;
         if(!prior && event?.type==="gearDiscard" && event.gearId==="iron-shield")fields.legacyIronRetired=true;
         if (fishingChanged)fields.fishing=state.fishing;
+        if(!prior && (companionAction || event?.outcome==="victory"))fields.companions=state.companions;
         if(hasAccessories || raw.accessories!==undefined)fields.accessories=state.accessories;
         if(state.equippedAccessories.length || raw.equippedAccessories!==undefined)fields.equippedAccessories=state.equippedAccessories;
         if (state.guildDaily!==raw.guildDaily)fields.guildDaily=state.guildDaily;
@@ -245,6 +249,10 @@ function createQuestShopService({
       const view={ownerUid:uid,balance:wallet.balance,gear,equipped,inventory,adventure,run,recovery,lastOutcome,
         gearSale:engine.gearSale(state,receivedAt),
         sequence,owned,levels,prices:engine.prices,event,replayed:Boolean(prior),fishing:fishingView(state.fishing,Date.now(),!turn)};
+      const follower=activeCompanion(state.companions);
+      if(follower)view.activeCompanion=follower;
+      if(state.companions.pending)view.companionOffer=state.companions.pending;
+      if(!run && (guildRequest || order.action==="selectCompanion"))view.companionBook={members:state.companions.members};
       if(hasAccessories)view.accessories=state.accessories;
       if(state.equippedAccessories.length)view.equippedAccessories=state.equippedAccessories;
       if(Object.keys(state.blessings).length)view.blessings=state.blessings;
