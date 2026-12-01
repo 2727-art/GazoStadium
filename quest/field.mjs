@@ -1,10 +1,10 @@
-import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, activeStatueTargets, getFishingWater, isWalkable, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=companions-v1';
-import {buildGround, drawWaterGlints} from './terrain.mjs?v=companions-v1';
-import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=companions-v1';
+import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, activeStatueTargets, getFishingWater, isWalkable, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=leviathan-v1';
+import {buildGround, drawWaterGlints} from './terrain.mjs?v=leviathan-v1';
+import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=leviathan-v1';
 import {makeTownLight} from './town-light.mjs?v=campfire-v1';
 import {makeTownShadowLayer,drawTownActorShadow} from './town-shadows.mjs?v=guild-v1';
-import {receivePeerWalk,samplePeerWalk,samplePeerCompanion} from './peer-walk.mjs?v=companions-v1';
-import {companionFrame,companionStep,localCompanionTrail} from './companion-trail.mjs?v=companions-v1';
+import {receivePeerWalk,samplePeerWalk,samplePeerCompanion} from './peer-walk.mjs?v=leviathan-v1';
+import {companionFrame,companionStep,localCompanionTrail} from './companion-trail.mjs?v=leviathan-v1';
 import {getStamp} from '../stamps.js';
 
 const mapWidth = COLS * TILE;
@@ -12,7 +12,7 @@ const mapHeight = ROWS * TILE;
 const actorRow = {down:0, left:1, right:2, up:3};
 const assetGroups = {
   town: ['smithy','cottage','guild','item-shop','gate','tree','pine','cart','fountain','noticeboard','ranch-gate','town-shadows','doll-liberator-sword-ground','doll-liberator-shield-ground','statue-challenge','statue-harvest','statue-dual','campfire','campfire-flames'],
-  actors: ['hero-wood','hero-iron','heroine-wood','heroine-iron','blade-wood','blade-iron','wood','iron','smith','grade-travelers','companions'],
+  actors: ['hero-wood','hero-iron','heroine-wood','heroine-iron','blade-wood','blade-iron','wood','iron','smith','grade-travelers','companions','leviathan'],
   props: ['flowers','lamp','boulder'],
   dungeon: ['cavern'],
   gear: ['traveler','weapons','shields','smithy-shields','sword-finishes','shield-finishes','coffer','doll-liberator-sword-walk','doll-liberator-shield-walk'],
@@ -545,7 +545,7 @@ export function makeField(canvas, images) {
         const lift=Math.round(bounce)+(flying?3:0);
         const width=item.walking && item.species==='gel' && lift<2?34:32;
         shadow(c,px,py-1,16,4,game.zone==='town'?'#33433248':'#10151d80');
-        const paint=ctx=>ctx.drawImage(images.companions,item.frame.sx,item.frame.sy,32,32,
+        const paint=ctx=>ctx.drawImage(images[item.frame.sheet ?? 'companions'],item.frame.sx,item.frame.sy,32,32,
           px-width/2,py-32-lift,width,32);
         if(game.zone==='dungeon') {
           paintCaveSprite(c,ground,px,py,36,40,paint);

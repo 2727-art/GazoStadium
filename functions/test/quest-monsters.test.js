@@ -106,14 +106,14 @@ test("victories give full XP at training depth, taper on trivial floors and stop
   for(let i=0;i<3;i++)assert.equal(win(1),8);
   assert.equal(q.adventureProgress(game.xp).level,2);
   game.xp=14492; // Lv.30 is the last level with full B10 rewards.
-  assert.equal(win(10),16);
+  assert.equal(win(10),56);
   game.xp=q.adventureProgress(game.xp).nextLevelXp;
-  assert.equal(win(10),15);
+  assert.equal(win(10),54);
   game.xp=60392;
-  assert.equal(win(1),2);
-  assert.equal(win(50),54);
+  assert.equal(win(1),7);
+  assert.equal(win(50),189);
   game.xp=333352;
-  assert.equal(win(1),1);
+  assert.equal(win(1),3);
   game.xp=MAX_ADVENTURE_XP-3;
   assert.equal(win(98),3);
   assert.equal(win(98),0);

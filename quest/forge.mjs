@@ -37,6 +37,7 @@ export function gearCard(item,detail,action) {
   row.querySelector('small').textContent=stats(item);
   if(item.reserved)row.querySelector('small').textContent+='・取り置き中';
   if(def.origin==='fishing')row.querySelector('small').textContent+='・釣り限定';
+  if(item.origin==='leviathan')row.querySelector('small').textContent+='・海竜討伐';
   if(def.origin==='dollmaster')row.querySelector('small').textContent+='・死亡時も保持・強化／売却不可';
   if(Number.isSafeInteger(item.foundFloor))row.querySelector('small').textContent+='・地下'+item.foundFloor+'階で入手';
   row.querySelector('.shield-status').textContent=detail;
@@ -103,7 +104,7 @@ export function createForge({redraw,trade}) {
     if(ordinary!=null && price===null)hints.push('今日の通常買取枠を超えるため、この品は明日以降に売れます。');
     else if(ordinary!=null)hints.push('この品は通常買取です。');
     else if(price!==null)hints.push('この品は深層買取です。');
-    if(policy?.deepTiers && item.foundFloor==null)hints.push('取得階の記録がない旧装備は地下'+policy.deepTiers[0]+'階相当で査定します。');
+    if(policy?.deepTiers && item.foundFloor==null && item.origin!=='leviathan')hints.push('取得階の記録がない旧装備は地下'+policy.deepTiers[0]+'階相当で査定します。');
     if(last)hints.push('再出発のため、手元と倉庫を合わせて最後の'+(slot==='weapon'?'剣':'盾')+'は売れません。');
     else if(equipped && price!==null)hints.push(slot==='weapon'?'売るには、先に別の剣に持ち替えてください。':'売るには、先に別の盾に持ち替えるか、道具袋で盾を外してください。');
     $('sale-equipped-hint').hidden=hints.length===0;

@@ -24,10 +24,11 @@ function select(state,kind,variant=0) {
 }
 
 test("all twelve monster families have the agreed recruitment thresholds, independent of color",()=>{
-  assert.deepEqual(Object.keys(COMPANIONS),Object.keys(battle.MONSTERS));
-  const chances=Object.values(COMPANIONS).map(row=>row.chance);
+  const caveSpecies=Object.entries(COMPANIONS).filter(([,row])=>row.source!=="fishingBoss");
+  assert.deepEqual(caveSpecies.map(([kind])=>kind),Object.keys(battle.MONSTERS));
+  const chances=caveSpecies.map(([,row])=>row.chance);
   assert.deepEqual(chances,[3,3,3,3,2,2,2,2,1,1,1,1]);
-  for(const [kind,{chance,name}] of Object.entries(COMPANIONS)) {
+  for(const [kind,{chance,name}] of caveSpecies) {
     assert.equal(name,battle.MONSTERS[kind].name);
     for(const variant of [0,1,2,3]) {
       const book=initialCompanions();
@@ -98,8 +99,10 @@ test("recruitment orders accept only offer decisions or catalogued family and co
     {action:"recruitCompanion",offerId,accept:"false"},
     {action:"selectCompanion",kind:"__proto__",variant:0},
     {action:"selectCompanion",kind:"gel",variant:4},
-    {action:"selectCompanion",kind:"leviathan",variant:0},
+    {action:"selectCompanion",kind:"unknown-boss",variant:0},
   ])assert.throws(()=>rules.parse({...invalid,requestId}));
+  assert.deepEqual(rules.parse({action:"selectCompanion",kind:"leviathan",variant:0,requestId}),
+    {action:"selectCompanion",kind:"leviathan",variant:0});
   assert.deepEqual(rules.parse({action:"recruitCompanion",offerId,accept:false,requestId}),
     {action:"recruitCompanion",offerId,accept:false});
 });

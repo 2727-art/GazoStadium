@@ -1,10 +1,11 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
+import {gradeAt,MAX_GRADE} from './grades.mjs?v=grades-v1';
 import {isHpInPeril} from './health-state.mjs';
-import {adventureProgress,maxHp,canUseQuestItem,herbRecovery,canRecall} from './game-core.mjs?v=companions-v1';
-import {renderBagAccessories} from './accessory-ui.mjs?v=fishing-accessories-v1';
-import {createForge,displayGear,renderBagGear} from './forge.mjs?v=town-trade-v1';
-import {createFishing} from './fishing.mjs?v=fishing-accessories-v1';
-import {createGuild} from './guild.mjs?v=companions-v1';
+import {adventureProgress,maxHp,canUseQuestItem,herbRecovery,canRecall} from './game-core.mjs?v=leviathan-v1';
+import {renderBagAccessories} from './accessory-ui.mjs?v=leviathan-v1';
+import {createForge,displayGear,renderBagGear} from './forge.mjs?v=leviathan-v1';
+import {createFishing} from './fishing.mjs?v=leviathan-v1';
+import {createGuild} from './guild.mjs?v=leviathan-v1';
 import {createTownShrines} from './town-shrines.mjs?v=ranch-shrines-v1';
 import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
 
@@ -73,7 +74,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     detailReadNeeded=true;
     return refresh();
   }
-  const guild=createGuild({trade:send,redraw:render,refresh:refreshDetails,readRankPage});
+  const guild=createGuild({game,trade:send,redraw:render,refresh:refreshDetails,readRankPage});
   for(const panel of [guildDialog,relicDialog])panel.addEventListener('close',()=>{
     if(!guildDialog.open && !relicDialog.open)detailReadNeeded=false;
   });
@@ -88,12 +89,14 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     }
   }
   function renderHealth() {
-    const hp=maxHp(game),progress=adventureProgress(game.xp);
+    const hp=maxHp(game),progress=adventureProgress(game.xp,game.grade);
     document.documentElement.toggleAttribute('data-hp-peril',isHpInPeril(game.hp,hp));
     document.querySelectorAll('[data-hp]').forEach(el=>el.textContent=game.hp+' / '+hp);
     $('hp-meter').max=hp;$('hp-meter').value=game.hp;$('field-hp').hidden=game.zone==='town' && game.hp===hp;
     document.querySelectorAll('[data-adventure-level]').forEach(el=>el.textContent=progress.level);
-    $('adventure-next').textContent=progress.nextLevelXp===null?'最高レベル':'次まで '+(progress.nextLevelXp-progress.xp).toLocaleString('ja-JP')+' EXP';
+    const grade=gradeAt(game.grade);
+    document.querySelectorAll('[data-adventure-grade]').forEach(el=>el.textContent=grade.name);
+    $('adventure-next').textContent=progress.nextLevelXp===null?(grade.id<MAX_GRADE?'ギルドで昇級できます':'最高レベル'):'次まで '+(progress.nextLevelXp-progress.xp).toLocaleString('ja-JP')+' EXP';
     $('adventure-meter').max=progress.nextLevelXp===null?1:progress.nextLevelXp-progress.levelStartXp;
     $('adventure-meter').value=progress.nextLevelXp===null?1:progress.xp-progress.levelStartXp;
   }
@@ -182,7 +185,12 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
   function finish(command,snapshot) {
     if(!command)return;
     switch(command.action) {
+      case 'promote':note=gradeAt(snapshot.adventure.grade).name+'に昇級しました。';break;
       case 'selectCompanion':note=command.kind?'同行するなかまと姿を変更しました。':'なかまを休ませました。';break;
+      case 'claimLeviathanCompanion':note='リヴァイアサンをなかま図鑑に登録しました。';break;
+      case 'leviathanAction':
+        if(snapshot.event?.outcome==='released')note='リヴァイアサンを安全にリリースしました。';
+        break;
       case 'worship':note=snapshot.shrinePrayer?'参拝しました。加護は日本時間の翌0時まで続きます。':'参拝記録を確認しました。';break;
       case 'claimRankMarks':note=snapshot.event?.type==='rankMarks'?'貼り合いの証を'+snapshot.event.amount+'枚受け取りました。':'証の受取状況を確認しました。';break;
       case 'upgradeBlessing':note=snapshot.event?.type==='blessingUpgrade'?'加護が第'+snapshot.event.rank+'段階になりました。':'永久加護の強化状況を確認しました。';break;

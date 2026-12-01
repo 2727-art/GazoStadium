@@ -7,6 +7,7 @@ const palettes={
   wolf:['#3c5062','#94b4c9','#fff1d1'],skeleton:['#565165','#c7c2ad','#fff8cd'],
   golem:['#5a4940','#b48561','#e4c793'],mage:['#493867','#b47fe2','#f5d8ff'],
   wyvern:['#34575d','#74c7be','#d9fff0'],dragon:['#95372c','#f48c41','#fff0a0'],
+  leviathan:['#225572','#4fc3c7','#d7fff0'],
 };
 function line(ctx,points,color,width=1,close=false){
   ctx.beginPath();ctx.moveTo(...points[0]);
@@ -28,6 +29,16 @@ function ringPoints(count,r,angle=0){
   return Array.from({length:count},(_,i)=>[r*Math.cos(angle+i*tau/count),r*Math.sin(angle+i*tau/count)]);
 }
 const motifs={
+  leviathan(c,[shade,mid,foam],p,intent){
+    const surge=intent==='wave',s=surge?1.45:1;
+    c.scale(s,s);
+    const lift=5*Math.sin(p*Math.PI),crest=-9-lift;
+    shape(c,[[-24,7],[-16,3],[-10,-4],[-5,crest],[2,crest-4],[9,crest-3],[13,crest+2],[9,crest+1],[5,crest+4],[4,-2],[12,3],[23,2],[16,8],[4,11],[-10,10]],shade);
+    shape(c,[[-22,6],[-13,1],[-6,crest+3],[0,crest-1],[7,crest-2],[12,crest+1],[6,crest+1],[2,crest+5],[2,-2],[8,3],[17,5],[7,7],[-4,5],[-12,6]],mid);
+    line(c,[[-13,1],[-6,crest+3],[1,crest-2],[7,crest-2],[11,crest+1],[6,crest]],foam,2);
+    for(let i=0;i<4;i++)oval(c,7+i*4,-5-lift-(i%2)*4+p*4,1.4,1.8,foam);
+    line(c,[[-20,9],[-9,7],[-1,8],[7,10],[17,7]],foam);
+  },
   gel(c,[shade,mid,lit],p){
     const bounce=Math.sin(p*Math.PI),y=-10*bounce;
     oval(c,-2,y,8+4*p,5+4*bounce,shade);oval(c,-3,y-2,7,4,mid);oval(c,-5,y-3,2,1,lit);
@@ -121,5 +132,5 @@ export function drawMonsterImpact(ctx,canvas,strike,age,{ally=false,targetY=.57,
   ctx.globalAlpha=still ? .85 : Math.min(1,age/.10,(1-age)/.24);
   const hue=[0,76,173,277][strike.variant] ?? 0;
   if(hue)ctx.filter='hue-rotate('+hue+'deg)';
-  paint(ctx,palettes[strike.kind],still ? .55 : age);ctx.restore();
+  paint(ctx,palettes[strike.kind],still ? .55 : age,strike.intent);ctx.restore();
 }

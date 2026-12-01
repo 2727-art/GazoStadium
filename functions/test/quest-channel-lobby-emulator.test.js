@@ -63,7 +63,13 @@ test("channel maps isolate movement and same-channel challenges while the town-w
     const walker=people[1],pose=visiblePeer.child("presence");
     const channelSignal=town.child("channelSignals/1");
     const value=async ref=>(await ref.get()).val();
-    await join(walker,{soloWalk:true});
+    const initialAppearance=await join(walker,{soloWalk:true,grade:5});
+    assert.equal(initialAppearance.grade,0);
+    assert.equal(await value(pose.child("grade")),null);
+    await firestore.collection("questInventories").doc(walker.uid).set({adventure:{grade:2}},{merge:true});
+    assert.equal((await call(walker,"companion",{grade:5})).grade,2);
+    assert.equal(await value(pose.child("grade")),2);
+    assert.equal((await join(walker,{soloWalk:true,grade:0})).grade,2);
     assert.equal((await value(pose)).sharing,false);
     const newRoster=await call(local,"roster",{soloWalk:true});
     assert.ok(newRoster.peers.some(peer=>peer.id===walker.sid));

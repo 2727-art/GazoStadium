@@ -48,4 +48,9 @@ test("every monster and encounter color has four map-facing atlas frames",async(
   assert.equal(cells.size,192);
   const png=require("node:fs").readFileSync(require("node:path").join(__dirname,"../../quest/assets/actors/companions.png"));
   assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],[512,384]);
+  const bossSheet=require("node:fs").readFileSync(require("node:path").join(__dirname,"../../quest/assets/actors/leviathan.png"));
+  assert.deepEqual([bossSheet.readUInt32BE(16),bossSheet.readUInt32BE(20)],[128,32]);
+  for(const [i,facing] of ["down","left","right","up"].entries())
+    assert.deepEqual(companionFrame({kind:"leviathan",variant:0},{facing}),{sheet:"leviathan",sx:i*32,sy:0});
+  assert.equal(companionFrame({kind:"leviathan",variant:1},{facing:"left"}),null);
 });

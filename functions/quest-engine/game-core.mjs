@@ -1,6 +1,8 @@
 import {GEAR_CATALOG,LOOT_GEARS,gearPower,rollGearAbilities} from './gear-catalog.mjs?v=doll-relic-v1';
-import {MAX_HP,MONSTERS,adventureProgress,baseMaxHp,battleTurn,createEncounter,herbRecovery,maxHp} from './dungeon-battle.mjs?v=companions-v1';
-export {MAX_HP,MONSTERS,adventureProgress,herbRecovery,maxHp};
+import {MAX_HP,MONSTERS,adventureProgress,baseMaxHp,battleTurn,combatStats,createEncounter,herbRecovery,maxAdventureXp,maxHp} from './dungeon-battle.mjs?v=leviathan-v1';
+import {gradeAt} from './grades.mjs?v=grades-v1';
+export {MAX_HP,MONSTERS,adventureProgress,combatStats,herbRecovery,maxAdventureXp,maxHp};
+export {LEVIATHAN,createLeviathanBattle,leviathanTurn} from './dungeon-battle.mjs?v=leviathan-v1';
 
 export const COLS = 24;
 export const ROWS = 16;
@@ -347,13 +349,13 @@ export function normalizeAvatar(avatar) {
   return avatar === 'heroine' ? 'heroine' : 'hero';
 }
 
-export function createGame({ shield = 'wood', weapon = 'wood', avatar, seed, xp=0, xpRemainder=0, blessings={} } = {}) {
-  const progress=adventureProgress(xp);
+export function createGame({ shield = 'wood', weapon = 'wood', avatar, seed, xp=0, xpRemainder=0, grade=0, blessings={} } = {}) {
+  const progress=adventureProgress(xp,grade);
   return {
     zone: 'town', floor: 0, shield: shield === 'iron' ? 'iron' : 'wood', avatar: normalizeAvatar(avatar),
-    hp: baseMaxHp(progress.level), xp:progress.xp, xpRemainder, blessings,
+    hp: baseMaxHp(progress.level,grade), xp:progress.xp, xpRemainder, grade:gradeAt(grade).id, blessings,
     battle:null,encounterSerial:0,stepsToEncounter:0,endureUsed:false,entryFloor:1,legacyChestFloor:0,
-    equippedAccessories:[],footprints:[],arrivalStair:'up',recallUsed:false,battleMealUsed:false,
+    equippedAccessories:[],footprints:[],arrivalStair:'up',recallUsed:false,battleMealUsed:false,tideCallUsed:false,
     shieldLevels: {wood:0,iron:0}, weapon:weapon === 'iron' ? 'iron' : 'wood',
     lootedSources:new Set(), discoveredChests:new Set(), gearLoadout:null,
     seed: (Number.isFinite(seed) ? seed : Math.random() * 4294967296) >>> 0,
@@ -588,6 +590,7 @@ export function serializeExpedition(game) {
     ...(game.footprints.length?{footprints:game.footprints.slice()}:{}),
     ...(game.arrivalStair==='down'?{arrivalStair:'down'}:{}),
     ...(game.recallUsed?{recallUsed:true}:{}),...(game.battleMealUsed?{battleMealUsed:true}:{}),
+    ...(game.tideCallUsed?{tideCallUsed:true}:{}),
     ...(game.discoveredChests.size?{discoveredChests:[...game.discoveredChests]}:{})};
 }
 
@@ -599,7 +602,7 @@ export function restoreExpedition(game,snapshot) {
   }
   game.zone='dungeon';game.floor=snapshot.floor;game.seed=snapshot.seed>>>0;game.hp=snapshot.hp;
   game.player={...snapshot.player};game.path.length=0;
-  game.xp=adventureProgress(snapshot.xp??game.xp).xp;
+  game.xp=adventureProgress(snapshot.xp??game.xp,game.grade).xp;
   game.xpRemainder=snapshot.xpRemainder ?? 0;
   game.entryFloor=snapshot.entryFloor??1;
   // Before probabilistic chests, players could already see their current
@@ -612,6 +615,7 @@ export function restoreExpedition(game,snapshot) {
   game.footprints=(snapshot.footprints ?? []).slice(-8);
   game.recallUsed=snapshot.recallUsed===true;
   game.battleMealUsed=snapshot.battleMealUsed===true;
+  game.tideCallUsed=snapshot.tideCallUsed===true;
   if(snapshot.stepsToEncounter==null)resetDistance(game);
   else game.stepsToEncounter=snapshot.stepsToEncounter;
   // Old snapshots may include mining progress. All those passages now start open.
@@ -660,7 +664,7 @@ function perform(game, id, startFloor=1) {
   game.floor = entering ? startFloor : game.floor + (ascending ? -1 : 1);
   if(entering) {
     game.entryFloor=startFloor;game.legacyChestFloor=0;game.encounterSerial=0;game.endureUsed=false;game.battle=null;
-    game.recallUsed=false;game.battleMealUsed=false;
+    game.recallUsed=false;game.battleMealUsed=false;game.tideCallUsed=false;
     resetDistance(game);
   }
   game.zone = 'dungeon';
@@ -865,7 +869,7 @@ export function tickPath(game) {
 // specific target at execution so stale clicks cannot hit another encounter.
 export function replayCommand(game,command) {
   if(game.zone!=='dungeon' || !command || typeof command!=='object')return null;
-  if(game.battle)return command.type==='battle' && ['attack','guard','flee'].includes(command.action)?playBattleTurn(game,command.action):null;
+  if(game.battle)return command.type==='battle' && ['attack','guard','flee','tideCall'].includes(command.action)?playBattleTurn(game,command.action):null;
   if(command.type==='step')return Object.hasOwn(DELTAS,command.direction)?advance(game,command.direction,command.guided===true):null;
   if(command.type==='recall' && canRecall(game)) {
     game.player={...game.dungeon[game.arrivalStair],facing:'down'};

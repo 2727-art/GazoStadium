@@ -11,6 +11,7 @@ export const COMPANIONS={
   mage:{name:'洞窟魔導士',chance:1},
   wyvern:{name:'飛竜',chance:1},
   dragon:{name:'古竜',chance:1},
+  leviathan:{name:'リヴァイアサン',source:'fishingBoss'},
 };
 export const COMPANION_COLORS=['通常','蒼紋','紅蓮','宵闇'];
 const milestones=[[1,0],[10,30],[30,220],[50,650],[75,1400],[99,2400]];

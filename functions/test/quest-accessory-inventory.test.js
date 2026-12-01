@@ -39,7 +39,7 @@ test("a level-one catch can award an SSR; the trophy pin reserves only trophy fi
     const cast=state.fishing.cast;
     let draw=0;
     return act("reelLine",{castId:cast.id,direction:"right"},
-      {receivedAt:cast.biteAt,now:cast.biteAt,roll:bound=>choose(bound,draw++)}).event;
+      {receivedAt:cast.biteAt,now:cast.biteAt,bossTicket:11999,roll:bound=>choose(bound,draw++)}).event;
   }
   const first=catchWith(bound=>bound===120000?147:0);
   assert.equal(first.accessoryId,"ebb-bracelet");assert.equal(first.gearId,null);

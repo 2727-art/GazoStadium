@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#131b28">
   <title>貼り合いクエスト｜貼り合いスタジアム</title>
-  <link rel="stylesheet" href="./quest.css?v=companions-v1">
+  <link rel="stylesheet" href="./quest.css?v=leviathan-v1">
 </head>
 <body>
   <div class="shell">
@@ -75,7 +75,7 @@
             <div class="gear-loadout"><span class="small-label">武器</span><strong id="weapon-name">木の剣</strong><span class="small-label">盾</span><strong id="shield-name">木の盾</strong></div>
           </div>
           <div class="hp-line"><span>HP</span><meter id="hp-meter" min="0" max="20" value="20" aria-label="冒険者のHP"></meter><strong id="quest-hp" data-hp>20 / 20</strong></div>
-          <div class="adventure-level"><b>冒険者 Lv.<span data-adventure-level>—</span></b><small id="adventure-next"></small></div>
+          <div class="adventure-level"><b><span data-adventure-grade>冒険者</span> Lv.<span data-adventure-level>—</span></b><small id="adventure-next"></small></div>
           <meter id="adventure-meter" min="0" max="1" value="0" aria-label="次の冒険者レベルまでの経験値"></meter>
           <p id="shrine-current" hidden></p>
           <div class="equipment-actions"><button class="change-character" type="button" id="character-button" aria-haspopup="dialog" disabled>キャラクター変更</button><button class="change-character bag-button" type="button" id="bag-button" aria-haspopup="dialog" disabled>道具袋</button></div>
@@ -107,7 +107,7 @@
     </div>
     <div class="battle-health">
       <div><span>魔物 HP</span><b id="battle-enemy-hp"></b><meter id="battle-enemy-meter" min="0" max="1" value="1" aria-label="魔物のHP"></meter></div>
-      <div class="battle-player-health"><span>あなた Lv.<b data-adventure-level>—</b> <span class="hp-peril-label">瀕死</span></span><b data-hp></b><meter id="battle-hero-meter" min="0" max="1" value="1" aria-label="冒険者のHP"></meter></div>
+      <div class="battle-player-health"><span><span data-adventure-grade>冒険者</span> Lv.<b data-adventure-level>—</b> <span class="hp-peril-label">瀕死</span></span><b data-hp></b><meter id="battle-hero-meter" min="0" max="1" value="1" aria-label="冒険者のHP"></meter></div>
     </div>
     <p id="battle-intent"></p>
     <div id="battle-log" role="status" aria-live="polite"></div>
@@ -122,6 +122,7 @@
       <button class="trade-retry" data-trade-retry type="button" hidden>再確認する</button>
     </section>
     <div id="battle-actions"><button data-battle="attack" type="button">剣で攻撃</button><button data-battle="guard" type="button">防御</button><button data-battle="herb" type="button">薬草 <small></small></button><button data-battle="flee" type="button">逃げる</button></div>
+    <button type="button" id="battle-tide-call" class="item-button" hidden>潮呼びで攻撃</button>
     <fieldset id="battle-meal-actions" hidden><legend>銀串のブローチ</legend>
       <p>焼き魚を1個食べると1ターン進みます。1探索につき1回。</p>
       <div><button type="button" data-meal-rank="R"></button><button type="button" data-meal-rank="SR"></button><button type="button" data-meal-rank="SSR"></button><button type="button" data-meal-rank="LR"></button></div>
@@ -279,7 +280,15 @@
         </div>
       </div>
     </div>
+    <section id="leviathan-offer" class="river-encounter" aria-labelledby="leviathan-title" hidden>
+      <h3 id="leviathan-title">川面に巨大な影が浮かんだ！</h3>
+      <p>海竜リヴァイアサンが、釣った魚を追って岸辺に現れた。</p>
+      <p id="leviathan-risk"></p>
+      <p class="quest-rule">最初の致死攻撃はHP1で耐えます。リリースは戦闘中も必ず成功します。</p>
+      <div class="sale-actions"><button id="leviathan-release" class="item-button" type="button">安全にリリース</button><button id="leviathan-challenge" class="item-button" type="button">挑む</button></div>
+    </section>
     <p id="fish-basket-note" class="quest-rule"></p>
+    <details><summary>川辺の海竜</summary><p class="quest-rule">釣りLv.50から、魚を釣るとリヴァイアサンが現れることがあります。どの川岸・時間帯も初討伐まで1/3,000、討伐後は1/12,000です。初討伐で永久アクセサリー「海竜の真珠」となかま加入権、再討伐でLR装備が手に入ります。</p></details>
     <details id="fish-unlocks" hidden><summary>釣り図鑑 <small id="fish-unlocks-count"></small></summary>
       <p class="journal-note">魚を売ったり焼いたりしたあとも、釣った数と最大サイズの記録は残ります。</p>
       <p class="quest-rule" id="cooking-fish-guide" hidden></p>
@@ -349,6 +358,7 @@
     <div id="guild-pay-wallet" class="shop-wallet"><span>AnjuPay残高</span><strong data-shop-balance>—</strong></div>
     <nav class="forge-categories" aria-label="ギルドの受付">
       <button type="button" data-guild-tab="daily" aria-controls="guild-daily" aria-pressed="true">本日の依頼</button>
+      <button type="button" data-guild-tab="grade" aria-controls="guild-grade" aria-pressed="false">冒険者昇級</button>
       <button type="button" data-guild-tab="blessings" aria-controls="guild-blessings" aria-pressed="false">証と加護</button>
       <button type="button" data-guild-tab="storage" aria-controls="guild-storage" aria-pressed="false">装備倉庫</button>
       <button type="button" data-guild-tab="companions" aria-controls="guild-companions" aria-pressed="false">なかま図鑑</button>
@@ -392,10 +402,25 @@
         </div>
       </div>
     </section>
+    <section id="guild-grade" aria-label="冒険者昇級" hidden>
+      <div class="guild-storage-head"><h3 id="grade-current">冒険者昇級</h3><strong id="grade-count"></strong></div>
+      <p class="quest-rule" id="grade-progress"></p>
+      <table class="grade-stats"><caption>冒険者の能力値</caption><thead><tr><td></td><th scope="col">最大HP</th><th scope="col">攻撃</th><th scope="col">守備</th></tr></thead>
+        <tbody id="grade-stats-body"></tbody>
+      </table>
+      <p id="grade-next-skill" class="quest-rule"></p>
+      <button id="grade-promote" type="button" class="item-button" aria-expanded="false" aria-controls="grade-review" disabled>昇級を確認する</button>
+      <div id="grade-review" class="guild-expansion" hidden>
+        <p id="grade-question"></p>
+        <div class="sale-actions"><button id="grade-cancel" type="button" class="item-button">やめる</button><button id="grade-confirm" type="button" class="item-button">昇級する</button></div>
+      </div>
+      <details class="grade-path"><summary>5段階の称号と専用能力</summary><ol id="grade-path"></ol></details>
+    </section>
     <section id="guild-companions" aria-label="なかま図鑑" hidden>
       <div class="guild-storage-head"><h3>なかま図鑑</h3><strong id="companion-count">—</strong></div>
       <p id="companion-following" class="quest-rule"></p>
       <p id="companion-journal-hint" class="quest-rule"></p>
+      <button type="button" id="claim-leviathan" class="item-button" hidden>海竜リヴァイアサンを迎える</button>
       <div id="companion-species" role="group" aria-label="登録した種族を選ぶ"></div>
       <section id="companion-detail" aria-labelledby="companion-detail-name" hidden>
         <div class="companion-detail-head"><img id="companion-preview" class="companion-portrait" width="64" height="64" alt=""><div><h4 id="companion-detail-name"></h4><p id="companion-training"></p></div></div>
@@ -431,7 +456,7 @@
     <section><h3 class="bag-gear-title">焼き魚</h3><div id="fish-meals"></div></section>
     <section aria-labelledby="bag-accessory-title">
       <div class="accessory-heading"><h3 id="bag-accessory-title" class="bag-gear-title">アクセサリー</h3><span>装備 <b data-equipped-count>— / 3</b></span></div>
-      <p class="quest-rule">異なる品を3個まで装備できます。洞窟で倒れると、装備中を含む携行分を失います。予備はギルド倉庫に預けられます。</p>
+      <p class="quest-rule">異なる品を3個まで装備できます。洞窟や海竜戦で倒れると、携行中の通常アクセサリーを失います。海竜の真珠とギルド倉庫の品は残ります。</p>
       <div id="bag-accessories"></div>
       <button type="button" id="accessory-recall" class="item-button" hidden>引き潮の腕輪で到着地点に戻る</button>
     </section>
@@ -468,9 +493,10 @@
       <dt>街の掲示板</dt><dd>広場の掲示板を調べると、大物釣りとダンジョン到達階の上位10人が分かります。通常1on1の申し込みは街にいる人同士でできます。</dd>
       <dt>冒険者ギルド</dt><dd>掲示板の北にあるギルドで、その日の釣りと探索の依頼を確認し、達成報酬を受け取れます。スタジアムで三戦証明を達成した日は、薬草2個・釣り餌10個・帰還の巻物1枚も受け取れます。受け取りは日本時間の翌0時までです。装備倉庫は最初に2点を保管でき、AnjuPayで1枠ずつ増やせます。</dd>
       <dt>貼り合いの証と永久加護</dt><dd>ギルドの「証と加護」で、スタジアムの週間・月間ランキングの確定順位に応じた証を受け取れます。証は好きな加護に使えます。各加護の第1段階は2枚、第2段階は4枚。以降も1段階ごとに必要数が2枚増えます。段階に上限はなく、振り直しはできません。</dd>
-      <dt>全ロストと再出発</dt><dd>死亡すると通常の携行装備とその強化値を失います。川辺で引き抜いた遺物、倉庫に預けた装備、AnjuPay、道具は残ります。手元や倉庫の剣と盾で再出発できます。鍛冶屋での木装備一式の買い直しは10 Payです。残高が0 Payなら、鍛冶屋を3工程手伝うと一式がもらえます。中断した探索は次に開くと再開します。</dd>
+      <dt>全ロストと再出発</dt><dd>死亡すると通常の携行装備とその強化値を失います。川辺で引き抜いた遺物、海竜の真珠、倉庫に預けた装備、AnjuPay、道具は残ります。手元や倉庫の剣と盾で再出発できます。鍛冶屋での木装備一式の買い直しは10 Payです。残高が0 Payなら、鍛冶屋を3工程手伝うと一式がもらえます。中断した探索は次に開くと再開します。</dd>
       <dt>音楽・効果音</dt><dd>BGMをオンにすると、街・洞窟・戦闘の曲がそれぞれループします。曲は初回利用時にこのブラウザに保存します。スピーカーボタンで効果音をオンにすると、魚を釣り上げたときや、洞窟でコマンドを選んだとき、剣が命中したときに音が鳴ります。</dd>
-      <dt>モンスターと戦う</dt><dd>洞窟を歩くと魔物に遭遇します。相手の構えを見て、剣で攻撃・防御・薬草・逃げるから選んでください。深い階の魔物ほど勝利時の経験値が多く、冒険者レベルに比べて浅い階では少なくなります。冒険者はLv.99まで成長し、死亡しても経験値とレベルは残ります。</dd>
+      <dt>モンスターと戦う</dt><dd>洞窟を歩くと魔物に遭遇します。相手の構えを見て、剣で攻撃・防御・薬草・逃げるから選んでください。深い階の魔物ほど勝利時の経験値が多く、冒険者レベルに比べて浅い階では少なくなります。死亡しても経験値とレベルは残ります。</dd>
+      <dt>冒険者の昇級</dt><dd>Lv.99に達したら街のギルドで昇級できます。新しい称号・衣装・専用能力を得て、正規冒険者から勇者候補までは育てた基礎能力を引き継いだLv.1で次の修練を始めます。5回目の昇級で勇者Lv.99に到達します。</dd>
       <dt>剣の連撃とダメージ吸収</dt><dd>SSR・LRの剣には、攻撃で削った敵HPの一部を回復する「ダメージ吸収」が付きます。連撃が2枠あると、両方の発動で最大3回攻撃。それぞれの一撃に会心判定があります。吸収が2枠なら、両方の割合を足して全ヒット分をまとめて回復します。</dd>
       <dt>なかまを連れ歩く</dt><dd>勝利後、起き上がった魔物をなかまにできます。最初の1匹はその場から同行します。街のギルドの「なかま図鑑」で、連れ歩く1匹とその姿を選べます。登録済みの種族の色違いを倒すと、その姿も図鑑に加わります。なかまは剣で攻撃したときに加勢することがあり、一緒に戦闘に勝つとLv.99まで育ちます。冒険者が倒れても登録と成長は残ります。</dd>
       <dt>深層への再入場</dt><dd>10階ごとの節目に到達して生還すると、次回はその階からも出発できます。</dd>
@@ -478,6 +504,6 @@
     </dl>
   </dialog>
   <noscript>遊ぶにはJavaScriptを有効にしてください。</noscript>
-  <script type="module" src="./game.mjs?v=companions-v1"></script>
+  <script type="module" src="./game.mjs?v=leviathan-v1"></script>
 </body>
 </html>

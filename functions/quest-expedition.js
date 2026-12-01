@@ -2,13 +2,15 @@
 
 const {createHash,randomInt} = require("node:crypto");
 const {COMPANION_ACTIONS,initialCompanions,activeCompanion,parseCompanionOrder,applyCompanionOrder,recordCompanionVictory}=require("./quest-companions");
+const {parseLeviathan,applyLeviathan}=require("./quest-leviathan");
 const {FISHING_ACTIONS,parseFishing,applyFishing,cookingTiers} = require("./quest-fishing");
 const {DAILY_ACTIONS,parseDaily,applyDaily}=require("./quest-guild-daily");
 const {BLESSING_ACTIONS,parseRankPage,parseBlessingOrder,applyUpgrade,loadBlessingRanks}=require("./quest-blessings");
 const {activeShrinePrayer,parseWorship}=require("./quest-shrine");
 const {STORAGE_ACTIONS,loadStorage,applyStorage} = require("./quest-guild-storage");
 const {ACCESSORIES,ACCESSORY_SLOTS}=require("./quest-engine/accessories.mjs");
-const {loadAccessories,accessoryCount}=require("./quest-accessory-inventory");
+const {MAX_GRADE}=require("./quest-engine/grades.mjs");
+const {loadAccessories}=require("./quest-accessory-inventory");
 const slots = ["weapon", "shield"];
 const materials = ["wood", "iron"];
 const items = ["herb", "scroll"];
@@ -48,7 +50,7 @@ function createQuestRules(core, catalog, HttpsError) {
     if(value?.type==="battle" && value.action==="meal" && cookingTiers.some(tier=>tier.rank===value.rank)) {
       return {type:"battle",action:"meal",rank:value.rank};
     }
-    if (value?.type === "battle" && ["attack","guard","flee"].includes(value.action)) {
+    if (value?.type === "battle" && ["attack","guard","flee","tideCall"].includes(value.action)) {
       return {type:"battle",action:value.action};
     }
     if (value?.type === "step" && directions.includes(value.direction)) {
@@ -76,10 +78,14 @@ function createQuestRules(core, catalog, HttpsError) {
     if (["state","fishJournal","guild","relics","shrines"].includes(data?.action)) return {action:data.action};
     if (typeof data?.requestId !== "string" || !requestPattern.test(data.requestId)) invalid();
     const action=data.action;
+    if(action==="leviathanAction")return parseLeviathan(data,requestPattern,invalid);
     if(COMPANION_ACTIONS.has(action))return parseCompanionOrder(data,invalid);
     if(action==="worship")return parseWorship(data,invalid);
     const order={action};
-    if (["sellGearBatch","discardGear","reserveGear"].includes(action)) {
+    if (action==="promote") {
+      if(!Number.isInteger(data.expectedGrade) || data.expectedGrade<0 || data.expectedGrade>=MAX_GRADE)invalid();
+      order.expectedGrade=data.expectedGrade;
+    } else if (["sellGearBatch","discardGear","reserveGear"].includes(action)) {
       if(!Number.isSafeInteger(data.expectedSequence) || data.expectedSequence<0)invalid();
       order.expectedSequence=data.expectedSequence;
       if(action==="sellGearBatch") {
@@ -166,9 +172,10 @@ function createQuestRules(core, catalog, HttpsError) {
     const blessings=loadBlessingRanks(raw.blessings);
     const accessoryState=loadAccessories(raw,requireState);
     const inventory=readCounts(raw.inventory,items,Number.MAX_SAFE_INTEGER);
-    const adventure={xp:raw.adventure?.xp ?? raw.run?.snapshot?.xp ?? 0,checkpointFloor:raw.adventure?.checkpointFloor ?? 1,
+    const adventure={grade:raw.adventure?.grade ?? 0,xp:raw.adventure?.xp ?? raw.run?.snapshot?.xp ?? 0,checkpointFloor:raw.adventure?.checkpointFloor ?? 1,
       startedAt:raw.adventure?.startedAt ?? initialStartedAt};
-    requireState(Number.isSafeInteger(adventure.xp) && adventure.xp>=0 && Number.isSafeInteger(adventure.checkpointFloor)
+    requireState(Number.isInteger(adventure.grade) && adventure.grade>=0 && adventure.grade<=MAX_GRADE
+      && Number.isSafeInteger(adventure.xp) && adventure.xp>=0 && Number.isSafeInteger(adventure.checkpointFloor)
       && Number.isSafeInteger(adventure.startedAt) && adventure.startedAt>=0
       && (adventure.checkpointFloor===1 || adventure.checkpointFloor>=10 && adventure.checkpointFloor%10===0),
       "冒険者の成長記録を確認できません。");
@@ -190,7 +197,7 @@ function createQuestRules(core, catalog, HttpsError) {
           gear.some(g=>g.id===equipped[slot] && GEAR_CATALOG[g.gearId].slot===slot))
         && Number.isSafeInteger(sequence) && sequence>=0,"装備の保存状態を確認できません。");
       const guildStorage=loadStorage(raw.guildStorage,gear,validGear,requireState);
-      return restoreHealth({gear,equipped,...accessoryState,inventory,adventure,blessings,companions,run,recovery,lastOutcome,sequence,lastTurn:lastTurn??null,guildStorage},raw.adventure?.hp);
+      return restoreHealth({gear,equipped,...accessoryState,inventory,adventure,blessings,companions,leviathan:raw.leviathan ?? null,run,recovery,lastOutcome,sequence,lastTurn:lastTurn??null,guildStorage},raw.adventure?.hp);
     }
     requireState(raw.equipmentVersion == null,"新しいクエストの保存形式です。更新してから開いてください。");
     const levels=readCounts(raw.levels,materials,3);
@@ -220,7 +227,7 @@ function createQuestRules(core, catalog, HttpsError) {
     return Object.fromEntries(slots.map(slot=>[slot,state.gear.find(g=>g.id===state.equipped[slot])??null]));
   }
   function townMaxHp(state) {
-    return core.maxHp({xp:state.adventure.xp,gearLoadout:loadout(state),blessings:state.blessings});
+    return core.maxHp({grade:state.adventure.grade,xp:state.adventure.xp,gearLoadout:loadout(state),blessings:state.blessings});
   }
   function relicClaims(state) {
     const owned={};
@@ -259,7 +266,8 @@ function createQuestRules(core, catalog, HttpsError) {
   }
   function gearSale(state,receivedAt) {
     const {xp,checkpointFloor,ordinaryGearSales}=state.adventure;
-    const level=core.adventureProgress(xp).level;
+    // A promoted adventurer already reached Lv.99. Their verified deep appraisal survives the level reset.
+    const level=state.adventure.grade>0?99:core.adventureProgress(xp,state.adventure.grade).level;
     const nextMidnight=(Math.floor((receivedAt+japanOffsetMs)/dayMs)+1)*dayMs-japanOffsetMs;
     // A transaction retried across midnight must not roll a newer paid counter back.
     const resetsAt=Math.max(nextMidnight,ordinaryGearSales?.resetsAt ?? 0);
@@ -272,7 +280,7 @@ function createQuestRules(core, catalog, HttpsError) {
         if (!design.rank || design.origin==="fishing" || design.permanent) continue;
         const floor=item.foundFloor ?? gearSaleBands[0].floor;
         const tier=Math.min(level,checkpointFloor,floor);
-        const band=gearSaleBands.findLast(entry=>entry.floor<=tier);
+        const band=item.origin!=="leviathan" && gearSaleBands.findLast(entry=>entry.floor<=tier);
         if(band)quotes[item.id]=band.prices[design.rank];
         else {
           const price=ordinarySalePrices[design.rank];
@@ -315,7 +323,7 @@ function createQuestRules(core, catalog, HttpsError) {
       "探索が更新されています。最新の位置と装備を読み込み直してください。");
   }
   function activeGame(state) {
-    const game=core.createGame({blessings:state.blessings});
+    const game=core.createGame({grade:state.adventure.grade,blessings:state.blessings});
     game.equippedAccessories=state.equippedAccessories ?? [];
     core.restoreExpedition(game,{...state.run.snapshot,xp:state.adventure.xp,xpRemainder:state.adventure.xpRemainder});
     game.activeCompanion=activeCompanion(state.companions);
@@ -323,11 +331,26 @@ function createQuestRules(core, catalog, HttpsError) {
     return game;
   }
   function townGame(state,seed) {
-    const game=core.createGame({seed,xp:state.adventure.xp,xpRemainder:state.adventure.xpRemainder,blessings:state.blessings});
+    const game=core.createGame({seed,grade:state.adventure.grade,xp:state.adventure.xp,xpRemainder:state.adventure.xpRemainder,blessings:state.blessings});
     game.equippedAccessories=state.equippedAccessories ?? [];
     core.setGearLoadout(game,loadout(state));
     game.hp=state.adventure.hp;
     return game;
+  }
+  function lossCount(state) {
+    const gear=state.gear.filter(item=>!GEAR_CATALOG[item.gearId].permanent).length;
+    return Object.entries(state.accessories).reduce((count,[id,n])=>count+(ACCESSORIES[id].permanent?0:n),gear);
+  }
+  function wipe(state,lossId) {
+    const count=lossCount(state);
+    state.gear=state.gear.filter(item=>GEAR_CATALOG[item.gearId].permanent);
+    state.accessories=Object.fromEntries(Object.entries(state.accessories).filter(([id])=>ACCESSORIES[id].permanent));
+    state.equippedAccessories=state.equippedAccessories.filter(id=>state.accessories[id]);
+    for(const slot of slots) {
+      if(!state.gear.some(item=>item.id===state.equipped[slot]))state.equipped[slot]=null;
+    }
+    state.recovery=hasKit(state)?null:{lossId,work:0};
+    return count;
   }
   function saveTurn(state, game, event, recruitRoll) {
     state.adventure.xp=game.xp;
@@ -353,15 +376,7 @@ function createQuestRules(core, catalog, HttpsError) {
       const runId=run.id, lost=event.reason==="exhausted";
       let count=run.finds.length;
       if (lost) {
-        const kept=state.gear.filter(item=>GEAR_CATALOG[item.gearId].permanent);
-        count=state.gear.length-kept.length+accessoryCount(state.accessories);
-        state.gear=kept;
-        state.accessories={};
-        state.equippedAccessories=[];
-        for(const slot of slots) {
-          if(!kept.some(item=>item.id===state.equipped[slot]))state.equipped[slot]=null;
-        }
-        state.recovery=hasKit(state)?null:{lossId:runId,work:0};
+        count=wipe(state,runId);
       } else {
         const checkpoint=Math.floor(run.peakFloor/10)*10;
         state.adventure.checkpointFloor=Math.max(state.adventure.checkpointFloor,checkpoint);
@@ -384,6 +399,8 @@ function createQuestRules(core, catalog, HttpsError) {
   function apply(state,order,context) {
     const {requestId,seed,balance}=context;
     const {action}=order;
+    if(action==="leviathanAction")return applyLeviathan(state,order,context,{core,catalog,townGame,wipe,requireState});
+    requireState(!state.leviathan?.encounter,"川でリヴァイアサンに挑むか、リリースしてから利用してください。");
     if(COMPANION_ACTIONS.has(action))return applyCompanionOrder(state,order,requireState);
     if(action==="upgradeBlessing")return applyUpgrade(state,order,requireState);
     if (DAILY_ACTIONS.has(action))return applyDaily(state,order,context,requireState);
@@ -417,7 +434,10 @@ function createQuestRules(core, catalog, HttpsError) {
             event=core.replayCommand(game,{type:"step",direction,guided:Boolean(order.command.guidedSteps & (1<<i))});
             if (event?.type !== "move") break;
           }
-        } else event=core.replayCommand(game,order.command);
+        } else {
+          event=core.replayCommand(game,order.command);
+          if(order.command.action==="tideCall")requireState(event,"海竜の真珠と同行中のなかまが必要です。潮呼びは探索中に1回使えます。");
+        }
       }
       if(state.run)event=saveTurn(state,game,event,context.recruitRoll);
       else state.adventure.hp=game.hp;
@@ -453,7 +473,16 @@ function createQuestRules(core, catalog, HttpsError) {
       } else state.adventure.hp=Math.min(state.adventure.hp,townMaxHp(state));
     } else {
       requireState(!state.run,"街に戻ってから利用できます。");
-      if (action==="pullRelic") {
+      if (action==="promote") {
+        const adventure=state.adventure;
+        requireState(adventure.grade===order.expectedGrade && adventure.grade<MAX_GRADE,"昇級の記録が変わりました。ギルドで確認してください。");
+        requireState(core.adventureProgress(adventure.xp,adventure.grade).level===99,"冒険者Lv.99で次の段階に昇級できます。");
+        adventure.grade++;
+        adventure.xp=adventure.grade===MAX_GRADE?core.maxAdventureXp(MAX_GRADE):0;
+        delete adventure.xpRemainder;
+        adventure.hp=Math.min(adventure.hp,townMaxHp(state));
+        event={type:"promotion",grade:adventure.grade};
+      } else if (action==="pullRelic") {
         requireState(context.relicUnlocked===true,"実績「DOLLM＠STER」を解除すると引き抜けます。");
         requireState(!relicClaims(state)[order.item],"この装備はすでに引き抜きました。");
         const gearId=relicGear[order.item];
@@ -548,7 +577,7 @@ function createQuestRules(core, catalog, HttpsError) {
     else if (order.action==="buy" || order.action==="use") target=order.item;
     return target && prior.action===order.action && prior.target===target && prior.level===(order.level||0);
   }
-  return {prices,parse,load,projection,gearSale,relicClaims,apply,matchesLegacy};
+  return {prices,parse,load,projection,gearSale,relicClaims,apply,matchesLegacy,lossCount};
 }
 const fingerprint=order=>createHash("sha256").update(JSON.stringify(order)).digest("hex");
 module.exports={createQuestRules,fingerprint};

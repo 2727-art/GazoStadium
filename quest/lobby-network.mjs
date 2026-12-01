@@ -168,7 +168,7 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
       }
       visitors.set(id,{id,name:row.name,x:row.x,y:row.y,facing:row.facing,walk:row.walk,shield:row.shield,weapon:row.weapon || 'wood',
         shieldLevel:gearLevel(row.shield,row.shieldLevel),weaponLevel:gearLevel(row.weapon,row.weaponLevel),
-        companion:row.companion || '',fishing:row.fishing===true,avatar:avatarKind(row.avatar)});emitPeers();
+        companion:row.companion || '',grade:row.grade ?? 0,fishing:row.fishing===true,leviathan:row.leviathan===true,avatar:avatarKind(row.avatar)});emitPeers();
       if(!stopStamp)stopStamp=onValue(town("sessions/"+id+"/stamp"),s=>{
         if(!closed && watchers.get(id)===stop)receiveStamp(id,s.val());
       },()=>{if(!closed && watchers.get(id)===stop)onStamp(id,null,0);});

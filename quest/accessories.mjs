@@ -10,8 +10,10 @@ const entries = [
 ];
 
 export const ACCESSORY_SLOTS = 3;
-export const ACCESSORIES = Object.freeze(Object.fromEntries(entries.map(([id,name,rank,,description]) =>
-  [id,Object.freeze({id,name,rank,description})])));
+const fishingDesigns=entries.map(([id,name,rank,,description])=>[id,Object.freeze({id,name,rank,description})]);
+const pearl=Object.freeze({id:'leviathan-pearl',name:'海竜の真珠',rank:'ユニーク',permanent:true,
+  description:'洞窟で1探索に1回、潮呼びで剣を振り、なかまの援護を確定させる。剣だけで倒したときは回数が残る。'});
+export const ACCESSORIES = Object.freeze({...Object.fromEntries(fishingDesigns),[pearl.id]:pearl});
 
 export function rollAccessory(roll) {
   let ticket = roll(120000);

@@ -145,5 +145,10 @@ test('only the session owner can attach a bounded walk to a valid endpoint', {
     await assertSucceeds(owner.update({x:6,walk:'19:r',at:Date.now()}));
     await assertFails(owner.update({companion:'gel:3',at:Date.now()}));
     await assertFails(owner.update({companion:null,at:Date.now()}));
+      await assertFails(owner.update({grade:5,at:Date.now()}));
+      await env.withSecurityRulesDisabled(ctx=>ctx.database().ref(posePath+'/grade').set(2));
+      await assertSucceeds(owner.update({x:7,facing:'right',at:Date.now()}));
+      await assertFails(owner.update({grade:5,at:Date.now()}));
+      await assertFails(owner.update({grade:null,at:Date.now()}));
   } finally {await env.cleanup();}
 });

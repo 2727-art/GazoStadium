@@ -1,7 +1,7 @@
 "use strict";
 
 const {COMPANIONS,COMPANION_COLORS,companionProgress,MAX_COMPANION_WINS}=require("./quest-engine/companions.mjs");
-const COMPANION_ACTIONS=new Set(["recruitCompanion","selectCompanion"]);
+const COMPANION_ACTIONS=new Set(["recruitCompanion","selectCompanion","claimLeviathanCompanion"]);
 const isKind=kind=>typeof kind==="string" && Object.hasOwn(COMPANIONS,kind);
 const isVariant=variant=>Number.isInteger(variant) && variant>=0 && variant<COMPANION_COLORS.length;
 
@@ -15,6 +15,7 @@ function activeCompanion(book) {
   return {kind,variant,level,wins};
 }
 function parseCompanionOrder(data,invalid) {
+  if(data.action==="claimLeviathanCompanion")return {action:data.action};
   if(data.action==="recruitCompanion") {
     if(typeof data.offerId!=="string" || !/^[0-9a-f]{32}$/.test(data.offerId) || typeof data.accept!=="boolean")invalid();
     return {action:data.action,offerId:data.offerId,accept:data.accept};
@@ -25,6 +26,14 @@ function parseCompanionOrder(data,invalid) {
 }
 function applyCompanionOrder(state,order,requireState) {
   const book=state.companions;
+  if(order.action==="claimLeviathanCompanion") {
+    requireState(!state.run && state.leviathan?.wins>0 && !book.members.leviathan,
+      "街のギルドで初討伐後にリヴァイアサンを迎えられます。");
+    const first=!Object.keys(book.members).length;
+    book.members.leviathan={wins:0,colors:[0]};
+    if(first)book.active={kind:"leviathan",variant:0};
+    return {event:{type:order.action,kind:"leviathan",variant:0}};
+  }
   if(order.action==="selectCompanion") {
     requireState(!state.run,"なかまの同行と姿は街のギルドで選んでください。");
     const {kind,variant}=order;
@@ -46,9 +55,7 @@ function applyCompanionOrder(state,order,requireState) {
   book.pending=null;
   return {event:{type:order.action,accepted:order.accept,kind,variant}};
 }
-function recordCompanionVictory(book,battle,event,offerId,roll) {
-  const {kind,variant}=battle;
-  if(!isKind(kind) || !isVariant(variant))return;
+function trainActiveCompanion(book,event) {
   if(book.active) {
     const activeKind=book.active.kind, member=book.members[activeKind];
     const before=companionProgress(member.wins);
@@ -59,6 +66,11 @@ function recordCompanionVictory(book,battle,event,offerId,roll) {
       event.messages.push(COMPANIONS[activeKind].name+"がなかまLv."+level+"に上がった！");
     }
   }
+}
+function recordCompanionVictory(book,battle,event,offerId,roll) {
+  const {kind,variant}=battle;
+  if(!isKind(kind) || !isVariant(variant))return;
+  trainActiveCompanion(book,event);
   const owned=book.members[kind];
   if(owned) {
     if(!owned.colors.includes(variant)) {
@@ -77,4 +89,4 @@ function recordCompanionVictory(book,battle,event,offerId,roll) {
     book.pending={id:offerId,kind,variant};
   }
 }
-module.exports={COMPANION_ACTIONS,initialCompanions,activeCompanion,parseCompanionOrder,applyCompanionOrder,recordCompanionVictory};
+module.exports={COMPANION_ACTIONS,initialCompanions,activeCompanion,parseCompanionOrder,applyCompanionOrder,recordCompanionVictory,trainActiveCompanion};
