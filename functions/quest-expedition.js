@@ -3,7 +3,7 @@
 const {createHash,randomInt} = require("node:crypto");
 const {COMPANION_ACTIONS,initialCompanions,activeCompanion,parseCompanionOrder,applyCompanionOrder,recordCompanionVictory}=require("./quest-companions");
 const {parseLeviathan,applyLeviathan}=require("./quest-leviathan");
-const {FISHING_ACTIONS,parseFishing,applyFishing,cookingTiers} = require("./quest-fishing");
+const {FISHING_ACTIONS,baitPrices,parseFishing,applyFishing,cookingTiers} = require("./quest-fishing");
 const {DAILY_ACTIONS,parseDaily,applyDaily}=require("./quest-guild-daily");
 const {BLESSING_ACTIONS,parseRankPage,parseBlessingOrder,applyUpgrade,loadBlessingRanks}=require("./quest-blessings");
 const {activeShrinePrayer,parseWorship}=require("./quest-shrine");
@@ -39,7 +39,7 @@ function createQuestRules(core, catalog, HttpsError) {
   const prices = {
     upgrade: priceRows["iron-shield"], shieldUpgrade: {wood: priceRows["wood-shield"], iron: priceRows["iron-shield"]},
     gear: {shield: {wood: 0, iron: 40}, weapon: {wood: 0, iron: 35}},
-    instanceUpgrade: priceRows, kit: 10, herb: herbPrice, scroll: 15, inn: 3 * herbPrice, bait:5, baitPack:5, baitUnit:1,
+    instanceUpgrade: priceRows, kit: 10, herb: herbPrice, scroll: 15, inn: 3 * herbPrice, ...baitPrices,
   };
   function requireState(value, message) {
     if (!value) throw new HttpsError("failed-precondition", message);

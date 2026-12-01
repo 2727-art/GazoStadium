@@ -250,10 +250,16 @@ export function createFishing({trade,locked,audio}) {
   });
   $('shop-dialog').addEventListener('close',()=>{saleQuote=null;});
   function market(disabled) {
-    const one=$('buy-bait'),pack=$('buy-bait-pack');
-    for(const [element,quantity,price] of [[one,1,prices?.baitUnit],[pack,prices?.baitPack,prices?.bait]]) {
-      element.disabled=disabled || !state || !price || balance<price;
-      if(price)element.textContent=quantity+'個　'+formatAnjuPay(price);
+    const offers=[
+      [$('buy-bait'),1,prices?.baitUnit],
+      [$('buy-bait-pack'),prices?.baitPack,prices?.bait],
+      [$('buy-bait-bulk'),prices?.baitBulkPack,prices?.baitBulk],
+    ];
+    for(const [button,quantity,price] of offers) {
+      if(!button)continue;
+      button.disabled=disabled || !state || !price || balance<price || !Number.isSafeInteger(state.bait+quantity);
+      if(price)button.textContent=quantity+'個　'+formatAnjuPay(price);
+      button.onclick=()=>trade({action:'buyBait',quantity,expectedCost:price});
     }
     renderFishSale(disabled);
     const list=$('fish-market');list.replaceChildren();
@@ -270,8 +276,6 @@ export function createFishing({trade,locked,audio}) {
       row.dataset.fish=fish.id;list.append(row);
     }
   }
-  $('buy-bait').addEventListener('click',()=>trade({action:'buyBait',quantity:1,expectedCost:prices.baitUnit}));
-  $('buy-bait-pack').addEventListener('click',()=>trade({action:'buyBait',quantity:prices.baitPack,expectedCost:prices.bait}));
   $('cast-line').addEventListener('click',()=>{
     if(trade({action:'castLine'}))audio.prepare();
   });

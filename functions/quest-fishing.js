@@ -5,6 +5,8 @@ const {activeShrinePrayer}=require("./quest-shrine");
 const {rollAccessory}=require("./quest-engine/accessories.mjs");
 const {addAccessory}=require("./quest-accessory-inventory");
 const FISHING_ACTIONS = new Set(["buyBait","castLine","reelLine","sellFish","sellFishBatch","setFishReserved","cookFish","cookFishBatch","eatMeal","eatFish"]);
+const baitUnit=1, baitPack=5, baitBulkPack=50;
+const baitPrices={baitUnit,baitPack,bait:baitUnit*baitPack,baitBulkPack,baitBulk:baitUnit*baitBulkPack};
 const STARTING_THRESHOLDS = [0,5,20,60,150,350,800];
 const MAX_LEVEL = 99;
 // One catch is one point. The target pace is 600 successful catches a day for 90 days.
@@ -118,8 +120,8 @@ function parseFishing(order,data,invalid,getFishingWater) {
       }
       break;
     case "buyBait":
-      order.quantity=data.quantity===undefined?5:data.quantity;
-      if (![1,5].includes(order.quantity) || !Number.isSafeInteger(data.expectedCost))invalid();
+      order.quantity=data.quantity===undefined?baitPack:data.quantity;
+      if (![1,baitPack,baitBulkPack].includes(order.quantity) || !Number.isSafeInteger(data.expectedCost))invalid();
       order.expectedCost=data.expectedCost;
       break;
     case "reelLine":
@@ -233,10 +235,11 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,bossT
   if (order.action==="eatFish")requireState(false,"魚を食べるには、先に街の焚き火で焼いてください。");
   requireState(!state.run,"釣りと魚の取引は街でできます。");
   if (order.action==="buyBait") {
-    requireState(order.expectedCost===order.quantity,"餌の価格が変わりました。道具屋で確認してください。");
+    const cost=order.quantity*baitUnit;
+    requireState(order.expectedCost===cost,"餌の価格が変わりました。道具屋で確認してください。");
     requireState(Number.isSafeInteger(f.bait+order.quantity),"これ以上は餌を持てません。");
     f.bait+=order.quantity;
-    return {event:{type:"bait",quantity:order.quantity},payment:{kind:"quest_item_purchase",target:"bait",name:"基本の餌 ×"+order.quantity,delta:-order.quantity}};
+    return {event:{type:"bait",quantity:order.quantity},payment:{kind:"quest_item_purchase",target:"bait",name:"基本の餌 ×"+order.quantity,delta:-cost}};
   }
   if (order.action==="sellFishBatch") {
     const ids=new Set(order.fishIds);
@@ -332,5 +335,5 @@ function refundCast(fishing,acceptedAt) {
   return true;
 }
 
-module.exports={FISHING_ACTIONS,cookingTiers,initialFishing,initializeFishingJournal,recordJournalFish,catchMilestone,
+module.exports={FISHING_ACTIONS,baitPrices,cookingTiers,initialFishing,initializeFishingJournal,recordJournalFish,catchMilestone,
   parseFishing,applyFishing,fishingView,expireCast,refundCast};

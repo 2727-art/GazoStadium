@@ -22,6 +22,29 @@ function trip() {
   return {state,apply,cast,pull};
 }
 
+test("bait is sold at the quoted unit price in packs of 1, 5 and 50",async()=>{
+  const {createQuestRules}=require("../quest-expedition");
+  const [core,catalog]=await Promise.all([import("../quest-engine/game-core.mjs"),import("../quest-engine/gear-catalog.mjs")]);
+  const rules=createQuestRules(core,catalog,Error), work=trip();
+  const request={action:"buyBait",requestId:id,expectedCost:5};
+  assert.equal(rules.parse(request).quantity,5);
+  const {baitUnit,baitPack,bait,baitBulkPack,baitBulk}=rules.prices;
+  assert.deepEqual([baitUnit,baitPack,bait,baitBulkPack,baitBulk],[1,5,5,50,50]);
+  for(const quantity of [1,baitPack,baitBulkPack]){
+    const order=rules.parse({...request,quantity,expectedCost:quantity*baitUnit});
+    const before=work.state.fishing.bait;
+    assert.equal(work.apply("buyBait",0,order).payment.delta,-quantity);
+    assert.equal(work.state.fishing.bait,before+quantity);
+  }
+  for(const quantity of [0,2,49,51,"50",null]){
+    assert.throws(()=>rules.parse({...request,quantity}),/invalid-argument/);
+  }
+  work.state.fishing.bait=Number.MAX_SAFE_INTEGER-49;
+  assert.throws(()=>work.apply("buyBait",0,{quantity:50,expectedCost:50}),/これ以上は餌を持てません/);
+  assert.throws(()=>work.apply("buyBait",0,{quantity:50,expectedCost:5}),/餌の価格が変わりました/);
+  assert.equal(work.state.fishing.bait,Number.MAX_SAFE_INTEGER-49);
+});
+
 test("a cast resumes at its bank, with the same catch at every bank and for an older cast",async()=>{
   const {createQuestRules}=require("../quest-expedition");
   const [core,catalog]=await Promise.all([import("../quest-engine/game-core.mjs"),import("../quest-engine/gear-catalog.mjs")]);
