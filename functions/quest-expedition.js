@@ -67,7 +67,23 @@ function createQuestRules(core, catalog, HttpsError) {
     if (typeof data?.requestId !== "string" || !requestPattern.test(data.requestId)) invalid();
     const action=data.action;
     const order={action};
-    if (action==="pullRelic") {
+    if (["sellGearBatch","discardGear","reserveGear"].includes(action)) {
+      if(!Number.isSafeInteger(data.expectedSequence) || data.expectedSequence<0)invalid();
+      order.expectedSequence=data.expectedSequence;
+      if(action==="sellGearBatch") {
+        if(!Array.isArray(data.itemIds) || !data.itemIds.length ||
+          !data.itemIds.every(id=>typeof id==="string" && instancePattern.test(id)) ||
+          new Set(data.itemIds).size!==data.itemIds.length || !Number.isSafeInteger(data.expectedPrice) || data.expectedPrice<1)invalid();
+        order.itemIds=data.itemIds;order.expectedPrice=data.expectedPrice;
+      } else {
+        if(typeof data.itemId!=="string" || !instancePattern.test(data.itemId))invalid();
+        order.itemId=data.itemId;
+        if(action==="reserveGear") {
+          if(typeof data.reserved!=="boolean")invalid();
+          order.reserved=data.reserved;
+        }
+      }
+    } else if (action==="pullRelic") {
       if (typeof data.item!=="string" || !Object.hasOwn(relicGear,data.item))invalid();
       order.item=data.item;
     } else if (DAILY_ACTIONS.has(action))parseDaily(order,data,invalid);
@@ -125,6 +141,7 @@ function createQuestRules(core, catalog, HttpsError) {
     return g && typeof g.id === "string" && instancePattern.test(g.id)
       && Object.hasOwn(GEAR_CATALOG,g.gearId) && Number.isInteger(g.level) && g.level>=0 && g.level<=3
       && (!GEAR_CATALOG[g.gearId].permanent || (g.level===0 && g.id===g.gearId))
+      && (g.reserved===undefined || typeof g.reserved==="boolean")
       && (g.foundFloor===undefined || Number.isSafeInteger(g.foundFloor) && g.foundFloor>=1)
       && catalog.validGearAbilities(g.gearId,g.abilities);
   }
@@ -229,8 +246,34 @@ function createQuestRules(core, catalog, HttpsError) {
         }
       }
     }
-    return {serverNow:receivedAt,resetsAt,limit:ordinarySaleLimit,remaining,level,checkpointFloor,
+    const storedSlots=[...new Set(state.guildStorage.gear.map(item=>GEAR_CATALOG[item.gearId].slot))];
+    return {serverNow:receivedAt,resetsAt,limit:ordinarySaleLimit,remaining,level,checkpointFloor,...(storedSlots.length?{storedSlots}:{}),
       deepTiers:gearSaleBands.map(band=>band.floor),quotes,ordinaryQuotes};
+  }
+  function settleGearSale(state,itemsToSell,expectedPrice,time) {
+    requireRemovable(state,itemsToSell);
+    const sale=gearSale(state,time);
+    let price=0,ordinary=0;
+    for(const item of itemsToSell) {
+      requireState(Object.hasOwn(sale.quotes,item.id),"今日の買取枠または対象が変わりました。装備は手元に残ります。");
+      price+=sale.quotes[item.id];
+      ordinary+=sale.ordinaryQuotes[item.id] ?? 0;
+    }
+    requireState(ordinary<=sale.remaining,"今日の通常買取枠を超えます。売却内容を確認してください。");
+    requireState(price===expectedPrice,"買取価格が変わりました。最新の価格を確認してください。");
+    if(ordinary)state.adventure.ordinaryGearSales={resetsAt:sale.resetsAt,paid:sale.limit-sale.remaining+ordinary};
+    const sold=new Set(itemsToSell.map(item=>item.id));
+    state.gear=state.gear.filter(item=>!sold.has(item.id));
+    return price;
+  }
+  function requireRemovable(state,selected) {
+    const removedIds=new Set(selected.map(item=>item.id));
+    requireState(selected.every(item=>!item.reserved && !GEAR_CATALOG[item.gearId].permanent &&
+      state.equipped[GEAR_CATALOG[item.gearId].slot]!==item.id),"装備中・取り置き中・永久装備は整理の対象にできません。");
+    const remainingSlots=new Set([...state.gear.filter(item=>!removedIds.has(item.id)),...state.guildStorage.gear]
+      .map(item=>GEAR_CATALOG[item.gearId].slot));
+    requireState(selected.every(item=>remainingSlots.has(GEAR_CATALOG[item.gearId].slot)),
+      "再出発できるように、剣と盾をそれぞれ1点は手元か倉庫に残してください。");
   }
   function requireRun(state,order) {
     requireState(state.run && state.run.id===order.runId && state.run.revision===order.revision,
@@ -379,6 +422,27 @@ function createQuestRules(core, catalog, HttpsError) {
         requireState(order.gear!=="wood","木装備は一式で用意できます。");
         state.gear.push(makeInstance(requestId,gearId));
         payment={kind:"quest_gear_purchase",target:baseTarget(order.slot,order.gear),name:GEAR_CATALOG[gearId].name,delta:-prices.gear[order.slot][order.gear]};
+      } else if (["sellGearBatch","discardGear","reserveGear"].includes(action)) {
+        requireState(!state.recovery && order.expectedSequence===state.sequence,"所持品の状態が変わりました。鍛冶屋で対象を選び直してください。");
+        if(action==="sellGearBatch") {
+          const requested=new Set(order.itemIds), selected=state.gear.filter(item=>requested.has(item.id));
+          requireState(selected.length===order.itemIds.length,"手元の装備を確認してください。");
+          const price=settleGearSale(state,selected,order.expectedPrice,context.receivedAt);
+          event={type:"gearBatchSale",count:selected.length,price};
+          payment={kind:"quest_gear_sale",target:"bulk",name:"装備"+selected.length+"点",delta:price};
+        } else {
+          const item=state.gear.find(g=>g.id===order.itemId);
+          requireState(item,"この装備は手元にありません。");
+          if(action==="reserveGear") {
+            requireState(!GEAR_CATALOG[item.gearId].permanent,"永久装備は常に保護されます。");
+            if(order.reserved)item.reserved=true;else delete item.reserved;
+            event={type:"gearReservation",itemId:item.id,reserved:order.reserved};
+          } else {
+            requireRemovable(state,[item]);
+            state.gear=state.gear.filter(g=>g.id!==item.id);
+            event={type:"gearDiscard",itemId:item.id,gearId:item.gearId};
+          }
+        }
       } else if (action==="sellGear") {
         const item=state.gear.find(g=>g.id===order.itemId);
         requireState(item,"この装備はすでに手元にありません。");
@@ -386,14 +450,7 @@ function createQuestRules(core, catalog, HttpsError) {
         requireState(design.rank && design.origin!=="fishing" && !design.permanent,"鍛冶屋で売れるのは、洞窟から持ち帰った装備です。");
         requireState(state.equipped[design.slot]!==item.id,design.slot==="shield"?"装備中です。先に盾を外すか、別の盾に持ち替えてください。":"装備中です。先に別の剣に持ち替えてください。");
         requireState(order.expectedLevel===undefined || order.expectedLevel===item.level,"強化段階が変わりました。最新の装備を確認してください。");
-        const sale=gearSale(state,context.receivedAt);
-        requireState(Object.hasOwn(sale.quotes,item.id),"今日の通常買取枠を超えます。装備は手元に残ります。日本時間の翌0時に枠が戻ります。");
-        const price=sale.quotes[item.id];
-        requireState(order.expectedPrice===price,"買取価格が変わりました。最新の価格を確認してください。");
-        if(Object.hasOwn(sale.ordinaryQuotes,item.id)) {
-          state.adventure.ordinaryGearSales={resetsAt:sale.resetsAt,paid:sale.limit-sale.remaining+price};
-        }
-        state.gear=state.gear.filter(g=>g.id!==item.id);
+        const price=settleGearSale(state,[item],order.expectedPrice,context.receivedAt);
         payment={kind:"quest_gear_sale",target:item.gearId,name:design.name,rank:design.rank,delta:price};
         event={type:"sale",itemId:item.id,gearId:item.gearId,level:item.level,price};
       } else {

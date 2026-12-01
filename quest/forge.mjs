@@ -1,5 +1,6 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
 import {GEAR_CATALOG,GEAR_ABILITIES,abilityText,gearAbilities,gearPower} from './gear-catalog.mjs?v=doll-relic-v1';
+import {createForgeSorting,isLastOwnedInSlot} from './forge-sort.mjs?v=town-trade-v1';
 
 const $=id=>document.getElementById(id);
 function saleRulesText(sale) {
@@ -34,6 +35,7 @@ export function gearCard(item,detail,action) {
   rank.hidden=!isDrop(item.gearId);rank.textContent=rank.dataset.rank=def.rank || '';
   row.querySelector('strong').textContent=displayGear(item);
   row.querySelector('small').textContent=stats(item);
+  if(item.reserved)row.querySelector('small').textContent+='・取り置き中';
   if(def.origin==='fishing')row.querySelector('small').textContent+='・釣り限定';
   if(def.origin==='dollmaster')row.querySelector('small').textContent+='・死亡時も保持・強化／売却不可';
   if(Number.isSafeInteger(item.foundFloor))row.querySelector('small').textContent+='・地下'+item.foundFloor+'階で入手';
@@ -72,6 +74,7 @@ export function renderBagGear(view,locked,trade) {
 }
 export function createForge({redraw,trade}) {
   let slot='shield', selected='', snapshot=null, saleQuote=null;
+  const sorting=createForgeSorting({redraw,trade,describe:displayGear,closeSale:()=>{saleQuote=null;}});
   const tabs=[...document.querySelectorAll('[data-forge-slot]')];
   for(const tab of tabs)tab.addEventListener('click',()=>{
     slot=tab.dataset.forgeSlot;selected=snapshot?.equipped[slot] || '';redraw();
@@ -90,7 +93,8 @@ export function createForge({redraw,trade}) {
     if(!show) {saleQuote=null;return;}
     const policy=snapshot.gearSale;
     const equipped=snapshot.equipped[slot]===item.id;
-    if(saleQuote && (equipped || saleQuote.ownerUid!==snapshot.ownerUid || saleQuote.itemId!==item.id ||
+    const last=isLastOwnedInSlot(snapshot,item);
+    if(saleQuote && (last || equipped || item.reserved || saleQuote.ownerUid!==snapshot.ownerUid || saleQuote.itemId!==item.id ||
       saleQuote.expectedPrice!==price || saleQuote.expectedLevel!==item.level))saleQuote=null;
     const ordinary=policy?.ordinaryQuotes?.[item.id];
     const amount=price ?? ordinary;
@@ -100,10 +104,11 @@ export function createForge({redraw,trade}) {
     else if(ordinary!=null)hints.push('この品は通常買取です。');
     else if(price!==null)hints.push('この品は深層買取です。');
     if(policy?.deepTiers && item.foundFloor==null)hints.push('取得階の記録がない旧装備は地下'+policy.deepTiers[0]+'階相当で査定します。');
-    if(equipped && price!==null)hints.push(slot==='weapon'?'売るには、先に別の剣に持ち替えてください。':'売るには、先に別の盾に持ち替えるか、道具袋で盾を外してください。');
+    if(last)hints.push('再出発のため、手元と倉庫を合わせて最後の'+(slot==='weapon'?'剣':'盾')+'は売れません。');
+    else if(equipped && price!==null)hints.push(slot==='weapon'?'売るには、先に別の剣に持ち替えてください。':'売るには、先に別の盾に持ち替えるか、道具袋で盾を外してください。');
     $('sale-equipped-hint').hidden=hints.length===0;
     $('sale-equipped-hint').textContent=hints.join(' ');
-    sell.disabled=locked || equipped || price===null;
+    sell.disabled=locked || last || equipped || Boolean(item.reserved) || price===null;
     sell.hidden=Boolean(saleQuote);
     sell.setAttribute('aria-expanded',String(Boolean(saleQuote)));
     review.hidden=!saleQuote;
@@ -115,7 +120,8 @@ export function createForge({redraw,trade}) {
   }
   $('sell-gear').addEventListener('click',()=>{
     const item=current(), price=salePrice(item);
-    if(price===null || snapshot.equipped[slot]===item.id)return;
+    if(price===null || item.reserved || snapshot.equipped[slot]===item.id || isLastOwnedInSlot(snapshot,item))return;
+    sorting.cancelReview();
     saleQuote={ownerUid:snapshot.ownerUid,itemId:item.id,expectedPrice:price,expectedLevel:item.level};
     redraw();$('sale-cancel').focus();
   });
@@ -154,6 +160,7 @@ export function createForge({redraw,trade}) {
     const recovery=view?.recovery;
     $('forge-restart').hidden=!recovery;$('forge-stock').hidden=Boolean(recovery);
     if(recovery) {
+      sorting.reset();
       saleQuote=null;
       const price=view.prices.kit, canHelp=view.balance===0;
       $('kit-description').textContent=canHelp?'鍛冶屋を3工程手伝うと、木の剣と木の盾が一式もらえます。':'木の剣と木の盾が入った再出発用の一式です。';
@@ -188,6 +195,7 @@ export function createForge({redraw,trade}) {
       row.setAttribute('aria-pressed',String(item.id===selected));list.append(row);
     }
     const item=current(), stock=selected===stockId, buy=$('buy-gear');
+    sorting.render(view,item,locked);
     renderSale(item,locked);
     buy.hidden=!stock;buy.disabled=locked || !view || view.balance<view.prices.gear[slot].iron;
     buy.textContent=view?GEAR_CATALOG[ironId].name+'を'+formatAnjuPay(view.prices.gear[slot].iron)+'で購入する':'価格を確認中…';
@@ -205,5 +213,5 @@ export function createForge({redraw,trade}) {
     }
     return view && view.balance<view.prices.gear[slot].iron?'購入にはあと'+formatAnjuPay(view.prices.gear[slot].iron-view.balance)+'必要です。':'';
   }
-  return {render,open(){slot='shield';selected=snapshot?.equipped.shield || '';saleQuote=null;redraw();}};
+  return {render,open(){slot='shield';selected=snapshot?.equipped.shield || '';saleQuote=null;sorting.reset();redraw();}};
 }

@@ -1,5 +1,5 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
-import {gearCard} from './forge.mjs?v=doll-relic-v1';
+import {gearCard} from './forge.mjs?v=town-trade-v1';
 
 const $=id=>document.getElementById(id);
 const quests={
@@ -11,7 +11,7 @@ export function createGuild({trade,redraw,refresh}) {
   const dialog=$('guild-dialog');
   const tabs=[...dialog.querySelectorAll('[data-guild-tab]')];
   const cards={};
-  let tab='daily',view=null,quote=null,deadline=null,timer;
+  let tab='daily',view=null,quote=null,deadline=null,timer,lastProof=null;
 
   for(const [id,def] of Object.entries(quests)) {
     const row=document.createElement('article');
@@ -31,6 +31,9 @@ export function createGuild({trade,redraw,refresh}) {
   });
   $('guild-get-bait').addEventListener('click',()=>{
     if(view?.guildDaily)trade({action:'guildBait',day:view.guildDaily.day});
+  });
+  $('guild-get-proof').addEventListener('click',()=>{
+    if(view?.guildDaily)trade({action:'claimProofSupplies',day:view.guildDaily.day});
   });
   $('guild-expand').addEventListener('click',()=>{
     if(view?.guildStorage?.nextCost==null)return;
@@ -54,6 +57,9 @@ export function createGuild({trade,redraw,refresh}) {
   }
   function receive(snapshot) {
     const daily=snapshot.guildDaily;
+    // Storage and other guild transactions do not read the separate stadium record.
+    if(daily?.proof)lastProof={owner:snapshot.ownerUid,day:daily.day,value:daily.proof};
+    else if(lastProof && (snapshot.ownerUid!==lastProof.owner || (daily && daily.day!==lastProof.day)))lastProof=null;
     deadline=daily?performance.now()+Math.max(0,daily.resetsAt-daily.serverNow):null;
     scheduleReset();
   }
@@ -63,6 +69,16 @@ export function createGuild({trade,redraw,refresh}) {
   function paintDaily(locked) {
     const day=view?.guildDaily;
     $('guild-quests').hidden=!day;
+    const proof=day && lastProof?.value;
+    $('guild-proof').hidden=!proof;
+    if(proof) {
+      $('guild-proof').dataset.complete=String(proof.claimed);
+      $('guild-proof-meter').max=proof.target;$('guild-proof-meter').value=proof.progress;
+      $('guild-proof-count').textContent=proof.progress+' / '+proof.target+' 戦';
+      $('guild-proof-items').textContent='薬草'+proof.items.herb+'個・釣り餌'+proof.items.bait+'個・帰還の巻物'+proof.items.scroll+'枚';
+      $('guild-get-proof').disabled=locked || proof.claimed || proof.progress<proof.target;
+      $('guild-get-proof').textContent=proof.claimed?'本日分は受取済み':'補給品を受け取る';
+    }
     const aid=day?.starterBait;
     const needsBait=view?.balance===0 && view.fishing?.bait===0 && !view.fishing?.fish?.length;
     $('guild-bait-aid').hidden=!aid || !(aid.available || aid.claimed && needsBait);

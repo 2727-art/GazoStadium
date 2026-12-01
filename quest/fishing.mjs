@@ -11,6 +11,7 @@ export function createFishing({trade,locked,audio}) {
   const result=$('catch-result'), milestonePanel=$('catch-journal'), comparison=$('catch-sizes');
   let state=null, prices=null, balance=0, receivedAt=0, timer, attempted='', owner=null;
   let audibleCastId=null;
+  let saleQuote=null;
   const journal=createFishJournal(dialog);
   let guide=[],healingTiers=[];
   const serverTime=()=>state.serverNow+performance.now()-receivedAt;
@@ -44,6 +45,7 @@ export function createFishing({trade,locked,audio}) {
   function receive(view,command) {
     const next=view.fishing;
     if(!next)return;
+    saleQuote=null;
     const previousLevel=view.ownerUid===owner?state?.level:undefined;
     const ownReel=audibleCastId!==null && command?.action==='reelLine' && command.castId===audibleCastId && view.ownerUid===owner;
     if(view.ownerUid!==owner || next.cast?.id!==audibleCastId)audibleCastId=null;
@@ -144,17 +146,57 @@ export function createFishing({trade,locked,audio}) {
       row.dataset.meal=item.id;list.append(row);
     }
   }
+  function batchQuote() {
+    const fish=(state?.fish || []).filter(item=>!item.reserved);
+    return {fishIds:fish.map(item=>item.id),price:fish.reduce((sum,item)=>sum+item.price,0),
+      healing:fish.filter(item=>item.healingRank).length};
+  }
+  function renderFishSale(disabled) {
+    const open=$('fish-bulk-open'),review=$('fish-bulk-review');
+    const quote=saleQuote || batchQuote(),count=quote.fishIds.length;
+    $('fish-bulk').hidden=!state?.fish.length;
+    open.textContent=count?count+'匹をまとめて売る　'+formatAnjuPay(quote.price):'すべて取り置き中';
+    open.disabled=disabled || !count;
+    open.hidden=Boolean(saleQuote);
+    open.setAttribute('aria-expanded',String(Boolean(saleQuote)));
+    review.hidden=!saleQuote;
+    if(saleQuote) {
+      $('fish-bulk-question').textContent=count+'匹を合計'+formatAnjuPay(quote.price)+'で売りますか？'+
+        (quote.healing?' 回復魚が'+quote.healing+'匹含まれます。':'');
+      $('fish-bulk-confirm').disabled=disabled;
+    }
+  }
+  $('fish-bulk-open').addEventListener('click',()=>{
+    const quote=batchQuote();
+    if(locked() || !quote.fishIds.length)return;
+    saleQuote=quote;renderFishSale(false);$('fish-bulk-cancel').focus();
+  });
+  $('fish-bulk-cancel').addEventListener('click',()=>{
+    saleQuote=null;renderFishSale(locked());$('fish-bulk-open').focus();
+  });
+  $('fish-bulk-confirm').addEventListener('click',()=>{
+    if(!saleQuote || locked())return;
+    const {fishIds,price}=saleQuote;saleQuote=null;
+    trade({action:'sellFishBatch',fishIds,expectedPrice:price});
+  });
+  $('shop-dialog').addEventListener('close',()=>{saleQuote=null;});
   function market(disabled) {
     const one=$('buy-bait'),pack=$('buy-bait-pack');
     for(const [element,quantity,price] of [[one,1,prices?.baitUnit],[pack,prices?.baitPack,prices?.bait]]) {
       element.disabled=disabled || !state || !price || balance<price;
       if(price)element.textContent=quantity+'個　'+formatAnjuPay(price);
     }
+    renderFishSale(disabled);
     const list=$('fish-market');list.replaceChildren();
     if(!state?.fish.length){list.textContent=state?'魚籠は空です。街の川で釣った魚を買い取ります。':'魚籠を確認中…';return;}
     for(const fish of state.fish) {
-      const row=basketRow(fish,formatAnjuPay(fish.price)+'で売る',disabled,
+      const row=basketRow(fish,formatAnjuPay(fish.price)+'で売る',disabled || fish.reserved,
         ()=>trade({action:'sellFish',fishId:fish.id,expectedPrice:fish.price}));
+      const label=document.createElement('label'),keep=document.createElement('input');
+      label.className='fish-reserve';keep.type='checkbox';keep.checked=Boolean(fish.reserved);keep.disabled=disabled;
+      keep.setAttribute('aria-label',fish.name+' '+lengthText(fish.lengthMm)+'を取り置き');
+      keep.addEventListener('change',()=>trade({action:'setFishReserved',fishId:fish.id,reserved:keep.checked}));
+      label.append(keep,'取り置き');row.querySelector('span').append(label);
       row.dataset.fish=fish.id;list.append(row);
     }
   }

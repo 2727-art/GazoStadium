@@ -1,7 +1,7 @@
 "use strict";
 
 const {randomInt} = require("node:crypto");
-const FISHING_ACTIONS = new Set(["buyBait","castLine","reelLine","sellFish","eatFish"]);
+const FISHING_ACTIONS = new Set(["buyBait","castLine","reelLine","sellFish","sellFishBatch","setFishReserved","eatFish"]);
 const STARTING_THRESHOLDS = [0,5,20,60,150,350,800];
 const MAX_LEVEL = 99;
 // One catch is one point. The target pace is 600 successful catches a day for 90 days.
@@ -112,10 +112,23 @@ function parseFishing(order,data,invalid,getFishingWater) {
           !["left","right","timeout"].includes(data.direction))invalid();
       order.castId=data.castId;order.direction=data.direction;
       break;
+    case "sellFishBatch": {
+      const ids=data.fishIds;
+      if (!Array.isArray(ids) || ids.length<1 || ids.length>BASKET_CAPACITY ||
+          ids.some(id=>typeof id!=="string" || !requestPattern.test(id)) || new Set(ids).size!==ids.length ||
+          !Number.isSafeInteger(data.expectedPrice) || data.expectedPrice<1)invalid();
+      order.fishIds=[...ids].sort();order.expectedPrice=data.expectedPrice;
+      break;
+    }
     case "eatFish":
     case "sellFish":
+    case "setFishReserved":
       if (typeof data.fishId!=="string" || !requestPattern.test(data.fishId))invalid();
       order.fishId=data.fishId;
+      if (order.action==="setFishReserved") {
+        if (typeof data.reserved!=="boolean")invalid();
+        order.reserved=data.reserved;
+      }
       if (order.action==="sellFish") {
         if (!Number.isSafeInteger(data.expectedPrice) || data.expectedPrice<1)invalid();
         order.expectedPrice=data.expectedPrice;
@@ -162,9 +175,26 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,healT
     f.bait+=order.quantity;
     return {event:{type:"bait",quantity:order.quantity},payment:{kind:"quest_item_purchase",target:"bait",name:"基本の餌 ×"+order.quantity,delta:-order.quantity}};
   }
-  if (order.action==="sellFish" || order.action==="eatFish") {
+  if (order.action==="sellFishBatch") {
+    const ids=new Set(order.fishIds);
+    const sold=f.fish.filter(fish=>ids.has(fish.id));
+    requireState(sold.length===ids.size && sold.every(fish=>!fish.reserved),
+      "魚籠の中身や取り置きが変わりました。売る魚をもう一度確認してください。");
+    const count=sold.length,price=sold.reduce((total,fish)=>total+appraise(fish).price,0);
+    requireState(price===order.expectedPrice,"買取額をもう一度お確かめください。");
+    f.fish=f.fish.filter(fish=>!ids.has(fish.id));
+    return {event:{type:"fishBatchSale",count,price},
+      payment:{kind:"quest_fish_sale",target:"fish-basket",name:"魚のまとめ売り "+count+"匹",delta:price}};
+  }
+  if (["sellFish","eatFish","setFishReserved"].includes(order.action)) {
     const index=f.fish.findIndex(item=>item.id===order.fishId);
     requireState(index>=0,"この魚は魚籠にいません。");
+    if (order.action==="setFishReserved") {
+      const item={...f.fish[index]};
+      if(order.reserved)item.reserved=true;else delete item.reserved;
+      f.fish[index]=item;
+      return {event:{type:"fishReservation",fishId:item.id,reserved:order.reserved}};
+    }
     const fish=appraise(f.fish[index]);
     if (order.action==="eatFish") {
       const tier=healingTiers.find(tier=>tier.rank===fish.healingRank);
@@ -173,6 +203,7 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,healT
       f.fish.splice(index,1);
       return {event:{type:"fishMeal",fish,amount},payment:null};
     }
+    requireState(!fish.reserved,"取り置きを解除してから売却してください。");
     requireState(order.expectedPrice===fish.price,"買取額をもう一度お確かめください。");
     f.fish.splice(index,1);
     return {event:{type:"fishSale",fish},payment:{kind:"quest_fish_sale",target:fish.speciesId,name:fish.name,delta:fish.price}};

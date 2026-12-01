@@ -1,17 +1,17 @@
-import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest} from './game-core.mjs?v=doll-relic-v1';
-import {createBattle,lootText} from './battle.mjs?v=doll-relic-v1';
+import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest} from './game-core.mjs?v=town-trade-v1';
+import {createBattle,lootText} from './battle.mjs?v=town-trade-v1';
 import {createDungeonSfx} from './dungeon-sfx.mjs?v=doll-relic-v1';
-import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=doll-relic-v1';
-import {drawStair} from './dungeon-scenery.mjs?v=doll-relic-v1';
+import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=town-trade-v1';
+import {drawStair} from './dungeon-scenery.mjs?v=town-trade-v1';
 import {townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
 import {paintGlyph} from './glyphs.mjs?v=quest-music-v1';
 import {createBgmLibrary} from './bgm-cache.mjs';
 import {createDungeonMusic} from './dungeon-music.mjs?v=town-fish-v1';
 import {QUEST_MUSIC_TRACKS} from './quest-music-tracks.mjs?v=town-fish-v1';
-import {createTownLobby} from './town-lobby.mjs?v=doll-relic-v1';
-import {createQuestShop} from './quest-shop.mjs?v=doll-relic-v1';
-import {createDungeonWalk} from './dungeon-walk.mjs?v=doll-relic-v1';
-import {displayGear,visualGear} from './forge.mjs?v=doll-relic-v1';
+import {createTownLobby} from './town-lobby.mjs?v=town-trade-v1';
+import {createQuestShop} from './quest-shop.mjs?v=town-trade-v1';
+import {createDungeonWalk} from './dungeon-walk.mjs?v=town-trade-v1';
+import {displayGear,visualGear} from './forge.mjs?v=town-trade-v1';
 import {installTownNotices} from './noticeboard.mjs?v=town-presence-v2';
 
 const $ = id => document.getElementById(id);
@@ -244,6 +244,7 @@ function renderPlaces() {
     {id:'board',name:'街の掲示板',detail:'大物釣り・ダンジョン到達階',icon:'town/noticeboard'},
     {id:'guild',name:'冒険者ギルド',detail:'今日の依頼・装備倉庫',icon:'town/guild'},
     {id:'relics',name:'川辺の遺物',detail:'橋の南西にある剣と盾を調べる',icon:'gear/doll-liberator-sword'},
+    {id:'stadium',name:'貼り合いスタジアム',detail:'橋を南に渡って対戦へ',glyph:'sign'},
     {id:'ranch',name:'お貢ぎ牧場',detail:'街の南東にある牧場へ（18歳以上）',icon:'town/ranch-gate'},
     {id:'gate',name:'洞窟の入口',detail:'地下へ降りる',icon:'town/gate'},
   ]:[
@@ -258,7 +259,10 @@ function renderPlaces() {
     button.disabled=!field || (place.id==='gate' && !commerce?.current());
     button.innerHTML='<span class="dest-icon" aria-hidden="true"></span><span class="dest-text"><strong></strong><small></small></span><span class="chevron" aria-hidden="true">›</span>';
     const icon=button.querySelector('.dest-icon');
-    if(town) {
+    if(place.glyph) {
+      const symbol=document.createElement('canvas');
+      paintGlyph(symbol,place.glyph);icon.append(symbol);
+    } else if(town) {
       const image=new Image();
       image.alt='';image.src='./assets/'+place.icon+'.png';icon.append(image);
     } else {
@@ -332,6 +336,8 @@ function act(event,previous,time) {
   } else if(event.type==='board') {
     motion=null;openDialog(boardDialog);void notices.readBoard();
     message('大物釣りと洞窟探検の記録が貼り出されている。','街の掲示板');
+  } else if(event.type==='stadium') {
+    motion=null;openDialog($('stadium-dialog'));
   } else if(event.type==='ranch') {
     stopWalking();
     const ranch=new URL('../',location.href);
@@ -523,7 +529,7 @@ function adoptJourney(view,prior,command) {
   game.xp=view.adventure?.xp ?? 0;
   if(run) {
     if(zone==='town') {
-      for(const dialog of [forgeDialog,innDialog,$('shop-dialog'),$('guild-dialog'),$('relic-dialog'),fishingDialog,boardDialog,$('town-talk'),$('town-name-dialog')])if(dialog.open)dialog.close();
+      for(const dialog of [forgeDialog,innDialog,$('shop-dialog'),$('guild-dialog'),$('relic-dialog'),$('stadium-dialog'),fishingDialog,boardDialog,$('town-talk'),$('town-name-dialog')])if(dialog.open)dialog.close();
     }
     restoreExpedition(game,run.snapshot);
     if(sameRun && floor===game.floor && (nextTurn || prior.run.revision===run.revision))game.path=tail;
@@ -655,6 +661,7 @@ try {
   $('character-button').disabled=false;
   if(lobby.returned)message('こもれびの街に戻ってきた。','街の冒険者');
   else if(lobby.returnedFromRanch)message('お貢ぎ牧場から街に戻った。','牧場の入口');
+  else if(lobby.returnedFromStadium)message('橋のたもとに戻った。今日の三戦証明を達成したら、ギルドで補給品を受け取ろう。','スタジアムからの帰り道');
   else if(record.forge) message('北東の道具屋で旅支度ができる。洞窟の入口は東だ。');
   void commerce.refresh().finally(()=>{syncMusicScene();lobby.syncZone();void notices.connectCounts();});
   new ResizeObserver(()=>field.resize()).observe(canvas);

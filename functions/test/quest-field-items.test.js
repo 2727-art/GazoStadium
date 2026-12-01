@@ -121,6 +121,27 @@ test("the sword, shield and guide lead across the bridge to the southwest bank",
   assert.equal(q.walkToLandmark(game,"relics"),false);
 });
 
+test("the south road leads to the stadium and remains open when passing to the relics", async () => {
+  const q=await core,game=q.createGame();
+  const {x,y}=q.TOWN_TARGETS.stadium;
+  assert.equal(q.tileAt(game,x,y),"path");
+  assert.ok(q.walkTo(game,x,y));
+  let event,crossed=false;
+  while(game.path.length) {
+    event=q.tickPath(game);
+    if(q.tileAt(game,game.player.x,game.player.y)==="bridge")crossed=true;
+  }
+  assert.ok(crossed);
+  assert.equal(event.type,"stadium");
+  assert.deepEqual(game.player,{x:5,y:15,facing:"down"});
+  assert.equal(q.step(game,"down").type,"stadium");
+  assert.equal(q.interact(game).type,"stadium");
+  assert.equal(arrive(q,game,"relics").type,"relics");
+  assert.equal(arrive(q,game,"stadium").type,"stadium");
+  assert.equal(arrive(q,game,"gate").type,"enter");
+  assert.equal(q.walkToLandmark(game,"stadium"),false);
+});
+
 test("the north inn can be reached from its building, town guide, or doorstep", async () => {
   const q=await core, game=q.createGame();
   assert.ok(q.walkTo(game,9,3));

@@ -116,6 +116,21 @@ test("a duel interrupts only a still-open cast existing at acceptance and refund
   assert.equal(idle.state.fishing.bait,2);
 });
 
+test("the fish market bounds and validates bulk selections and each reservation",async()=>{
+  const {createQuestRules}=require("../quest-expedition");
+  const core=await import("../quest-engine/game-core.mjs"),catalog=await import("../quest-engine/gear-catalog.mjs");
+  const rules=createQuestRules(core,catalog,Error);
+  const parse=(action,data)=>rules.parse({requestId:id,action,...data});
+  const order={fishIds:Array.from({length:200},(_,i)=>id+i),expectedPrice:200};
+  assert.equal(parse("sellFishBatch",order).fishIds.length,200);
+  for(const invalid of [[],[id,id],[null],["short"],[...order.fishIds,id]]) {
+    assert.throws(()=>parse("sellFishBatch",{...order,fishIds:invalid}),/invalid-argument/);
+  }
+  for(const price of [0,"1",1.5])assert.throws(()=>parse("sellFishBatch",{...order,expectedPrice:price}),/invalid-argument/);
+  assert.throws(()=>parse("setFishReserved",{fishId:id,reserved:"false"}),/invalid-argument/);
+  assert.deepEqual(parse("setFishReserved",{fishId:id,reserved:false}),{action:"setFishReserved",fishId:id,reserved:false});
+});
+
 function catchWith(xp,roll) {
   const work=trip();
   work.state.fishing.xp=xp;work.cast();
