@@ -1,4 +1,4 @@
-import {approachPlayer, isWalkable, TOWN_TARGETS} from './game-core.mjs?v=permanent-blessings-v1';
+import {approachPlayer, isWalkable, TOWN_TARGETS} from './game-core.mjs?v=ranch-shrines-v1';
 import {createTownStamps} from './town-stamps.mjs?v=town-stamps-v1';
 import {createTownMatchList} from './town-match-list.mjs?v=town-channels-v1';
 import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
@@ -38,10 +38,11 @@ function describeGear(id,kind,level) {
   return design.name+(level?' +'+level:'');
 }
 
-export function createTownLobby({game, message, openDialog, stopWalking, showPeers, showStamp, clearStamps, onChange, portrait,equipment}) {
+export function createTownLobby({game, message, openDialog, stopWalking, showPeers, showStamp, clearStamps, onChange, onSafetyChange, portrait,equipment}) {
   let name=initialName(), network=null, generation=0, joining=false, status='connecting';
   let peers=new Map(), target=null, talking=null, invite=null, sending=false, leaving=false;
   let running=false, retryTimer, lastSent='', previousRoster='';
+  let safetyVersion;
   const peerButtons=new Map();
   const talk=$('town-talk'), nameDialog=$('town-name-dialog');
   const stamps=createTownStamps({openDialog,loadOwned:()=>network.loadOwnedStamps(),sendStamp:id=>network.sendStamp(id)});
@@ -246,9 +247,14 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
     const token=++generation;
     joining=true;status='connecting';paintRoster();
     try {
-      const {connectTownLobby}=await import('./lobby-network.mjs?v=town-solo-v1');
+      const {connectTownLobby}=await import('./lobby-network.mjs?v=ranch-shrines-v1');
       if(token!==generation)return;
       const connection=await connectTownLobby({self:self(),resumeDuelId:stored(handoffKey,true),returning,preferredChannel,
+        onSafetyChange:version=>{
+          if(token!==generation)return;
+          if(safetyVersion!==undefined && safetyVersion!==version)onSafetyChange?.();
+          safetyVersion=version;
+        },
         onChannel:info=>{if(token===generation)showChannel(info);},
         onPeers:items=>{
           if(token!==generation)return;

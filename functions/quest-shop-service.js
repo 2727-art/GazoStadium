@@ -10,6 +10,7 @@ const {DAILY_ACTIONS,recordDailyActivity,dailyView,jstDay,proofMatchCount}=requi
 const {STORAGE_ACTIONS,storageView}=require("./quest-guild-storage");
 const {BLESSING_ACTIONS}=require("./quest-blessings");
 const {readRankRewards,readRankClaim,stageRankClaims}=require("./quest-marks");
+const {activeShrinePrayer,applyWorship}=require("./quest-shrine");
 const {DOLLMASTER_ACHIEVEMENT_ID}=require("./achievement-code");
 const ARMORY_CUTOVER = Date.parse("2026-11-29T12:40:00Z");
 const JOURNAL_PAGE_SIZE = 400;
@@ -54,6 +55,7 @@ function createQuestShopService({
   firestore, realtime, HttpsError, ensureWallet, walletRef, readWallet, debitPoints, creditPoints,
   anjuPayLedgerConfigRef, stageAnjuPayOpening, appendAnjuPayEntry,
   anjuPayWalletMetadataPatch, anjuPayEntryId, mirrorWallet, bestEffort, accountCreatedAt, crownCircuitRunRef,
+  prepareShrineHall,readShrineView,
 }) {
   let rules;
   async function getRules() {
@@ -92,11 +94,23 @@ function createQuestShopService({
     const relicRequest=order.action==="relics" || order.action==="pullRelic";
     const rankPageRequest=order.action==="rankRewards";
     const blessingAction=BLESSING_ACTIONS.has(order.action);
-    if ((relicRequest || rankPageRequest || blessingAction || order.action==="claimProofSupplies" || data.expectedUid !== undefined) && data.expectedUid !== uid) {
+    const shrineRequest=order.action==="shrines" || order.action==="worship";
+    if ((relicRequest || rankPageRequest || blessingAction || shrineRequest || order.action==="claimProofSupplies" || data.expectedUid !== undefined) && data.expectedUid !== uid) {
       throw new HttpsError("failed-precondition", "アカウントが切り替わりました。お店を開き直してください。");
     }
     const walletDoc=walletRef(uid);
     const questDoc=firestore.collection("questInventories").doc(uid);
+    const hall=shrineRequest?await prepareShrineHall(receivedAt):null;
+    if(order.action==="shrines") {
+      return firestore.runTransaction(async tx=>{
+        const [inventory]=await tx.getAll(questDoc,{fieldMask:["run.id","shrinePrayer","sequence"]});
+        const raw=inventory.data();
+        if(raw?.run)throw new HttpsError("failed-precondition","街に戻ってから銅像を調べてください。");
+        const serverNow=Date.now();
+        const shrines=await readShrineView(tx,uid,hall,serverNow);
+        return {ownerUid:uid,sequence:raw?.sequence ?? 0,shrines,shrinePrayer:activeShrinePrayer(raw?.shrinePrayer,serverNow),serverNow};
+      });
+    }
     const stateRequest=order.action==="state", journalRequest=order.action==="fishJournal", turn=order.action==="runTurn";
     const guildRequest=order.action==="guild";
     const proofRequest=guildRequest || order.action==="claimProofSupplies";
@@ -140,6 +154,7 @@ function createQuestShopService({
       // First quest use, including older town visitors, is independent of wallet and account age.
       const initialStartedAt=Math.floor(questSnapshot.createTime?.toMillis() ?? receivedAt);
       const state=engine.load(raw,legacyIron,data.legacyLoadout,initialStartedAt);
+      state.shrinePrayer=raw.shrinePrayer;
       state.marks=raw.marks ?? 0;
       const rankPage=rankPageRequest?await readRankRewards(tx,firestore,questDoc,uid,order.cursor):null;
       state.guildDaily=raw.guildDaily;
@@ -163,7 +178,13 @@ function createQuestShopService({
         if (prior.sequence===state.sequence || (order.action==="reelLine" && prior.event?.type==="catch")) event=prior.event ?? null;
       } else if (!readOnly) {
         let result;
-        if(order.action==="claimRankMarks") {
+        if(order.action==="worship") {
+          if(state.run)throw new HttpsError("failed-precondition","街に戻ってから参拝してください。");
+          const shrines=await readShrineView(tx,uid,hall,Date.now());
+          result=applyWorship(state,order,shrines,receivedAt,Date.now(),(ok,message)=>{
+            if(!ok)throw new HttpsError("failed-precondition",message);
+          });
+        } else if(order.action==="claimRankMarks") {
           const rewards=await readRankClaim(tx,firestore,uid,order.awardIds);
           if(rewards.length!==order.awardIds.length)throw new HttpsError("failed-precondition","受取状況が変わりました。確定済みの順位報酬をもう一度確認してください。");
           const amount=rewards.reduce((sum,reward)=>sum+reward.amount,0);
@@ -208,6 +229,7 @@ function createQuestShopService({
         if (state.guildDaily!==raw.guildDaily)fields.guildDaily=state.guildDaily;
         if (!prior && blessingAction)fields.marks=state.marks;
         if (!prior && order.action==="upgradeBlessing")fields.blessings=state.blessings;
+        if (!prior && order.action==="worship")fields.shrinePrayer=state.shrinePrayer;
         if (!prior && STORAGE_ACTIONS.has(order.action))fields.guildStorage=state.guildStorage;
         if (recordImproved) {
           fields.questRecords=stageQuestRecords(tx,firestore,uid,{records,name:raw.questDisplayName,floor,
@@ -220,6 +242,8 @@ function createQuestShopService({
         gearSale:engine.gearSale(state,receivedAt),
         sequence,owned,levels,prices:engine.prices,event,replayed:Boolean(prior),fishing:fishingView(state.fishing,Date.now(),!turn)};
       if(Object.keys(state.blessings).length)view.blessings=state.blessings;
+      const prayer=activeShrinePrayer(state.shrinePrayer,Date.now());
+      if(prayer)view.shrinePrayer=prayer;
       const claims=engine.relicClaims(state);
       if(claims.sword || claims.shield)view.relicClaims=claims;
       if(relicRequest)view.relics={unlocked:relicUnlocked,claimed:{sword:!!claims.sword,shield:!!claims.shield}};

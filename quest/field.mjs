@@ -1,16 +1,16 @@
-import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, getFishingWater, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=permanent-blessings-v1';
-import {buildGround, drawWaterGlints} from './terrain.mjs?v=permanent-blessings-v1';
-import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=permanent-blessings-v1';
+import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, activeStatueTargets, getFishingWater, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=ranch-shrines-v1';
+import {buildGround, drawWaterGlints} from './terrain.mjs?v=ranch-shrines-v1';
+import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=ranch-shrines-v1';
 import {makeTownLight} from './town-light.mjs?v=guild-v1';
 import {makeTownShadowLayer,drawTownActorShadow} from './town-shadows.mjs?v=guild-v1';
-import {receivePeerWalk,samplePeerWalk} from './peer-walk.mjs?v=permanent-blessings-v1';
+import {receivePeerWalk,samplePeerWalk} from './peer-walk.mjs?v=ranch-shrines-v1';
 import {getStamp} from '../stamps.js';
 
 const mapWidth = COLS * TILE;
 const mapHeight = ROWS * TILE;
 const actorRow = {down:0, left:1, right:2, up:3};
 const assetGroups = {
-  town: ['smithy','cottage','guild','item-shop','gate','tree','pine','cart','fountain','noticeboard','ranch-gate','town-shadows','doll-liberator-sword-ground','doll-liberator-shield-ground'],
+  town: ['smithy','cottage','guild','item-shop','gate','tree','pine','cart','fountain','noticeboard','ranch-gate','town-shadows','doll-liberator-sword-ground','doll-liberator-shield-ground','statue-challenge','statue-harvest','statue-dual'],
   actors: ['hero-wood','hero-iron','heroine-wood','heroine-iron','blade-wood','blade-iron','wood','iron','smith','grade-travelers'],
   props: ['flowers','lamp','boulder'],
   dungeon: ['cavern'],
@@ -196,6 +196,32 @@ const signs = [
   {id:'stadium',x:222,y:485,width:87,text:'↓ スタジアム'},
 ];
 
+function statuePlaque(site) {
+  const plate=document.createElement('canvas'),ctx=plate.getContext('2d');
+  const type={challenge:'番付加算 首位',harvest:'貢がれ総額 首位',dual:'牧場の二冠'}[site.kind];
+  const font='bold 10px "BIZ UDGothic","Yu Gothic",sans-serif';
+  ctx.font=font;
+  const lines=[];
+  let line='';
+  for(const glyph of Array.from(site.name)) {
+    if(line && ctx.measureText(line+glyph).width>97){lines.push(line);line='';}
+    line+=glyph;
+  }
+  lines.push(line);
+  plate.width=Math.ceil(Math.max(73,...lines.map(s=>ctx.measureText(s).width+14)));
+  plate.height=14+lines.length*11;
+  const {width:w,height:h}=plate;
+  ctx.fillStyle='#514534';ctx.fillRect(1,1,w-2,h-1);ctx.fillRect(0,2,w,h-3);
+  ctx.fillStyle=site.kind==='dual'?'#d9b46a':'#ac936b';ctx.fillRect(1,1,w-2,h-3);
+  ctx.fillStyle='#433f34';ctx.fillRect(2,2,w-4,h-5);
+  ctx.fillStyle='#bca174';ctx.fillRect(3,5,2,2);ctx.fillRect(w-5,5,2,2);
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 8px "Yu Gothic",sans-serif';
+  ctx.fillStyle='#d8bd8e';ctx.fillText(type,w/2,7);
+  ctx.font=font;ctx.fillStyle='#fff0d9';
+  lines.forEach((s,i)=>ctx.fillText(s,w/2,17+11*i));
+  return plate;
+}
+
 function drawRod(c,x,y,angler,time,still) {
   const water=getFishingWater(angler);
   if(!water)return;
@@ -253,6 +279,7 @@ export function makeField(canvas, images) {
   const c = canvas.getContext('2d', {alpha:false});
   const town = makeTownScenery().sort((a,b)=>a.y-b.y);
   const townLights=new Map();
+  let statueSource=null, statues=[], statueShadowKey='';
   let shadowLayer, shadowKey='';
   const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const visitors = new Map();
@@ -330,6 +357,11 @@ export function makeField(canvas, images) {
       }
     }
     if(currentZone==='town') {
+      for(const item of statues) {
+        const sprite=images[item.kind],px=Math.abs(x-item.x);
+        if((px<=item.plate.width/2 && y>=item.y-6 && y<item.y-6+item.plate.height) ||
+          (sprite && px<=sprite.width/2 && y>=item.y-sprite.height && y<=item.y))return item.site;
+      }
       const sign=signs.find(s=>Math.abs(x-s.x)<=s.width/2 && y>=s.y && y<=s.y+18);
       if(sign) return TOWN_TARGETS[sign.id];
       for (const object of town) {
@@ -361,6 +393,12 @@ export function makeField(canvas, images) {
     const season=game.zone==='town' ? view.townSeason || 'summer' : '';
     const key=game.zone+'/'+game.floor+'/'+game.seed+'/'+season;
     currentZone=game.zone;
+    if(currentZone==='town' && statueSource!==game.statues) {
+      statueSource=game.statues;
+      statues=activeStatueTargets(game).map(site=>({site,kind:'statue-'+site.kind,
+        x:(site.x+.5)*TILE,y:Math.round((site.y-.14)*TILE),plate:statuePlaque(site)}));
+      statueShadowKey=statues.map(item=>item.kind).join(',');
+    }
     if(key!==groundKey) {ground=buildGround(game,images,season);groundKey=key;}
     const period=game.zone==='town' && (view.townPeriod || 'day');
     const hasLight=period==='morning' || period==='night';
@@ -381,14 +419,14 @@ export function makeField(canvas, images) {
     const heroLook=adventurerAppearance(images,game.avatar,equipped?equipped.shield?.gearId:game.shield,
       actorRow[game.player.facing],game.grade);
     const hero = {kind:'hero',x,y};
-    const ordered=game.zone==='town' ? [...town,hero] : [hero];
+    const ordered=game.zone==='town' ? [...town,...statues,hero] : [hero];
     hitAreas=[];
     chestHit=null;
     if(game.zone==='town') {
-      const lighting=season+'/'+period+'/'+Number(Boolean(game.relicClaims?.sword))+Number(Boolean(game.relicClaims?.shield));
+      const lighting=season+'/'+period+'/'+Number(Boolean(game.relicClaims?.sword))+Number(Boolean(game.relicClaims?.shield))+'/'+statueShadowKey;
       if(lighting!==shadowKey) {
         const standing=town.filter(item=>!item.relic || !game.relicClaims?.[item.relic]);
-        shadowLayer=makeTownShadowLayer(mapWidth,mapHeight,period,standing,images,item=>scenerySpriteName(images,item,season));
+        shadowLayer=makeTownShadowLayer(mapWidth,mapHeight,period,[...standing,...statues],images,item=>scenerySpriteName(images,item,season));
         shadowKey=lighting;
       }
       c.drawImage(shadowLayer,0,0);
@@ -499,6 +537,7 @@ export function makeField(canvas, images) {
         for(const paint of indicators)paint();
       }
       for(const sign of signs) marker(c,sign.x,sign.y,sign.width,sign.text);
+      for(const item of statues)c.drawImage(item.plate,item.x-Math.floor(item.plate.width/2),item.y-6);
     }
     c.setTransform(1,0,0,1,0,0);
     if(view.flash>0) {c.fillStyle='rgba(15,23,34,'+view.flash+')';c.fillRect(0,0,canvas.width,canvas.height);}

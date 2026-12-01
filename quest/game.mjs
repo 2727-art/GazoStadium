@@ -1,16 +1,16 @@
-import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest} from './game-core.mjs?v=permanent-blessings-v1';
-import {createBattle,lootText} from './battle.mjs?v=permanent-blessings-v1';
+import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest,activeStatueTargets} from './game-core.mjs?v=ranch-shrines-v1';
+import {createBattle,lootText} from './battle.mjs?v=ranch-shrines-v1';
 import {createDungeonSfx} from './dungeon-sfx.mjs?v=doll-relic-v1';
-import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=permanent-blessings-v1';
-import {drawStair} from './dungeon-scenery.mjs?v=permanent-blessings-v1';
+import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=ranch-shrines-v1';
+import {drawStair} from './dungeon-scenery.mjs?v=ranch-shrines-v1';
 import {townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
 import {paintGlyph} from './glyphs.mjs?v=quest-music-v1';
 import {createBgmLibrary} from './bgm-cache.mjs';
 import {createDungeonMusic} from './dungeon-music.mjs?v=town-fish-v1';
 import {QUEST_MUSIC_TRACKS} from './quest-music-tracks.mjs?v=town-fish-v1';
-import {createTownLobby} from './town-lobby.mjs?v=permanent-blessings-v1';
-import {createQuestShop} from './quest-shop.mjs?v=permanent-blessings-v1';
-import {createDungeonWalk} from './dungeon-walk.mjs?v=permanent-blessings-v1';
+import {createTownLobby} from './town-lobby.mjs?v=ranch-shrines-v1';
+import {createQuestShop} from './quest-shop.mjs?v=ranch-shrines-v1';
+import {createDungeonWalk} from './dungeon-walk.mjs?v=ranch-shrines-v1';
 import {displayGear,visualGear} from './forge.mjs?v=town-trade-v1';
 import {installTownNotices} from './noticeboard.mjs?v=town-presence-v2';
 
@@ -246,6 +246,7 @@ function renderPlaces() {
     {id:'relics',name:'川辺の遺物',detail:'橋の南西にある剣と盾を調べる',icon:'gear/doll-liberator-sword'},
     {id:'stadium',name:'貼り合いスタジアム',detail:'橋を南に渡って対戦へ',glyph:'sign'},
     {id:'ranch',name:'お貢ぎ牧場',detail:'街の南東にある牧場へ（18歳以上）',icon:'town/ranch-gate'},
+    ...activeStatueTargets(game).map(s=>({id:s.id,name:s.kind==='dual'?'二冠の銅像':s.kind==='challenge'?'番付加算の銅像':'貢がれ総額の銅像',detail:s.name,icon:'town/statue-'+s.kind,x:s.x,y:s.y})),
     {id:'gate',name:'洞窟の入口',detail:'地下へ降りる',icon:'town/gate'},
   ]:[
     {id:'down',name:'下り階段',detail:'地下'+(game.floor+1)+'階へ'},
@@ -280,7 +281,7 @@ function renderPlaces() {
       if(game.zone==='dungeon' && commerce.locked())return;
       if(walkToLandmark(game,place.id)) {
         if(!town)selectDungeonCommand();
-        goal=town?TOWN_TARGETS[place.id]:game.dungeon[place.id];
+        goal=town?(TOWN_TARGETS[place.id] ?? place):game.dungeon[place.id];
         navigating=true;
         message(place.name+'へ向かっている。');
         updateAction();
@@ -328,6 +329,8 @@ function act(event,previous,time) {
     motion=null;openDialog(fishingDialog);$('fishing-invite').append(offer);commerce.render();
     void commerce.refresh();lobby?.publish();
     message('ここで釣りながら対戦相手を待てます。','街の川辺');
+  } else if(event.type==='statue') {
+    motion=null;openDialog($('shrine-dialog'));commerce.openShrine(event.kind);
   } else if(event.type==='relics') {
     motion=null;openDialog($('relic-dialog'));void commerce.openRelics();
   } else if(event.type==='guild') {
@@ -529,7 +532,7 @@ function adoptJourney(view,prior,command) {
   game.xp=view.adventure?.xp ?? 0;
   if(run) {
     if(zone==='town') {
-      for(const dialog of [forgeDialog,innDialog,$('shop-dialog'),$('guild-dialog'),$('relic-dialog'),$('stadium-dialog'),fishingDialog,boardDialog,$('town-talk'),$('town-name-dialog')])if(dialog.open)dialog.close();
+      for(const dialog of [forgeDialog,innDialog,$('shop-dialog'),$('guild-dialog'),$('relic-dialog'),$('shrine-dialog'),$('stadium-dialog'),fishingDialog,boardDialog,$('town-talk'),$('town-name-dialog')])if(dialog.open)dialog.close();
     }
     restoreExpedition(game,run.snapshot);
     if(sameRun && floor===game.floor && (nextTurn || prior.run.revision===run.revision))game.path=tail;
@@ -652,10 +655,12 @@ try {
   } catch { /* The base town is playable while a seasonal download retries. */ }
   field=makeField(canvas,assets);updateJournal();
   lobby=createTownLobby({game,message,openDialog,stopWalking,onChange:updateAction,
+    onSafetyChange:()=>commerce?.refreshShrines(),
     showStamp:field.showStamp,clearStamps:field.clearStamps,
     equipment:()=>({...equippedAppearance(),fishing:fishingDialog.open}),showPeers:peers=>field.setPeers(peers),
     portrait:(canvas,peer)=>paintPortrait(canvas,assets,peer.shield,peer.avatar,peer.weapon,peer)});
   commerce=createQuestShop({game,legacyInfo:uid=>({legacyIron:localIron(uid),legacyLoadout:!armoryOwner || armoryOwner===uid?{shield:saved.shield==='iron'?'iron':'wood',weapon:saved.weapon==='iron'?'iron':'wood'}:{} }),
+    updateShrines:()=>{renderPlaces();updateAction();},
     fishingAudio:{prepare:prepareFishingSound,play:dungeonSfx.catchFish,stop:dungeonSfx.stopCatch},
     takeWalk:dungeonWalk.take,onSnapshot:adoptJourney,renderBattle:battle.paint,onBagChoice:selectDungeonCommand,onProblem:text=>{stopWalking();message(text);}});
   renderPlaces();updateAction();

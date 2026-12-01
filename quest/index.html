@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#131b28">
   <title>貼り合いクエスト｜貼り合いスタジアム</title>
-  <link rel="stylesheet" href="./quest.css?v=permanent-blessings-v1">
+  <link rel="stylesheet" href="./quest.css?v=ranch-shrines-v1">
 </head>
 <body>
   <div class="shell">
@@ -77,6 +77,7 @@
           <div class="hp-line"><span>HP</span><meter id="hp-meter" min="0" max="20" value="20" aria-label="冒険者のHP"></meter><strong id="quest-hp" data-hp>20 / 20</strong></div>
           <div class="adventure-level"><b>冒険者 Lv.<span data-adventure-level>—</span></b><small id="adventure-next"></small></div>
           <meter id="adventure-meter" min="0" max="1" value="0" aria-label="次の冒険者レベルまでの経験値"></meter>
+          <p id="shrine-current" hidden></p>
           <div class="equipment-actions"><button class="change-character" type="button" id="character-button" aria-haspopup="dialog" disabled>キャラクター変更</button><button class="change-character bag-button" type="button" id="bag-button" aria-haspopup="dialog" disabled>道具袋</button></div>
         </section>
         <section class="panel waypoints">
@@ -285,6 +286,16 @@
     </details>
     <p data-trade-status role="status" class="trade-status"></p><button type="button" data-trade-retry class="trade-retry" hidden>再確認する</button>
   </dialog>
+  <dialog id="shrine-dialog" aria-labelledby="shrine-title">
+    <div class="dialog-head"><div><span class="small-label">お貢ぎ牧場の殿堂</span><h2 id="shrine-title">首位の銅像</h2></div><button type="button" class="close" aria-label="銘板を閉じる">×</button></div>
+    <figure class="shrine-monument"><img id="shrine-image" width="92" height="92" alt=""><figcaption><small id="shrine-caption"></small><strong id="shrine-name"></strong></figcaption></figure>
+    <h3 id="shrine-gift"></h3>
+    <p id="shrine-challenge">魔物から得る冒険経験値 ＋5%。薬草1個の回復量が10から12になります。</p>
+    <p id="shrine-harvest">釣り熟練度 ＋5%。竿を合わせる時間が1.5秒から1.7秒に延びます。</p>
+    <p id="shrine-status" class="quest-rule"></p>
+    <button type="button" id="shrine-worship" class="item-button" disabled>参拝する</button>
+    <p data-trade-status role="status" class="trade-status"></p><button type="button" data-trade-retry class="trade-retry" hidden>再確認する</button>
+  </dialog>
   <dialog id="relic-dialog" aria-labelledby="relic-title">
     <div class="dialog-head"><div><span class="small-label">橋の南西・川辺</span><h2 id="relic-title">解放の遺物</h2></div><button type="button" class="close" aria-label="遺物の画面を閉じる">×</button></div>
     <p id="relic-seal" role="status"></p>
@@ -393,8 +404,9 @@
       <dt>宝箱を探す</dt><dd>矢印キー・十字ボタンで歩くか、地面をタップして宝箱の上下左右の隣まで近づくと発見できます。案内板で階段へ向かう間は発見しません。見つけた箱は隣からタップするか、箱の方を向いてEnterで開けます。出現率は地下1階の10%から1階ごとに10ポイント上がり、地下10階で100%になります。地下11階から同じ周期を繰り返します。</dd>
       <dt>装備を拾って持ち帰る</dt><dd>宝箱と魔物からR・SR・SSR・LRの剣や盾が手に入ります。道具袋で持ち替えられ、街に生還すると戦利品が確定します。鍛冶屋では所持している剣・盾を個別に+3まで強化できます。装備中の剣や盾の縁は、+1で銀色、+2で金色、+3で紫色に輝きます。</dd>
       <dt>戦利品を売る</dt><dd>洞窟から持ち帰った剣や盾は初日から鍛冶屋で売れます。通常査定は1点1〜3 Pay、日本時間の1日につき合計15 Payまでです。冒険者Lv.、生還済みの階、拾った階がすべて50・70・90の各段階に届くと、通常枠を使わず深層価格で売れます。複数のランクを選んでまとめて売ることも、不要な1点を捨てることもできます。残したい品は取り置きしてください。</dd>
-      <dt>街でHPを回復する</dt><dd>階段や巻物で街に戻ると、残ったHPを引き継ぎます。薬草は1個5 PayでHPを最大10回復。広場北の宿屋は一泊15 Pay（薬草3個分）で全回復し、HPが31以上減っていれば宿の方が割安です。所持金が足りなければ手持ちの分で泊まれます。道具袋では川で釣れた回復魚も食べられます。ランクごとの回復量は釣り図鑑で確認できます。</dd>
+      <dt>街でHPを回復する</dt><dd>階段や巻物で街に戻ると、残ったHPを引き継ぎます。薬草は1個5 PayでHPを最大10回復。広場北の宿屋は一泊15 Pay（薬草3個分）で全回復し、薬草の通常時はHPが31以上、挑戦・双冠の加護中は37以上減っていれば宿の方が割安です。所持金が足りなければ手持ちの分で泊まれます。道具袋では川で釣れた回復魚も食べられます。ランクごとの回復量は釣り図鑑で確認できます。</dd>
       <dt>川辺で釣る</dt><dd>街の川岸で水面に向かって歩くと、釣りを選べます。どの岸でも魚の種類や釣れる確率は同じです。最初の餌は3個。浮きが沈んだら、魚が走る方向と逆のボタンか矢印キーを一度だけ押します。早合わせや時間切れでは餌を失います。道具屋で餌を買い、魚を売れます。釣りレベルが上がると、大物や釣り限定の剣・盾に出会えます。累計54,000匹で最高Lv.99になります。</dd>
+      <dt>牧場の銅像</dt><dd>牧場入口のそばの銘板には、前月の殿堂で首位になった管理人の名が刻まれます。日本時間で1日1回、好きな像に参拝できます。二冠なら1体の像から挑戦と豊穣の両方の効果を受けられます。</dd>
       <dt>街の掲示板</dt><dd>広場の掲示板を調べると、大物釣りとダンジョン到達階の上位10人が分かります。通常1on1の申し込みは街にいる人同士でできます。</dd>
       <dt>冒険者ギルド</dt><dd>掲示板の北にあるギルドで、その日の釣りと探索の依頼を確認し、達成報酬を受け取れます。スタジアムで三戦証明を達成した日は、薬草2個・釣り餌10個・帰還の巻物1枚も受け取れます。受け取りは日本時間の翌0時までです。装備倉庫は最初に2点を保管でき、AnjuPayで1枠ずつ増やせます。</dd>
       <dt>貼り合いの証と永久加護</dt><dd>ギルドの「証と加護」で、スタジアムの週間・月間ランキングの確定順位に応じた証を受け取れます。証は好きな加護に使えます。各加護の第1段階は2枚、第2段階は4枚。以降も1段階ごとに必要数が2枚増えます。段階に上限はなく、振り直しはできません。</dd>
@@ -407,6 +419,6 @@
     </dl>
   </dialog>
   <noscript>遊ぶにはJavaScriptを有効にしてください。</noscript>
-  <script type="module" src="./game.mjs?v=permanent-blessings-v1"></script>
+  <script type="module" src="./game.mjs?v=ranch-shrines-v1"></script>
 </body>
 </html>

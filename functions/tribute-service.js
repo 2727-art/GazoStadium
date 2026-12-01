@@ -4891,6 +4891,7 @@ function createTributeService(deps) {
 
   return Object.freeze({
     performAction,
+    closePreviousMonth,
     expireContracts,
     endContractsBetween,
     resolveSafetyTarget,

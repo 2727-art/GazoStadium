@@ -142,6 +142,36 @@ test("the south road leads to the stadium and remains open when passing to the r
   assert.equal(q.walkToLandmark(game,"stadium"),false);
 });
 
+test("only the ranch's current statues have plaques, walk routes and interactive plinths",async()=>{
+  const q=await core,game=q.createGame();
+  assert.deepEqual(q.activeStatueTargets(game),[]);
+  for(const kind of ['challenge','harvest','dual'])assert.equal(q.walkToLandmark(game,kind+'Statue'),false);
+  game.statues=[{kind:'challenge',name:'星の管理人'},{kind:'harvest',name:'川の管理人'}];
+  const [west,east]=q.activeStatueTargets(game);
+  for(const site of [west,east]) {
+    assert.equal(q.isWalkable(game,site.x,site.y-1),false);
+    assert.equal(q.isWalkable(game,site.x,site.y),true);
+    assert.equal(arrive(q,game,site.id).kind,site.kind);
+    // Tapping either the statue's own tile or the approach tile reaches its plaque.
+    for(const row of [site.y-1,site.y]) {
+      assert.ok(q.walkTo(game,site.x,row));
+      let event;while(game.path.length)event=q.tickPath(game);
+      assert.deepEqual(event,{type:'statue',kind:site.kind});
+    }
+    game.player={x:site.x-1,y:site.y-1,facing:'right'};
+    assert.deepEqual(q.interact(game),{type:'statue',kind:site.kind});
+  }
+  assert.equal(q.walkToLandmark(game,'dualStatue'),false);
+  game.statues=[{kind:'dual',name:'二冠の管理人'}];
+  assert.equal(q.walkToLandmark(game,'challengeStatue'),false);
+  assert.equal(q.walkToLandmark(game,'harvestStatue'),false);
+  assert.equal(q.isWalkable(game,east.x,east.y-1),true);
+  assert.deepEqual(arrive(q,game,'dualStatue'),{type:'statue',kind:'dual'});
+  assert.equal(arrive(q,game,'ranch').type,'ranch');
+  assert.equal(arrive(q,game,'gate').type,'enter');
+  assert.equal(q.walkToLandmark(game,'dualStatue'),false);
+});
+
 test("the north inn can be reached from its building, town guide, or doorstep", async () => {
   const q=await core, game=q.createGame();
   assert.ok(q.walkTo(game,9,3));

@@ -55,6 +55,9 @@ export function createEncounter(floor,roll) {
     attack:family.attack+Math.floor(.72*depth)+2*variant,armor:family.armor+Math.floor(.21*depth)+variant,
     intent:family.pattern[0],turn:0,enemyPoison:0,playerPoison:0,riposte:false};
 }
+export function herbRecovery(game) {
+  return game.challengeGrace?12:10;
+}
 export function maxHp(game) {
   const shield=abilityValues(game.gearLoadout?.shield);
   const base=baseMaxHp(adventureProgress(game.xp).level);
@@ -170,7 +173,7 @@ export function battleTurn(game,action,roll) {
     messages.push('回り込まれた！');
   } else if(action==='guard')messages.push(game.shield?'盾を構えた。':'身を守った。');
   else if(action==='herb') {
-    const amount=Math.min(10,maxHp(game)-game.hp);
+    const amount=Math.min(herbRecovery(game),maxHp(game)-game.hp);
     game.hp+=amount;messages.push('薬草でHPを'+amount+'回復。');
   } else event.attack=strikeEnemy(game,battle,roll,messages);
   if(battle.hp && battle.enemyPoison) {
@@ -181,7 +184,8 @@ export function battleTurn(game,action,roll) {
     game.battle=null;event.outcome='victory';
     const before=adventureProgress(game.xp);
     const earned=victoryExperience(game.floor,before.level);
-    const bonus=earned*2*(game.blessings?.adventure ?? 0)+(game.xpRemainder ?? 0);
+    const bonusPercent=2*(game.blessings?.adventure ?? 0)+(game.challengeGrace?5:0);
+    const bonus=earned*bonusPercent+(game.xpRemainder ?? 0);
     game.xp=Math.min(MAX_ADVENTURE_XP,game.xp+earned+Math.floor(bonus/100));
     game.xpRemainder=game.xp===MAX_ADVENTURE_XP?0:bonus%100;
     event.xpGain=game.xp-before.xp;

@@ -66,6 +66,54 @@ async function createGuest(t,opening) {
   return {act,uid,idToken,inventory,wallet,legacy};
 }
 
+test("the two monthly shrine leaders grant one JST daily prayer per authenticated traveler",emulatorOnly,async t=>{
+  const {uid,act}=await createGuest(t,0);
+  const {jstMonthKey,previousMonthKey,jstMonthStart,LIMITS}=require("../tribute-rules");
+  const now=Date.now(),month=previousMonthKey(jstMonthKey(now));
+  const hallUrl=firestoreBase+"tributeHallOfFame/"+month;
+  const history=await fetch(hallUrl,{headers:adminHeaders});
+  const read=()=>act({action:"shrines",expectedUid:uid});
+  if(now<jstMonthStart(jstMonthKey(now))+LIMITS.monthCloseGraceMs) {
+    const {shrines}=await read();
+    assert.equal(shrines.ready,false);assert.deepEqual(shrines.statues,[]);
+    return;
+  }
+  if(history.status===404) {
+    // A live preview may already have finalized its own leaders. Only initialize an empty demo.
+    const row=(managerUid,personaName)=>({arrayValue:{values:[{mapValue:{fields:{
+      managerUid:{stringValue:managerUid},personaName:{stringValue:personaName},rank:{integerValue:"1"},
+    }}}]}});
+    const fields={monthKey:{stringValue:month},closedAt:{integerValue:String(now)},
+      score:row("demo-shrine-score","番付の管理人"),gross:row("demo-shrine-gross","総額の管理人")};
+    const added=await fetch(hallUrl+"?currentDocument.exists=false",{method:"PATCH",headers:adminHeaders,body:JSON.stringify({fields})});
+    assert.ok(added.ok);
+    t.after(()=>fetch(hallUrl,{method:"DELETE",headers:adminHeaders}));
+  } else assert.ok(history.ok);
+  const {shrines,shrinePrayer}=await read();
+  assert.equal(shrines.ready,true);assert.equal(shrines.month,month);assert.equal(shrinePrayer,null);
+  assert.ok(shrines.statues.length<=2);
+  const worship=statue=>({action:"worship",expectedUid:uid,day:shrines.day,month,kind:statue.kind,expectedName:statue.name,requestId:randomUUID()});
+  const rejected={code:"FAILED_PRECONDITION"};
+  await assert.rejects(act({action:"shrines",expectedUid:uid+"-other"}),rejected);
+  await assert.rejects(act(worship({kind:"challenge",name:"見覚えのない銘板"})),rejected);
+  if(!shrines.statues.length)return;
+  for(const statue of shrines.statues)assert.deepEqual(Object.keys(statue).sort(),["kind","name"]);
+  const choices=[worship(shrines.statues[0]),worship(shrines.statues.at(-1))];
+  await assert.rejects(act({...choices[0],expectedUid:uid+"-other"}),rejected);
+  await assert.rejects(act({...choices[0],day:"2000-01-01"}),rejected);
+  const reports=await Promise.allSettled(choices.map(order=>act(order)));
+  const win=reports.findIndex(r=>r.status==="fulfilled");
+  assert.ok(win>=0 && reports[1-win].reason?.code===rejected.code);
+  const prayer={kind:choices[win].kind,day:shrines.day,expiresAt:Date.parse(shrines.day+"T00:00:00+09:00")+86400000};
+  assert.deepEqual(reports[win].value.shrinePrayer,prayer);
+  assert.ok((await act(choices[win])).replayed);
+  assert.deepEqual((await read()).shrinePrayer,prayer);
+  const entered=await act({action:"startRun",requestId:randomUUID()});
+  assert.ok(entered.run);assert.deepEqual(entered.shrinePrayer,prayer);
+  await assert.rejects(read(),rejected);
+  await assert.rejects(act({...choices[win],requestId:randomUUID()}),rejected);
+});
+
 test("the smith's batch credits exactly the reviewed items and discards an unreserved spare without pay",emulatorOnly,async t=>{
   const {act,inventory}=await createGuest(t,0);
   const initial=await act({action:"state"});

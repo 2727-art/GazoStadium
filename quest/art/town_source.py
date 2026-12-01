@@ -1,6 +1,7 @@
 """Build the town scenery and export unfiltered orthographic pixel sprites.
 
 Run with Blender's --background --factory-startup --python option.
+Add '-- --ranch-statues' to export the ranch statues and their separate scene.
 Meshes, named collections, materials and sprite cameras are retained in town.blend.
 """
 
@@ -8,6 +9,7 @@ from pathlib import Path
 import math
 import random
 import struct
+import sys
 import zlib
 
 import bpy
@@ -735,7 +737,7 @@ def export_pixel_camera(name, width, height, destination, frame_count=None):
     camera.rotation_euler=(target-camera.location).to_track_quat("-Z","Y").to_euler()
     camera_data.type="ORTHO"
     camera_data.ortho_scale=max(width,height)/scale
-    if name=="smithy":
+    if name in {"smithy", "statue-dual"}:
         scene.camera=camera
     depth=np.full((height,width),-np.inf)
     pixels=np.zeros((height,width,4),dtype=np.uint8)
@@ -790,6 +792,84 @@ def export_pixel_camera(name, width, height, destination, frame_count=None):
     print("Sprite:",name,width,height,flush=True)
 
 
+def manager_statue(title):
+    """Cast a cloaked effigy, its trophy and a stepped granite pedestal."""
+    bronze, hair, dark = "#ae7950", "#79543c", "#5b5242"
+    patina, velvet, gold = "#578475", "#647764", "#dda95e"
+    double = title == "dual"
+    plinth_width = 1.85 if double else 1.53
+    for name, z, width, depth, height, color in [
+        ("Footing", .07, plinth_width, 1.02, .14, "#61635b"),
+        ("Lower bevel", .17, plinth_width-.09, .94, .07, "#a3a394"),
+        ("Granite die", .34, plinth_width-.25, .80, .29, "#7c8278"),
+        ("Bronze cornice", .52, plinth_width-.07, .96, .08, gold if double else bronze),
+        ("Top course", .59, plinth_width-.15, .87, .07, "#a6a693")
+    ]:
+        box(name, 0, 0, z, width, depth, height, color)
+    box("Inset tablet", 0, -.411, .34, .83, .034, .19, dark)
+    for x in [-.34, .34]:
+        box("Plate rivet", x, -.432, .34, .04, .022, .045, gold)
+    for side in [-1, 1]:
+        box("Boot", side*.15, -.10, .70, .19, .34, .16, hair)
+    tiers("Coat, cast folds", 0, .03, [(.77,.36,.23),(.86,.34,.22),(1.20,.25,.19),
+          (1.43,.35,.22),(1.52,.25,.18)], velvet, 8, .16)
+    for side in [-1, 1]:
+        beam("Cloak seam", (side*.19,-.13,1.42),(side*.24,-.15,.83),.031,bronze)
+    plank_face("Mantle", 0, -.15, 1.46, [(-.34,.01),(-.17,.09),(.26,.07),(.37,-.03),
+               (.15,-.17),(.01,-.34),(-.12,-.16)], .065, bronze)
+    cylinder("Turned neck", 0, 0, 1.57, .12, .11, .23, dark)
+    tiers("Chiselled face",0,-.015,[(1.55,.11,.12),(1.64,.21,.18),
+          (1.86,.23,.19),(1.96,.15,.13)], bronze, 8,.16)
+    tiers("Parted hair",0,.04,[(1.77,.22,.18),(1.91,.25,.205),(2,.14,.135)],hair,8,.16)
+    plank_face("Swept forelock",0,-.189,1.84,[(-.21,.015),(-.13,.115),(.09,.10),
+               (.18,.04),(.05,.06),(-.09,-.035)],.042,hair)
+    box("Nose",.012,-.206,1.72,.076,.078,.083,bronze)
+    for x in [-.10,.11]:
+        box("Brows",x,-.194,1.785,.079,.034,.035,dark)
+    beam("Collar piping",(-.18,-.208,1.48),(-.015,-.234,1.30),.021,gold)
+    box("Buckle",-.013,-.229,1.24,.117,.035,.094,gold)
+    if title != "harvest":
+        beam("Raised arm",(-.26,0,1.42),(-.44,-.075,1.27),.109,patina)
+        beam("Gloved fist",(-.44,-.075,1.27),(-.53,-.14,1.51),.083,bronze)
+        beam("Standard",(-.52,-.14,.73),(-.52,-.14,2.23),.035,gold)
+        plank_face("Cast pennant",-.52,-.14,2.12,[(-.02,.025),(-.46,.15),(-.38,-.02),
+                   (-.49,-.17),(-.20,-.17),(0,-.25)],.055,patina)
+        plank_face("Emblem",-.78,-.177,2.085,[(0,.079),(.063,-.008),(0,-.070),(-.06,.004)],.024,gold)
+    else:
+        beam("Reaching sleeve",(-.27,0,1.42),(-.38,-.17,1.23),.105,patina)
+        beam("Supporting hand",(-.38,-.17,1.23),(-.19,-.28,1.16),.079,bronze)
+    if title != "challenge":
+        beam("Crook of elbow",(.28,0,1.42),(.44,-.11,1.19),.12,patina)
+        beam("Gathering hand",(.44,-.11,1.19),(.32,-.28,1.29),.079,bronze)
+        tiers("Reed basket",.38,-.18,[(1.13,.13,.11),(1.31,.25,.16),
+              (1.35,.25,.17)],hair,8)
+        cylinder("Basket lip",.38,-.18,1.34,.25,.17,.046,bronze)
+        for stalk in range(3):
+            x=.40+.135*stalk
+            top=1.84-.055*abs(stalk-1)
+            beam("Wheat stem",(.36,-.19,1.33),(x,-.18,top),.023,bronze)
+            for i in range(3):
+                z=top-i*.076
+                beam("Wheat grain",(x,-.19,z-.1),(x+.060,-.19,z+.007),.036,gold)
+                beam("Wheat grain",(x,-.19,z-.1),(x-.042,-.20,z-.005),.031,gold)
+    else:
+        beam("Folded sleeve",(.27,0,1.42),(.40,-.06,1.22),.117,patina)
+        beam("Hand upon chest",(.40,-.06,1.22),(.15,-.22,1.39),.083,bronze)
+    if double:
+        cylinder("Crown circlet",0,0,1.929,.26,.22,.087,gold)
+        for i in range(7):
+            angle=math.tau*i/7
+            x,y=.22*math.cos(angle),.18*math.sin(angle)
+            tiers("Crown fleur",x,y,[(1.95,.064,.056),(2.09,.074,.063),(2.19,.011,.012)],gold,5)
+        for side in [-1,1]:
+            for i in range(4):
+                x=side*(.45+.080*i)
+                z=.65+.055*i
+                beam("Laurel branch",(x,.05,z),(x+side*.095,.03,z+.11),.030,patina)
+                beam("Laurel leaf",(x,.05,z),(x+side*.024,.02,z+.13),.046,gold)
+
+
+statues_only = "--ranch-statues" in sys.argv
 models = [
         ("smithy",125,105,shop),("cottage",95,82,cottage),("gate",110,88,grotto),
         ("tree",49,64,tree),("fountain",57,52,fountain),
@@ -801,6 +881,10 @@ models = [
         ("tree-autumn-gold",49,64,lambda: seasonal_crown("gold")),
         ("tree-winter",49,64,lambda: spreading_boughs(snow=True)),
         ("pine-winter",49,64,lambda: pine(snow=True)),("guild",101,94,guild_hall)]
+if statues_only:
+    models = [("statue-challenge",56,61,lambda: manager_statue("challenge")),
+              ("statue-harvest",52,59,lambda: manager_statue("harvest")),
+              ("statue-dual",65,70,lambda: manager_statue("dual"))]
 for index,(name,width,height,builder) in enumerate(models):
     collection=bpy.data.collections.new(name.title())
     scene.collection.children.link(collection)
@@ -828,8 +912,8 @@ for index,(name,width,height,_) in enumerate(models):
     roof_snow(*roofs[base])
     export_pixel_camera(name+"-winter",width,height,ASSETS,frame_count)
 
-scene.render.resolution_x=500
-scene.render.resolution_y=420
+scene.render.resolution_x=260 if statues_only else 500
+scene.render.resolution_y=280 if statues_only else 420
 scene.render.resolution_percentage=100
 for screen in bpy.data.screens:
     for area in screen.areas:
@@ -837,4 +921,4 @@ for screen in bpy.data.screens:
             area.spaces.active.shading.color_type="MATERIAL"
             area.spaces.active.region_3d.view_perspective="CAMERA"
 bpy.context.preferences.filepaths.save_version=0
-bpy.ops.wm.save_as_mainfile(filepath=str(ART/"town.blend"),compress=True)
+bpy.ops.wm.save_as_mainfile(filepath=str(ART/("ranch-statues.blend" if statues_only else "town.blend")),compress=True)

@@ -13,7 +13,7 @@ const avatarKind = value => value === "heroine" ? "heroine" : "hero";
 const gearLevel = (gear,level) => gear!=="none" && Number.isInteger(level) && level>=0 && level<=3 ? level : 0;
 const displayName = name => String(name ?? "").replace(/[\u0000-\u001f\u007f]/g,"").trim().slice(0,16);
 
-export async function connectTownLobby({self, resumeDuelId="", returning=false, preferredChannel, onChannel=()=>{}, onPeers=()=>{}, onInvite=()=>{}, onStatus=()=>{}, onStamp=()=>{}}) {
+export async function connectTownLobby({self, resumeDuelId="", returning=false, preferredChannel, onChannel=()=>{}, onPeers=()=>{}, onInvite=()=>{}, onStatus=()=>{}, onStamp=()=>{}, onSafetyChange=()=>{}}) {
   onStatus("connecting");
   const {uid} = await ensureHariaiUser();
   const sid=randomId();
@@ -278,7 +278,10 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
     }
   }
   teardown.push(onValue(ref(database,".info/serverTimeOffset"),s=>{serverOffset=Number(s.val())||0;}));
-  teardown.push(onValue(ref(database,"online/playerSafetyEvents/"+uid),()=>{scheduleRoster();notifySeekers?.();}));
+  teardown.push(onValue(ref(database,"online/playerSafetyEvents/"+uid),snapshot=>{
+    scheduleRoster();notifySeekers?.();
+    onSafetyChange(Number(snapshot.val()?.version) || 0);
+  }));
   teardown.push(onValue(town("duels/players/"+uid),snapshot=>watchInvite(snapshot.val())));
   if(/^[a-f0-9]{32}$/.test(resumeDuelId)) watchInvite(resumeDuelId);
   teardown.push(onValue(ref(database,".info/connected"),snapshot=>{

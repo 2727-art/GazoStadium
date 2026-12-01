@@ -246,6 +246,16 @@ dialog .population { top:0; margin:5px 0 9px; font-size:11px; padding:3px 7px; }
 .stadium-modes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:16px 0; }
 .stadium-modes a { display:grid; place-items:center; min-height:44px; text-align:center; text-decoration:none; }
 #relic-dialog { width:min(500px,94vw); }
+#shrine-dialog {width:min(420px,94vw);}
+.shrine-monument {margin:14px 0 16px; padding:12px; display:flex; align-items:center; gap:14px; background:#283234; border:1px solid #8c7854;}
+.shrine-monument img {object-fit:contain; image-rendering:pixelated; max-width:30%;}
+.shrine-monument figcaption {min-width:0; display:grid; gap:5px;}
+.shrine-monument small,#shrine-current {color:#edce93;}
+.shrine-monument strong {font-size:1.35em; color:#fff0ce; overflow-wrap:anywhere;}
+#shrine-dialog h3 {margin:8px 0; color:#f4d194;}
+#shrine-dialog p {line-height:1.55;}
+#shrine-worship {width:100%;}
+#shrine-current {margin:4px 0; font-size:12px;}
 #relic-seal { margin:12px 0; line-height:1.55; }
 .relic-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
 .relic-pair article { display:flex; flex-direction:column; align-items:center; padding:12px 9px 9px; background:#2c2e3f; border:1px solid #75667c; border-radius:3px; }
