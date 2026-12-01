@@ -1,4 +1,4 @@
-import {step} from './game-core.mjs?v=campfire-v1';
+import {step} from './game-core.mjs?v=fishing-accessories-v1';
 
 const maxSteps=5;
 const idleMs=450;
@@ -21,6 +21,7 @@ export function createDungeonWalk(game,{showStep,flush}) {
     if(ordinary || !event) {
       game.player=preview.player;
       game.stepsToEncounter=preview.stepsToEncounter;
+      game.footprints=preview.footprints;
       game.discoveredChests=preview.discoveredChests;
       showStep(event,before,time);
     }

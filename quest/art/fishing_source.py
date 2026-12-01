@@ -2,6 +2,7 @@
 
 Run blender --background --factory-startup --python fishing_source.py.
 Append -- --river-light to render only the morning and night backdrops.
+Append -- --accessories to export the seven fishing accessories and their Blender scene.
 Each prop is editable as its own collection in fishing.blend.
 """
 import math
@@ -24,6 +25,7 @@ scene = bpy.context.scene
 palette = {}
 groups = []
 river_light_only = "--" in sys.argv and "--river-light" in sys.argv[sys.argv.index("--")+1:]
+accessories_only = "--accessories" in sys.argv
 
 
 def material(hex_color):
@@ -486,6 +488,8 @@ def river_light(night):
 assets=[]
 def add(name,builder,file,size,span,aim,tilt,yaw=0):
     global active
+    if accessories_only and not file.startswith("accessories/"):
+        return
     if river_light_only and file not in ("fishing/river-morning","fishing/river-night"):
         return
     active=group(name)
@@ -519,6 +523,94 @@ river_camera = ((320,104),14.8,(0,.15,1.23),14,0)
 add("Willowbank · Sunrise",lambda:river_light(False),"fishing/river-morning",*river_camera)
 add("Willowbank · Moonlight",lambda:river_light(True),"fishing/river-night",*river_camera)
 add("10 · Willowbank water",river,"fishing/river",*river_camera)
+
+
+def chain(name, points, color, radius=.045, y=0):
+    for (x,z),(u,v) in zip(points,points[1:]):
+        post(name,(x,y,z),(u,y,v),radius,radius,color)
+
+
+def band(name,x,z,rx,rz,color,r=.065,y=0,start=0,end=math.tau):
+    points=[(x+rx*math.cos(start+(end-start)*i/18),z+rz*math.sin(start+(end-start)*i/18)) for i in range(19)]
+    chain(name,points,color,r,y)
+
+
+def crystal(x,z,w,h,dark,light,y=-.24):
+    motif("cut jewel",[(x,z+h),(x+w,z),(x,z-h),(x-w,z)],dark,y)
+    motif("polished facet",[(x,z+h),(x+.15*w,z+.1*h),(x,z-.56*h),(x-w,z)],light,y-.03)
+
+
+def track_shell():
+    band("braided shell ring",0,.20,.48,.49,"b47d4e",.11)
+    band("woven rim",0,.20,.48,.49,"f3cb8c",.055,-.10,1,3.65)
+    motif("scalloped shell",[(-.39,-.15),(-.33,-.01),(-.19,.03),(-.06,.12),(.07,.06),
+          (.21,.08),(.36,-.07),(.35,-.23),(.05,-.62),(-.10,-.61)],"efba9a",-.22)
+    for x in (-.29,-.10,.10,.28):
+        chain("shell ribs",[(x,-.1),(-.04,-.52)],"fff0cc",.03,-.27)
+
+
+def trophy_pin():
+    chain("pin stem",[(-.49,-.69),(.34,.57)],"e8bb74",.065)
+    motif("engraved fish",[(-.56,.13),(-.36,.34),(-.02,.45),(.26,.37),(.41,.49),
+          (.57,.56),(.50,.23),(.64,-.03),(.34,.10),(.18,.07),(-.10,-.06),(-.41,-.04)],"5eab9c",-.14)
+    chain("silver lateral line",[(-.43,.13),(-.20,.16),(.12,.26),(.33,.24)],"eef1bf",.038,-.2)
+    disk("eye",-.32,-.20,.25,.053,"334757")
+
+
+def grill_charm():
+    band("hanging eye",-.28,.48,.16,.17,"c6a06b",.055)
+    for j in range(3):
+        dx=j*.21
+        chain("bamboo skewer",[(-.47+dx,.36),(-.01+dx,-.59)],"d4a36c",.044,.03)
+    for j in range(2):
+        z=.18-.30*j
+        motif("roast enamel",[(-.43,z),(-.34,z+.13),(.04,z+.22),(.24,z+.12),
+              (.26,z+.02),(-.08,z-.17),(-.31,z-.12)],"c96e40",-.10)
+        chain("char mark",[(-.27,z+.05),(-.22,z-.08)],"663e38",.034,-.16)
+        chain("glaze",[(0,z+.11),(.15,z+.09)],"ffcb75",.038,-.16)
+
+
+def tide_earring():
+    band("hook",0,.42,.28,.29,"f0c482",.068,0,-1.55,3.7)
+    band("link",.01,.07,.09,.12,"d1a568",.046)
+    motif("tide drop",[(0,.01),(.16,-.22),(.31,-.44),(.28,-.63),(.1,-.74),(-.11,-.71),
+          (-.27,-.57),(-.26,-.41),(-.15,-.25)],"39a8ad",-.1)
+    chain("whitecap",[(-.20,-.48),(-.10,-.40),(.02,-.43),(.1,-.49),(.22,-.45)],"b1f6db",.045,-.16)
+
+
+def scale_monocle():
+    disk("blue lens",-.13,0,.14,.43,"658ea9")
+    band("silver frame",-.13,.14,.44,.44,"d5e3ce",.067,-.09)
+    chain("glass glint",[(-.43,.15),(-.32,.33),(-.19,.41)],"e9f8f1",.045,-.17)
+    chain("keeper chain",[(.31,.14),(.51,.10),(.53,-.10),(.40,-.20),(.34,-.42)],"b6c8b3",.04)
+    motif("fish scale",[(.33,-.32),(.51,-.48),(.45,-.62),(.32,-.70),(.19,-.60),(.17,-.48)],"98cebb",-.10)
+
+
+def skewer_brooch():
+    chain("silver skewer",[(-.57,-.58),(.54,.49)],"e5e8d3",.06)
+    band("silver finial",.49,.49,.13,.12,"d4dccc",.048)
+    motif("fish brooch",[(-.54,.09),(-.35,.30),(-.04,.38),(.24,.30),(.42,.48),
+          (.53,.45),(.48,.19),(.58,-.04),(.30,.04),(.18,.03),(-.06,-.17),(-.34,-.16)],"929bad",-.14)
+    chain("silver chasing",[(-.41,.07),(-.24,.19),(-.06,.20),(.12,.17)],"fcf2d4",.045,-.22)
+    disk("amethyst eye",-.29,-.23,.18,.062,"715385")
+    crystal(.04,-.14,.16,.22,"945397","f3b8d3")
+
+
+def ebb_bracelet():
+    band("deep sea cuff",-.02,.0,.51,.54,"456f99",.12)
+    band("gold inlay",-.02,.0,.52,.54,"e8c779",.047,-.13)
+    for x,z in [(-.53,-.10),(-.42,-.33),(.48,-.18),(.32,-.39)]:
+        disk("inlaid pearl",x,-.16,z,.064,"d5e8d7")
+    motif("crescent clasp",[(-.26,-.38),(-.12,-.45),(.02,-.44),(.22,-.31),(.17,-.56),
+          (.01,-.68),(-.16,-.63)],"f1c379",-.18)
+    crystal(.03,-.42,.15,.18,"6879b8","b5ebf4")
+
+
+if accessories_only:
+    for slug,builder in [("track-shell",track_shell),("trophy-pin",trophy_pin),("grill-charm",grill_charm),
+                         ("tide-earring",tide_earring),("scale-monocle",scale_monocle),
+                         ("skewer-brooch",skewer_brooch),("ebb-bracelet",ebb_bracelet)]:
+        add("Tackle · "+slug,builder,"accessories/"+slug,(40,40),1.64,(0,0,0),6,4)
 
 bpy.ops.object.camera_add()
 camera=bpy.context.object
@@ -586,8 +678,8 @@ for screen in bpy.data.screens:
         if area.type=="VIEW_3D":
             area.spaces.active.region_3d.view_perspective="CAMERA"
             area.spaces.active.shading.color_type="MATERIAL"
-scene.render.filepath="//../assets/fishing/river.png"
+scene.render.filepath="//../assets/accessories/ebb-bracelet.png" if accessories_only else "//../assets/fishing/river.png"
 bpy.context.preferences.filepaths.save_version=0
 bpy.context.preferences.filepaths.file_preview_type="NONE"
 if not river_light_only:
-    bpy.ops.wm.save_as_mainfile(filepath=str(HERE/"fishing.blend"),compress=True)
+    bpy.ops.wm.save_as_mainfile(filepath=str(HERE/("accessories.blend" if accessories_only else "fishing.blend")),compress=True)

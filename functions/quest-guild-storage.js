@@ -1,9 +1,10 @@
 "use strict";
 
+const {loadAccessoryCounts,accessoryCount,addAccessory}=require("./quest-accessory-inventory");
 const FIRST_CAPACITY=2;
 const MAX_CAPACITY=30;
 const SLOT_PRICE_STEP=500;
-const STORAGE_ACTIONS=new Set(["depositGear","withdrawGear","expandStorage"]);
+const STORAGE_ACTIONS=new Set(["depositGear","withdrawGear","depositAccessory","withdrawAccessory","expandStorage"]);
 
 function nextPrice(capacity) {
   return capacity<MAX_CAPACITY ? (capacity-FIRST_CAPACITY+1)*SLOT_PRICE_STEP : null;
@@ -19,11 +20,14 @@ function loadStorage(raw,carried,validGear,requireState) {
     requireState(!ids.has(item.id),"倉庫の装備記録が重複しています。");
     ids.add(item.id);
   }
-  return {capacity:raw.capacity,gear:raw.gear};
+  const accessories=loadAccessoryCounts(raw.accessories,requireState);
+  requireState(raw.gear.length+accessoryCount(accessories)<=raw.capacity,"倉庫の保管数を確認できません。");
+  return {capacity:raw.capacity,gear:raw.gear,...(Object.keys(accessories).length?{accessories}:{})};
 }
 
-function storageView({capacity,gear}) {
-  return {capacity,gear,nextCost:nextPrice(capacity),maxCapacity:MAX_CAPACITY};
+function storageView({capacity,gear,accessories}) {
+  const count=accessoryCount(accessories);
+  return {capacity,gear,nextCost:nextPrice(capacity),maxCapacity:MAX_CAPACITY,...(count?{accessories,used:gear.length+count}:{})};
 }
 
 function applyStorage(state,order,{balance,requireState,catalog,townMaxHp}) {
@@ -38,8 +42,21 @@ function applyStorage(state,order,{balance,requireState,catalog,townMaxHp}) {
     return {event:{type:"storageExpansion",capacity:storage.capacity,cost},
       payment:{kind:"quest_storage_expansion",target:"guildStorage",delta:-cost}};
   }
-  const depositing=order.action==="depositGear";
-  if(depositing)requireState(storage.gear.length<storage.capacity,"倉庫がいっぱいです。");
+  const depositing=order.action==="depositGear" || order.action==="depositAccessory";
+  if(depositing)requireState(storage.gear.length+accessoryCount(storage.accessories)<storage.capacity,"倉庫がいっぱいです。");
+  if(order.action==="depositAccessory" || order.action==="withdrawAccessory") {
+    const saved=storage.accessories ?? {};
+    const from=depositing?state.accessories:saved;
+    const to=depositing?saved:state.accessories;
+    const id=order.accessoryId;
+    requireState(from[id]>0,depositing?"そのアクセサリーは手元にありません。":"そのアクセサリーは倉庫にありません。");
+    addAccessory(to,id,1,requireState);
+    addAccessory(from,id,-1,requireState);
+    if(depositing && !from[id])state.equippedAccessories=state.equippedAccessories.filter(worn=>worn!==id);
+    if(Object.keys(saved).length)storage.accessories=saved;
+    else delete storage.accessories;
+    return {event:{type:order.action,accessoryId:id}};
+  }
   const from=depositing?state.gear:storage.gear;
   const index=from.findIndex(item=>item.id===order.itemId);
   requireState(index>=0,depositing?"その装備は手元にありません。":"その装備は倉庫にありません。");

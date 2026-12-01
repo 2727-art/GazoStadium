@@ -1,0 +1,23 @@
+// Tickets are per successful catch. Each design of the same rank has the same weight.
+const entries = [
+  ['track-shell', '足跡の貝輪', 'R', 40, '今いる階で直近8歩の足跡を残す。'],
+  ['trophy-pin', '魚拓の留め針', 'R', 40, '大物価格が付くサイズの魚を釣ると、自動で取り置きする。'],
+  ['grill-charm', '炭火の串飾り', 'R', 40, '焚き火で同じ種類の魚を3匹まで一緒に焼ける。'],
+  ['tide-earring', '潮騒の耳飾り', 'SR', 12, '魔物との遭遇まで残り3歩になると、潮の音と波紋で知らせる。'],
+  ['scale-monocle', '銀鱗の片眼鏡', 'SR', 12, '戦闘中、敵の次の行動とその次の行動が見える。'],
+  ['skewer-brooch', '銀串のブローチ', 'SSR', 3, '1探索に1回、戦闘中に1ターンを使って焼き魚を食べられる。'],
+  ['ebb-bracelet', '引き潮の腕輪', 'SSR', 3, '1探索に1回、戦闘の合間に今の階の到着地点へ戻れる。'],
+];
+
+export const ACCESSORY_SLOTS = 3;
+export const ACCESSORIES = Object.freeze(Object.fromEntries(entries.map(([id,name,rank,,description]) =>
+  [id,Object.freeze({id,name,rank,description})])));
+
+export function rollAccessory(roll) {
+  let ticket = roll(120000);
+  for (const [id,,,weight] of entries) {
+    if (ticket < weight) return id;
+    ticket -= weight;
+  }
+  return null;
+}

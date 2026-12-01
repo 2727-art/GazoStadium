@@ -1,11 +1,13 @@
 "use strict";
 
 const {createHash} = require("node:crypto");
-const {FISHING_ACTIONS,parseFishing,applyFishing} = require("./quest-fishing");
+const {FISHING_ACTIONS,parseFishing,applyFishing,cookingTiers} = require("./quest-fishing");
 const {DAILY_ACTIONS,parseDaily,applyDaily}=require("./quest-guild-daily");
 const {BLESSING_ACTIONS,parseRankPage,parseBlessingOrder,applyUpgrade,loadBlessingRanks}=require("./quest-blessings");
 const {activeShrinePrayer,parseWorship}=require("./quest-shrine");
 const {STORAGE_ACTIONS,loadStorage,applyStorage} = require("./quest-guild-storage");
+const {ACCESSORIES,ACCESSORY_SLOTS}=require("./quest-engine/accessories.mjs");
+const {loadAccessories,accessoryCount}=require("./quest-accessory-inventory");
 const slots = ["weapon", "shield"];
 const materials = ["wood", "iron"];
 const items = ["herb", "scroll"];
@@ -41,6 +43,10 @@ function createQuestRules(core, catalog, HttpsError) {
   }
   function invalid() { throw new HttpsError("invalid-argument", "クエストの操作内容を確認してください。"); }
   function command(value) {
+    if(value?.type==="recall")return {type:"recall"};
+    if(value?.type==="battle" && value.action==="meal" && cookingTiers.some(tier=>tier.rank===value.rank)) {
+      return {type:"battle",action:"meal",rank:value.rank};
+    }
     if (value?.type === "battle" && ["attack","guard","flee"].includes(value.action)) {
       return {type:"battle",action:value.action};
     }
@@ -87,6 +93,9 @@ function createQuestRules(core, catalog, HttpsError) {
           order.reserved=data.reserved;
         }
       }
+    } else if (["equipAccessory","unequipAccessory","depositAccessory","withdrawAccessory"].includes(action)) {
+      if(typeof data.accessoryId!=="string" || !Object.hasOwn(ACCESSORIES,data.accessoryId))invalid();
+      order.accessoryId=data.accessoryId;
     } else if (BLESSING_ACTIONS.has(action))parseBlessingOrder(order,data,invalid);
     else if (action==="pullRelic") {
       if (typeof data.item!=="string" || !Object.hasOwn(relicGear,data.item))invalid();
@@ -129,7 +138,7 @@ function createQuestRules(core, catalog, HttpsError) {
       }
     }
     if (action === "runTurn" || data.runId != null || data.revision != null) {
-      if (!["runTurn","use","eatMeal","equipGear","unequipShield"].includes(action) || typeof data.runId !== "string" || !requestPattern.test(data.runId)
+      if (!["runTurn","use","eatMeal","equipGear","unequipShield","equipAccessory","unequipAccessory"].includes(action) || typeof data.runId !== "string" || !requestPattern.test(data.runId)
           || !Number.isSafeInteger(data.revision) || data.revision < 0) invalid();
       order.runId=data.runId;order.revision=data.revision;
     }
@@ -152,6 +161,7 @@ function createQuestRules(core, catalog, HttpsError) {
   }
   function load(raw, hasLegacyIron, preferences, initialStartedAt = Date.now()) {
     const blessings=loadBlessingRanks(raw.blessings);
+    const accessoryState=loadAccessories(raw,requireState);
     const inventory=readCounts(raw.inventory,items,Number.MAX_SAFE_INTEGER);
     const adventure={xp:raw.adventure?.xp ?? raw.run?.snapshot?.xp ?? 0,checkpointFloor:raw.adventure?.checkpointFloor ?? 1,
       startedAt:raw.adventure?.startedAt ?? initialStartedAt};
@@ -177,7 +187,7 @@ function createQuestRules(core, catalog, HttpsError) {
           gear.some(g=>g.id===equipped[slot] && GEAR_CATALOG[g.gearId].slot===slot))
         && Number.isSafeInteger(sequence) && sequence>=0,"装備の保存状態を確認できません。");
       const guildStorage=loadStorage(raw.guildStorage,gear,validGear,requireState);
-      return restoreHealth({gear,equipped,inventory,adventure,blessings,run,recovery,lastOutcome,sequence,lastTurn:lastTurn??null,guildStorage},raw.adventure?.hp);
+      return restoreHealth({gear,equipped,...accessoryState,inventory,adventure,blessings,run,recovery,lastOutcome,sequence,lastTurn:lastTurn??null,guildStorage},raw.adventure?.hp);
     }
     requireState(raw.equipmentVersion == null,"新しいクエストの保存形式です。更新してから開いてください。");
     const levels=readCounts(raw.levels,materials,3);
@@ -191,7 +201,7 @@ function createQuestRules(core, catalog, HttpsError) {
       equipped[slot]="first-"+baseId(slot,hasIron && preferences?.[slot]==="iron"?"iron":"wood");
     }
     const guildStorage=loadStorage(raw.guildStorage,gear,validGear,requireState);
-    return restoreHealth({gear,equipped,inventory,adventure,blessings,run:null,recovery:null,lastOutcome:null,sequence:0,lastTurn:null,guildStorage},raw.adventure?.hp);
+    return restoreHealth({gear,equipped,...accessoryState,inventory,adventure,blessings,run:null,recovery:null,lastOutcome:null,sequence:0,lastTurn:null,guildStorage},raw.adventure?.hp);
   }
   function projection(state) {
     const owned={weapon:{wood:false,iron:false},shield:{wood:false,iron:false}}, levels={wood:0,iron:0};
@@ -303,12 +313,14 @@ function createQuestRules(core, catalog, HttpsError) {
   }
   function activeGame(state) {
     const game=core.createGame({blessings:state.blessings});
+    game.equippedAccessories=state.equippedAccessories ?? [];
     core.restoreExpedition(game,{...state.run.snapshot,xp:state.adventure.xp,xpRemainder:state.adventure.xpRemainder});
     core.setGearLoadout(game,loadout(state));
     return game;
   }
   function townGame(state,seed) {
     const game=core.createGame({seed,xp:state.adventure.xp,xpRemainder:state.adventure.xpRemainder,blessings:state.blessings});
+    game.equippedAccessories=state.equippedAccessories ?? [];
     core.setGearLoadout(game,loadout(state));
     game.hp=state.adventure.hp;
     return game;
@@ -334,8 +346,10 @@ function createQuestRules(core, catalog, HttpsError) {
       let count=run.finds.length;
       if (lost) {
         const kept=state.gear.filter(item=>GEAR_CATALOG[item.gearId].permanent);
-        count=state.gear.length-kept.length;
+        count=state.gear.length-kept.length+accessoryCount(state.accessories);
         state.gear=kept;
+        state.accessories={};
+        state.equippedAccessories=[];
         for(const slot of slots) {
           if(!kept.some(item=>item.id===state.equipped[slot]))state.equipped[slot]=null;
         }
@@ -380,7 +394,16 @@ function createQuestRules(core, catalog, HttpsError) {
         event=core.applyQuestItem(game,order.item);state.inventory[order.item]--;
       } else {
         requireState(Boolean(game.battle)===(order.command.type==="battle"),"現在の戦闘と探索の状態を確認してください。");
-        if (order.command.type === "walk") {
+        if(order.command.type==="battle" && order.command.action==="meal") {
+          const rank=order.command.rank, count=state.fishing.meals?.[rank];
+          requireState(Number.isSafeInteger(count) && count>0,"このランクの焼き魚を持っていません。");
+          event=core.useBattleMeal(game,cookingTiers.find(tier=>tier.rank===rank).healHp);
+          requireState(event,"銀串のブローチを装備し、HPが減った戦闘中に1探索1回使えます。");
+          state.fishing.meals[rank]=count-1;
+        } else if(order.command.type==="recall") {
+          event=core.replayCommand(game,order.command);
+          requireState(event,"引き潮の腕輪は到着地点を離れた戦闘外で、1探索につき1回使えます。");
+        } else if (order.command.type === "walk") {
           for (const [i,direction] of order.command.directions.entries()) {
             event=core.replayCommand(game,{type:"step",direction,guided:Boolean(order.command.guidedSteps & (1<<i))});
             if (event?.type !== "move") break;
@@ -389,6 +412,22 @@ function createQuestRules(core, catalog, HttpsError) {
       }
       if(state.run)event=saveTurn(state,game,event);
       else state.adventure.hp=game.hp;
+    } else if (action==="equipAccessory" || action==="unequipAccessory") {
+      if(state.run || order.runId)requireRun(state,order);
+      requireState(!state.run?.snapshot.battle,"戦闘が終わってからアクセサリーを持ち替えてください。");
+      const id=order.accessoryId;
+      requireState(state.accessories[id]>0,"このアクセサリーは所持していません。");
+      const worn=state.equippedAccessories;
+      if(action==="equipAccessory") {
+        requireState(!worn.includes(id),"同じアクセサリーは1個まで装備できます。");
+        requireState(worn.length<ACCESSORY_SLOTS,"アクセサリーは3個までです。先に1個外してください。");
+        worn.push(id);
+      } else {
+        requireState(worn.includes(id),"このアクセサリーは装備していません。");
+        state.equippedAccessories=worn.filter(wornId=>wornId!==id);
+      }
+      if(state.run)state.run.revision++;
+      event={type:action,accessoryId:id};
     } else if (action==="equipGear" || action==="unequipShield") {
       if (state.run || order.runId) requireRun(state,order);
       requireState(!state.run?.snapshot.battle,"戦闘が終わってから装備を持ち替えてください。");

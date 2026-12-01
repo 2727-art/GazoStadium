@@ -227,6 +227,26 @@ dialog::backdrop { background: #101823ae; }
 .gear-line { display:flex; align-items:baseline; flex-wrap:wrap; gap:5px; }
 .gear-rank { font:700 11px/1.2 Consolas,monospace; padding:2px 3px; border:1px solid currentColor; border-radius:2px; }
 .gear-rank[data-rank="R"] { color:#8dd3d5; }.gear-rank[data-rank="SR"] { color:#afbbff; }.gear-rank[data-rank="SSR"] { color:#e3a8ed; }.gear-rank[data-rank="LR"] { color:#f9ce6b; }
+.accessory-heading { display:flex; align-items:baseline; flex-wrap:wrap; gap:8px 12px; }
+.accessory-heading span,.accessory-count { color:var(--mint); font-size:12px; }
+#bag-accessories { color:var(--muted); font-size:13px; }
+.accessory-card { display:grid; grid-template-columns:40px minmax(0,1fr); align-items:center; gap:5px 9px; padding:8px; margin-top:6px; border:1px solid #52646b; background:#263339; color:var(--cream); text-align:left; }
+.accessory-card img { width:40px; height:40px; object-fit:contain; image-rendering:pixelated; }
+.accessory-card .accessory-detail strong { font-size:14px; }
+.accessory-card .accessory-detail small { display:block; margin-top:3px; color:#ccdad4; font-size:12px; line-height:1.5; }
+.accessory-card .item-button { grid-column:2; justify-self:start; min-height:40px; }
+#accessory-recall { margin-top:9px; }
+#catch-accessory { padding:9px; margin-top:8px; border:1px solid var(--gold); background:#36362e; }
+#catch-accessory>strong { color:var(--gold); font-size:14px; }
+#accessory-guide,#campfire-batch { margin-top:10px; border-top:1px solid var(--line); color:var(--cream); }
+#accessory-guide summary,#campfire-batch summary { cursor:pointer; padding:10px 0; color:var(--gold); font-weight:700; }
+.accessory-rates { display:flex; margin:8px 0; gap:12px; font-size:13px; flex-wrap:wrap; }
+.accessory-rates div { display:flex; gap:4px; }.accessory-rates dt { color:#b9cccb; }.accessory-rates dd { margin:0; }
+#campfire-batch select { color:var(--cream); background:#263339; border:1px solid #746647; padding:6px; max-width:100%; }
+#cook-choices { margin:10px 0; border:1px solid #746647; min-width:0; font-size:13px; }
+#cook-choices>div { max-height:200px; overflow:auto; }
+#cook-choices label { display:flex; align-items:center; gap:7px; padding:4px; min-height:35px; }
+#cook-choices input { accent-color:#dfb974; }
 .collection-gear .shield-status { max-width:85px; }.collection-gear:disabled { opacity:.85; }
 .collection-gear.shield-option { display:grid; grid-template-columns:40px minmax(0,1fr) auto; }
 .gear-abilities { grid-column:1 / -1; display:grid; gap:5px; padding:7px 2px 1px; border-top:1px solid var(--line); text-align:left; }
@@ -395,6 +415,11 @@ dialog .population { top:0; margin:5px 0 9px; font-size:11px; padding:3px 7px; }
 #battle-actions [data-battle="attack"] { color:var(--gold); border-color:#a58b60; background:#3c4141; }
 #battle-actions button:disabled { opacity:.55; }
 #battle-actions small { font-weight:normal; color:var(--muted); }
+#battle-meal-actions { margin:.7rem 0; border:1px solid #697c7d; border-radius:4px; color:var(--cream); }
+#battle-meal-actions p { margin:0 0 .5rem; font-size:.85rem; }
+#battle-meal-actions div { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+#battle-meal-actions button { min-height:40px; border:1px solid #697c7d; border-radius:3px; background:#304348; color:var(--cream); }
+#battle-meal-actions button:disabled { opacity:.55; }
 #entry-dialog label { display:block; margin:12px 0 5px; }
 #checkpoint-floor { max-width:100%; padding:7px; background:#202c38; color:var(--cream); border:1px solid var(--line); font:inherit; }
 #rod-prompt { min-height:2.8em; margin:8px 0; font-size:14px; line-height:1.55; }

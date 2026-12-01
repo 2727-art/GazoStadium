@@ -160,9 +160,9 @@ function enemyAttack(game,battle,guard,roll,messages) {
 
 // Commands have already been checked against inventory and run revision by the
 // service. A turn cannot continue after a kill or escape.
-export function battleTurn(game,action,roll) {
+export function battleTurn(game,action,roll,mealHp=0) {
   const battle=game.battle;
-  if(!battle || !['attack','guard','herb','flee'].includes(action))return null;
+  if(!battle || !['attack','guard','herb','flee','meal'].includes(action))return null;
   const messages=[];
   const event={type:'battle',action,kind:battle.kind,name:battle.name,outcome:'ongoing',messages,xpGain:0};
   battle.turn++;
@@ -172,9 +172,9 @@ export function battleTurn(game,action,roll) {
     }
     messages.push('回り込まれた！');
   } else if(action==='guard')messages.push(game.shield?'盾を構えた。':'身を守った。');
-  else if(action==='herb') {
-    const amount=Math.min(herbRecovery(game),maxHp(game)-game.hp);
-    game.hp+=amount;messages.push('薬草でHPを'+amount+'回復。');
+  else if(action==='herb' || action==='meal') {
+    const amount=Math.min(action==='herb'?herbRecovery(game):mealHp,maxHp(game)-game.hp);
+    game.hp+=amount;messages.push((action==='herb'?'薬草':'焼き魚')+'でHPを'+amount+'回復。');
   } else event.attack=strikeEnemy(game,battle,roll,messages);
   if(battle.hp && battle.enemyPoison) {
     const damage=Math.max(1,Math.ceil(.07*battle.maxHp));

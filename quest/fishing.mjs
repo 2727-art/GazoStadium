@@ -1,6 +1,9 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
 import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
 import {createFishJournal,fishImage,lengthText} from './fish-journal.mjs?v=town-recovery-v1';
+import {ACCESSORIES} from './accessories.mjs?v=fishing-accessories-v1';
+import {accessoryCard} from './accessory-ui.mjs?v=fishing-accessories-v1';
+import {createSkewerCooking} from './campfire-skewer.mjs?v=fishing-accessories-v1';
 export {lengthText};
 
 const $=id=>document.getElementById(id);
@@ -13,6 +16,13 @@ export function createFishing({trade,locked,audio}) {
   let audibleCastId=null, fishingRank=0, harvestUntil=0;
   let saleQuote=null;
   const journal=createFishJournal(dialog);
+  const renderSkewer=createSkewerCooking(trade);
+  let equippedAccessories=[];
+  $('accessory-guide').addEventListener('toggle',()=>{
+    const list=$('accessory-guide-list');
+    if($('accessory-guide').open && !list.childElementCount)
+      list.replaceChildren(...Object.values(ACCESSORIES).map(design=>accessoryCard(design)));
+  });
   let guide=[],cookingTiers=[];
   const serverTime=()=>state.serverNow+performance.now()-receivedAt;
   function showResult(event,previousLevel) {
@@ -23,6 +33,10 @@ export function createFishing({trade,locked,audio}) {
     const gear=GEAR_CATALOG[event.gearId];
     $('catch-reward').textContent=gear?'釣り限定装備「'+gear.name+'」も入手！':fish?'魚籠に入れた。道具屋の買取額 '+formatAnjuPay(fish.price):'この一投の餌を1個使いました。';
     const caught=fish && state.fish.find(item=>item.id===fish.id);
+    if(fish?.reserved)$('catch-reward').textContent+='　魚拓の留め針で大物を取り置きしました。';
+    const accessory=ACCESSORIES[event.accessoryId];
+    $('catch-accessory').hidden=!accessory;
+    $('catch-accessory-item').replaceChildren(...(accessory?[accessoryCard(accessory)]:[]));
     $('catch-cooking').hidden=!caught?.cookRank;
     $('catch-cooking').textContent=caught?.cookRank?'焚き火で焼くと '+caught.cookRank+' 焼き魚（HP＋'+caught.cookHp+'）':'';
     const newlyAvailable=entry=>entry.level>previousLevel && entry.level<=state.level;
@@ -49,6 +63,7 @@ export function createFishing({trade,locked,audio}) {
     if(view.ownerUid!==owner || next.cast?.id!==audibleCastId)audibleCastId=null;
     if(view.ownerUid!==owner || next.cast || command?.action==='castLine')result.hidden=true;
     owner=view.ownerUid;
+    equippedAccessories=view.equippedAccessories ?? [];
     if(next.speciesGuide)guide=next.speciesGuide;
     if(next.cookingTiers) {
       cookingTiers=next.cookingTiers;
@@ -160,6 +175,7 @@ export function createFishing({trade,locked,audio}) {
     return owned.length>0;
   }
   function campfire(disabled,missingHp) {
+    renderSkewer(state?.fish ?? [],equippedAccessories.includes('grill-charm'),disabled);
     $('campfire-meal-section').hidden=!meals($('campfire-meals'),disabled,missingHp);
     const list=$('campfire-fish');list.replaceChildren();
     if(!state?.fish.length)list.textContent=state?'魚籠は空です。すぐそばの川で魚を釣ってみよう。':'魚籠を確認中…';

@@ -1,5 +1,5 @@
 import {GEAR_CATALOG,LOOT_GEARS,gearPower,rollGearAbilities} from './gear-catalog.mjs?v=doll-relic-v1';
-import {MAX_HP,MONSTERS,adventureProgress,baseMaxHp,battleTurn,createEncounter,herbRecovery,maxHp} from './dungeon-battle.mjs?v=ranch-shrines-v1';
+import {MAX_HP,MONSTERS,adventureProgress,baseMaxHp,battleTurn,createEncounter,herbRecovery,maxHp} from './dungeon-battle.mjs?v=fishing-accessories-v1';
 export {MAX_HP,MONSTERS,adventureProgress,herbRecovery,maxHp};
 
 export const COLS = 24;
@@ -353,6 +353,7 @@ export function createGame({ shield = 'wood', weapon = 'wood', avatar, seed, xp=
     zone: 'town', floor: 0, shield: shield === 'iron' ? 'iron' : 'wood', avatar: normalizeAvatar(avatar),
     hp: baseMaxHp(progress.level), xp:progress.xp, xpRemainder, blessings,
     battle:null,encounterSerial:0,stepsToEncounter:0,endureUsed:false,entryFloor:1,legacyChestFloor:0,
+    equippedAccessories:[],footprints:[],arrivalStair:'up',recallUsed:false,battleMealUsed:false,
     shieldLevels: {wood:0,iron:0}, weapon:weapon === 'iron' ? 'iron' : 'wood',
     lootedSources:new Set(), discoveredChests:new Set(), gearLoadout:null,
     seed: (Number.isFinite(seed) ? seed : Math.random() * 4294967296) >>> 0,
@@ -544,9 +545,9 @@ function encounterRandom(game,salt) {
 function resetDistance(game) {
   game.stepsToEncounter=7+encounterRandom(game,0x165667b1)(17);
 }
-function playBattleTurn(game,action) {
+function playBattleTurn(game,action,mealHp=0) {
   const roll=encounterRandom(game,Math.imul(game.battle.turn+1,0x27d4eb2d));
-  const event=battleTurn(game,action,roll);
+  const event=battleTurn(game,action,roll,mealHp);
   if(event?.type==='return')returnToTown(game,true);
   else if(event?.outcome==='victory' && roll(0x100000000)/0x100000000<monsterDropChance(game.blessings?.loot)) {
     // A new encounter always has a unique serial, even when walking back to a
@@ -554,6 +555,19 @@ function playBattleTurn(game,action) {
     event.loot=gearDrop(game.seed,game.floor,'battle-'+game.encounterSerial);
   }
   return event;
+}
+
+export function canRecall(game) {
+  if(game.zone!=='dungeon' || game.battle || game.recallUsed || !game.equippedAccessories.includes('ebb-bracelet'))return false;
+  return distance(game.player,game.dungeon[game.arrivalStair])>0;
+}
+
+// The service supplies the recovery value for the selected rank.
+export function useBattleMeal(game,healHp) {
+  if(!game.battle || game.battleMealUsed || !game.equippedAccessories.includes('skewer-brooch') ||
+      game.hp>=maxHp(game) || !Number.isSafeInteger(healHp) || healHp<=0)return null;
+  game.battleMealUsed=true;
+  return playBattleTurn(game,'meal',healHp);
 }
 
 function loadFloor(game) {
@@ -569,6 +583,9 @@ export function serializeExpedition(game) {
     ...(game.xpRemainder?{xpRemainder:game.xpRemainder}:{}),
     entryFloor:game.entryFloor,legacyChestFloor:game.legacyChestFloor,battle:game.battle?{...game.battle}:null,encounterSerial:game.encounterSerial,
     stepsToEncounter:game.stepsToEncounter,endureUsed:game.endureUsed,looted:[...game.lootedSources],
+    ...(game.footprints.length?{footprints:game.footprints.slice()}:{}),
+    ...(game.arrivalStair==='down'?{arrivalStair:'down'}:{}),
+    ...(game.recallUsed?{recallUsed:true}:{}),...(game.battleMealUsed?{battleMealUsed:true}:{}),
     ...(game.discoveredChests.size?{discoveredChests:[...game.discoveredChests]}:{})};
 }
 
@@ -589,6 +606,10 @@ export function restoreExpedition(game,snapshot) {
   game.encounterSerial=snapshot.encounterSerial??0;
   game.battle=snapshot.battle?{...snapshot.battle}:null;
   game.endureUsed=snapshot.endureUsed===true;
+  game.arrivalStair=snapshot.arrivalStair==='down'?'down':'up';
+  game.footprints=(snapshot.footprints ?? []).slice(-8);
+  game.recallUsed=snapshot.recallUsed===true;
+  game.battleMealUsed=snapshot.battleMealUsed===true;
   if(snapshot.stepsToEncounter==null)resetDistance(game);
   else game.stepsToEncounter=snapshot.stepsToEncounter;
   // Old snapshots may include mining progress. All those passages now start open.
@@ -637,11 +658,14 @@ function perform(game, id, startFloor=1) {
   game.floor = entering ? startFloor : game.floor + (ascending ? -1 : 1);
   if(entering) {
     game.entryFloor=startFloor;game.legacyChestFloor=0;game.encounterSerial=0;game.endureUsed=false;game.battle=null;
+    game.recallUsed=false;game.battleMealUsed=false;
     resetDistance(game);
   }
   game.zone = 'dungeon';
   loadFloor(game);
-  game.player = { ...(ascending ? game.dungeon.down : game.dungeon.up), facing: 'down' };
+  game.arrivalStair=ascending?'down':'up';
+  game.footprints=[];
+  game.player = { ...game.dungeon[game.arrivalStair], facing: 'down' };
   return { type: entering ? 'enter' : ascending ? 'ascend' : 'descend' };
 }
 
@@ -675,6 +699,10 @@ function advance(game, direction, guided=false) {
     }
     return null;
   }
+  if(game.zone==='dungeon' && game.equippedAccessories.includes('track-shell')) {
+    // Store one tile number per step. Prediction and authoritative replay share the same history.
+    game.footprints=[...game.footprints.slice(-7),game.player.y*COLS+game.player.x];
+  } else if(game.footprints.length)game.footprints=[];
   game.player.x = x;
   game.player.y = y;
   const door = doorAt(game, x, y);
@@ -687,7 +715,10 @@ function advance(game, direction, guided=false) {
     game.path.length=0;resetDistance(game);
     return {type:'encounter',kind:game.battle.kind,name:game.battle.name};
   }
-  return discovered ? {type:'move',discoveredChest:true} : {type:'move'};
+  const event={type:'move'};
+  if(discovered)event.discoveredChest=true;
+  if(game.zone==='dungeon' && game.stepsToEncounter===3 && game.equippedAccessories.includes('tide-earring'))event.encounterWarning=true;
+  return event;
 }
 
 export function step(game, direction, guided=false) {
@@ -834,6 +865,11 @@ export function replayCommand(game,command) {
   if(game.zone!=='dungeon' || !command || typeof command!=='object')return null;
   if(game.battle)return command.type==='battle' && ['attack','guard','flee'].includes(command.action)?playBattleTurn(game,command.action):null;
   if(command.type==='step')return Object.hasOwn(DELTAS,command.direction)?advance(game,command.direction,command.guided===true):null;
+  if(command.type==='recall' && canRecall(game)) {
+    game.player={...game.dungeon[game.arrivalStair],facing:'down'};
+    game.recallUsed=true;game.footprints=[];game.path.length=0;
+    return {type:'recall'};
+  }
   if(command.type==='interact')return interact(game);
   const {x,y}=command;
   if(!inBounds(x,y) || distance(game.player,{x,y})!==1)return null;
