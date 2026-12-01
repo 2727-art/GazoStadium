@@ -37,6 +37,24 @@ function renameQuestRecords(tx,firestore,uid,records,name) {
   if(records?.floor)tx.update(firestore.collection(boardNames.dungeon).doc(uid),{name});
 }
 
+// Promotions are permanent. A delayed publish can fill a missing grade, never
+// lower a newer one or bring a disconnected session back to life.
+function syncSessionGrade(ref,uid,grade) {
+  return ref.transaction(row=>{
+    if(!row)return null;
+    if(row.uid!==uid || !row.presence || (row.presence.grade ?? 0)>=grade)return row;
+    return {...row,presence:{...row.presence,grade}};
+  });
+}
+async function publishTownGrade(realtime,uid,grade) {
+  const rows=await realtime.ref("questTown/sessions").orderByChild("uid").equalTo(uid).get();
+  const updates=[];
+  rows.forEach(row=>{
+    if((row.child("presence/grade").val() ?? 0)<grade)updates.push(syncSessionGrade(row.ref,uid,grade));
+  });
+  await Promise.all(updates);
+}
+
 function savedZone(data={}) {return {zone:data?.run?"dungeon":"town",sequence:data?.sequence || 0};}
 function setLeaseZone(ref,actor,zone,sequence) {
   return ref.transaction(old=>{
@@ -80,4 +98,4 @@ async function registerAttendance({realtime,firestore,HttpsError,now},uid,sid) {
   return {ok:true};
 }
 
-module.exports={stageQuestRecords,renameQuestRecords,readQuestBoard,registerAttendance,updateQuestZone,cleanName};
+module.exports={stageQuestRecords,renameQuestRecords,readQuestBoard,registerAttendance,updateQuestZone,syncSessionGrade,publishTownGrade,cleanName};

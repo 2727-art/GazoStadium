@@ -1,14 +1,16 @@
 import {abilityValues,gearPower} from './gear-catalog.mjs?v=doll-relic-v1';
 import {isHpInPeril} from './health-state.mjs';
 import {COMPANIONS} from './companions.mjs?v=companions-v1';
+import {GRADES,MAX_GRADE,baseStats,gradeAt} from './grades.mjs?v=grades-v1';
 
 // Saved accounts store raw XP. Keep these original level thresholds stable
 // and tune future victory rewards independently.
 const WIN_TARGETS=[[1,0],[2,3],[10,60],[30,360],[50,900],[70,1560],[90,2340],[99,2700]];
-function victoryExperience(floor,level) {
+function victoryExperience(floor,level,grade) {
   const base=8+Math.round((floor-1)*.93);
+  if(grade)return Math.round(3.5*base);
   const fullRewardThroughLevel=2*floor+10;
-  return Math.max(1,Math.round(base*Math.min(1,fullRewardThroughLevel/level)));
+  return Math.max(1,Math.round(base*Math.min(1,fullRewardThroughLevel/level)*(level===1?1:3.5)));
 }
 const xpTable=[0];
 for(let i=1;i<WIN_TARGETS.length;i++) {
@@ -18,14 +20,21 @@ for(let i=1;i<WIN_TARGETS.length;i++) {
     xpTable.push(xpTable.at(-1)+(winsAt(level+1)-winsAt(level))*(8+2*(level-1)));
 }
 export const MAX_ADVENTURE_XP=xpTable.at(-1);
-export const MAX_HP=20;
-export function baseMaxHp(level) {
-  return MAX_HP+2*(level-1);
+const gradeXpTables=GRADES.map(stage=>stage.xpCap
+  ? Array.from({length:99},(_,i)=>Math.ceil(stage.xpCap*i*(45*98+55*i)/(100*98*98)))
+  : xpTable);
+export function maxAdventureXp(grade) {
+  return gradeXpTables[gradeAt(grade).id].at(-1);
 }
-export function adventureProgress(value=0) {
-  const xp=Number.isSafeInteger(value)?Math.max(0,Math.min(MAX_ADVENTURE_XP,value)):0;
-  const index=xpTable.findLastIndex(n=>n<=xp);
-  return {xp,level:index+1,maxLevel:99,levelStartXp:xpTable[index],nextLevelXp:xpTable[index+1]??null};
+export const MAX_HP=baseStats(1,0).hp;
+export function baseMaxHp(level,grade=0) {
+  return baseStats(level,grade).hp;
+}
+export function adventureProgress(value=0,grade=0) {
+  const stage=gradeAt(grade), table=gradeXpTables[stage.id],cap=table.at(-1);
+  const xp=stage.id===MAX_GRADE?cap:Number.isSafeInteger(value)?Math.max(0,Math.min(cap,value)):0;
+  const index=table.findLastIndex(n=>n<=xp);
+  return {xp,level:index+1,maxLevel:99,levelStartXp:table[index],nextLevelXp:table[index+1]??null};
 }
 
 // The family determines its attack pattern. Depth and its visible color tier
@@ -61,9 +70,25 @@ export function herbRecovery(game) {
 }
 export function maxHp(game) {
   const shield=abilityValues(game.gearLoadout?.shield);
-  const base=baseMaxHp(adventureProgress(game.xp).level);
+  const base=baseMaxHp(adventureProgress(game.xp,game.grade).level,game.grade);
   const equipped=base+shield.maxHp+Math.floor(base*shield.maxHpPercent/100);
   return equipped+Math.floor(equipped*3*(game.blessings?.vitality ?? 0)/200);
+}
+function attackPower(game,effects) {
+  const gear=game.gearLoadout?.weapon;
+  const blade=gear?gearPower(gear.gearId,gear.level):game.weapon==='iron'?4:game.weapon==='wood'?2:0;
+  const equipped=blade+baseStats(adventureProgress(game.xp,game.grade).level,game.grade).attack+effects.attack;
+  return equipped*(100+(game.blessings?.attack ?? 0))/100;
+}
+function defensePower(game,effects) {
+  const gear=game.gearLoadout?.shield;
+  const armor=gear?gearPower(gear.gearId,gear.level):(game.shield==='iron'?1:0)+(game.shieldLevels?.[game.shield] || 0);
+  const equipped=armor+baseStats(adventureProgress(game.xp,game.grade).level,game.grade).defense+effects.defense;
+  return equipped*(100+(game.blessings?.defense ?? 0))/100;
+}
+export function combatStats(game) {
+  return {hp:maxHp(game),attack:attackPower(game,abilityValues(game.gearLoadout?.weapon)),
+    defense:defensePower(game,abilityValues(game.gearLoadout?.shield))};
 }
 export function surviveHit(game,damage) {
   if(!damage)return false;
@@ -73,9 +98,8 @@ export function surviveHit(game,damage) {
 }
 function strikeEnemy(game,battle,roll,messages,assistRoll) {
   const gear=game.gearLoadout?.weapon, effects=abilityValues(gear);
-  const level=adventureProgress(game.xp).level;
-  const equipped=(gear?gearPower(gear.gearId,gear.level):game.weapon==='iron'?4:2)+Math.floor(.85*(level-1))+effects.attack;
-  const power=equipped*(100+(game.blessings?.attack ?? 0))/100;
+  const grade=gradeAt(game.grade);
+  const power=attackPower(game,effects);
   const armor=battle.armor*(1-effects.pierce/100);
   const base=Math.max(1,power-armor);
   let bonus=100;
@@ -98,7 +122,7 @@ function strikeEnemy(game,battle,roll,messages,assistRoll) {
   const weaponId=gear?.gearId ?? (game.weapon ? game.weapon+'-sword' : null);
   const attack={weaponId,hits:[]};
   for(let i=0;i<hits && battle.hp>0;i++) {
-    const critical=roll(100)<5+effects.critRate;
+    const critical=roll(100)<5+effects.critRate+grade.critical;
     const multiplier=critical?1.5+effects.critDamage/100:1;
     const damage=Math.max(1,Math.round(base*(bonus+(battle.enemyPoison?effects.poisonBane:0))/100*multiplier));
     attack.hits.push({critical,damage:Math.min(battle.hp,damage)});
@@ -129,11 +153,10 @@ function strikeEnemy(game,battle,roll,messages,assistRoll) {
 }
 function enemyAttack(game,battle,guard,roll,messages) {
   const item=game.gearLoadout?.shield, effects=abilityValues(item);
+  const grade=gradeAt(game.grade);
   const magic=battle.intent==='magic', heavy=battle.intent==='heavy';
-  const armor=item?gearPower(item.gearId,item.level):(game.shield==='iron'?1:0)+(game.shieldLevels[game.shield] || 0);
-  const equipped=armor+effects.defense+Math.floor(.47*(adventureProgress(game.xp).level-1));
-  const defense=equipped*(100+(game.blessings?.defense ?? 0))/100;
-  const blocked=Boolean(item || game.shield) && roll(100)<5+effects.blockRate;
+  const defense=defensePower(game,effects);
+  const blocked=Boolean(item || game.shield) && roll(100)<5+effects.blockRate+grade.block;
   let damage=Math.max(1,battle.attack*(heavy?1.7:1)-defense*(magic?0.5:1));
   if(guard)damage*=.45;
   if(heavy)damage*=1-effects.heavyResist/100;
@@ -141,7 +164,7 @@ function enemyAttack(game,battle,guard,roll,messages) {
   if(blocked)damage*=Math.max(.1,.65-effects.blockPower/100);
   const cap=maxHp(game);
   if(isHpInPeril(game.hp,cap))damage*=1-effects.lastStandDefense/100;
-  damage=Math.max(1,Math.round(damage));
+  damage=Math.max(1,Math.round(damage*(1-grade.directResist/100)));
   const attackName={attack:'攻撃',heavy:'強打',magic:'魔法',poison:'毒攻撃'}[battle.intent];
   messages.push((blocked?'盾受け！ ':'')+battle.name+'の'+attackName+'。'+damage+'ダメージ。');
   const endured=surviveHit(game,damage);
@@ -155,7 +178,7 @@ function enemyAttack(game,battle,guard,roll,messages) {
       messages.push('盾受けでHPが'+(game.hp-before)+'回復。');
     }
   }
-  if(battle.intent==='poison' && roll(100)<65*(1-effects.poisonResist/100)) {
+  if(battle.intent==='poison' && roll(100)<65*(1-effects.poisonResist/100)*(1-grade.poisonResist/100)) {
     battle.playerPoison=3;messages.push('毒を受けた。');
   }
   if(battle.playerPoison && !endured) {
@@ -191,18 +214,25 @@ export function battleTurn(game,action,roll,mealHp=0,assistRoll) {
   }
   if(!battle.hp) {
     game.battle=null;event.outcome='victory';
-    const before=adventureProgress(game.xp);
-    const earned=victoryExperience(game.floor,before.level);
+    const before=adventureProgress(game.xp,game.grade);
+    const earned=victoryExperience(game.floor,before.level,game.grade);
     const bonusPercent=2*(game.blessings?.adventure ?? 0)+(game.challengeGrace?5:0);
     const bonus=earned*bonusPercent+(game.xpRemainder ?? 0);
-    game.xp=Math.min(MAX_ADVENTURE_XP,game.xp+earned+Math.floor(bonus/100));
-    game.xpRemainder=game.xp===MAX_ADVENTURE_XP?0:bonus%100;
+    const cap=maxAdventureXp(game.grade);
+    game.xp=Math.min(cap,before.xp+earned+Math.floor(bonus/100));
+    game.xpRemainder=game.xp===cap?0:bonus%100;
     event.xpGain=game.xp-before.xp;
-    const after=adventureProgress(game.xp);
+    const after=adventureProgress(game.xp,game.grade);
     messages.push(battle.name+'を倒した！ 経験値＋'+event.xpGain+'。');
     if(after.level>before.level) {
-      game.hp=Math.min(maxHp(game),game.hp+2*(after.level-before.level));
+      const gainedHp=baseMaxHp(after.level,game.grade)-baseMaxHp(before.level,game.grade);
+      game.hp=Math.min(maxHp(game),game.hp+gainedHp);
       messages.push('冒険者Lv.'+after.level+'に上がった！');
+    }
+    const recovery=Math.min(maxHp(game)-game.hp,gradeAt(game.grade).victoryHeal);
+    if(recovery>0) {
+      game.hp+=recovery;
+      messages.push('昇級能力でHPが'+recovery+'回復。');
     }
     return event;
   }

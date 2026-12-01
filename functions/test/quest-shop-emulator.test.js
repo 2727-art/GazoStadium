@@ -327,10 +327,98 @@ async function seedRunSnapshot(inventory,snapshot) {
 }
 
 function restoreGame(core,view) {
-  const game=core.createGame({xp:view.adventure.xp});
+  const game=core.createGame({xp:view.adventure.xp,grade:view.adventure.grade});
   core.setGearLoadout(game,Object.fromEntries(Object.entries(view.equipped).map(([slot,id])=>[slot,view.gear.find(g=>g.id===id)])));
   return core.restoreExpedition(game,view.run.snapshot);
 }
+
+test("the guild promotes a legacy Lv.99 account exactly once per grade and keeps its earned progress",emulatorOnly,async t=>{
+  const {act,uid,inventory}=await createGuest(t,55);
+  const core=await import("../quest-engine/game-core.mjs");
+  const {createEncounter}=await import("../quest-engine/dungeon-battle.mjs");
+  const action=(name,args={})=>({action:name,expectedUid:uid,requestId:randomUUID(),...args});
+  const promote=grade=>action("promote",{expectedGrade:grade});
+  const rejected={code:"FAILED_PRECONDITION"};
+  async function set(fields) {
+    const url=new URL(inventory);
+    for(const key of Object.keys(fields))url.searchParams.append("updateMask.fieldPaths",key);
+    const body={fields:Object.fromEntries(Object.entries(fields).map(([key,value])=>[key,firestoreValue(value)]))};
+    const result=await fetch(url,{method:"PATCH",headers:{...adminHeaders,"Content-Type":"application/json"},body:JSON.stringify(body)});
+    assert.ok(result.ok,await result.text());
+  }
+  const original=await act({action:"state"});
+  const deepItem={id:"deep-sword",gearId:"dawn-brand",level:1,foundFloor:90};
+  // This profile was saved before grades existed and already has a deep checkpoint.
+  const legacy={xp:core.maxAdventureXp(0)-1,hp:7,checkpointFloor:90,startedAt:original.adventure.startedAt};
+  const gear=[...original.gear,deepItem];
+  await set({adventure:legacy,gear,inventory:{herb:2,scroll:1}});
+  assert.equal((await act({action:"guild"})).adventure.grade,0);
+  await assert.rejects(act(promote(0)),rejected);
+  await set({adventure:{...legacy,xp:core.maxAdventureXp(0)}});
+  const sessionIds=Array.from({length:2},()=>randomUUID().replaceAll("-",""));
+  const sessionGrade=sid=>"http://127.0.0.1:9000/questTown/sessions/"+sid+"/presence/grade.json?ns="+project+"-default-rtdb";
+  for(const sid of sessionIds) {
+    await act({action:"join",sid,name:"ギルドの旅人",x:8,y:8,grade:5},true,"questLobbyAction");
+    assert.equal(await (await fetch(sessionGrade(sid),{headers:adminHeaders})).json(),null);
+  }
+  const first=promote(0);
+  await assert.rejects(act({...first,expectedUid:"different-account"}),rejected);
+  await assert.rejects(act({...first,expectedUid:undefined}),rejected);
+  const pair=await Promise.all([act(first),act(first)]);
+  assert.deepEqual(pair.map(v=>v.replayed).sort(),[false,true]);
+  let view=pair[0];
+  assert.deepEqual(view.adventure,{...legacy,xp:0,grade:1});
+  assert.deepEqual(view.event,{type:"promotion",grade:1});
+  assert.equal(view.balance,55);
+  assert.deepEqual(view.gear,gear);
+  assert.deepEqual(view.equipped,original.equipped);
+  assert.deepEqual(view.inventory,{herb:2,scroll:1});
+  assert.equal(view.gearSale.quotes[deepItem.id],16);
+  for(const sid of sessionIds)assert.equal(await (await fetch(sessionGrade(sid),{headers:adminHeaders})).json(),1);
+  assert.ok((await fetch(sessionGrade(sessionIds[1]),{method:"DELETE",headers:adminHeaders})).ok);
+  assert.equal((await act(first)).replayed,true);
+  assert.equal(await (await fetch(sessionGrade(sessionIds[1]),{headers:adminHeaders})).json(),1);
+  await assert.rejects(act(promote(0)),rejected);
+  await set({adventure:{...view.adventure,xp:core.maxAdventureXp(0)}});
+  await assert.rejects(act(promote(1)),rejected);
+  await set({adventure:{...view.adventure,xp:core.maxAdventureXp(1)-1}});
+  view=await act(action("startRun",{floor:90}));
+  await assert.rejects(act(promote(1)),rejected);
+  const weak={...createEncounter(90,()=>0),hp:1};
+  await seedRunSnapshot(inventory,{...view.run.snapshot,battle:weak});
+  view=await act(action("runTurn",{runId:view.run.id,revision:view.run.revision,command:{type:"battle",action:"attack"}}));
+  assert.equal(view.event.outcome,"victory");
+  assert.equal(view.adventure.xp,core.maxAdventureXp(1));
+  assert.equal(view.run.snapshot.xp,core.maxAdventureXp(1));
+  await assert.rejects(act(promote(1)),rejected);
+  view=await act(action("use",{item:"scroll",runId:view.run.id,revision:view.run.revision}));
+  const raced=await Promise.allSettled([act(promote(1)),act(promote(1))]);
+  assert.equal(raced.filter(r=>r.status==="fulfilled").length,1);
+  assert.equal(raced.find(r=>r.status==="rejected").reason.code,rejected.code);
+  view=raced.find(r=>r.status==="fulfilled").value;
+  assert.equal(view.adventure.grade,2);
+  const retainedHp=view.adventure.hp;
+  for(let grade=2;grade<5;grade++) {
+    await set({adventure:{...view.adventure,xp:core.maxAdventureXp(grade)}});
+    view=await act(promote(grade));
+    assert.equal(view.adventure.grade,grade+1);
+    assert.equal(view.adventure.xp,grade===4?core.maxAdventureXp(5):0);
+    assert.equal(view.adventure.hp,retainedHp);
+  }
+  assert.equal(core.adventureProgress(view.adventure.xp,5).level,99);
+  await assert.rejects(act(promote(5)),{code:"INVALID_ARGUMENT"});
+  assert.equal((await act(first)).adventure.grade,5);
+  view=await act(action("startRun",{floor:90}));
+  await seedRunSnapshot(inventory,{...view.run.snapshot,battle:createEncounter(2500,()=>0),hp:1});
+  for(let n=0;n<4 && view.run;n++)
+    view=await act(action("runTurn",{runId:view.run.id,revision:view.run.revision,command:{type:"battle",action:"guard"}}));
+  assert.equal(view.lastOutcome.kind,"lost");
+  assert.equal(view.adventure.hp,1);
+  assert.equal(view.adventure.grade,5);
+  assert.equal(view.adventure.checkpointFloor,90);
+  assert.equal(core.adventureProgress(view.adventure.xp,5).level,99);
+  assert.deepEqual((await act({action:"state"})).adventure,view.adventure);
+});
 
 test("a victory offer survives reload, recruits once, unlocks colors and keeps its training after defeat",emulatorOnly,async t=>{
   const {act,uid,inventory}=await createGuest(t,0);
@@ -1065,7 +1153,7 @@ test("battle victories persist once, safe returns unlock departure floors and de
   let view=await state();
   const startedAt=view.adventure.startedAt;
   assert.ok(Number.isSafeInteger(startedAt) && Math.abs(Date.now()-startedAt)<30000);
-  assert.deepEqual(view.adventure,{xp:0,checkpointFloor:1,startedAt,hp:20});
+  assert.deepEqual(view.adventure,{grade:0,xp:0,checkpointFloor:1,startedAt,hp:20});
   const startXp=core.adventureProgress(0).nextLevelXp-1;
   const setup=await fetch(inventory+"?updateMask.fieldPaths=adventure.xp",{method:"PATCH",headers:{...adminHeaders,"Content-Type":"application/json"},
     body:JSON.stringify({fields:{adventure:firestoreValue({xp:startXp})}})});
@@ -1116,7 +1204,7 @@ test("battle victories persist once, safe returns unlock departure floors and de
   assert.equal(view.adventure.checkpointFloor,1);
   view=await act(request("use",{...current(),item:"scroll"}));
   assert.equal(view.lastOutcome.kind,"safe");
-  assert.deepEqual(view.adventure,{xp:earned,checkpointFloor:10,startedAt,hp:7});
+  assert.deepEqual(view.adventure,{grade:0,xp:earned,checkpointFloor:10,startedAt,hp:7});
   assert.equal((await act({action:"guild"})).guildDaily.quests.dungeon.progress,1);
   view=await act(request("startRun",{floor:10}));
   assert.equal(view.run.snapshot.floor,10);
@@ -1134,7 +1222,7 @@ test("battle victories persist once, safe returns unlock departure floors and de
   view=await act(turn({type:"battle",action:"guard"}));
   assert.equal(view.lastOutcome.kind,"lost");
   assert.deepEqual(view.gear,[]);
-  assert.deepEqual((await state()).adventure,{xp:earned,checkpointFloor:10,startedAt,hp:1});
+  assert.deepEqual((await state()).adventure,{grade:0,xp:earned,checkpointFloor:10,startedAt,hp:1});
   for(const step of [1,2,3])view=await act(request("help",{lossId:view.recovery.lossId,step}));
   await assert.rejects(act(request("startRun",{floor:20})),rejected);
   view=await act(request("startRun",{floor:10}));

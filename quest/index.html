@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#131b28">
   <title>貼り合いクエスト｜貼り合いスタジアム</title>
-  <link rel="stylesheet" href="./quest.css?v=companions-v1">
+  <link rel="stylesheet" href="./quest.css?v=grades-v1">
 </head>
 <body>
   <div class="shell">
@@ -75,7 +75,7 @@
             <div class="gear-loadout"><span class="small-label">武器</span><strong id="weapon-name">木の剣</strong><span class="small-label">盾</span><strong id="shield-name">木の盾</strong></div>
           </div>
           <div class="hp-line"><span>HP</span><meter id="hp-meter" min="0" max="20" value="20" aria-label="冒険者のHP"></meter><strong id="quest-hp" data-hp>20 / 20</strong></div>
-          <div class="adventure-level"><b>冒険者 Lv.<span data-adventure-level>—</span></b><small id="adventure-next"></small></div>
+          <div class="adventure-level"><b><span data-adventure-grade>冒険者</span> Lv.<span data-adventure-level>—</span></b><small id="adventure-next"></small></div>
           <meter id="adventure-meter" min="0" max="1" value="0" aria-label="次の冒険者レベルまでの経験値"></meter>
           <p id="shrine-current" hidden></p>
           <div class="equipment-actions"><button class="change-character" type="button" id="character-button" aria-haspopup="dialog" disabled>キャラクター変更</button><button class="change-character bag-button" type="button" id="bag-button" aria-haspopup="dialog" disabled>道具袋</button></div>
@@ -107,7 +107,7 @@
     </div>
     <div class="battle-health">
       <div><span>魔物 HP</span><b id="battle-enemy-hp"></b><meter id="battle-enemy-meter" min="0" max="1" value="1" aria-label="魔物のHP"></meter></div>
-      <div class="battle-player-health"><span>あなた Lv.<b data-adventure-level>—</b> <span class="hp-peril-label">瀕死</span></span><b data-hp></b><meter id="battle-hero-meter" min="0" max="1" value="1" aria-label="冒険者のHP"></meter></div>
+      <div class="battle-player-health"><span><span data-adventure-grade>冒険者</span> Lv.<b data-adventure-level>—</b> <span class="hp-peril-label">瀕死</span></span><b data-hp></b><meter id="battle-hero-meter" min="0" max="1" value="1" aria-label="冒険者のHP"></meter></div>
     </div>
     <p id="battle-intent"></p>
     <div id="battle-log" role="status" aria-live="polite"></div>
@@ -349,6 +349,7 @@
     <div id="guild-pay-wallet" class="shop-wallet"><span>AnjuPay残高</span><strong data-shop-balance>—</strong></div>
     <nav class="forge-categories" aria-label="ギルドの受付">
       <button type="button" data-guild-tab="daily" aria-controls="guild-daily" aria-pressed="true">本日の依頼</button>
+      <button type="button" data-guild-tab="grade" aria-controls="guild-grade" aria-pressed="false">冒険者昇級</button>
       <button type="button" data-guild-tab="blessings" aria-controls="guild-blessings" aria-pressed="false">証と加護</button>
       <button type="button" data-guild-tab="storage" aria-controls="guild-storage" aria-pressed="false">装備倉庫</button>
       <button type="button" data-guild-tab="companions" aria-controls="guild-companions" aria-pressed="false">なかま図鑑</button>
@@ -391,6 +392,20 @@
           <div class="sale-actions"><button type="button" id="guild-blessing-cancel" class="item-button">やめる</button><button type="button" id="guild-blessing-confirm" class="item-button">強化する</button></div>
         </div>
       </div>
+    </section>
+    <section id="guild-grade" aria-label="冒険者昇級" hidden>
+      <div class="guild-storage-head"><h3 id="grade-current">冒険者昇級</h3><strong id="grade-count"></strong></div>
+      <p class="quest-rule" id="grade-progress"></p>
+      <table class="grade-stats"><caption>冒険者の能力値</caption><thead><tr><td></td><th scope="col">最大HP</th><th scope="col">攻撃</th><th scope="col">守備</th></tr></thead>
+        <tbody id="grade-stats-body"></tbody>
+      </table>
+      <p id="grade-next-skill" class="quest-rule"></p>
+      <button id="grade-promote" type="button" class="item-button" aria-expanded="false" aria-controls="grade-review" disabled>昇級を確認する</button>
+      <div id="grade-review" class="guild-expansion" hidden>
+        <p id="grade-question"></p>
+        <div class="sale-actions"><button id="grade-cancel" type="button" class="item-button">やめる</button><button id="grade-confirm" type="button" class="item-button">昇級する</button></div>
+      </div>
+      <details class="grade-path"><summary>5段階の称号と専用能力</summary><ol id="grade-path"></ol></details>
     </section>
     <section id="guild-companions" aria-label="なかま図鑑" hidden>
       <div class="guild-storage-head"><h3>なかま図鑑</h3><strong id="companion-count">—</strong></div>
@@ -478,6 +493,6 @@
     </dl>
   </dialog>
   <noscript>遊ぶにはJavaScriptを有効にしてください。</noscript>
-  <script type="module" src="./game.mjs?v=companions-v1"></script>
+  <script type="module" src="./game.mjs?v=grades-v1"></script>
 </body>
 </html>

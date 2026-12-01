@@ -8,6 +8,7 @@ const {BLESSING_ACTIONS,parseRankPage,parseBlessingOrder,applyUpgrade,loadBlessi
 const {activeShrinePrayer,parseWorship}=require("./quest-shrine");
 const {STORAGE_ACTIONS,loadStorage,applyStorage} = require("./quest-guild-storage");
 const {ACCESSORIES,ACCESSORY_SLOTS}=require("./quest-engine/accessories.mjs");
+const {MAX_GRADE}=require("./quest-engine/grades.mjs");
 const {loadAccessories,accessoryCount}=require("./quest-accessory-inventory");
 const slots = ["weapon", "shield"];
 const materials = ["wood", "iron"];
@@ -79,7 +80,10 @@ function createQuestRules(core, catalog, HttpsError) {
     if(COMPANION_ACTIONS.has(action))return parseCompanionOrder(data,invalid);
     if(action==="worship")return parseWorship(data,invalid);
     const order={action};
-    if (["sellGearBatch","discardGear","reserveGear"].includes(action)) {
+    if (action==="promote") {
+      if(!Number.isInteger(data.expectedGrade) || data.expectedGrade<0 || data.expectedGrade>=MAX_GRADE)invalid();
+      order.expectedGrade=data.expectedGrade;
+    } else if (["sellGearBatch","discardGear","reserveGear"].includes(action)) {
       if(!Number.isSafeInteger(data.expectedSequence) || data.expectedSequence<0)invalid();
       order.expectedSequence=data.expectedSequence;
       if(action==="sellGearBatch") {
@@ -166,9 +170,10 @@ function createQuestRules(core, catalog, HttpsError) {
     const blessings=loadBlessingRanks(raw.blessings);
     const accessoryState=loadAccessories(raw,requireState);
     const inventory=readCounts(raw.inventory,items,Number.MAX_SAFE_INTEGER);
-    const adventure={xp:raw.adventure?.xp ?? raw.run?.snapshot?.xp ?? 0,checkpointFloor:raw.adventure?.checkpointFloor ?? 1,
+    const adventure={grade:raw.adventure?.grade ?? 0,xp:raw.adventure?.xp ?? raw.run?.snapshot?.xp ?? 0,checkpointFloor:raw.adventure?.checkpointFloor ?? 1,
       startedAt:raw.adventure?.startedAt ?? initialStartedAt};
-    requireState(Number.isSafeInteger(adventure.xp) && adventure.xp>=0 && Number.isSafeInteger(adventure.checkpointFloor)
+    requireState(Number.isInteger(adventure.grade) && adventure.grade>=0 && adventure.grade<=MAX_GRADE
+      && Number.isSafeInteger(adventure.xp) && adventure.xp>=0 && Number.isSafeInteger(adventure.checkpointFloor)
       && Number.isSafeInteger(adventure.startedAt) && adventure.startedAt>=0
       && (adventure.checkpointFloor===1 || adventure.checkpointFloor>=10 && adventure.checkpointFloor%10===0),
       "冒険者の成長記録を確認できません。");
@@ -220,7 +225,7 @@ function createQuestRules(core, catalog, HttpsError) {
     return Object.fromEntries(slots.map(slot=>[slot,state.gear.find(g=>g.id===state.equipped[slot])??null]));
   }
   function townMaxHp(state) {
-    return core.maxHp({xp:state.adventure.xp,gearLoadout:loadout(state),blessings:state.blessings});
+    return core.maxHp({grade:state.adventure.grade,xp:state.adventure.xp,gearLoadout:loadout(state),blessings:state.blessings});
   }
   function relicClaims(state) {
     const owned={};
@@ -259,7 +264,8 @@ function createQuestRules(core, catalog, HttpsError) {
   }
   function gearSale(state,receivedAt) {
     const {xp,checkpointFloor,ordinaryGearSales}=state.adventure;
-    const level=core.adventureProgress(xp).level;
+    // A promoted adventurer already reached Lv.99. Their verified deep appraisal survives the level reset.
+    const level=state.adventure.grade>0?99:core.adventureProgress(xp,state.adventure.grade).level;
     const nextMidnight=(Math.floor((receivedAt+japanOffsetMs)/dayMs)+1)*dayMs-japanOffsetMs;
     // A transaction retried across midnight must not roll a newer paid counter back.
     const resetsAt=Math.max(nextMidnight,ordinaryGearSales?.resetsAt ?? 0);
@@ -315,7 +321,7 @@ function createQuestRules(core, catalog, HttpsError) {
       "探索が更新されています。最新の位置と装備を読み込み直してください。");
   }
   function activeGame(state) {
-    const game=core.createGame({blessings:state.blessings});
+    const game=core.createGame({grade:state.adventure.grade,blessings:state.blessings});
     game.equippedAccessories=state.equippedAccessories ?? [];
     core.restoreExpedition(game,{...state.run.snapshot,xp:state.adventure.xp,xpRemainder:state.adventure.xpRemainder});
     game.activeCompanion=activeCompanion(state.companions);
@@ -323,7 +329,7 @@ function createQuestRules(core, catalog, HttpsError) {
     return game;
   }
   function townGame(state,seed) {
-    const game=core.createGame({seed,xp:state.adventure.xp,xpRemainder:state.adventure.xpRemainder,blessings:state.blessings});
+    const game=core.createGame({seed,grade:state.adventure.grade,xp:state.adventure.xp,xpRemainder:state.adventure.xpRemainder,blessings:state.blessings});
     game.equippedAccessories=state.equippedAccessories ?? [];
     core.setGearLoadout(game,loadout(state));
     game.hp=state.adventure.hp;
@@ -453,7 +459,16 @@ function createQuestRules(core, catalog, HttpsError) {
       } else state.adventure.hp=Math.min(state.adventure.hp,townMaxHp(state));
     } else {
       requireState(!state.run,"街に戻ってから利用できます。");
-      if (action==="pullRelic") {
+      if (action==="promote") {
+        const adventure=state.adventure;
+        requireState(adventure.grade===order.expectedGrade && adventure.grade<MAX_GRADE,"昇級の記録が変わりました。ギルドで確認してください。");
+        requireState(core.adventureProgress(adventure.xp,adventure.grade).level===99,"冒険者Lv.99で次の段階に昇級できます。");
+        adventure.grade++;
+        adventure.xp=adventure.grade===MAX_GRADE?core.maxAdventureXp(MAX_GRADE):0;
+        delete adventure.xpRemainder;
+        adventure.hp=Math.min(adventure.hp,townMaxHp(state));
+        event={type:"promotion",grade:adventure.grade};
+      } else if (action==="pullRelic") {
         requireState(context.relicUnlocked===true,"実績「DOLLM＠STER」を解除すると引き抜けます。");
         requireState(!relicClaims(state)[order.item],"この装備はすでに引き抜きました。");
         const gearId=relicGear[order.item];

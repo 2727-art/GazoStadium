@@ -1,9 +1,9 @@
-import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, activeStatueTargets, getFishingWater, isWalkable, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=companions-v1';
-import {buildGround, drawWaterGlints} from './terrain.mjs?v=companions-v1';
-import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=companions-v1';
+import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, activeStatueTargets, getFishingWater, isWalkable, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=grades-v1';
+import {buildGround, drawWaterGlints} from './terrain.mjs?v=grades-v1';
+import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=grades-v1';
 import {makeTownLight} from './town-light.mjs?v=campfire-v1';
 import {makeTownShadowLayer,drawTownActorShadow} from './town-shadows.mjs?v=guild-v1';
-import {receivePeerWalk,samplePeerWalk,samplePeerCompanion} from './peer-walk.mjs?v=companions-v1';
+import {receivePeerWalk,samplePeerWalk,samplePeerCompanion} from './peer-walk.mjs?v=grades-v1';
 import {companionFrame,companionStep,localCompanionTrail} from './companion-trail.mjs?v=companions-v1';
 import {getStamp} from '../stamps.js';
 

@@ -44,12 +44,12 @@ test("blessed adventure XP carries across reloads and death, and the level cap i
     assert.equal(turn().outcome,"victory");
     state=rules.load({...state,equipmentVersion:1},false,{});
   }
-  assert.equal(state.adventure.xp,57);
-  assert.equal(state.adventure.xpRemainder,12);
+  assert.equal(state.adventure.xp,138);
+  assert.equal(state.adventure.xpRemainder,72);
   state.run.snapshot.battle={...createEncounter(1,()=>0),hp:1000,attack:1000};
   assert.equal(turn().reason,"exhausted");
   state=rules.load({...state,equipmentVersion:1},false,{});
-  assert.equal(state.adventure.xpRemainder,12);
+  assert.equal(state.adventure.xpRemainder,72);
   assert.equal(state.adventure.hp,1);
   assert.equal(state.blessings.vitality,10);
   const capped=q.createGame({xp:MAX_ADVENTURE_XP-1,xpRemainder:98,blessings:{adventure:10}});

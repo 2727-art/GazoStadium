@@ -273,7 +273,7 @@ dialog .population { top:0; margin:5px 0 9px; font-size:11px; padding:3px 7px; }
 .meal-row small { display:block; margin-top:3px; font-size:12px; color:#c3d3c8; }
 .meal-row .item-button { margin-left:auto; }
 #guild-dialog { width:min(455px,94vw); }
-#guild-dialog .forge-categories { grid-template-columns:repeat(4,minmax(0,1fr)); }
+#guild-dialog .forge-categories { grid-template-columns:repeat(5,minmax(0,1fr)); }
 #guild-dialog .forge-categories button { min-height:40px; padding:5px 2px; }
 .stadium-modes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:16px 0; }
 .stadium-modes a { display:grid; place-items:center; min-height:44px; text-align:center; text-decoration:none; }
@@ -339,6 +339,22 @@ dialog .population { top:0; margin:5px 0 9px; font-size:11px; padding:3px 7px; }
 #guild-bait-aid { margin-top:10px; }
 .guild-storage-head { justify-content:space-between; margin-top:12px; }
 .guild-storage-head strong { color:var(--mint); }
+.grade-stats { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
+.grade-stats caption { text-align:left; font-weight:700; padding:4px 0; }
+.grade-stats th,.grade-stats td { padding:6px 4px; border-bottom:1px solid var(--line); text-align:right; }
+.grade-stats th:first-child { text-align:left; }
+.grade-stats thead { color:var(--muted); }
+.grade-stats tbody tr:last-child:not(:nth-child(2)) { color:var(--mint); }
+#grade-promote { width:100%; }
+#grade-review { padding:9px; border:1px solid #867450; }
+#grade-question { margin:0 0 8px; font-size:14px; }
+.grade-path { margin-top:12px; font-size:13px; }
+.grade-path summary { cursor:pointer; color:var(--gold); }
+.grade-path ol { margin:7px 0; padding-left:1.6em; }
+.grade-path li { padding:6px 0; border-bottom:1px solid var(--line); }
+.grade-path p { margin:3px 0; }
+.grade-path small { color:var(--muted); }
+.grade-earned strong { color:var(--mint); }
 .guild-expansion { margin:10px 0; }
 #guild-expand { width:100%; }
 #guild-expand-review { padding:10px; background:#313b3d; border:1px solid #867450; }

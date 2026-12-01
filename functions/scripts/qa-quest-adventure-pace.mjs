@@ -18,25 +18,29 @@ function patrolRoute(game) {
   return [first,second,opposite[second]];
 }
 
-function simulate(seed,legacy,walkHome) {
-  const game=createGame({seed});
-  setGearLoadout(game,kit);
+function simulate(seed,legacy,walkHome,grade=0,previous=null,returnToGuild=false) {
+  const game=createGame({seed,grade});
+  setGearLoadout(game,previous?.gear ?? kit);
   // 105 Pay buys seven scrolls in advance. At a zero balance the inn is
   // free and a wipe allows the starter kit to be earned again at the smith.
-  let scrolls=walkHome?0:7;
+  let scrolls=walkHome?0:grade?2:7;
   const counts={steps:0,commands:0,harvested:0,wins:0,retreats:0,deaths:0,pushes:0};
   const milestones={};
-  let checkpoint=1,run=0,patrol,patrolIndex,goal,leaving=false,reachedGoal=false;
-  while(adventureProgress(game.xp).level<99) {
-    const level=adventureProgress(game.xp).level;
+  const entrance=previous?.checkpoint ?? 1;
+  const goalFor=level=>grade?entrance+10*Math.floor(level/35):Math.max(1,Math.floor(level*.8/10)*10);
+  let checkpoint=entrance,run=previous?.run ?? 0,patrol,patrolIndex,goal,leaving=false,reachedGoal=false;
+  while(true) {
+    const level=adventureProgress(game.xp,grade).level;
+    if(level===99 && (!returnToGuild || game.zone==='town'))break;
     if(game.zone==='town') {
       game.hp=maxHp(game);
-      goal=Math.max(1,Math.floor(level*.8/10)*10);
+      goal=goalFor(level);
       beginExpedition(game,(seed+Math.imul(++run,0x9e3779b1))>>>0,checkpoint);
       patrol=patrolRoute(game);patrolIndex=0;leaving=false;reachedGoal=false;
     }
     // A newly eligible checkpoint is attempted after the current training run.
     if(!game.battle && game.floor===checkpoint && goal===checkpoint && game.hp<maxHp(game)*.65)leaving=true;
+    if(level===99)leaving=true;
     let event;
     if(game.battle) {
       // Fight while training, and avoid combat on a checkpoint expedition.
@@ -82,9 +86,9 @@ function simulate(seed,legacy,walkHome) {
           counts.harvested++;
         }
       }
-      const after=adventureProgress(game.xp).level;
+      const after=adventureProgress(game.xp,grade).level;
       if(after>level)milestones[after]={...counts};
-      if(Math.floor(after*.8/10)>Math.floor(goal/10))leaving=true;
+      if(goalFor(after)>goal)leaving=true;
     } else if(event?.type==='return') {
       if(event.reason==='exhausted') {counts.deaths++;setGearLoadout(game,kit);}
       else if(reachedGoal) {checkpoint=goal;counts.pushes++;}
@@ -92,8 +96,8 @@ function simulate(seed,legacy,walkHome) {
     }
     if(run>200000 || counts.steps>3000000)throw Error('Training route did not converge at Lv.'+level+', B'+checkpoint);
   }
-  assert.equal(counts.pushes,7);
-  return {counts,milestones};
+  assert.equal(counts.pushes,grade?2:7);
+  return {counts,milestones,checkpoint,run,gear:game.gearLoadout};
 }
 
 // Inputs are elapsed player time, not server measurements. A return includes
@@ -109,7 +113,7 @@ const tuningSeeds=[1789,2357,3571,4637,5501];
 const holdoutSeeds=Array.from({length:27},(_,i)=>Math.imul(i+1,0x85ebca6b)>>>0);
 const legacy=process.argv.includes('--legacy');
 const walkHome=process.argv.includes('--walk-home');
-const cases=[...tuningSeeds,...holdoutSeeds].map(seed=>simulate(seed,legacy,walkHome));
+const seeds=[...tuningSeeds,...holdoutSeeds];
 function summarize(values) {
   const sorted=values.toSorted((a,b)=>a-b);
   function percentile(p) {
@@ -118,6 +122,22 @@ function summarize(values) {
   }
   return {min:percentile(0),p10:percentile(.1),median:percentile(.5),p90:percentile(.9),max:percentile(1)};
 }
+if(process.argv.includes('--promotions')) {
+  const results=seeds.map(seed=>{
+    let previous=null,total=0;
+    const milestones=[];
+    for(let grade=0;grade<5;grade++) {
+      previous=simulate(seed,false,walkHome,grade,previous,true);
+      total+=hours(previous.counts,reference);
+      milestones.push(total);
+    }
+    return milestones;
+  });
+  console.log(JSON.stringify({seeds:seeds.length,timing:reference,
+    hoursToPromotion:Array.from({length:5},(_,index)=>summarize(results.map(row=>row[index])))},null,2));
+  process.exit(0);
+}
+const cases=seeds.map(seed=>simulate(seed,legacy,walkHome));
 const totals=cases.map(({counts})=>hours(counts,reference));
 const pace=timing=>summarize(cases.map(({counts})=>hours(counts,{...reference,...timing})));
 console.log(JSON.stringify({version:legacy?'previous':'current',returnMethod:walkHome?'stairs':'scrolls',seeds:cases.length,timing:reference,

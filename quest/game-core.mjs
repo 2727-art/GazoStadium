@@ -1,6 +1,7 @@
 import {GEAR_CATALOG,LOOT_GEARS,gearPower,rollGearAbilities} from './gear-catalog.mjs?v=doll-relic-v1';
-import {MAX_HP,MONSTERS,adventureProgress,baseMaxHp,battleTurn,createEncounter,herbRecovery,maxHp} from './dungeon-battle.mjs?v=companions-v1';
-export {MAX_HP,MONSTERS,adventureProgress,herbRecovery,maxHp};
+import {MAX_HP,MONSTERS,adventureProgress,baseMaxHp,battleTurn,combatStats,createEncounter,herbRecovery,maxAdventureXp,maxHp} from './dungeon-battle.mjs?v=grades-v1';
+import {gradeAt} from './grades.mjs?v=grades-v1';
+export {MAX_HP,MONSTERS,adventureProgress,combatStats,herbRecovery,maxAdventureXp,maxHp};
 
 export const COLS = 24;
 export const ROWS = 16;
@@ -347,11 +348,11 @@ export function normalizeAvatar(avatar) {
   return avatar === 'heroine' ? 'heroine' : 'hero';
 }
 
-export function createGame({ shield = 'wood', weapon = 'wood', avatar, seed, xp=0, xpRemainder=0, blessings={} } = {}) {
-  const progress=adventureProgress(xp);
+export function createGame({ shield = 'wood', weapon = 'wood', avatar, seed, xp=0, xpRemainder=0, grade=0, blessings={} } = {}) {
+  const progress=adventureProgress(xp,grade);
   return {
     zone: 'town', floor: 0, shield: shield === 'iron' ? 'iron' : 'wood', avatar: normalizeAvatar(avatar),
-    hp: baseMaxHp(progress.level), xp:progress.xp, xpRemainder, blessings,
+    hp: baseMaxHp(progress.level,grade), xp:progress.xp, xpRemainder, grade:gradeAt(grade).id, blessings,
     battle:null,encounterSerial:0,stepsToEncounter:0,endureUsed:false,entryFloor:1,legacyChestFloor:0,
     equippedAccessories:[],footprints:[],arrivalStair:'up',recallUsed:false,battleMealUsed:false,
     shieldLevels: {wood:0,iron:0}, weapon:weapon === 'iron' ? 'iron' : 'wood',
@@ -599,7 +600,7 @@ export function restoreExpedition(game,snapshot) {
   }
   game.zone='dungeon';game.floor=snapshot.floor;game.seed=snapshot.seed>>>0;game.hp=snapshot.hp;
   game.player={...snapshot.player};game.path.length=0;
-  game.xp=adventureProgress(snapshot.xp??game.xp).xp;
+  game.xp=adventureProgress(snapshot.xp??game.xp,game.grade).xp;
   game.xpRemainder=snapshot.xpRemainder ?? 0;
   game.entryFloor=snapshot.entryFloor??1;
   // Before probabilistic chests, players could already see their current

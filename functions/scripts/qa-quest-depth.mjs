@@ -23,8 +23,8 @@ function trialSeed(index,startFloor) {
   return (Math.imul(index+1,0x9e3779b1)^Math.imul(startFloor,0x85ebca6b))>>>0;
 }
 
-export function dive({seed,startFloor,targetFloor,gear,herbs=20,tactic='attack',healTo=1}) {
-  const game=createGame({xp:MAX_ADVENTURE_XP,seed});
+export function dive({seed,startFloor,targetFloor,gear,herbs=20,tactic='attack',healTo=1,grade=0}) {
+  const game=createGame({xp:MAX_ADVENTURE_XP,grade,seed});
   setGearLoadout(game,gear);
   const cap=maxHp(game);
   game.hp=cap; // Inn before departure, wearing the very same shield.
@@ -102,6 +102,14 @@ const escapeGear=loadout(['lastStandAttack','lifeSteal','lifeSteal'],['endure','
 if(import.meta.url===pathToFileURL(process.argv[1] || '').href) {
   const trials=Number(process.argv[2] || 512);
   assert.ok(Number.isSafeInteger(trials) && trials>0);
+  if(process.argv[3]==='hero') {
+    const gear=builds.lowHpDrain;
+    const plain=Object.fromEntries(Object.entries(gear).map(([slot,item])=>[slot,{...item,abilities:[]}]));
+    for(const floor of [220,230,240,250])
+      console.log(JSON.stringify({grade:5,...evaluate(floor,trials,gear,{grade:5,healTo:.3})}));
+    console.log(JSON.stringify({grade:5,affixes:false,...evaluate(240,trials,plain,{grade:5})}));
+    process.exit(0);
+  }
   if(process.argv[3]==='companions') {
     for(const floor of [50,100,150]) {
       const wins=[0,0,0], levels=[0,1,99];

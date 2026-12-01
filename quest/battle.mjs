@@ -1,4 +1,4 @@
-import {canUseQuestItem,maxHp,MONSTERS} from './game-core.mjs?v=companions-v1';
+import {canUseQuestItem,maxHp,MONSTERS} from './game-core.mjs?v=grades-v1';
 import {GEAR_CATALOG,abilityText} from './gear-catalog.mjs?v=doll-relic-v1';
 import {COMPANIONS,COMPANION_COLORS} from './companions.mjs?v=companions-v1';
 import {createBattleEffects} from './battle-effects.mjs?v=companions-v1';

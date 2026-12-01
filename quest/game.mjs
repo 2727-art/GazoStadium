@@ -1,16 +1,16 @@
-import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest,activeStatueTargets} from './game-core.mjs?v=companions-v1';
-import {createBattle,lootText} from './battle.mjs?v=companions-v1';
+import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest,activeStatueTargets} from './game-core.mjs?v=grades-v1';
+import {createBattle,lootText} from './battle.mjs?v=grades-v1';
 import {createDungeonSfx} from './dungeon-sfx.mjs?v=companions-v1';
-import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=companions-v1';
-import {drawStair} from './dungeon-scenery.mjs?v=companions-v1';
+import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=grades-v1';
+import {drawStair} from './dungeon-scenery.mjs?v=grades-v1';
 import {townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
 import {paintGlyph} from './glyphs.mjs?v=quest-music-v1';
 import {createBgmLibrary} from './bgm-cache.mjs';
 import {createDungeonMusic} from './dungeon-music.mjs?v=town-fish-v1';
 import {QUEST_MUSIC_TRACKS} from './quest-music-tracks.mjs?v=town-fish-v1';
-import {createTownLobby} from './town-lobby.mjs?v=companions-v1';
-import {createQuestShop} from './quest-shop.mjs?v=companions-v1';
-import {createDungeonWalk} from './dungeon-walk.mjs?v=companions-v1';
+import {createTownLobby} from './town-lobby.mjs?v=grades-v1';
+import {createQuestShop} from './quest-shop.mjs?v=grades-v1';
+import {createDungeonWalk} from './dungeon-walk.mjs?v=grades-v1';
 import {displayGear,visualGear} from './forge.mjs?v=town-trade-v1';
 import {installTownNotices} from './noticeboard.mjs?v=town-presence-v2';
 
@@ -245,7 +245,7 @@ function renderPlaces() {
     {id:'shop',name:'道具屋',detail:'旅の道具・釣り餌・魚の買取',icon:'town/item-shop'},
     {id:'campfire',name:'川辺の焚き火',detail:'広場の南西で魚を焼く',icon:'town/campfire'},
     {id:'board',name:'街の掲示板',detail:'大物釣り・ダンジョン到達階',icon:'town/noticeboard'},
-    {id:'guild',name:'冒険者ギルド',detail:'今日の依頼・永久加護・装備倉庫',icon:'town/guild'},
+    {id:'guild',name:'冒険者ギルド',detail:'依頼・昇級・加護・倉庫・なかま',icon:'town/guild'},
     {id:'relics',name:'川辺の遺物',detail:'橋の南西にある剣と盾を調べる',icon:'gear/doll-liberator-sword'},
     {id:'stadium',name:'貼り合いスタジアム',detail:'橋を南に渡って対戦へ',glyph:'sign'},
     {id:'ranch',name:'お貢ぎ牧場',detail:'街の南東にある牧場へ（18歳以上）',icon:'town/ranch-gate'},
@@ -547,6 +547,7 @@ function adoptJourney(view,prior,command) {
   const loadout={};
   for(const slot of ['weapon','shield'])loadout[slot]=view.gear.find(item=>item.id===view.equipped[slot]) || null;
   game.xp=view.adventure?.xp ?? 0;
+  game.grade=view.adventure?.grade ?? 0;
   if(run) {
     if(zone==='town') {
       for(const dialog of [forgeDialog,innDialog,campfireDialog,$('shop-dialog'),$('guild-dialog'),$('relic-dialog'),$('shrine-dialog'),$('stadium-dialog'),fishingDialog,boardDialog,$('town-talk'),$('town-name-dialog')])if(dialog.open)dialog.close();
@@ -556,7 +557,7 @@ function adoptJourney(view,prior,command) {
     else {game.path=[];clearInput();motion=null;goal=null;navigating=false;}
   } else if(zone==='dungeon') {
     if($('bag-dialog').open)$('bag-dialog').close();
-    Object.assign(game,createGame({avatar:game.avatar,seed:game.seed,xp:game.xp}),{player:{x:19,y:9,facing:'down'}});
+    Object.assign(game,createGame({avatar:game.avatar,seed:game.seed,xp:game.xp,grade:game.grade}),{player:{x:19,y:9,facing:'down'}});
     motion=null;clearInput();navigating=false;goal=null;
   }
   game.relicClaims=view.relicClaims;

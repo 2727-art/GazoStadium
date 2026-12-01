@@ -6,7 +6,7 @@ const {FieldPath} = require("firebase-admin/firestore");
 const {createQuestRules, fingerprint} = require("./quest-expedition");
 const {FISHING_ACTIONS,initialFishing,initializeFishingJournal,recordJournalFish,catchMilestone,
   fishingView,expireCast,refundCast} = require("./quest-fishing");
-const {stageQuestRecords,updateQuestZone}=require("./quest-civic");
+const {stageQuestRecords,updateQuestZone,publishTownGrade}=require("./quest-civic");
 const {DAILY_ACTIONS,recordDailyActivity,dailyView,jstDay,proofMatchCount}=require("./quest-guild-daily");
 const {STORAGE_ACTIONS,storageView}=require("./quest-guild-storage");
 const {BLESSING_ACTIONS}=require("./quest-blessings");
@@ -97,7 +97,8 @@ function createQuestShopService({
     const blessingAction=BLESSING_ACTIONS.has(order.action);
     const shrineRequest=order.action==="shrines" || order.action==="worship";
     const companionAction=COMPANION_ACTIONS.has(order.action);
-    if ((relicRequest || rankPageRequest || blessingAction || shrineRequest || companionAction || order.action==="claimProofSupplies" || data.expectedUid !== undefined) && data.expectedUid !== uid) {
+    const promotion=order.action==="promote";
+    if ((relicRequest || rankPageRequest || blessingAction || shrineRequest || companionAction || promotion || order.action==="claimProofSupplies" || data.expectedUid !== undefined) && data.expectedUid !== uid) {
       throw new HttpsError("failed-precondition", "アカウントが切り替わりました。お店を開き直してください。");
     }
     const walletDoc=walletRef(uid);
@@ -117,7 +118,7 @@ function createQuestShopService({
     const guildRequest=order.action==="guild";
     const proofRequest=guildRequest || order.action==="claimProofSupplies";
     const proofDay=jstDay(receivedAt);
-    const guildResponse=guildRequest || order.action==="selectCompanion" || rankPageRequest || blessingAction || DAILY_ACTIONS.has(order.action) || STORAGE_ACTIONS.has(order.action);
+    const guildResponse=guildRequest || promotion || order.action==="selectCompanion" || rankPageRequest || blessingAction || DAILY_ACTIONS.has(order.action) || STORAGE_ACTIONS.has(order.action);
     const readOnly=stateRequest || journalRequest || guildRequest || rankPageRequest || order.action==="relics";
     const receipt=readOnly || turn ? null : questDoc.collection("operations").doc(data.requestId);
     const signature=fingerprint(order);
@@ -277,6 +278,9 @@ function createQuestShopService({
       if (!result) throw new HttpsError("unavailable","AnjuPay残高を確認できません。");
     }
     if (result.balanceChanged) await bestEffort("quest shop wallet",[mirrorWallet(uid,result.view.balance)]);
+    // Complete publication for every live tab. A retry with the same receipt
+    // can repair RTDB after a committed Firestore transaction.
+    if(realtime && promotion)await publishTownGrade(realtime,uid,result.view.adventure.grade);
     if (realtime && (order.action==="startRun" || (order.runId && ["runTurn","use"].includes(order.action) && !result.view.run))) {
       await bestEffort("quest attendance",[updateQuestZone(realtime,uid,result.view.run?"dungeon":"town",result.view.sequence)]);
     }

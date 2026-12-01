@@ -1,4 +1,4 @@
-import {step} from './game-core.mjs?v=companions-v1';
+import {step} from './game-core.mjs?v=grades-v1';
 
 const maxSteps=5;
 const idleMs=450;
