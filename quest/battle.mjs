@@ -1,6 +1,7 @@
-import {canUseQuestItem,maxHp,MONSTERS} from './game-core.mjs?v=fishing-accessories-v1';
+import {canUseQuestItem,maxHp,MONSTERS} from './game-core.mjs?v=companions-v1';
 import {GEAR_CATALOG,abilityText} from './gear-catalog.mjs?v=doll-relic-v1';
-import {createBattleEffects} from './battle-effects.mjs?v=doll-relic-v1';
+import {COMPANIONS,COMPANION_COLORS} from './companions.mjs?v=companions-v1';
+import {createBattleEffects} from './battle-effects.mjs?v=companions-v1';
 
 const $=id=>document.getElementById(id);
 const intentText={
@@ -40,18 +41,62 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
   const buttons=[...commands.querySelectorAll('[data-battle]')];
   const mealPanel=$('battle-meal-actions'),mealButtons=[...mealPanel.querySelectorAll('[data-meal-rank]')];
   const scene=$('battle-scene'),image=$('battle-monster'),effects=createBattleEffects($('battle-effect'));
+  const recruit=$('companion-recruit'),resume=$('battle-continue'),health=dialog.querySelector('.battle-health');
+  let pendingOffer=null;
   let combatant=null,encounterKey=null,targetY=.57,recipes=[];
   function clearImpact() {
     effects.clear();sfx.stopAttack();
   }
-  function receive(view,event) {
+  function receive(view,event,command) {
     if(view.fishing?.cookingTiers)recipes=view.fishing.cookingTiers;
     const battle=game.battle;
+    if(!battle && dialog.open && combatant && event?.type==='return' && event.enemyStrike){
+      const defeated=combatant;
+      defeated.finished=true;
+      commands.hidden=true;mealPanel.hidden=true;health.hidden=true;resume.hidden=true;
+      $('battle-turn').textContent='力尽きた';$('battle-intent').hidden=true;
+      $('battle-log').textContent=(event.messages || []).join('\n');
+      effects.playTurn(event,{targetY,onEnd:()=>{if(dialog.open && combatant===defeated)dialog.close();}});
+      return;
+    }
+    const previousOffer=pendingOffer;
+    pendingOffer=!battle && view.companionOffer || null;
+    recruit.hidden=!pendingOffer;
+    if(pendingOffer) {
+      const {kind,variant,id}=pendingOffer;
+      const name=COMPANIONS[kind].name;
+      if(!dialog.open || event?.type!=='battle' && previousOffer?.id!==id) {
+        clearImpact();
+        combatant={kind,finished:true};
+        placeBattleMonster(scene,image,kind,variant);
+        $('battle-name').textContent=name+'（'+COMPANION_COLORS[variant]+'）';
+        $('battle-location').textContent=view.run?'鉱石の洞窟　地下'+game.floor+'階':'こもれびの街';
+        $('battle-turn').textContent='なかまとの出会い';
+        $('battle-log').textContent='';
+        $('battle-intent').hidden=true;
+        commands.hidden=true;mealPanel.hidden=true;health.hidden=true;
+      }
+      scene.dataset.finished='recruit';resume.hidden=true;
+      $('companion-recruit-title').textContent=name+'が起き上がった！';
+      $('companion-recruit-hint').textContent='こちらを見ている。なかまにしますか？';
+      if(!dialog.open)open(dialog);
+      if(previousOffer?.id!==id)queueMicrotask(()=>{if(pendingOffer?.id===id)$('companion-accept').focus();});
+    } else if(previousOffer && !battle && dialog.open && event?.type!=='battle') {
+      const name=COMPANIONS[previousOffer.kind].name;
+      const resolved=command?.action==='recruitCompanion' && command.offerId===previousOffer.id;
+      const text=!resolved?'なかまの記録を更新しました。':command.accept?name+'がなかまになった！':name+'を見送った。';
+      const log=$('battle-log');
+      log.textContent=[log.textContent,text].filter(Boolean).join('\n');
+      resume.hidden=false;resume.textContent=view.run?'探索に戻る':'街に戻る';
+      resume.focus();
+      return;
+    }
     if(!battle && (!dialog.open || event?.type!=='battle')) {
-      if(dialog.open && (!view.run || combatant && !combatant.finished)){clearImpact();dialog.close();}
+      if(!pendingOffer && dialog.open && (!view.run || combatant && !combatant.finished)){clearImpact();dialog.close();}
       return;
     }
     if(battle) {
+      health.hidden=false;resume.textContent='探索に戻る';
       const key=view.run.id+'/'+view.run.snapshot.encounterSerial;
       const fresh=!dialog.open || key!==encounterKey || combatant?.finished || event?.type==='encounter';
       if(fresh)clearImpact();
@@ -75,27 +120,27 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
       if(!dialog.open)open(dialog);
     }
     if(event?.type!=='battle')return;
-    if(event.attack?.weaponId) {
-      effects.play(event.attack.weaponId,event.attack.hits,{targetY});
-      sfx.attack(event.attack.hits);
-    } else clearImpact();
+    effects.playTurn(event,{targetY});
+    if(event.attack?.weaponId)sfx.attack(event.attack.hits);
+    else sfx.stopAttack();
     const lines=[...(event.messages || [])];
     if(event.loot)lines.push(lootText(event.loot));
     if(!battle && combatant) {
       combatant.finished=true;
-      commands.hidden=true;$('battle-continue').hidden=false;
+      commands.hidden=true;resume.hidden=Boolean(pendingOffer);
       $('battle-turn').textContent=event.outcome==='victory'?'勝利':'離脱';
       $('battle-intent').hidden=true;
-      scene.dataset.finished=event.outcome;
+      scene.dataset.finished=pendingOffer?'recruit':event.outcome;
       if(event.outcome==='victory') {
         $('battle-enemy-meter').value=0;$('battle-enemy-hp').textContent='0 / '+combatant.maxHp;
       }
-      $('battle-continue').focus({preventScroll:true});
+      if(!pendingOffer)resume.focus({preventScroll:true});
     }
     $('battle-log').textContent=lines.join('\n');
   }
   function paint(disabled,view) {
     if(!dialog.open)return;
+    $('companion-accept').disabled=$('companion-decline').disabled=disabled || !pendingOffer;
     const herbs=view?.inventory.herb || 0;
     for(const button of buttons) {
       const herb=button.dataset.battle==='herb';
@@ -125,7 +170,12 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
   for(const button of mealButtons)button.addEventListener('click',()=>{
     if(trade({action:'runTurn',command:{type:'battle',action:'meal',rank:button.dataset.mealRank}}))onSelect();
   });
-  dialog.addEventListener('cancel',event=>{if(game.battle)event.preventDefault();});
+  for(const [id,accept] of [['companion-accept',true],['companion-decline',false]]) {
+    $(id).addEventListener('click',()=>{
+      if(pendingOffer && trade({action:'recruitCompanion',offerId:pendingOffer.id,accept}))onSelect();
+    });
+  }
+  dialog.addEventListener('cancel',event=>{if(game.battle || pendingOffer)event.preventDefault();});
   $('battle-continue').addEventListener('click',()=>{onSelect();dialog.close();});
   dialog.addEventListener('close',()=>{if(!dialog.open){clearImpact();combatant=null;encounterKey=null;}});
   return {receive,paint};

@@ -140,5 +140,10 @@ test('only the session owner can attach a bounded walk to a valid endpoint', {
     await assertFails(owner.update({sharing:'true',at:Date.now()}));
     await assertFails(env.authenticatedContext('other').database().ref(posePath).update({sharing:true,at:Date.now()}));
     await assertSucceeds(owner.set({name:'Legacy',x:5,y:6,at:Date.now(),facing:'left',shield:'wood'}));
+    await assertFails(owner.update({companion:'dragon:3',at:Date.now()}));
+    await env.withSecurityRulesDisabled(ctx=>ctx.database().ref(posePath+'/companion').set('gel:0'));
+    await assertSucceeds(owner.update({x:6,walk:'19:r',at:Date.now()}));
+    await assertFails(owner.update({companion:'gel:3',at:Date.now()}));
+    await assertFails(owner.update({companion:null,at:Date.now()}));
   } finally {await env.cleanup();}
 });

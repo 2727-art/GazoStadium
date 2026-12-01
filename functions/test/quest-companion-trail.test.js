@@ -1,0 +1,51 @@
+"use strict";
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const core=import("../../quest/companion-trail.mjs");
+const motion=import("../../quest/peer-walk.mjs");
+const open=()=>true;
+
+test("local follower retraces a corner and resets to a free tile after changing floors",async()=>{
+  const {localCompanionTrail,companionStep}=await core;
+  const pose=(x,y,facing)=>({x,y,facing});
+  let t=localCompanionTrail(null,pose(2,3,"right"),"town",open);
+  assert.deepEqual(t.to,{x:1,y:3});
+  t=localCompanionTrail(t,pose(3,3,"right"),"town",open);
+  assert.deepEqual(t.to,{x:2,y:3});
+  t=localCompanionTrail(t,pose(3,4,"down"),"town",open);
+  assert.deepEqual(companionStep(t.from,t.to,.5,"down",true),{x:2.5,y:3,facing:"right",moving:true});
+  assert.equal(localCompanionTrail(t,pose(3,4,"up"),"town",open),t);
+  const spawn=localCompanionTrail(t,pose(3,4,"down"),"cave:2",(x,y)=>x===4 && y===4);
+  assert.deepEqual(spawn.to,{x:4,y:4});
+  assert.deepEqual(spawn.from,spawn.to);
+});
+test("remote party follows the exact previous segment through a batched corner, pauses and teleports",async()=>{
+  const {receivePeerWalk,samplePeerCompanion}=await motion;
+  const p=(x,y,facing,walk)=>({x,y,facing,walk});
+  const start=receivePeerWalk(null,p(5,5,"right"),0);
+  const turn=receivePeerWalk(start,p(7,6,"down","1:rrd"),20);
+  for(const [i,x,y] of [[0,4.5,5],[1,5.5,5],[2,6.5,5]]) {
+    const {start,end}=turn.segments[i];
+    assert.deepEqual(samplePeerCompanion(turn,(start+end)/2,open),{x,y,facing:"right",moving:true});
+  }
+  assert.deepEqual(samplePeerCompanion(turn,2000,open),{x:7,y:5,facing:"down",moving:false});
+  const next=receivePeerWalk(turn,p(6,6,"left","2:l"),2100);
+  const {start:s,end:e}=next.segments[0];
+  assert.deepEqual(samplePeerCompanion(next,(s+e)/2,open),{x:7,y:5.5,facing:"down",moving:true});
+  const fresh=receivePeerWalk(next,p(12,9,"up"),2200);
+  assert.deepEqual(samplePeerCompanion(fresh,2200,(x,y)=>x===13 && y===9),{x:13,y:9,facing:"up",moving:false});
+  const still=receivePeerWalk(start,p(7,6,"down","1:rrd"),20,true);
+  assert.deepEqual(samplePeerCompanion(still,20,open),{x:7,y:5,facing:"down",moving:false});
+});
+test("every monster and encounter color has four map-facing atlas frames",async()=>{
+  const {companionFrame}=await core,{MONSTERS}=await import("../../quest/dungeon-battle.mjs");
+  const cells=new Set();
+  for(const kind of Object.keys(MONSTERS))for(let variant=0;variant<4;variant++)for(const facing of ["down","left","right","up"]) {
+    const {sx,sy}=companionFrame({kind,variant},{facing});
+    assert.ok(sx>=0 && sx<512 && sy>=0 && sy<384);
+    cells.add(sx+","+sy);
+  }
+  assert.equal(cells.size,192);
+  const png=require("node:fs").readFileSync(require("node:path").join(__dirname,"../../quest/assets/actors/companions.png"));
+  assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],[512,384]);
+});

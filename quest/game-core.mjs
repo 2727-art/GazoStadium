@@ -1,5 +1,5 @@
 import {GEAR_CATALOG,LOOT_GEARS,gearPower,rollGearAbilities} from './gear-catalog.mjs?v=doll-relic-v1';
-import {MAX_HP,MONSTERS,adventureProgress,baseMaxHp,battleTurn,createEncounter,herbRecovery,maxHp} from './dungeon-battle.mjs?v=fishing-accessories-v1';
+import {MAX_HP,MONSTERS,adventureProgress,baseMaxHp,battleTurn,createEncounter,herbRecovery,maxHp} from './dungeon-battle.mjs?v=companions-v1';
 export {MAX_HP,MONSTERS,adventureProgress,herbRecovery,maxHp};
 
 export const COLS = 24;
@@ -546,8 +546,10 @@ function resetDistance(game) {
   game.stepsToEncounter=7+encounterRandom(game,0x165667b1)(17);
 }
 function playBattleTurn(game,action,mealHp=0) {
-  const roll=encounterRandom(game,Math.imul(game.battle.turn+1,0x27d4eb2d));
-  const event=battleTurn(game,action,roll,mealHp);
+  const salt=Math.imul(game.battle.turn+1,0x27d4eb2d);
+  const roll=encounterRandom(game,salt);
+  const assistRoll=game.activeCompanion?encounterRandom(game,salt^0x4cf5ad43):null;
+  const event=battleTurn(game,action,roll,mealHp,assistRoll);
   if(event?.type==='return')returnToTown(game,true);
   else if(event?.outcome==='victory' && roll(0x100000000)/0x100000000<monsterDropChance(game.blessings?.loot)) {
     // A new encounter always has a unique serial, even when walking back to a

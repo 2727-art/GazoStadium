@@ -1,6 +1,7 @@
 // The wire pose remains the authority for talking and duels. These segments
 // are only the path the map has yet to draw.
-import {COLS,ROWS} from './game-core.mjs?v=fishing-accessories-v1';
+import {COLS,ROWS} from './game-core.mjs?v=companions-v1';
+import {arrivalTile,companionStep} from './companion-trail.mjs?v=companions-v1';
 
 const directions = {
   u: {dx:0,dy:-1,facing:'up'},
@@ -17,7 +18,7 @@ function packetFor(peer) {
 }
 
 function standing(peer,sequence=0) {
-  return {peer,sequence,segments:[],lastPacketAt:-Infinity,stepMs:TILE_MS,warmPair:false};
+  return {peer,sequence,segments:[],initialFacing:peer.facing,lastPacketAt:-Infinity,stepMs:TILE_MS,warmPair:false};
 }
 
 export function samplePeerWalk(walk,time) {
@@ -35,6 +36,17 @@ export function samplePeerWalk(walk,time) {
   return {x,y,facing,moving:false};
 }
 
+export function samplePeerCompanion(walk,time,canStand) {
+  for(const seg of walk.segments) {
+    if(time>=seg.end)continue;
+    const from=seg.behind || arrivalTile({...seg,facing:seg.initialFacing},canStand);
+    const progress=Math.max(0,(time-seg.start)/(seg.end-seg.start));
+    return companionStep(from,seg,progress,seg.direction.facing,time>=seg.start);
+  }
+  const tile=walk.behind || arrivalTile({...walk.peer,facing:walk.initialFacing},canStand);
+  return {...tile,facing:walk.peer.facing,moving:false};
+}
+
 function adjacentDirection(from,to) {
   return Object.keys(directions).find(code=>
     from.x+directions[code].dx===to.x && from.y+directions[code].dy===to.y);
@@ -43,7 +55,7 @@ function adjacentDirection(from,to) {
 export function receivePeerWalk(old,peer,now,reduceMotion=false) {
   const packet=packetFor(peer);
   const seq=packet?.sequence || 0;
-  if(!old || reduceMotion)return standing(peer,seq);
+  if(!old)return standing(peer,seq);
   if(packet && seq<old.sequence)return old;
   const sameTile=old.peer.x===peer.x && old.peer.y===peer.y;
   // An upgraded sender removes its route on a teleport or a fresh admission.
@@ -77,13 +89,14 @@ export function receivePeerWalk(old,peer,now,reduceMotion=false) {
   const nextBatch=first ? 2 : warmPair ? 3 : route.length;
   const budget=packet ? nextBatch*stepMs+32-(cursor-now) : TILE_MS;
   const duration=Math.max(85,Math.min(first?315:warmPair?250:195,budget/route.length));
-  let x=old.peer.x,y=old.peer.y;
+  let x=old.peer.x,y=old.peer.y,behind=old.behind;
   for(const code of route) {
     const direction=directions[code];
-    segments.push({x,y,direction,start:cursor,end:cursor+duration});
+    segments.push({x,y,direction,behind,initialFacing:old.initialFacing || old.peer.facing,start:cursor,end:cursor+duration});
+    behind={x,y};
     x+=direction.dx;y+=direction.dy;cursor+=duration;
     if(x<0 || x>=COLS || y<0 || y>=ROWS)return standing(peer,seq);
   }
   if(x!==peer.x || y!==peer.y)return standing(peer,seq);
-  return {peer,sequence:seq,segments,lastPacketAt:now,stepMs,warmPair:first};
+  return {peer,sequence:seq,segments:reduceMotion?[]:segments,lastPacketAt:now,stepMs,warmPair:first,behind};
 }

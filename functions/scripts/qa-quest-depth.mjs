@@ -1,6 +1,7 @@
 // Offline balance check against the same movement, battle, and item rules used by the server.
 // node functions/scripts/qa-quest-depth.mjs 1024 [80,90,100,110,120 | escape-shield]
 // node functions/scripts/qa-quest-depth.mjs 512 direct
+// node functions/scripts/qa-quest-depth.mjs 4096 companions
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {applyQuestItem,beginExpedition,createGame,gearDrop,maxHp,replayCommand,setGearLoadout,tickPath,walkToLandmark} from '../quest-engine/game-core.mjs';
@@ -101,6 +102,28 @@ const escapeGear=loadout(['lastStandAttack','lifeSteal','lifeSteal'],['endure','
 if(import.meta.url===pathToFileURL(process.argv[1] || '').href) {
   const trials=Number(process.argv[2] || 512);
   assert.ok(Number.isSafeInteger(trials) && trials>0);
+  if(process.argv[3]==='companions') {
+    for(const floor of [50,100,150]) {
+      const wins=[0,0,0], levels=[0,1,99];
+      for(let i=0;i<trials;i++) {
+        const seed=trialSeed(i+65536,floor);
+        const game=createGame({seed,xp:MAX_ADVENTURE_XP});
+        setGearLoadout(game,builds.lowHpDrain);
+        game.hp=maxHp(game);
+        beginExpedition(game,seed,floor);
+        game.stepsToEncounter=1;
+        walkToLandmark(game,'down');
+        assert.equal(tickPath(game).type,'encounter');
+        for(const [index,level] of levels.entries()) {
+          const duel={...game,battle:{...game.battle},activeCompanion:level?{kind:'gel',variant:0,level}:null};
+          while(duel.battle)replayCommand(duel,{type:'battle',action:'attack'});
+          if(duel.zone==='dungeon')wins[index]++;
+        }
+      }
+      console.log(JSON.stringify({floor,trials,levels,wins}));
+    }
+    process.exit(0);
+  }
   const affixes=item=>item.abilities.map(({id,value})=>id+'='+value).sort();
   for(const [item,seed] of [[builds.lowHpDrain.weapon,2809395481],[builds.lowHpDrain.shield,2816989021],[escapeGear.shield,1045026]]) {
     const drop=gearDrop(seed,20,'chest');

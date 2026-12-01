@@ -1,9 +1,10 @@
-import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, activeStatueTargets, getFishingWater, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=fishing-accessories-v1';
-import {buildGround, drawWaterGlints} from './terrain.mjs?v=fishing-accessories-v1';
-import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=fishing-accessories-v1';
+import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, activeStatueTargets, getFishingWater, isWalkable, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=companions-v1';
+import {buildGround, drawWaterGlints} from './terrain.mjs?v=companions-v1';
+import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=companions-v1';
 import {makeTownLight} from './town-light.mjs?v=campfire-v1';
 import {makeTownShadowLayer,drawTownActorShadow} from './town-shadows.mjs?v=guild-v1';
-import {receivePeerWalk,samplePeerWalk} from './peer-walk.mjs?v=fishing-accessories-v1';
+import {receivePeerWalk,samplePeerWalk,samplePeerCompanion} from './peer-walk.mjs?v=companions-v1';
+import {companionFrame,companionStep,localCompanionTrail} from './companion-trail.mjs?v=companions-v1';
 import {getStamp} from '../stamps.js';
 
 const mapWidth = COLS * TILE;
@@ -11,7 +12,7 @@ const mapHeight = ROWS * TILE;
 const actorRow = {down:0, left:1, right:2, up:3};
 const assetGroups = {
   town: ['smithy','cottage','guild','item-shop','gate','tree','pine','cart','fountain','noticeboard','ranch-gate','town-shadows','doll-liberator-sword-ground','doll-liberator-shield-ground','statue-challenge','statue-harvest','statue-dual','campfire','campfire-flames'],
-  actors: ['hero-wood','hero-iron','heroine-wood','heroine-iron','blade-wood','blade-iron','wood','iron','smith','grade-travelers'],
+  actors: ['hero-wood','hero-iron','heroine-wood','heroine-iron','blade-wood','blade-iron','wood','iron','smith','grade-travelers','companions'],
   props: ['flowers','lamp','boulder'],
   dungeon: ['cavern'],
   gear: ['traveler','weapons','shields','smithy-shields','sword-finishes','shield-finishes','coffer','doll-liberator-sword-walk','doll-liberator-shield-walk'],
@@ -322,6 +323,7 @@ export function makeField(canvas, images) {
   let shadowLayer, shadowKey='';
   const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const visitors = new Map();
+  let trail=null;
   const stampLayer=document.getElementById('town-stamp-layer'),stamps=new Map();
   let screenWidth=0,screenHeight=0;
   function removeStamp(sender) {
@@ -459,6 +461,17 @@ export function makeField(canvas, images) {
       actorRow[game.player.facing],game.grade);
     const hero = {kind:'hero',x,y};
     const ordered=game.zone==='town' ? [...town,...statues,hero] : [hero];
+    const canStand=(tx,ty)=>isWalkable(game,tx,ty);
+    const addCompanion=(active,pose)=>{
+      const frame=companionFrame(active,pose);
+      if(frame)ordered.push({kind:'companion',species:active.kind,frame,walking:pose.moving,
+        x:(pose.x+.5)*TILE,y:(pose.y+.86)*TILE});
+    };
+    if(game.activeCompanion) {
+      trail=localCompanionTrail(trail,game.player,game.zone+'/'+game.floor+'/'+game.seed,canStand);
+      const progress=1-Math.min(1,Math.abs(trail.x-view.x)+Math.abs(trail.y-view.y));
+      addCompanion(game.activeCompanion,companionStep(trail.from,trail.to,progress,game.player.facing,view.walking));
+    } else trail=null;
     hitAreas=[];
     chestHit=null;
     if(game.zone==='town') {
@@ -474,6 +487,10 @@ export function makeField(canvas, images) {
       for(const visitor of visitors.values()) {
         const p=samplePeerWalk(visitor,time);
         const peer=visitor.peer;
+        if(peer.companion) {
+          const [kind,variant]=peer.companion.split(':');
+          addCompanion({kind,variant:Number(variant)},samplePeerCompanion(visitor,time,canStand));
+        }
         const tileX=Math.round(p.x),tileY=Math.round(p.y);
         const key=tileX+','+tileY;
         const group=perTile.get(key) || [];
@@ -493,7 +510,6 @@ export function makeField(canvas, images) {
           ordered.push(item);
         });
       }
-      ordered.sort((a,b)=>a.y-b.y);
     } else {
       drawAccessoryTracks(c,game,x,y,time,reduceMotion);
       drawTownActorShadow(c,'night',x,y,heroLook.body,heroLook.bodyRow,view.frame);
@@ -502,9 +518,16 @@ export function makeField(canvas, images) {
         const cx=(chest.x+.5)*TILE, cy=(chest.y+.86)*TILE;
         shadow(c,cx,cy-2,23,4,'#15212c85');
         ordered.unshift({kind:'chest',chest,x:cx,y:cy});
-        ordered.sort((a,b)=>a.y-b.y);
       }
     }
+    // At a U-turn, and where players gather, keep faces and equipment readable.
+    const players=ordered.filter(item=>item.kind==='hero' || item.kind==='visitor');
+    for(const item of ordered) {
+      if(item.kind!=='companion')continue;
+      const nearby=players.filter(player=>Math.abs(player.x-item.x)<20 && Math.abs(player.y-item.y)<16);
+      if(nearby.length)item.depth=Math.min(item.y,...nearby.map(player=>player.y-.1));
+    }
+    ordered.sort((a,b)=>(a.depth??a.y)-(b.depth??b.y));
     if(view.goal && game.path.length) indicator(()=>{
       const gx=view.goal.x*TILE+16, gy=view.goal.y*TILE+21;
       c.fillStyle='#fff1ad';
@@ -515,6 +538,21 @@ export function makeField(canvas, images) {
       if(stamps.size && (item.kind==='hero' || item.kind==='visitor'))
         positionStamp(item.kind==='hero'?'self':item.peer.id,item.x,item.y,occupiedStamps);
       if(item.x<cameraX-95 || item.x>cameraX+canvas.width+95 || item.y<cameraY || item.y>cameraY+canvas.height+140) continue;
+      if(item.kind==='companion') {
+        const px=Math.round(item.x),py=Math.round(item.y);
+        const flying=['bat','wyvern'].includes(item.species);
+        const bounce=reduceMotion?0:Math.abs(Math.sin(time/(item.walking?83:215)))*(item.walking?3:flying?2:0);
+        const lift=Math.round(bounce)+(flying?3:0);
+        const width=item.walking && item.species==='gel' && lift<2?34:32;
+        shadow(c,px,py-1,16,4,game.zone==='town'?'#33433248':'#10151d80');
+        const paint=ctx=>ctx.drawImage(images.companions,item.frame.sx,item.frame.sy,32,32,
+          px-width/2,py-32-lift,width,32);
+        if(game.zone==='dungeon') {
+          paintCaveSprite(c,ground,px,py,36,40,paint);
+          drawCaveForeground(c,ground,px,py,32);
+        } else paint(c);
+        continue;
+      }
       if(item.kind==='chest') {
         const left=Math.round(item.x-16),top=Math.round(item.y-30);
         paintCaveSprite(c,ground,item.x,item.y+2,32,32,lit=>{

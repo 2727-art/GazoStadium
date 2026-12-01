@@ -34,6 +34,7 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
   let channel=0, seat=null, seatJob=null, stopChannel=null, notifySeekers=null;
   let lastRenewal=0,renewing=false,walkSender=null,walkSequence=0;
   let legacyNotice=null,legacyRetry;
+  let desiredCompanion=self.companion,publishedCompanion='',companionJob=0;
   const emitPeers=()=>{if(!closed)onPeers([...visitors.values()]);};
   const requireOwner=()=>{
     if(closed || assertHariaiUser().uid!==uid) throw new Error("街への接続が変わりました。");
@@ -95,6 +96,10 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
     } finally {renewing=false;}
   }
   function update(patch) {
+    if(patch.companion!==undefined && patch.companion!==desiredCompanion) {
+      desiredCompanion=patch.companion;
+      void syncCompanion();
+    }
     let changed=false;
     for(const key of ["x","y","facing","shield","weapon","shieldLevel","weaponLevel","fishing","name","avatar"]) {
       if(patch[key]===undefined) continue;
@@ -110,6 +115,21 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
       }
     }
     if(ready && !closed && changed)walkSender?.update(local);
+  }
+  async function syncCompanion() {
+    if(closed || !ready || desiredCompanion===undefined || companionJob===generation || publishedCompanion===desiredCompanion)return;
+    const expected=generation,requested=desiredCompanion;
+    companionJob=expected;
+    try {
+      // The server reads the actual guild selection. The walk sender never carries it.
+      await call({action:'companion',sid});
+      if(generation===expected)publishedCompanion=requested;
+    } catch {
+      if(generation===expected && !closed)rejoin();
+    } finally {
+      if(companionJob===expected)companionJob=0;
+      if(generation===expected && ready && !closed && requested!==desiredCompanion)void syncCompanion();
+    }
   }
   function forgetPeer(id) {
     watchers.get(id)?.();watchers.delete(id);
@@ -148,7 +168,7 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
       }
       visitors.set(id,{id,name:row.name,x:row.x,y:row.y,facing:row.facing,walk:row.walk,shield:row.shield,weapon:row.weapon || 'wood',
         shieldLevel:gearLevel(row.shield,row.shieldLevel),weaponLevel:gearLevel(row.weapon,row.weaponLevel),
-        fishing:row.fishing===true,avatar:avatarKind(row.avatar)});emitPeers();
+        companion:row.companion || '',fishing:row.fishing===true,avatar:avatarKind(row.avatar)});emitPeers();
       if(!stopStamp)stopStamp=onValue(town("sessions/"+id+"/stamp"),s=>{
         if(!closed && watchers.get(id)===stop)receiveStamp(id,s.val());
       },()=>{if(!closed && watchers.get(id)===stop)onStamp(id,null,0);});
@@ -267,6 +287,8 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
       // Join already stored the dormant presence. Keep any movement during
       // admission local and publish only cosmetics until a neighbor appears.
       walkSender.update(local);
+      publishedCompanion=result.companion || '';
+      void syncCompanion();
       onChannel(result);
       stopChannel?.();
       stopChannel=onValue(town('channelSignals/'+channel),scheduleRoster);

@@ -1,10 +1,10 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
 import {isHpInPeril} from './health-state.mjs';
-import {adventureProgress,maxHp,canUseQuestItem,herbRecovery,canRecall} from './game-core.mjs?v=fishing-accessories-v1';
+import {adventureProgress,maxHp,canUseQuestItem,herbRecovery,canRecall} from './game-core.mjs?v=companions-v1';
 import {renderBagAccessories} from './accessory-ui.mjs?v=fishing-accessories-v1';
 import {createForge,displayGear,renderBagGear} from './forge.mjs?v=town-trade-v1';
 import {createFishing} from './fishing.mjs?v=fishing-accessories-v1';
-import {createGuild} from './guild.mjs?v=fishing-accessories-v1';
+import {createGuild} from './guild.mjs?v=companions-v1';
 import {createTownShrines} from './town-shrines.mjs?v=ranch-shrines-v1';
 import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
 
@@ -182,6 +182,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
   function finish(command,snapshot) {
     if(!command)return;
     switch(command.action) {
+      case 'selectCompanion':note=command.kind?'同行するなかまと姿を変更しました。':'なかまを休ませました。';break;
       case 'worship':note=snapshot.shrinePrayer?'参拝しました。加護は日本時間の翌0時まで続きます。':'参拝記録を確認しました。';break;
       case 'claimRankMarks':note=snapshot.event?.type==='rankMarks'?'貼り合いの証を'+snapshot.event.amount+'枚受け取りました。':'証の受取状況を確認しました。';break;
       case 'upgradeBlessing':note=snapshot.event?.type==='blessingUpgrade'?'加護が第'+snapshot.event.rank+'段階になりました。':'永久加護の強化状況を確認しました。';break;

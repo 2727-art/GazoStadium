@@ -1,0 +1,125 @@
+// Each motif is drawn in the same 120-pixel-tall coordinate system as the weapons.
+const tau=2*Math.PI;
+const palettes={
+  gel:['#326579','#68ccce','#dcffeb'],bat:['#4c416e','#ad88c1','#f8d2fa'],
+  rat:['#6f5149','#d7a17e','#fff3be'],toadstool:['#644965','#ce839e','#eff4b9'],
+  spider:['#44455d','#a7b5cc','#f6fffc'],beetle:['#584331','#bb9254','#ffe9a3'],
+  wolf:['#3c5062','#94b4c9','#fff1d1'],skeleton:['#565165','#c7c2ad','#fff8cd'],
+  golem:['#5a4940','#b48561','#e4c793'],mage:['#493867','#b47fe2','#f5d8ff'],
+  wyvern:['#34575d','#74c7be','#d9fff0'],dragon:['#95372c','#f48c41','#fff0a0'],
+};
+function line(ctx,points,color,width=1,close=false){
+  ctx.beginPath();ctx.moveTo(...points[0]);
+  for(const point of points.slice(1))ctx.lineTo(...point);
+  if(close)ctx.closePath();
+  ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+}
+function shape(ctx,points,color){
+  ctx.beginPath();ctx.moveTo(...points[0]);
+  for(const point of points.slice(1))ctx.lineTo(...point);
+  ctx.closePath();ctx.fillStyle=color;ctx.fill();
+}
+function oval(ctx,x,y,rx,ry,color,solid=true){
+  ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,tau);
+  if(solid){ctx.fillStyle=color;ctx.fill();}
+  else {ctx.lineWidth=1;ctx.strokeStyle=color;ctx.stroke();}
+}
+function ringPoints(count,r,angle=0){
+  return Array.from({length:count},(_,i)=>[r*Math.cos(angle+i*tau/count),r*Math.sin(angle+i*tau/count)]);
+}
+const motifs={
+  gel(c,[shade,mid,lit],p){
+    const bounce=Math.sin(p*Math.PI),y=-10*bounce;
+    oval(c,-2,y,8+4*p,5+4*bounce,shade);oval(c,-3,y-2,7,4,mid);oval(c,-5,y-3,2,1,lit);
+    for(let i=0;i<4;i++)oval(c,(i-1.5)*(7+7*p),y-5-(i%2)*5,2,3,mid);
+    oval(c,1,7,9+8*p,2,lit,false);
+  },
+  bat(c,[shade,mid,lit],p){
+    const lift=6*Math.cos(p*Math.PI*2);
+    shape(c,[[-21,lift-6],[-8,-5],[0,0],[7,-7],[17,lift-10],[13,1],[8,-1],[4,6],[-2,3],[-8,5],[-11,0]],mid);
+    shape(c,[[-4,-6],[-1,-4],[2,-7],[3,1],[-2,3]],shade);
+    for(let i=0;i<2;i++)line(c,[[8+i*5,-7],[13+i*5,-2],[14+i*5,3],[10+i*5,8]],lit,1);
+  },
+  rat(c,[shade,mid,lit],p){
+    for(const y of [-5,2]){line(c,[[-24,y+3],[-12,y],[0,y]],mid);shape(c,[[0,y-3],[14,y-4],[5,y+5]],shade);shape(c,[[3,y-2],[12,y-3],[5,y+3]],lit);}
+    for(let i=0;i<4;i++)oval(c,-13-i*3,7+(i%2)*2-i*p,2,1,mid);
+  },
+  toadstool(c,[shade,mid,lit],p){
+    for(let i=0;i<8;i++){
+      const angle=i*2.4,x=Math.cos(angle)*(3+17*p),y=Math.sin(angle)*(3+15*p)-p*3,r=2+i%3;
+      oval(c,x,y,r+1,r+1,shade);oval(c,x,y-1,r,r,mid);oval(c,x-1,y-2,1,1,lit);
+    }
+  },
+  spider(c,[shade,mid,lit],p){
+    const r=8+15*p,outer=ringPoints(7,r,.2);
+    for(const point of outer)line(c,[[0,0],point],mid);
+    for(const scale of [.42,.76,1]){
+      const web=[];
+      outer.forEach(([x,y],i)=>{const [nx,ny]=outer[(i+1)%outer.length];web.push([x*scale,y*scale],[(x+nx)*.42*scale,(y+ny)*.42*scale]);});
+      line(c,web,scale===1?lit:mid,1,true);
+    }
+    oval(c,0,0,3,2,shade);
+  },
+  beetle(c,[shade,mid,lit],p){
+    line(c,[[-27,-3],[-12,-3]],mid,2);line(c,[[-23,4],[-10,4]],mid);
+    shape(c,[[-10,-6],[2,-6],[8,-11],[7,-4],[20,-8],[12,-1],[0,3],[-9,6]],shade);
+    shape(c,[[-5,-4],[2,-4],[9,-9],[6,-2],[17,-6],[10,-1],[-5,3]],mid);
+    line(c,[[2,-4],[8,-6],[10,-9]],lit);line(c,[[16,-2],[19+3*p,1]],lit);
+  },
+  wolf(c,[shade,mid,lit],p){
+    for(let i=0;i<3;i++){
+      const x=-14+i*8;
+      shape(c,[[x,13],[x+3,-1],[x+10,-12-3*p],[x+6,0]],shade);
+      shape(c,[[x+1,11],[x+4,-1],[x+10,-12-3*p],[x+5,1]],i===1?lit:mid);
+    }
+  },
+  skeleton(c,[shade,mid,lit],p){
+    for(let i=0;i<2;i++){
+      c.save();c.rotate((i?-.9:.9)+(p-.5)*.65);
+      line(c,[[-14,0],[13,0]],shade,5);line(c,[[-13,-1],[12,-1]],mid,3);
+      for(const x of [-13,13])for(const y of [-2,2])oval(c,x,y,2.6,2.4,lit);c.restore();
+    }
+  },
+  golem(c,[shade,mid,lit],p){
+    line(c,[[-24,7],[-12,6],[-8,11],[0,6],[4,14],[10,7],[21,9]],shade,3);
+    for(let i=0;i<5;i++){
+      const x=(i-2)*(5+4*p),y=1-(i%2?10:6)*Math.sin(p*Math.PI);
+      shape(c,[[x-4,y],[x-2,y-5],[x+3,y-6],[x+6,y-2],[x+3,y+3]],mid);
+      line(c,[[x-3,y-2],[x-1,y-5],[x+2,y-5]],lit);
+    }
+  },
+  mage(c,[shade,mid,lit],p){
+    const angle=p*Math.PI;
+    line(c,ringPoints(6,15,angle),mid,1,true);line(c,ringPoints(3,13,-angle),mid,1,true);
+    line(c,[[-15,11],[-5,2],[-8,0],[6,-5],[1,-1],[16,-12]],shade,4);
+    line(c,[[-15,11],[-5,2],[-8,0],[6,-5],[1,-1],[16,-12]],lit,2);
+  },
+  wyvern(c,[shade,mid,lit],p){
+    for(let i=0;i<3;i++){
+      const y=i*5-7;
+      shape(c,[[-26+i*3,y-6],[-10,y+3],[2,y+4],[18+i*2,y-8-3*p],[6,y+6],[-4,y+8]],i===2?shade:mid);
+      line(c,[[-12,y+2],[1,y+4],[14,y-4]],lit);
+    }
+  },
+  dragon(c,[shade,mid,lit],p){
+    const tongue=Math.sin(p*tau)*3;
+    shape(c,[[-25,1],[-14,-3],[-19,-7],[-6,-5],[1,-12],[4,-7],[16,-15+ tongue],[13,-7],[26,-4],[18,0],[24,5],[10,7],[15,13],[-1,8],[-13,6]],shade);
+    shape(c,[[-23,1],[-9,-1],[-13,-5],[0,-2],[12,-9],[9,-3],[21,-4],[14,1],[18,5],[3,4],[7,9],[-10,4]],mid);
+    shape(c,[[-20,1],[-3,0],[4,-3],[3,0],[13,1],[3,3],[-6,3]],lit);
+  },
+};
+export function drawMonsterImpact(ctx,canvas,strike,age,{ally=false,targetY=.57,still=false}={}){
+  const paint=motifs[strike?.kind];
+  if(!paint || age<=0 || age>=1)return;
+  const foe=[canvas.width*.5,canvas.height*targetY],hero=[canvas.width*.35,canvas.height*.84];
+  const [start,end]=ally?[hero,foe]:[foe,hero];
+  const travel=still?1:Math.min(1,age/.62);
+  const x=Math.round(start[0]+(end[0]-start[0])*travel),y=Math.round(start[1]+(end[1]-start[1])*travel);
+  ctx.save();ctx.translate(x,y);
+  const scale=still ? .72 : strike.intent==='heavy' ? 1.15 : 1;
+  ctx.scale(ally?scale:-scale,scale);
+  ctx.globalAlpha=still ? .85 : Math.min(1,age/.10,(1-age)/.24);
+  const hue=[0,76,173,277][strike.variant] ?? 0;
+  if(hue)ctx.filter='hue-rotate('+hue+'deg)';
+  paint(ctx,palettes[strike.kind],still ? .55 : age);ctx.restore();
+}

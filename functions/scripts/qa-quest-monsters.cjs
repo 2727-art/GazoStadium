@@ -118,6 +118,10 @@ async function batchedWalk(browser) {
   console.log("PASS a pending single step settled before a bag action consumed the scroll and returned to town");
 }
 async function leaveResult(page) {
+  await page.locator("#battle-continue:not([hidden]), #companion-recruit:not([hidden])").first().waitFor();
+  if(await page.locator("#companion-recruit").isVisible()) {
+    await Promise.all([reply(page,data=>data.action==="recruitCompanion" && !data.accept),page.locator("#companion-decline").tap()]);
+  }
   await Promise.all([
     page.locator("#battle-dialog").evaluate(dialog=>new Promise(resolve=>dialog.addEventListener("close",()=>resolve(true),{once:true}))),
     page.locator("#battle-continue").tap(),

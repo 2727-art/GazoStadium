@@ -273,7 +273,7 @@ dialog .population { top:0; margin:5px 0 9px; font-size:11px; padding:3px 7px; }
 .meal-row small { display:block; margin-top:3px; font-size:12px; color:#c3d3c8; }
 .meal-row .item-button { margin-left:auto; }
 #guild-dialog { width:min(455px,94vw); }
-#guild-dialog .forge-categories { grid-template-columns:repeat(3,minmax(0,1fr)); }
+#guild-dialog .forge-categories { grid-template-columns:repeat(4,minmax(0,1fr)); }
 #guild-dialog .forge-categories button { min-height:40px; padding:5px 2px; }
 .stadium-modes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:16px 0; }
 .stadium-modes a { display:grid; place-items:center; min-height:44px; text-align:center; text-decoration:none; }
@@ -300,6 +300,30 @@ dialog .population { top:0; margin:5px 0 9px; font-size:11px; padding:3px 7px; }
 #guild-dialog .bag-gear-title { margin:15px 0 5px; }
 #guild-dialog .gear-options { font-size:13px; color:var(--muted); }
 #guild-dialog .collection-gear:disabled .shield-status { color:var(--muted); }
+#companion-species { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; margin:9px 0; }
+#companion-species button, #companion-colors button { color:var(--cream); background:#263a40; border:1px solid #526368; border-radius:3px; }
+#companion-species button { display:grid; justify-items:center; align-content:start; padding:4px 1px; min-width:0; }
+#companion-species button[aria-pressed="true"], #companion-colors button[aria-pressed="true"] { color:var(--gold); background:#384146; border-color:#d6b980; }
+#companion-species button[data-owned="false"] { background:#202c34; color:var(--muted); }
+#companion-species span { font-size:12px; line-height:1.3; }
+#companion-species small { color:var(--muted); font-size:10px; margin-top:2px; }
+.companion-portrait { object-fit:contain; image-rendering:pixelated; filter:var(--tint,brightness(1)); }
+#companion-species button[data-owned="false"] img { filter:brightness(0) invert(.48); }
+#companion-detail, #companion-recruit { padding:10px; background:#203239; border:1px solid #576c68; border-radius:4px; }
+.companion-detail-head { display:flex; align-items:center; gap:8px; }
+.companion-detail-head h4, #companion-recruit h3 { margin:0; color:var(--gold); font-size:16px; }
+#companion-training, #companion-recruit-hint { font-size:13px; line-height:1.5; margin:4px 0 6px; }
+#companion-colors { display:flex; gap:4px; flex-wrap:wrap; margin:5px 0 9px; }
+#companion-colors button { min-height:36px; padding:4px 7px; font-size:12px; }
+#companion-colors button:disabled { color:var(--muted); background:#27343b; }
+#companion-rest { margin-top:8px; }
+#companion-recruit { margin:8px 0; }
+#companion-recruit .trade-status:empty { display:none; }
+#companion-accept { color:var(--gold); border-color:#bc9a5f; }
+@media(max-width:420px) {
+  #guild-dialog .forge-categories { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #companion-species { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
 #guild-quests { display:grid; gap:10px; margin-top:10px; }
 .guild-quest,#guild-bait-aid { padding:11px; background:#27373d; border:1px solid #576867; border-radius:3px; }
 .guild-quest[data-complete=true] { border-color:#709282; }
@@ -396,9 +420,9 @@ dialog .population { top:0; margin:5px 0 9px; font-size:11px; padding:3px 7px; }
 .battle-subject:has([data-species="bat"],[data-species="wyvern"])::before { opacity:.5; }
 #battle-monster { position:absolute; left:50%; bottom:var(--sprite-bottom,5%); height:82%; width:auto; transform:translateX(-50%); filter:var(--tint,brightness(1)) brightness(.92) saturate(.95); }
 #battle-effect { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
-#battle-monster[data-variant="1"] { --tint:sepia(.80) saturate(2.7) hue-rotate(158deg); }
-#battle-monster[data-variant="2"] { --tint:sepia(.85) saturate(3) hue-rotate(322deg); }
-#battle-monster[data-variant="3"] { --tint:sepia(.9) saturate(2.9) hue-rotate(242deg) brightness(1.2); }
+:is(#battle-monster,.companion-portrait)[data-variant="1"] { --tint:sepia(.80) saturate(2.7) hue-rotate(158deg); }
+:is(#battle-monster,.companion-portrait)[data-variant="2"] { --tint:sepia(.85) saturate(3) hue-rotate(322deg); }
+:is(#battle-monster,.companion-portrait)[data-variant="3"] { --tint:sepia(.9) saturate(2.9) hue-rotate(242deg) brightness(1.2); }
 .battle-scene[data-finished="victory"] #battle-monster { opacity:.48; }
 .battle-health { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:10px; }
 .battle-health>div { display:grid; grid-template-columns:1fr auto; gap:2px; font-size:12px; color:var(--cream); }

@@ -1,16 +1,16 @@
-import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest,activeStatueTargets} from './game-core.mjs?v=fishing-accessories-v1';
-import {createBattle,lootText} from './battle.mjs?v=fishing-accessories-v1';
-import {createDungeonSfx} from './dungeon-sfx.mjs?v=doll-relic-v1';
-import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=fishing-accessories-v1';
-import {drawStair} from './dungeon-scenery.mjs?v=fishing-accessories-v1';
+import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest,activeStatueTargets} from './game-core.mjs?v=companions-v1';
+import {createBattle,lootText} from './battle.mjs?v=companions-v1';
+import {createDungeonSfx} from './dungeon-sfx.mjs?v=companions-v1';
+import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=companions-v1';
+import {drawStair} from './dungeon-scenery.mjs?v=companions-v1';
 import {townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
 import {paintGlyph} from './glyphs.mjs?v=quest-music-v1';
 import {createBgmLibrary} from './bgm-cache.mjs';
 import {createDungeonMusic} from './dungeon-music.mjs?v=town-fish-v1';
 import {QUEST_MUSIC_TRACKS} from './quest-music-tracks.mjs?v=town-fish-v1';
-import {createTownLobby} from './town-lobby.mjs?v=fishing-accessories-v1';
-import {createQuestShop} from './quest-shop.mjs?v=fishing-accessories-v1';
-import {createDungeonWalk} from './dungeon-walk.mjs?v=fishing-accessories-v1';
+import {createTownLobby} from './town-lobby.mjs?v=companions-v1';
+import {createQuestShop} from './quest-shop.mjs?v=companions-v1';
+import {createDungeonWalk} from './dungeon-walk.mjs?v=companions-v1';
 import {displayGear,visualGear} from './forge.mjs?v=town-trade-v1';
 import {installTownNotices} from './noticeboard.mjs?v=town-presence-v2';
 
@@ -561,13 +561,14 @@ function adoptJourney(view,prior,command) {
   }
   game.relicClaims=view.relicClaims;
   game.equippedAccessories=view.equippedAccessories ?? [];
+  game.activeCompanion=view.activeCompanion ?? null;
   game.blessings=view.blessings ?? {};
   game.xpRemainder=view.adventure?.xpRemainder ?? 0;
   setGearLoadout(game,loadout);
   if(Number.isSafeInteger(view.adventure?.hp))game.hp=view.adventure.hp;
   if(zone==='dungeon' && !run)dungeonSfx.stop();
   if(zone==='town' && run)void dungeonSfx.prepare();
-  battle.receive(view,event);
+  battle.receive(view,event,command);
   syncMusicScene();
   armoryOwner=view.ownerUid;legacyShield=false;
   const time=performance.now();

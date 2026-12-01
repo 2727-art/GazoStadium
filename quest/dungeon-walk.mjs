@@ -1,4 +1,4 @@
-import {step} from './game-core.mjs?v=fishing-accessories-v1';
+import {step} from './game-core.mjs?v=companions-v1';
 
 const maxSteps=5;
 const idleMs=450;
