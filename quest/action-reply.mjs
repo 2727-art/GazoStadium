@@ -37,7 +37,7 @@ export function mergeActionView(view,reply) {
     next.run={...view.run,...runChanges,snapshot:nextSnapshot};
   }
   // These details are only authoritative in a response from the corresponding facility.
-  for(const field of ['guildDaily','guildStorage','guildBlessings','companionBook','relics'])delete next[field];
+  for(const field of ['guildDaily','guildStorage','guildBlessings','companionBook','relics','facilityRevision'])delete next[field];
   return next;
 }
 

@@ -25,7 +25,7 @@ const types = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": 
       const file = path.resolve(root, relative);
       if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return route.fulfill({ status: 404, body: "Not found" });
       let body = fs.readFileSync(file);
-      if (["/firebase-services.js", "/firebase-app-check.js"].includes(url.pathname)) {
+      if (["/firebase-services.js", "/firebase-session-services.mjs", "/firebase-app-check.js"].includes(url.pathname)) {
         // Preview is normally localhost-only. Enable it only in these intercepted
         // responses so hostname-specific banners can be tested without a backend.
         body = Buffer.from(body.toString().replace('const isLocalhost = ["127.0.0.1", "localhost"].includes(location.hostname);', 'const isLocalhost = true;'));

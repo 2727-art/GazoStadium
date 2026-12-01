@@ -6,7 +6,7 @@ const {COMPANION_ACTIONS,activeCompanion}=require("./quest-companions");
 const {RARE_MONSTERS}=require("./quest-engine/rare-monsters.mjs");
 const {replayableBattleRoll}=require("./quest-leviathan");
 const {GODDESS_ACTIONS,activeGoddess,createGoddessService}=require("./quest-goddess");
-const {FieldPath} = require("firebase-admin/firestore");
+const {FieldPath,FieldValue} = require("firebase-admin/firestore");
 const {createQuestRules, fingerprint} = require("./quest-expedition");
 const {FISHING_ACTIONS,initialFishing,initializeFishingJournal,recordJournalFish,catchMilestone,
   fishingView,fishingActivityView,fishWithRecipe,expireCast,refundCast} = require("./quest-fishing");
@@ -38,6 +38,29 @@ function expeditionDelta(previous,run) {
   const removed=Object.keys(previous.snapshot).filter(key=>!Object.hasOwn(run.snapshot,key));
   if(removed.length)delta.removedSnapshot=removed;
   return delta;
+}
+
+function saveInventory(tx,ref,snapshot,fields) {
+  if (!fields.fishing || !snapshot.exists) {
+    tx.set(ref,fields,{mergeFields:Object.keys(fields)});
+    return;
+  }
+  // The engine mutates its loaded copy. Compare against the same transaction's
+  // immutable snapshot; get(field) decodes a value locally without a DB read.
+  const updates={};
+  for (const [field,value] of Object.entries(fields)) {
+    const saved=snapshot.get(field);
+    if (field==="fishing" && saved) {
+      for (const key of new Set([...Object.keys(saved),...Object.keys(value)])) {
+        if (!isDeepStrictEqual(saved[key],value[key])) {
+          updates["fishing."+key]=Object.hasOwn(value,key)?value[key]:FieldValue.delete();
+        }
+      }
+    } else if (!isDeepStrictEqual(saved,value)) {
+      updates[field]=value;
+    }
+  }
+  if (Object.keys(updates).length)tx.update(ref,updates);
 }
 
 function activityReply(view,order,raw,gearChanged,previousRun) {
@@ -314,7 +337,9 @@ function createQuestShopService({
       const battleMeal=turn && order.command.type==="battle" && order.command.action==="meal";
       const fishingChanged=!raw.fishing || initializedJournal || restoringJournal || finishExpired ||
         (!prior && (FISHING_ACTIONS.has(order.action) || battleMeal || order.action==="guildBait" || order.action==="claimProofSupplies"));
-      if (migrating || raw.adventure?.startedAt==null || raw.adventure?.hp!==adventure.hp || grantLateLegacy || fishingChanged || recordImproved || (!readOnly && !prior)) {
+      const persistState=migrating || raw.adventure?.startedAt==null || raw.adventure?.hp!==adventure.hp ||
+        grantLateLegacy || fishingChanged || recordImproved || (!readOnly && !prior);
+      if (persistState) {
         const fields={equipmentVersion:1,gear,equipped,inventory,adventure,run,recovery,lastOutcome,sequence,lastTurn,
           owned,levels,updatedAt:Date.now()};
         if (lastOutcome?.kind==="lost" && !raw.originalKitLost)fields.originalKitLost=true;
@@ -333,8 +358,7 @@ function createQuestShopService({
           fields.questRecords=stageQuestRecords(tx,firestore,uid,{records,name:raw.questDisplayName,floor,
             fish:fish?{fishName:fish.name,lengthMm:fish.lengthMm}:null,at:Date.now()});
         }
-        // Replace these map fields as whole values, including cleared runs and equipment.
-        tx.set(questDoc,fields,{mergeFields:Object.keys(fields)});
+        saveInventory(tx,questDoc,questSnapshot,fields);
       }
       const includeFishingGuide=activityRequest || (!turn && !(bossAction && state.leviathan?.encounter?.phase==="battle"));
       const gearChanged=gear.length!==previousGearCount;
@@ -375,7 +399,18 @@ function createQuestShopService({
         if(visibleKinds.some(kind=>Object.hasOwn(RARE_MONSTERS,kind)))
           throw new HttpsError("failed-precondition","希少な魔物に対応した画面が必要です。ページを再読み込みして冒険を続けてください。");
       }
-      return {view:compact?activityReply(view,order,raw,gearChanged,previousRun):view,inDungeon:Boolean(run),balanceChanged,repairGoddess:Boolean(raw.goddess?.active && !raid) ||
+      // A paid facility verifies the wallet even when a recently viewed inventory is unchanged.
+      // The document timestamp also covers repairs and other writes that keep the same sequence.
+      const revisionTime=questSnapshot.updateTime;
+      if(stateRequest && data.facilityView===1 && !persistState && revisionTime) {
+        view.facilityRevision=revisionTime.seconds+":"+revisionTime.nanoseconds;
+      }
+      const sameFacilityState=stateRequest && data.stateIfCurrent===true && data.expectedUid===uid && Boolean(wallet) &&
+        Number.isSafeInteger(data.baseSequence) && data.baseSequence===sequence && !persistState &&
+        !run && !view.goddessActive && !view.leviathan?.encounter && !view.fishing.cast && view.fishing.journalReady &&
+        Number.isSafeInteger(data.stateAsOf) && data.stateAsOf>0 && data.stateAsOf<=receivedAt &&
+        Boolean(view.facilityRevision) && view.facilityRevision===data.facilityRevision;
+      return {view:compact?activityReply(view,order,raw,gearChanged,previousRun):view,inDungeon:Boolean(run),balanceChanged,sameFacilityState,repairGoddess:Boolean(raw.goddess?.active && !raid) ||
         (realtime && raw.goddess?.zoneSequence>(raw.goddessZonePublished || 0))};
     }
 
@@ -397,7 +432,12 @@ function createQuestShopService({
     if (realtime && (order.action==="startRun" || (order.runId && ["runTurn","use"].includes(order.action) && !result.inDungeon))) {
       await bestEffort("quest attendance",[updateQuestZone(realtime,uid,result.inDungeon?"dungeon":"town",result.view.sequence)]);
     }
-    result.view.fishing.serverNow=Date.now();
+    const serverNow=Date.now();
+    if(result.sameFacilityState && !result.repairGoddess && serverNow>=data.stateAsOf &&
+        serverNow-data.stateAsOf<=15000 && jstDay(data.stateAsOf)===jstDay(serverNow)) {
+      return {stateUnchanged:true,ownerUid:uid,sequence:result.view.sequence,balance:result.view.balance,facilityRevision:result.view.facilityRevision,serverNow};
+    }
+    result.view.fishing.serverNow=serverNow;
     return result.view;
   }
   async function interruptForDuel(uids,{id,acceptedAt}) {

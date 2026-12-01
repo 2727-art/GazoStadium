@@ -1,8 +1,8 @@
 import {onDisconnect,onValue,ref,remove,serverTimestamp,set}
   from '../assets/firebase/firebase-database-W4EXZUO6.js';
 import {httpsCallable} from '../assets/firebase/firebase-functions-TFNFZUKR.js';
-import {database,functions} from '../firebase-services.js?v=app-check-v3-remove-royale-v1-retire-team-v1-ai-text-training-v1-roulette-training-v1-lazy-loading-v1-mobile-loading-v1';
-import {ensureHariaiUser,assertHariaiUser} from '../auth-session.js?v=auth-session-v1-lazy-loading-v1-mobile-loading-v1';
+import {database,functions} from '../firebase-session-services.mjs?v=quest-facilities-v1';
+import {ensureHariaiUser,assertHariaiUser} from '../auth-session.js?v=auth-session-v1-lazy-loading-v1-mobile-loading-v1-quest-facilities-v1';
 import {questHeartbeat} from './town-heartbeat.mjs?v=town-heartbeat-v1';
 
 const action=httpsCallable(functions,'questLobbyAction');

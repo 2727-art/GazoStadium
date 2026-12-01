@@ -12,10 +12,10 @@ const mapHeight = ROWS * TILE;
 const actorRow = {down:0, left:1, right:2, up:3};
 const assetGroups = {
   town: ['smithy','cottage','guild','item-shop','gate','tree','pine','cart','fountain','noticeboard','ranch-gate','town-shadows','doll-liberator-sword-ground','doll-liberator-shield-ground','statue-challenge','statue-harvest','statue-dual','campfire','campfire-flames'],
-  actors: ['hero-wood','hero-iron','heroine-wood','heroine-iron','blade-wood','blade-iron','wood','iron','smith','grade-travelers','companions','leviathan','rare-companions'],
+  actors: ['hero-wood','blade-wood','smith'],
   props: ['flowers','lamp','boulder'],
   dungeon: ['cavern'],
-  gear: ['traveler','weapons','shields','smithy-shields','sword-finishes','shield-finishes','coffer','doll-liberator-sword-walk','doll-liberator-shield-walk'],
+  gear: ['traveler','coffer'],
 };
 const seasonalSprites = {
   spring: ['tree-spring'],
@@ -55,74 +55,116 @@ export async function loadImages(season='summer') {
   return images;
 }
 
-function adventurerAppearance(images,avatar,shield,row,grade) {
+// All canvases using the same atlas share a request. A failed optional layer
+// may be tried again on a later draw without restarting the field.
+const spriteLoads=new WeakMap();
+function spriteForDraw(images,directory,name,waiting) {
+  if(images[name])return images[name];
+  let loads=spriteLoads.get(images);
+  if(!loads){loads=new Map();spriteLoads.set(images,loads);}
+  let entry=loads.get(name);
+  if(!entry || (!entry.promise && performance.now()>=entry.retryAt)) {
+    entry={};
+    loads.set(name,entry);
+    entry.promise=loadSprite(images,directory,name).then(()=>loads.delete(name)).catch(()=>{
+      entry.promise=null;
+      entry.retryAt=performance.now()+30000;
+    });
+  }
+  if(entry.promise)waiting?.add(entry.promise);
+  return null;
+}
+
+// Portraits and paused previews are drawn on demand, unlike the map. Paint
+// the newest selection again when its layers arrive, even without movement.
+const latestCanvasPaint=new WeakMap();
+function paintWithLayers(canvas,paint) {
+  const waiting=new Set();
+  latestCanvasPaint.set(canvas,paint);
+  paint(waiting);
+  if(waiting.size)void Promise.all(waiting).then(()=>{
+    if(latestCanvasPaint.get(canvas)===paint)paint();
+  });
+}
+
+function adventurerAppearance(images,avatar,shield,row,grade,waiting) {
   const actor=normalizeAvatar(avatar);
   const gearRow=actor==='heroine'?row+4:row;
   const oldShield=shield==='wood'||shield==='wood-shield'?'wood':shield==='iron'||shield==='iron-shield'?'iron':null;
   // Each grade contains four facings per traveler, with the original hand anchors.
   const promoted=Number.isInteger(grade) && grade>=1 && grade<=5;
   const bakedShield=!promoted && oldShield;
-  const body=promoted?images['grade-travelers']:bakedShield?images[actor+'-'+oldShield]:images.traveler;
-  const bodyRow=promoted?(grade-1)*8+gearRow:bakedShield?row:gearRow;
+  const outfit=promoted?'grade-travelers':bakedShield?actor+'-'+oldShield:null;
+  const loaded=outfit && spriteForDraw(images,'actors',outfit,waiting);
+  const body=loaded || images.traveler;
+  let bodyRow=gearRow;
+  if(loaded)bodyRow=promoted?(grade-1)*8+gearRow:row;
   return {body,bodyRow,row,gearRow,shield,oldShield,promoted,bakedShield};
 }
 
-function drawAdventurer(c,images,appearance,weapon,frame,x,y,width,height,shieldLevel=0,weaponLevel=0) {
+function drawAdventurer(c,images,appearance,weapon,frame,x,y,width,height,shieldLevel=0,weaponLevel=0,waiting) {
   const {body,bodyRow,row,gearRow,shield,oldShield,promoted,bakedShield}=appearance;
   const oldSword=weapon==='wood'||weapon==='wood-sword'?'wood':weapon==='iron'||weapon==='iron-sword'?'iron':null;
   const shieldColumn=relicShields.indexOf(shield);
   const swordColumn=relicBlades.indexOf(weapon);
   c.drawImage(body,frame*36,bodyRow*40,36,40,x,y,width,height);
+  function drawLayer(directory,name,column,sheetRow) {
+    const sprite=spriteForDraw(images,directory,name,waiting);
+    if(sprite)c.drawImage(sprite,column*108+frame*36,sheetRow*40,36,40,x,y,width,height);
+  }
   // Each finish tier has eight pose rows: four facings for each traveler.
-  function drawFinish(sheet,level,starter,relicColumn) {
+  function drawFinish(name,level,starter,relicColumn) {
     if(!Number.isInteger(level) || level<1 || level>3)return;
     const column=starter==='wood'?0:starter==='iron'?1:relicColumn+2;
-    c.drawImage(sheet,column*108+frame*36,((level-1)*8+gearRow)*40,36,40,x,y,width,height);
+    drawLayer('gear',name,column,(level-1)*8+gearRow);
   }
-  if(bakedShield)drawFinish(images['shield-finishes'],shieldLevel,oldShield,-1);
+  if(bakedShield)drawFinish('shield-finishes',shieldLevel,oldShield,-1);
   const drawShield=()=>{
     if(shield==='doll-liberator-shield') {
-      c.drawImage(images['doll-liberator-shield-walk'],frame*36,gearRow*40,36,40,x,y,width,height);
+      drawLayer('gear','doll-liberator-shield-walk',0,gearRow);
       return;
     } else if(promoted && oldShield) {
-      const column=oldShield==='wood'?0:1;
-      c.drawImage(images['smithy-shields'],column*108+frame*36,gearRow*40,36,40,x,y,width,height);
+      drawLayer('gear','smithy-shields',oldShield==='wood'?0:1,gearRow);
     } else if(shieldColumn>=0) {
-      c.drawImage(images.shields,shieldColumn*108+frame*36,gearRow*40,36,40,x,y,width,height);
+      drawLayer('gear','shields',shieldColumn,gearRow);
     } else return;
-    drawFinish(images['shield-finishes'],shieldLevel,oldShield,shieldColumn);
+    drawFinish('shield-finishes',shieldLevel,oldShield,shieldColumn);
   };
   if(row!==1)drawShield();
-  if(oldSword)c.drawImage(images['blade-'+oldSword],frame*36,gearRow*40,36,40,x,y,width,height);
-  else if(weapon==='doll-liberator-sword')c.drawImage(images['doll-liberator-sword-walk'],frame*36,gearRow*40,36,40,x,y,width,height);
-  else if(swordColumn>=0)c.drawImage(images.weapons,swordColumn*108+frame*36,gearRow*40,36,40,x,y,width,height);
-  if(oldSword || swordColumn>=0)drawFinish(images['sword-finishes'],weaponLevel,oldSword,swordColumn);
+  if(oldSword)drawLayer('actors','blade-'+oldSword,0,gearRow);
+  else if(weapon==='doll-liberator-sword')drawLayer('gear','doll-liberator-sword-walk',0,gearRow);
+  else if(swordColumn>=0)drawLayer('gear','weapons',swordColumn,gearRow);
+  if(oldSword || swordColumn>=0)drawFinish('sword-finishes',weaponLevel,oldSword,swordColumn);
   if(row===1)drawShield();
 }
 
 export function paintPortrait(canvas, images, shield, avatar, weapon='wood', {shieldLevel=0,weaponLevel=0,grade=0}={}) {
-  const c = canvas.getContext('2d');
-  c.clearRect(0,0,canvas.width,canvas.height);
-  c.imageSmoothingEnabled = false;
-  c.fillStyle = '#263936';
-  c.fillRect(11,55,37,3);
-  const appearance=adventurerAppearance(images,avatar,shield,0,grade);
-  drawAdventurer(c,images,appearance,weapon,0,5,1,51,57,shieldLevel,weaponLevel);
+  paintWithLayers(canvas,waiting=>{
+    const c = canvas.getContext('2d');
+    c.clearRect(0,0,canvas.width,canvas.height);
+    c.imageSmoothingEnabled = false;
+    c.fillStyle = '#263936';
+    c.fillRect(11,55,37,3);
+    const appearance=adventurerAppearance(images,avatar,shield,0,grade,waiting);
+    drawAdventurer(c,images,appearance,weapon,0,5,1,51,57,shieldLevel,weaponLevel,waiting);
+  });
 }
 
 export function paintAvatarPreview(canvas, images, {
   grade=0, avatar='hero', shield=null, weapon=null, shieldLevel=0, weaponLevel=0, facing='down', frame=0,
 }={}) {
-  const c=canvas.getContext('2d');
-  c.clearRect(0,0,canvas.width,canvas.height);
-  c.imageSmoothingEnabled=false;
-  const fit=Math.min(canvas.width/36,canvas.height/40);
-  const scale=fit>=1?Math.floor(fit):fit;
-  const w=Math.round(36*scale), h=Math.round(40*scale);
-  const x=Math.floor((canvas.width-w)/2), y=Math.floor((canvas.height-h)/2);
-  const pose=Number.isInteger(frame) && frame>=0 && frame<=2?frame:0;
-  const appearance=adventurerAppearance(images,avatar,shield,actorRow[facing]??0,grade);
-  drawAdventurer(c,images,appearance,weapon,pose,x,y,w,h,shieldLevel,weaponLevel);
+  paintWithLayers(canvas,waiting=>{
+    const c=canvas.getContext('2d');
+    c.clearRect(0,0,canvas.width,canvas.height);
+    c.imageSmoothingEnabled=false;
+    const fit=Math.min(canvas.width/36,canvas.height/40);
+    const scale=fit>=1?Math.floor(fit):fit;
+    const w=Math.round(36*scale), h=Math.round(40*scale);
+    const x=Math.floor((canvas.width-w)/2), y=Math.floor((canvas.height-h)/2);
+    const pose=Number.isInteger(frame) && frame>=0 && frame<=2?frame:0;
+    const appearance=adventurerAppearance(images,avatar,shield,actorRow[facing]??0,grade,waiting);
+    drawAdventurer(c,images,appearance,weapon,pose,x,y,w,h,shieldLevel,weaponLevel,waiting);
+  });
 }
 
 function shadow(c, x, y, w, h, color) {
@@ -545,13 +587,15 @@ export function makeField(canvas, images, {landmark}={}) {
         continue;
       }
       if(item.kind==='companion') {
+        const sheet=spriteForDraw(images,'actors',item.frame.sheet ?? 'companions');
+        if(!sheet)continue;
         const px=Math.round(item.x),py=Math.round(item.y);
         const flying=['bat','wyvern','mirror-moth'].includes(item.species);
         const bounce=reduceMotion?0:Math.abs(Math.sin(time/(item.walking?83:215)))*(item.walking?3:flying?2:0);
         const lift=Math.round(bounce)+(flying?3:0);
         const width=item.walking && item.species==='gel' && lift<2?34:32;
         shadow(c,px,py-1,16,4,game.zone==='town'?'#33433248':'#10151d80');
-        const paint=ctx=>ctx.drawImage(images[item.frame.sheet ?? 'companions'],item.frame.sx,item.frame.sy,32,32,
+        const paint=ctx=>ctx.drawImage(sheet,item.frame.sx,item.frame.sy,32,32,
           px-width/2,py-32-lift,width,32);
         if(game.zone==='dungeon') {
           paintCaveSprite(c,ground,px,py,36,40,paint);
