@@ -8,11 +8,11 @@ import {paintGlyph} from './glyphs.mjs?v=quest-music-v1';
 import {createBgmLibrary} from './bgm-cache.mjs';
 import {createDungeonMusic} from './dungeon-music.mjs?v=town-fish-v1';
 import {QUEST_MUSIC_TRACKS} from './quest-music-tracks.mjs?v=town-fish-v1';
-import {createTownLobby} from './town-lobby.mjs?v=leviathan-v1';
+import {createTownLobby} from './town-lobby.mjs?v=town-invite-v1';
 import {createQuestShop} from './quest-shop.mjs?v=leviathan-v1';
 import {createDungeonWalk} from './dungeon-walk.mjs?v=leviathan-v1';
 import {displayGear,visualGear} from './forge.mjs?v=leviathan-v1';
-import {installTownNotices} from './noticeboard.mjs?v=town-presence-v2';
+import {installTownNotices} from './noticeboard.mjs?v=town-invite-v1';
 
 const $ = id => document.getElementById(id);
 const canvas = $('field');
@@ -28,11 +28,8 @@ const helpDialog = $('help-dialog');
 const characterDialog = $('character-dialog');
 const fishingDialog=$('fishing-dialog'),boardDialog=$('board-dialog');
 const notices=installTownNotices();
-const offer=$('town-offer'),offerHome=offer.parentElement;
-for(const dialog of [fishingDialog,innDialog,campfireDialog])dialog.addEventListener('close',()=>{
-  offerHome.insertBefore(offer,$('town-retry'));
-  if(dialog!==campfireDialog)lobby?.publish();
-});
+let openDialogs=[];
+for(const dialog of [fishingDialog,innDialog])dialog.addEventListener('close',()=>lobby?.publish());
 const characterOptions = [...characterDialog.querySelectorAll('[data-avatar]')];
 const gradeAppearance = $('grade-appearance');
 const gradeCanvases = [...gradeAppearance.querySelectorAll('[data-grade-avatar]')];
@@ -295,9 +292,17 @@ function renderPlaces() {
     list.append(button);
   }
 }
+function syncTownOffer() {
+  const active=openDialogs.at(-1);
+  notices.placeTownOffer(game.zone==='town' && !game.leviathanBattle && active!==battleDialog?active:null);
+}
 function openDialog(dialog) {
   stopWalking();
-  if(!dialog.open) dialog.showModal();
+  if(dialog.open)return;
+  openDialogs=openDialogs.filter(other=>other.open);
+  dialog.showModal();
+  openDialogs.push(dialog);
+  syncTownOffer();
 }
 function act(event,previous,time) {
   if(!event) {lobby?.publish();updateAction();return;}
@@ -332,18 +337,18 @@ function act(event,previous,time) {
     motion=null;goal=null;navigating=false;clearInput();
     message(lootText(event.loot),'宝箱');chime([440,554,659,880]);
   } else if(event.type==='inn') {
-    motion=null;openDialog(innDialog);$('inn-invite').append(offer);
+    motion=null;openDialog(innDialog);
     commerce.render();void commerce.refresh();
     message('広場の宿屋に着いた。','宿屋');
   } else if(event.type==='shop') {
     motion=null;openDialog($('shop-dialog'));void commerce.refresh();chime([392,494]);
     message('旅の道具と釣り餌を販売中。魚籠の魚はここで売れます。','道具屋');
   } else if(event.type==='fishing') {
-    motion=null;openDialog(fishingDialog);$('fishing-invite').append(offer);commerce.render();
+    motion=null;openDialog(fishingDialog);commerce.render();
     void commerce.refresh();lobby?.publish();
     message('ここで釣りながら対戦相手を待てます。','街の川辺');
   } else if(event.type==='campfire') {
-    motion=null;openDialog(campfireDialog);$('campfire-invite').append(offer);commerce.render();
+    motion=null;openDialog(campfireDialog);commerce.render();
     void commerce.refresh();
     message('焚き火を囲んで、釣った魚を焼けます。','川辺の焚き火');
   } else if(event.type==='statue') {
@@ -571,6 +576,7 @@ function adoptJourney(view,prior,command) {
   const seaDragon=view.leviathan?.encounter;
   const wasFighting=game.leviathanBattle;
   game.leviathanBattle=seaDragon?.phase==='battle';
+  if(zone!==game.zone || wasFighting!==game.leviathanBattle)syncTownOffer();
   if(game.leviathanBattle && !wasFighting){
     for(const dialog of document.querySelectorAll('dialog[open]'))if(dialog!==battleDialog)dialog.close();
     void dungeonSfx.prepare();
@@ -606,7 +612,7 @@ function adoptJourney(view,prior,command) {
   else if(expected && command.action==='runTurn' && !walk)finishStep(null,time);
   if(!run && !battleDialog.open && (seaDragon?.phase==='offer' || !prior && view.fishing?.cast)) {
     if(!seaDragon)game.player=resumeFishingShore(view.fishing.cast.shore);
-    openDialog(fishingDialog);$('fishing-invite').append(offer);
+    openDialog(fishingDialog);
   }
   if(!prior || command?.action!=='runTurn' || zone!==game.zone) {
     updateJournal();persist();lobby?.publish();
@@ -620,7 +626,11 @@ function adoptJourney(view,prior,command) {
 }
 for(const dialog of document.querySelectorAll('dialog')) {
   dialog.querySelector('.close')?.addEventListener('click',()=>dialog.close());
-  dialog.addEventListener('close',()=>{clearInput();canvas.focus({preventScroll:true});});
+  dialog.addEventListener('close',()=>{
+    openDialogs=openDialogs.filter(other=>other.open);
+    syncTownOffer();clearInput();
+    if(!openDialogs.length)canvas.focus({preventScroll:true});
+  });
   dialog.addEventListener('click',e=>{
     if(e.target!==dialog || dialog.id==='battle-dialog' || dialog===fishingDialog && commerce?.current()?.leviathan?.encounter?.phase==='offer') return;
     const r=dialog.getBoundingClientRect();

@@ -1191,6 +1191,36 @@ a:focus-visible,
   transform: translateY(-50%);
 }
 
+.vl-town-link:not([hidden]) {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 20px;
+  border: 1px solid rgba(170, 202, 133, 0.55);
+  border-radius: 14px;
+  color: #daedc7;
+  background: rgba(170, 202, 133, 0.08);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.vl-town-link:hover {
+  border-color: currentColor;
+}
+
+.vl-town-link::after {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  content: "";
+  background: currentColor;
+  -webkit-mask: var(--ha-icon-arrow) center / contain no-repeat;
+  mask: var(--ha-icon-arrow) center / contain no-repeat;
+}
+
 .vl-live {
   display: flex;
   align-items: center;

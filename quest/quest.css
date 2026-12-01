@@ -258,7 +258,11 @@ dialog::backdrop { background: #101823ae; }
 .population b { color:var(--mint); }
 .population { max-width:100%; flex-wrap:wrap; gap:3px 12px; }
 [data-town-channel] { color:var(--gold); white-space:nowrap; }
-dialog .population { top:0; margin:5px 0 9px; font-size:11px; padding:3px 7px; }
+.dialog-notices { position:sticky; top:0; z-index:3; display:flow-root; pointer-events:none; }
+.dialog-notices .population { position:static; margin:5px 0 9px; font-size:11px; padding:3px 7px; }
+.dialog-notices #town-offer { margin:0 0 8px; pointer-events:auto; }
+.dialog-notices #town-offer.incoming { position:static; transform:none; width:auto; padding:10px; }
+.dialog-notices .town-actions button { min-height:44px; }
 #fishing-dialog { width:min(430px,94vw); scroll-padding-top:34px; }
 #campfire-dialog { width:min(430px,94vw); }
 .campfire-hearth { display:flex; align-items:center; gap:12px; margin:13px 0; padding:8px 12px; border:1px solid #82694f; background:#332f2b; }

@@ -574,6 +574,7 @@
         </div>
         <div class="hero-actions">
           <button class="vl-main-button" id="onlineButton" type="button"><small>通常型1on1対戦</small><span>いますぐ貼り合う</span><em class="vl-live" data-hero-live="${heroLive}"><i aria-hidden="true"></i><span class="vl-live-on">いま<span class="vl-live-waiting"><b id="heroSoloWaitingCount">${statValue(soloStats.waiting)}</b>人が相手待ち</span><span class="vl-live-sep">・</span><span class="vl-live-playing"><b id="heroSoloPlayingCount">${statValue(soloStats.playing)}</b>人が対戦中</span></span><span class="vl-live-first">一番乗りで待ってみる</span></em></button>
+          <a id="soloTownLink" class="vl-town-link" href="./quest/" hidden>街で遊びながら相手を探す</a>
           ${soloWaitingBreakdown}
           <ul class="vl-trust" aria-label="遊ぶ前に">
             <li><i class="is-lock" aria-hidden="true"></i>画像はサーバーに残らない</li>

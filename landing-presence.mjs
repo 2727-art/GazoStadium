@@ -13,6 +13,11 @@ const getStats = () => Object.fromEntries(Object.entries(stats).map(([mode, valu
   ...(value.waitingByPreference ? { waitingByPreference: { ...value.waitingByPreference } } : {}),
 }]));
 function render() {
+  const townLink = document.getElementById("soloTownLink");
+  if (townLink) {
+    townLink.hidden = stats.solo.waiting !== 0 || navigator.onLine === false;
+    if (local && params.has("firebaseEmulators")) townLink.search = "?firebaseEmulators=1";
+  }
   for (const [mode, ids] of Object.entries({ solo: ["heroSolo", "boardSolo"], strategy: ["boardStrategy"] })) {
     for (const prefix of ids) for (const kind of ["waiting", "playing"]) {
       const element = document.getElementById(`${prefix}${kind === "waiting" ? "Waiting" : "Playing"}Count`);
@@ -47,5 +52,7 @@ export function loadInitialLobbyStats() {
   return request;
 }
 window.HariaiLobby = Object.freeze({ getStats, load: loadInitialLobbyStats });
+window.addEventListener("offline", render);
+window.addEventListener("online", render);
 window.addEventListener("hariai-landing-rendered", () => { render(); loadInitialLobbyStats(); });
 loadInitialLobbyStats();
