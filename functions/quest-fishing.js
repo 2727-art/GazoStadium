@@ -2,7 +2,9 @@
 
 const {randomInt} = require("node:crypto");
 const {activeShrinePrayer}=require("./quest-shrine");
-const FISHING_ACTIONS = new Set(["buyBait","castLine","reelLine","sellFish","sellFishBatch","setFishReserved","cookFish","eatMeal","eatFish"]);
+const {rollAccessory}=require("./quest-engine/accessories.mjs");
+const {addAccessory}=require("./quest-accessory-inventory");
+const FISHING_ACTIONS = new Set(["buyBait","castLine","reelLine","sellFish","sellFishBatch","setFishReserved","cookFish","cookFishBatch","eatMeal","eatFish"]);
 const STARTING_THRESHOLDS = [0,5,20,60,150,350,800];
 const MAX_LEVEL = 99;
 // One catch is one point. The target pace is 600 successful catches a day for 90 days.
@@ -125,12 +127,17 @@ function parseFishing(order,data,invalid,getFishingWater) {
           !["left","right","timeout"].includes(data.direction))invalid();
       order.castId=data.castId;order.direction=data.direction;
       break;
+    case "cookFishBatch":
     case "sellFishBatch": {
       const ids=data.fishIds;
-      if (!Array.isArray(ids) || ids.length<1 || ids.length>BASKET_CAPACITY ||
-          ids.some(id=>typeof id!=="string" || !requestPattern.test(id)) || new Set(ids).size!==ids.length ||
-          !Number.isSafeInteger(data.expectedPrice) || data.expectedPrice<1)invalid();
-      order.fishIds=[...ids].sort();order.expectedPrice=data.expectedPrice;
+      const cooking=order.action==="cookFishBatch";
+      if (!Array.isArray(ids) || ids.length<(cooking?2:1) || ids.length>(cooking?3:BASKET_CAPACITY) ||
+          ids.some(id=>typeof id!=="string" || !requestPattern.test(id)) || new Set(ids).size!==ids.length)invalid();
+      order.fishIds=[...ids].sort();
+      if(!cooking) {
+        if(!Number.isSafeInteger(data.expectedPrice) || data.expectedPrice<1)invalid();
+        order.expectedPrice=data.expectedPrice;
+      }
       break;
     }
     case "eatMeal":
@@ -191,6 +198,27 @@ function makeCatch(castId,level,roll) {
   return appraise({id:castId,speciesId:fish.id,name:fish.name,lengthMm:length});
 }
 
+function cookCatches(fishing,fishIds,requireState) {
+  const ids=new Set(fishIds),selected=fishing.fish.filter(fish=>ids.has(fish.id));
+  requireState(selected.length===ids.size,"焼く魚が魚籠に見当たりません。");
+  requireState(selected.every(fish=>!fish.reserved),"取り置きを解除してから焼いてください。");
+  requireState(selected.every(fish=>fish.speciesId===selected[0].speciesId),"同じ種類の魚を選んでください。");
+  const meals={},stock={...fishing.meals};
+  for(const fish of selected) {
+    const {rank}=cookingTier(fish),count=stock[rank] ?? 0;
+    requireState(Number.isSafeInteger(count) && count>=0 && count<Number.MAX_SAFE_INTEGER,"これ以上は焼き魚を持てません。");
+    stock[rank]=count+1;
+    meals[rank]=(meals[rank] ?? 0)+1;
+  }
+  fishing.meals=stock;
+  fishing.fish=fishing.fish.filter(fish=>!ids.has(fish.id));
+  if(selected.length===1) {
+    const fish=appraise(selected[0]),{rank,healHp}=cookingTier(fish);
+    return {event:{type:"cookFish",fish,rank,healHp}};
+  }
+  return {event:{type:"cookFishBatch",count:selected.length,meals}};
+}
+
 function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,healForMeal},requireState) {
   const f=state.fishing;
   if (order.action==="eatMeal") {
@@ -221,7 +249,12 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,healF
     return {event:{type:"fishBatchSale",count,price},
       payment:{kind:"quest_fish_sale",target:"fish-basket",name:"魚のまとめ売り "+count+"匹",delta:price}};
   }
-  if (["sellFish","cookFish","setFishReserved"].includes(order.action)) {
+  if(order.action==="cookFish")return cookCatches(f,[order.fishId],requireState);
+  if(order.action==="cookFishBatch") {
+    requireState(state.equippedAccessories?.includes("grill-charm"),"炭火の串飾りを装備してください。");
+    return cookCatches(f,order.fishIds,requireState);
+  }
+  if (["sellFish","setFishReserved"].includes(order.action)) {
     const index=f.fish.findIndex(item=>item.id===order.fishId);
     requireState(index>=0,"この魚は魚籠にいません。");
     if (order.action==="setFishReserved") {
@@ -231,14 +264,6 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,healF
       return {event:{type:"fishReservation",fishId:item.id,reserved:order.reserved}};
     }
     const fish=appraise(f.fish[index]);
-    if (order.action==="cookFish") {
-      requireState(!fish.reserved,"取り置きを解除してから焼いてください。");
-      const {rank,healHp}=cookingTier(fish),count=f.meals?.[rank] ?? 0;
-      requireState(Number.isSafeInteger(count) && count>=0 && count<Number.MAX_SAFE_INTEGER,"これ以上は焼き魚を持てません。");
-      f.meals={...f.meals,[rank]:count+1};
-      f.fish.splice(index,1);
-      return {event:{type:"cookFish",fish,rank,healHp}};
-    }
     requireState(!fish.reserved,"取り置きを解除してから売却してください。");
     requireState(order.expectedPrice===fish.price,"買取額をもう一度お確かめください。");
     f.fish.splice(index,1);
@@ -269,6 +294,8 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,healF
   if (miss)return {event:{type:"miss",reason:miss}};
   const level=levelFor(f.xp);
   const fish=makeCatch(cast.id,level,roll);
+  const trophyMm=bySpecies.get(fish.speciesId).trophyMm;
+  if(trophyMm && fish.lengthMm>=trophyMm && state.equippedAccessories?.includes("trophy-pin"))fish.reserved=true;
   const journalMilestone=catchMilestone(fish.lengthMm,f.journal[fish.speciesId]?.maxLengthMm);
   let gearId=null;
   if (level>=3) {
@@ -278,6 +305,8 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,healF
     else if (ticket===2 && level>=5)gearId="marlin-sword";
   }
   if (gearId)state.gear.push({id:"angler-"+cast.id,gearId,level:0});
+  const accessoryId=rollAccessory(roll);
+  if(accessoryId)addAccessory(state.accessories ??= {},accessoryId,1,requireState);
   const prayer=activeShrinePrayer(state.shrinePrayer,receivedAt);
   const harvest=prayer?.kind==="harvest" || prayer?.kind==="dual";
   const bonus=2*(state.blessings?.fishing ?? 0)+(harvest?5:0)+(f.xpRemainder ?? 0);
@@ -286,7 +315,7 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,healF
   f.fish.push(fish);
   recordJournalFish(f.journal,fish);
   if (!f.best || fish.lengthMm>f.best.lengthMm)f.best=fish;
-  return {event:{type:"catch",fish,gearId,journalMilestone}};
+  return {event:{type:"catch",fish,gearId,...(accessoryId?{accessoryId}:{}),journalMilestone}};
 }
 
 // Invoked only from the verified town duel acceptance, for both participants.
@@ -297,5 +326,5 @@ function refundCast(fishing,acceptedAt) {
   return true;
 }
 
-module.exports={FISHING_ACTIONS,initialFishing,initializeFishingJournal,recordJournalFish,catchMilestone,
+module.exports={FISHING_ACTIONS,cookingTiers,initialFishing,initializeFishingJournal,recordJournalFish,catchMilestone,
   parseFishing,applyFishing,fishingView,expireCast,refundCast};

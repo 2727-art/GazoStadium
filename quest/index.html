@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#131b28">
   <title>貼り合いクエスト｜貼り合いスタジアム</title>
-  <link rel="stylesheet" href="./quest.css?v=campfire-v1">
+  <link rel="stylesheet" href="./quest.css?v=fishing-accessories-v1">
 </head>
 <body>
   <div class="shell">
@@ -112,6 +112,11 @@
     <p id="battle-intent"></p>
     <div id="battle-log" role="status" aria-live="polite"></div>
     <div id="battle-actions"><button data-battle="attack" type="button">剣で攻撃</button><button data-battle="guard" type="button">防御</button><button data-battle="herb" type="button">薬草 <small></small></button><button data-battle="flee" type="button">逃げる</button></div>
+    <fieldset id="battle-meal-actions" hidden><legend>銀串のブローチ</legend>
+      <p>焼き魚を1個食べると1ターン進みます。1探索につき1回。</p>
+      <div><button type="button" data-meal-rank="R"></button><button type="button" data-meal-rank="SR"></button><button type="button" data-meal-rank="SSR"></button><button type="button" data-meal-rank="LR"></button></div>
+      <small id="battle-meal-status" role="status"></small>
+    </fieldset>
     <button type="button" class="primary" id="battle-continue" hidden>探索に戻る</button>
     <p data-trade-status role="status" class="trade-status"></p><button type="button" data-trade-retry class="trade-retry" hidden>再確認する</button>
   </dialog>
@@ -253,6 +258,7 @@
           <img id="catch-image" width="64" height="48" alt="">
           <div><strong id="catch-title"></strong><small id="catch-reward"></small><small id="catch-cooking" hidden></small><small id="catch-unlock" hidden></small></div>
         </div>
+        <div id="catch-accessory" hidden><strong>釣り限定アクセサリーを発見！</strong><div id="catch-accessory-item"></div></div>
         <div id="catch-journal" hidden>
           <b id="catch-journal-title"></b>
           <div id="catch-sizes" hidden>
@@ -284,6 +290,12 @@
       </template>
       <p class="quest-rule">釣り限定装備の抽選は釣り成功時に1回。真珠貝の盾はLv.3から15万分の1、カジキの剣はLv.5から30万分の1です。</p>
     </details>
+    <details id="accessory-guide"><summary>釣り限定アクセサリー</summary>
+      <p class="quest-rule">Lv.1から、釣りに成功するたびに魚に加えて最大1個を入手できます。どの川岸でも確率は同じです。</p>
+      <dl class="accessory-rates"><div><dt>R</dt><dd>0.10%</dd></div><div><dt>SR</dt><dd>0.020%</dd></div><div><dt>SSR</dt><dd>0.005%</dd></div></dl>
+      <p class="quest-rule">確率は各ランクの合計です。同じランク内の品は等確率です。</p>
+      <div id="accessory-guide-list"></div>
+    </details>
     <p data-trade-status role="status" class="trade-status"></p><button type="button" data-trade-retry class="trade-retry" hidden>再確認する</button>
   </dialog>
   <dialog id="campfire-dialog" aria-labelledby="campfire-title">
@@ -293,6 +305,12 @@
     <div class="bag-vitals"><span>冒険者のHP</span><strong data-hp>—</strong></div>
     <p data-trade-status role="status" class="trade-status"></p><button type="button" data-trade-retry class="trade-retry" hidden>再確認する</button>
     <section id="campfire-meal-section" hidden><h3 class="bag-gear-title">ここで食べる</h3><div id="campfire-meals"></div></section>
+    <details id="campfire-batch" hidden><summary>炭火の串飾りでまとめて焼く</summary>
+      <label>魚種 <select id="cook-species"></select></label>
+      <fieldset id="cook-choices"><legend>同じ魚種を2～3匹選ぶ</legend><div></div></fieldset>
+      <p id="cook-batch-hint" class="quest-rule"></p>
+      <button type="button" id="cook-batch-submit" class="item-button" disabled>まとめて焼く</button>
+    </details>
     <h3 class="bag-gear-title">焼く魚を選ぶ</h3>
     <div id="campfire-fish" role="group" aria-label="魚籠の魚"></div>
   </dialog>
@@ -365,7 +383,7 @@
     </section>
     <section id="guild-storage" aria-label="装備倉庫" hidden>
       <div class="guild-storage-head"><h3>倉庫の保管数</h3><strong id="guild-capacity">—</strong></div>
-      <p class="quest-rule">預けた装備は、洞窟で倒れても強化値・能力ごと残ります。出し入れは無料です。</p>
+      <p class="quest-rule">剣・盾・アクセサリーを保管できます。どの品も1個につき1枠を使い、洞窟で倒れても残ります。出し入れは無料です。</p>
       <div class="guild-expansion">
         <button type="button" id="guild-expand" class="item-button" aria-expanded="false" aria-controls="guild-expand-review" disabled>倉庫を1枠増やす</button>
         <div id="guild-expand-review" hidden>
@@ -388,6 +406,12 @@
     <div id="bag-items" class="item-list"></div>
     <p id="bag-hint" class="trade-status"></p>
     <section><h3 class="bag-gear-title">焼き魚</h3><div id="fish-meals"></div></section>
+    <section aria-labelledby="bag-accessory-title">
+      <div class="accessory-heading"><h3 id="bag-accessory-title" class="bag-gear-title">アクセサリー</h3><span>装備 <b data-equipped-count>— / 3</b></span></div>
+      <p class="quest-rule">異なる品を3個まで装備できます。洞窟で倒れると、装備中を含む携行分を失います。予備はギルド倉庫に預けられます。</p>
+      <div id="bag-accessories"></div>
+      <button type="button" id="accessory-recall" class="item-button" hidden>引き潮の腕輪で到着地点に戻る</button>
+    </section>
     <h3 class="bag-gear-title">所持装備</h3><p id="bag-gear-hint" class="quest-rule"></p>
     <div id="bag-gear" class="gear-options"></div>
     <p data-trade-status role="status" class="trade-status"></p><button type="button" data-trade-retry class="trade-retry" hidden>再確認する</button>
@@ -430,6 +454,6 @@
     </dl>
   </dialog>
   <noscript>遊ぶにはJavaScriptを有効にしてください。</noscript>
-  <script type="module" src="./game.mjs?v=campfire-v1"></script>
+  <script type="module" src="./game.mjs?v=fishing-accessories-v1"></script>
 </body>
 </html>

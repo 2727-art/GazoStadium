@@ -1,16 +1,16 @@
-import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest,activeStatueTargets} from './game-core.mjs?v=campfire-v1';
-import {createBattle,lootText} from './battle.mjs?v=campfire-v1';
+import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest,activeStatueTargets} from './game-core.mjs?v=fishing-accessories-v1';
+import {createBattle,lootText} from './battle.mjs?v=fishing-accessories-v1';
 import {createDungeonSfx} from './dungeon-sfx.mjs?v=doll-relic-v1';
-import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=campfire-v1';
-import {drawStair} from './dungeon-scenery.mjs?v=campfire-v1';
+import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=fishing-accessories-v1';
+import {drawStair} from './dungeon-scenery.mjs?v=fishing-accessories-v1';
 import {townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
 import {paintGlyph} from './glyphs.mjs?v=quest-music-v1';
 import {createBgmLibrary} from './bgm-cache.mjs';
 import {createDungeonMusic} from './dungeon-music.mjs?v=town-fish-v1';
 import {QUEST_MUSIC_TRACKS} from './quest-music-tracks.mjs?v=town-fish-v1';
-import {createTownLobby} from './town-lobby.mjs?v=campfire-v1';
-import {createQuestShop} from './quest-shop.mjs?v=campfire-v1';
-import {createDungeonWalk} from './dungeon-walk.mjs?v=campfire-v1';
+import {createTownLobby} from './town-lobby.mjs?v=fishing-accessories-v1';
+import {createQuestShop} from './quest-shop.mjs?v=fishing-accessories-v1';
+import {createDungeonWalk} from './dungeon-walk.mjs?v=fishing-accessories-v1';
 import {displayGear,visualGear} from './forge.mjs?v=town-trade-v1';
 import {installTownNotices} from './noticeboard.mjs?v=town-presence-v2';
 
@@ -306,6 +306,15 @@ function act(event,previous,time) {
   }
   if(event.type==='move') {
     motion={x:previous.x,y:previous.y,start:time};leg=leg===1?2:1;
+    if(event.encounterWarning) {
+      stopWalking();chime([784,988,784]);
+      message((event.discoveredChest?'宝箱を見つけた。':'')+'耳飾りが鳴った。魔物との遭遇まであと3歩。','潮騒の耳飾り');
+    }
+  } else if(event.type==='recall') {
+    motion=null;stopWalking();
+    if($('bag-dialog').open)$('bag-dialog').close();
+    message('地下'+game.floor+'階に到着した階段へ戻った。','引き潮の腕輪');
+    chime([659,523,392]);
   } else if(event.type==='discoverChest') {
     motion=null;
   } else if(event.type==='forge') {
@@ -551,6 +560,7 @@ function adoptJourney(view,prior,command) {
     motion=null;clearInput();navigating=false;goal=null;
   }
   game.relicClaims=view.relicClaims;
+  game.equippedAccessories=view.equippedAccessories ?? [];
   game.blessings=view.blessings ?? {};
   game.xpRemainder=view.adventure?.xpRemainder ?? 0;
   setGearLoadout(game,loadout);

@@ -1,6 +1,8 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
 import {gearCard} from './forge.mjs?v=town-trade-v1';
-import {createGuildBlessings} from './guild-blessings.mjs?v=campfire-v1';
+import {createGuildBlessings} from './guild-blessings.mjs?v=fishing-accessories-v1';
+import {ACCESSORIES} from './accessories.mjs?v=fishing-accessories-v1';
+import {accessoryCard} from './accessory-ui.mjs?v=fishing-accessories-v1';
 
 const $=id=>document.getElementById(id);
 const quests={
@@ -112,9 +114,10 @@ export function createGuild({trade,redraw,refresh,readRankPage}) {
     const storage=view?.guildStorage;
     const expand=$('guild-expand');
     const cost=storage?.nextCost;
-    const full=storage && storage.gear.length>=storage.capacity;
+    const used=storage?.used ?? storage?.gear.length;
+    const full=storage && used>=storage.capacity;
     if(quote && (!storage || quote.owner!==view.ownerUid || quote.cost!==cost))quote=null;
-    $('guild-capacity').textContent=storage?storage.gear.length+' / '+storage.capacity+' 枠':'—';
+    $('guild-capacity').textContent=storage?used+' / '+storage.capacity+' 枠':'—';
     const max=storage && cost==null;
     expand.textContent=max?'最大の'+storage.capacity+'枠です':cost==null?'倉庫を1枠増やす':
       (storage.capacity+1)+'枠に拡張　'+formatAnjuPay(cost);
@@ -135,6 +138,15 @@ export function createGuild({trade,redraw,refresh,readRankPage}) {
         const row=gearCard(item,label,()=>trade({action,itemId:item.id}));
         row.disabled=locked || Boolean(carried && full);
         rows.push(row);
+      }
+      const accessories=storage && (carried?view.accessories:storage.accessories);
+      for(const design of Object.values(ACCESSORIES)) {
+        const count=accessories?.[design.id];
+        if(!count)continue;
+        const worn=carried && view.equippedAccessories?.includes(design.id);
+        const label=carried?(full?'倉庫が満杯':worn && count===1?'外して預ける':'1個預ける'):'1個引き出す';
+        rows.push(accessoryCard(design,{count,worn,label,disabled:locked || Boolean(carried && full),
+          activate:()=>trade({action:carried?'depositAccessory':'withdrawAccessory',accessoryId:design.id})}));
       }
       if(rows.length)list.replaceChildren(...rows);
       else list.textContent=!storage?'装備を確認中…':carried?'持ち歩いている装備はありません。':'倉庫は空です。';

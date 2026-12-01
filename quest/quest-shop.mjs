@@ -1,9 +1,10 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
 import {isHpInPeril} from './health-state.mjs';
-import {adventureProgress,maxHp,canUseQuestItem,herbRecovery} from './game-core.mjs?v=campfire-v1';
+import {adventureProgress,maxHp,canUseQuestItem,herbRecovery,canRecall} from './game-core.mjs?v=fishing-accessories-v1';
+import {renderBagAccessories} from './accessory-ui.mjs?v=fishing-accessories-v1';
 import {createForge,displayGear,renderBagGear} from './forge.mjs?v=town-trade-v1';
-import {createFishing} from './fishing.mjs?v=campfire-v1';
-import {createGuild} from './guild.mjs?v=campfire-v1';
+import {createFishing} from './fishing.mjs?v=fishing-accessories-v1';
+import {createGuild} from './guild.mjs?v=fishing-accessories-v1';
 import {createTownShrines} from './town-shrines.mjs?v=ranch-shrines-v1';
 import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
 
@@ -144,6 +145,11 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
         $('bag-hint').textContent=game.hp===maxHp(game)?'HPは満タンです。':'';
         fishing.meals($('fish-meals'),disabled || Boolean(game.battle),maxHp(game)-game.hp);
         renderBagGear(view,disabled,chooseBagItem);
+        renderBagAccessories(view,disabled,send);
+        const recall=$('accessory-recall');
+        recall.hidden=game.zone!=='dungeon' || !view?.equippedAccessories?.includes('ebb-bracelet');
+        recall.disabled=disabled || !canRecall(game);
+        recall.textContent=game.recallUsed?'引き潮の腕輪は使用済み':'引き潮の腕輪でこの階の到着地点に戻る';
       }
     }
     if(hint && view?.balance===0)hint+=' ギルドの依頼や通常1on1のミッションでPayを受け取れます。';
@@ -207,6 +213,12 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
       case 'reserveGear':note=command.reserved?'装備を取り置きしました。':'装備の取り置きを解除しました。';break;
       case 'equipGear': note='装備を持ち替えました。';break;
       case 'unequipShield': note='盾を外しました。';break;
+      case 'equipAccessory':note='アクセサリーを装備しました。';break;
+      case 'unequipAccessory':note='アクセサリーを外しました。';break;
+      case 'depositAccessory':note='アクセサリーを1個、倉庫に預けました。';break;
+      case 'withdrawAccessory':note='アクセサリーを1個、道具袋に戻しました。';break;
+      case 'cookFishBatch':note=snapshot.event?.type==='cookFishBatch'?
+        '魚を'+snapshot.event.count+'匹焼きました。'+Object.entries(snapshot.event.meals).map(([rank,count])=>rank+' ×'+count).join('、'):'焼き魚の所持数を確認しました。';break;
       case 'buyKit': case 'help':
         note=snapshot.recovery?'手伝いが進みました。':'木の剣と木の盾を装備しました。洞窟へ向かえます。';break;
     }
@@ -266,7 +278,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
       const {x,y,facing}=game.player;
       command={...command,shore:{x,y,facing}};
     }
-    if(view.run && ['runTurn','use','eatMeal','equipGear','unequipShield'].includes(command.action)) {
+    if(view.run && ['runTurn','use','eatMeal','equipGear','unequipShield','equipAccessory','unequipAccessory'].includes(command.action)) {
       command={...command,runId:view.run.id,revision:view.run.revision};
     }
     void synchronize(command);return true;
@@ -311,6 +323,9 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
   function chooseBagItem(command) {
     if(send(command) && game.zone==='dungeon')onBagChoice();
   }
+  $('accessory-recall').addEventListener('click',()=>{
+    if(canRecall(game))chooseBagItem({action:'runTurn',command:{type:'recall'}});
+  });
   $('inn-rest').addEventListener('click',()=>{
     if(view && !view.run && Number.isSafeInteger(view.prices.inn))
       send({action:'restInn',expectedCost:Math.min(view.prices.inn,view.balance)});

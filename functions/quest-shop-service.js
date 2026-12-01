@@ -218,14 +218,18 @@ function createQuestShopService({
       const records=raw.questRecords || {};
       const recordImproved=floor>(records.floor || 0) || fish && fish.lengthMm>(records.lengthMm || 0);
       const {owned,levels}=engine.projection(state);
+      const hasAccessories=Object.keys(state.accessories).length>0;
+      const battleMeal=turn && order.command.type==="battle" && order.command.action==="meal";
       const fishingChanged=!raw.fishing || initializedJournal || restoringJournal || finishExpired ||
-        (!prior && (FISHING_ACTIONS.has(order.action) || order.action==="guildBait" || order.action==="claimProofSupplies"));
+        (!prior && (FISHING_ACTIONS.has(order.action) || battleMeal || order.action==="guildBait" || order.action==="claimProofSupplies"));
       if (migrating || raw.adventure?.startedAt==null || raw.adventure?.hp!==adventure.hp || grantLateLegacy || fishingChanged || recordImproved || (!readOnly && !prior)) {
         const fields={equipmentVersion:1,gear,equipped,inventory,adventure,run,recovery,lastOutcome,sequence,lastTurn,
           owned,levels,updatedAt:Date.now()};
         if (lastOutcome?.kind==="lost" && !raw.originalKitLost)fields.originalKitLost=true;
         if(!prior && event?.type==="gearDiscard" && event.gearId==="iron-shield")fields.legacyIronRetired=true;
         if (fishingChanged)fields.fishing=state.fishing;
+        if(hasAccessories || raw.accessories!==undefined)fields.accessories=state.accessories;
+        if(state.equippedAccessories.length || raw.equippedAccessories!==undefined)fields.equippedAccessories=state.equippedAccessories;
         if (state.guildDaily!==raw.guildDaily)fields.guildDaily=state.guildDaily;
         if (!prior && blessingAction)fields.marks=state.marks;
         if (!prior && order.action==="upgradeBlessing")fields.blessings=state.blessings;
@@ -241,6 +245,8 @@ function createQuestShopService({
       const view={ownerUid:uid,balance:wallet.balance,gear,equipped,inventory,adventure,run,recovery,lastOutcome,
         gearSale:engine.gearSale(state,receivedAt),
         sequence,owned,levels,prices:engine.prices,event,replayed:Boolean(prior),fishing:fishingView(state.fishing,Date.now(),!turn)};
+      if(hasAccessories)view.accessories=state.accessories;
+      if(state.equippedAccessories.length)view.equippedAccessories=state.equippedAccessories;
       if(Object.keys(state.blessings).length)view.blessings=state.blessings;
       const prayer=activeShrinePrayer(state.shrinePrayer,Date.now());
       if(prayer)view.shrinePrayer=prayer;

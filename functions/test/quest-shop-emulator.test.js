@@ -332,6 +332,114 @@ function restoreGame(core,view) {
   return core.restoreExpedition(game,view.run.snapshot);
 }
 
+test("fishing accessories share three slots and warehouse space, cook in batches, and only stored copies survive death",emulatorOnly,async t=>{
+  const {act,uid,inventory}=await createGuest(t,0);
+  const command=(action,data={})=>({action,expectedUid:uid,requestId:randomUUID(),...data});
+  const wear=accessoryId=>act(command("equipAccessory",{accessoryId}));
+  const rejected={code:"FAILED_PRECONDITION"};
+  await act({action:"state"});
+  const fish=Array.from({length:4},(_,i)=>({id:randomUUID(),speciesId:"minnow",name:"メダカ",lengthMm:30+i,price:1,
+    ...(i===2?{healingRank:"SSR"}:i===3?{reserved:true}:{})}));
+  const owned={"grill-charm":1,"ebb-bracelet":2,"skewer-brooch":1,"tide-earring":1};
+  const journal={minnow:{count:4,maxLengthMm:33}};
+  const url=new URL(inventory);
+  for(const path of ["accessories","fishing.fish","fishing.journal"])url.searchParams.append("updateMask.fieldPaths",path);
+  const seeded=await fetch(url,{method:"PATCH",headers:{...adminHeaders,"Content-Type":"application/json"},
+    body:JSON.stringify({fields:{accessories:firestoreValue(owned),fishing:firestoreValue({fish,journal})}})});
+  assert.ok(seeded.ok,await seeded.text());
+  const cook=command("cookFishBatch",{fishIds:fish.slice(0,3).map(f=>f.id)});
+  await assert.rejects(act(cook),rejected);
+  await wear("grill-charm");await wear("ebb-bracelet");
+  const contenders=await Promise.allSettled(["skewer-brooch","tide-earring"].map(wear));
+  assert.equal(contenders.filter(v=>v.status==="fulfilled").length,1);
+  assert.ok(contenders.some(v=>v.reason?.code===rejected.code));
+  const worn=(await act({action:"state"})).equippedAccessories;
+  assert.equal(new Set(worn).size,3);
+  await assert.rejects(act(command("cookFishBatch",{fishIds:[fish[0].id,fish[3].id]})),rejected);
+  const pair=await Promise.all([act(cook),act(cook)]);
+  assert.deepEqual(pair.map(v=>v.replayed).sort(),[false,true]);
+  for(const view of pair) {
+    assert.equal(view.fishing.meals.R,2);assert.equal(view.fishing.meals.SSR,1);
+    assert.deepEqual(view.fishing.fish.map(f=>f.id),[fish[3].id]);assert.deepEqual(view.fishing.journal,journal);
+  }
+  const deposit=command("depositAccessory",{accessoryId:"ebb-bracelet"});
+  const copies=await Promise.all([act(deposit),act(deposit)]);
+  assert.deepEqual(copies.map(v=>v.replayed).sort(),[false,true]);
+  assert.equal(copies[0].guildStorage.accessories["ebb-bracelet"],1);
+  assert.equal(copies[0].accessories["ebb-bracelet"],1);
+  assert.ok(copies[0].equippedAccessories.includes("ebb-bracelet"));
+  const saved=await act(command("depositAccessory",{accessoryId:"tide-earring"}));
+  assert.equal(saved.guildStorage.used,2);
+  await assert.rejects(act(command("depositGear",{itemId:saved.equipped.shield})),rejected);
+  const {run}=await act(command("startRun"));
+  await assert.rejects(act(command("withdrawAccessory",{accessoryId:"ebb-bracelet"})),rejected);
+  const {createEncounter}=await import("../quest-engine/dungeon-battle.mjs");
+  await seedRunSnapshot(inventory,{...run.snapshot,hp:1,battle:createEncounter(100,()=>0)});
+  const loss=await act(command("runTurn",{runId:run.id,revision:run.revision,command:{type:"battle",action:"attack"}}));
+  assert.equal(loss.lastOutcome.kind,"lost");
+  assert.deepEqual(loss.accessories ?? {},{});assert.deepEqual(loss.equippedAccessories ?? [],[]);
+  assert.equal(loss.balance,0);assert.deepEqual(loss.fishing.journal,journal);
+  const after=await act({action:"guild"});
+  assert.deepEqual(after.guildStorage.accessories,{"ebb-bracelet":1,"tide-earring":1});
+  const withdrawal=command("withdrawAccessory",{accessoryId:"ebb-bracelet"});
+  const restored=await act(withdrawal);
+  assert.deepEqual(restored.accessories,{"ebb-bracelet":1});
+  assert.deepEqual((await act(withdrawal)).accessories,restored.accessories);
+});
+
+test("the brooch and bracelet have independent expedition charges across retries, floors, and equipment changes",emulatorOnly,async t=>{
+  const {act,uid,inventory}=await createGuest(t,0);
+  const order=(action,data={})=>({action,expectedUid:uid,requestId:randomUUID(),...data});
+  const rejected={code:"FAILED_PRECONDITION"};
+  await act({action:"state"});
+  const fixture=await fetch(inventory+"?updateMask.fieldPaths=accessories&updateMask.fieldPaths=fishing.meals",{
+    method:"PATCH",headers:{...adminHeaders,"Content-Type":"application/json"},body:JSON.stringify({fields:{
+      accessories:firestoreValue({"skewer-brooch":1,"ebb-bracelet":1}),fishing:firestoreValue({meals:{SR:3}})
+    }})});
+  assert.ok(fixture.ok,await fixture.text());
+  for(const accessoryId of ["skewer-brooch","ebb-bracelet"])await act(order("equipAccessory",{accessoryId}));
+  let view=await act(order("startRun"));
+  const request=(action,data={})=>order(action,{runId:view.run.id,revision:view.run.revision,...data});
+  const turn=command=>request("runTurn",{command});
+  const state=()=>act({action:"state"});
+  const core=await import("../quest-engine/game-core.mjs"),{createEncounter}=await import("../quest-engine/dungeon-battle.mjs");
+  const arrival=view.run.snapshot.player;
+  await seedRunSnapshot(inventory,{...view.run.snapshot,hp:6,stepsToEncounter:20,battle:createEncounter(1,()=>0)});
+  await assert.rejects(act(turn({type:"recall"})),rejected);
+  const meal=turn({type:"battle",action:"meal",rank:"SR"});
+  view=await act(meal);
+  assert.equal(view.run.snapshot.battle.turn,1);
+  assert.ok(view.run.snapshot.hp>6);
+  assert.equal(view.fishing.meals.SR,2);
+  assert.ok(view.run.snapshot.battleMealUsed);
+  assert.ok((await act(meal)).replayed);
+  view=await state();
+  await assert.rejects(act(turn({type:"battle",action:"meal",rank:"SR"})),rejected);
+  await seedRunSnapshot(inventory,{...view.run.snapshot,battle:null});
+  for(const action of ["unequipAccessory","equipAccessory"])view=await act(request(action,{accessoryId:"skewer-brooch"}));
+  assert.ok(view.run.snapshot.battleMealUsed);
+  const game=restoreGame(core,view);
+  const [direction]=[["left",-1,0],["right",1,0],["up",0,-1],["down",0,1]].find(([,dx,dy])=>
+    core.tileAt(game,arrival.x+dx,arrival.y+dy)==="floor" && core.isWalkable(game,arrival.x+dx,arrival.y+dy));
+  view=await act(turn({type:"step",direction}));
+  const recall=turn({type:"recall"});
+  view=await act(recall);
+  assert.equal(view.run.snapshot.floor,1);
+  assert.equal(view.run.snapshot.player.x,arrival.x);assert.equal(view.run.snapshot.player.y,arrival.y);
+  assert.ok(view.run.snapshot.recallUsed);assert.ok(view.run.snapshot.battleMealUsed);
+  assert.ok((await act(recall)).replayed);
+  for(const action of ["unequipAccessory","equipAccessory"])view=await act(request(action,{accessoryId:"ebb-bracelet"}));
+  view=await state();
+  view=await act(turn({type:"step",direction}));
+  await assert.rejects(act(turn({type:"recall"})),rejected);
+  await seedRunSnapshot(inventory,{...view.run.snapshot,player:arrival});
+  view=await act(turn({type:"interact"}));
+  assert.equal(view.lastOutcome.kind,"safe");
+  view=await act(order("startRun"));
+  assert.ok(!view.run.snapshot.recallUsed && !view.run.snapshot.battleMealUsed);
+  assert.equal(view.fishing.meals.SR,2);
+});
+
 function encounterApproach(core,view) {
   const game=restoreGame(core,view);
   const floor=(x,y)=>core.tileAt(game,x,y)==="floor" && core.isWalkable(game,x,y);

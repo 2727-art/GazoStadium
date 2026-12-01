@@ -1,4 +1,4 @@
-import {canUseQuestItem,maxHp} from './game-core.mjs?v=campfire-v1';
+import {canUseQuestItem,maxHp,MONSTERS} from './game-core.mjs?v=fishing-accessories-v1';
 import {GEAR_CATALOG,abilityText} from './gear-catalog.mjs?v=doll-relic-v1';
 import {createBattleEffects} from './battle-effects.mjs?v=doll-relic-v1';
 
@@ -9,6 +9,7 @@ const intentText={
   magic:'魔力が集まっている。',
   poison:'毒を使おうとしている。',
 };
+const intentNames={attack:'攻撃',heavy:'強打',magic:'魔法',poison:'毒攻撃'};
 
 // Foot position in the 80px sprite, contact-shadow width, and impact height on stage.
 // Flying monsters keep a gap above their smaller ground shadows.
@@ -37,12 +38,14 @@ export function lootText(loot) {
 export function createBattle({game,trade,open,sfx,onSelect}) {
   const dialog=$('battle-dialog'), commands=$('battle-actions');
   const buttons=[...commands.querySelectorAll('[data-battle]')];
+  const mealPanel=$('battle-meal-actions'),mealButtons=[...mealPanel.querySelectorAll('[data-meal-rank]')];
   const scene=$('battle-scene'),image=$('battle-monster'),effects=createBattleEffects($('battle-effect'));
-  let combatant=null,encounterKey=null,targetY=.57;
+  let combatant=null,encounterKey=null,targetY=.57,recipes=[];
   function clearImpact() {
     effects.clear();sfx.stopAttack();
   }
   function receive(view,event) {
+    if(view.fishing?.cookingTiers)recipes=view.fishing.cookingTiers;
     const battle=game.battle;
     if(!battle && (!dialog.open || event?.type!=='battle')) {
       if(dialog.open && (!view.run || combatant && !combatant.finished)){clearImpact();dialog.close();}
@@ -62,6 +65,10 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
       $('battle-enemy-hp').textContent=battle.hp+' / '+battle.maxHp;
       $('battle-enemy-meter').max=battle.maxHp;$('battle-enemy-meter').value=battle.hp;
       $('battle-intent').textContent=intentText[battle.intent] || '';
+      if(game.equippedAccessories.includes('scale-monocle')) {
+        const pattern=MONSTERS[battle.kind].pattern;
+        $('battle-intent').textContent+='　銀鱗の片眼鏡：その次は'+intentNames[pattern[(battle.turn+1)%pattern.length]]+'。';
+      }
       $('battle-intent').hidden=false;
       if(fresh)$('battle-log').textContent=battle.name+'が現れた！';
       commands.hidden=false;$('battle-continue').hidden=true;
@@ -95,12 +102,28 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
       button.disabled=disabled || !game.battle || (herb && (!herbs || !canUseQuestItem(game,'herb')));
       if(herb)button.querySelector('small').textContent=herbs+'個';
     }
+    mealPanel.hidden=!game.battle || !game.equippedAccessories.includes('skewer-brooch');
+    if(!mealPanel.hidden) {
+      const stores=view?.fishing?.meals ?? {};
+      for(const button of mealButtons) {
+        const rank=button.dataset.mealRank, count=stores[rank] ?? 0;
+        const heal=recipes.find(tier=>tier.rank===rank)?.healHp;
+        button.hidden=!count;
+        button.disabled=disabled || game.battleMealUsed || game.hp>=maxHp(game);
+        button.textContent=rank+' 焼き魚 ×'+count+(heal?'（HP＋'+heal+'）':'');
+      }
+      $('battle-meal-status').textContent=game.battleMealUsed?'この探索では使用済みです。':
+        !mealButtons.some(button=>!button.hidden)?'焼き魚を持っていません。':game.hp>=maxHp(game)?'HPは満タンです。':'';
+    }
     $('battle-hero-meter').max=maxHp(game);$('battle-hero-meter').value=game.hp;
   }
   for(const button of buttons)button.addEventListener('click',()=>{
     if(!game.battle)return;
     const action=button.dataset.battle;
     if(trade(action==='herb'?{action:'use',item:'herb'}:{action:'runTurn',command:{type:'battle',action}}))onSelect();
+  });
+  for(const button of mealButtons)button.addEventListener('click',()=>{
+    if(trade({action:'runTurn',command:{type:'battle',action:'meal',rank:button.dataset.mealRank}}))onSelect();
   });
   dialog.addEventListener('cancel',event=>{if(game.battle)event.preventDefault();});
   $('battle-continue').addEventListener('click',()=>{onSelect();dialog.close();});

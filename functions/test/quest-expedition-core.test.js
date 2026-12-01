@@ -33,7 +33,7 @@ function approachChest(q,game,chest) {
   assert.fail("chest must be approachable from an ordinary floor tile");
 }
 test("the public and Firebase packaged expedition engines are identical",()=>{
-  for(const file of ["game-core.mjs","dungeon-battle.mjs","gear-catalog.mjs","gear-abilities.mjs","health-state.mjs"]) {
+  for(const file of ["game-core.mjs","dungeon-battle.mjs","gear-catalog.mjs","gear-abilities.mjs","health-state.mjs","accessories.mjs"]) {
     const source=dir=>fs.readFileSync(path.join(__dirname,dir,file),"utf8").replaceAll("\r\n","\n");
     assert.equal(source("../quest-engine"),source("../../quest"),"Synchronize "+file+" into functions/quest-engine before shipping");
   }

@@ -1,9 +1,9 @@
-import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, activeStatueTargets, getFishingWater, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=campfire-v1';
-import {buildGround, drawWaterGlints} from './terrain.mjs?v=campfire-v1';
-import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=campfire-v1';
+import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, activeStatueTargets, getFishingWater, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=fishing-accessories-v1';
+import {buildGround, drawWaterGlints} from './terrain.mjs?v=fishing-accessories-v1';
+import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=fishing-accessories-v1';
 import {makeTownLight} from './town-light.mjs?v=campfire-v1';
 import {makeTownShadowLayer,drawTownActorShadow} from './town-shadows.mjs?v=guild-v1';
-import {receivePeerWalk,samplePeerWalk} from './peer-walk.mjs?v=campfire-v1';
+import {receivePeerWalk,samplePeerWalk} from './peer-walk.mjs?v=fishing-accessories-v1';
 import {getStamp} from '../stamps.js';
 
 const mapWidth = COLS * TILE;
@@ -259,6 +259,29 @@ function drawCampfire(c,sheet,item,time,still) {
   }
 }
 
+function drawAccessoryTracks(c,game,x,y,time,still) {
+  if(game.equippedAccessories.includes('track-shell')) {
+    const trail=game.footprints;
+    c.save();c.fillStyle='#c6c4a9';
+    for(const [i,key] of trail.entries()) {
+      const px=(key%COLS+.5)*TILE,py=(Math.floor(key/COLS)+.7)*TILE;
+      const next=trail[i+1] ?? (game.player.y*COLS+game.player.x);
+      c.save();c.translate(px,py);
+      c.rotate(Math.atan2(Math.floor(next/COLS)-Math.floor(key/COLS),next%COLS-key%COLS));
+      c.globalAlpha=.22+.42*(i+1)/trail.length;
+      c.fillRect(-5,-4,5,3);c.fillRect(-7,-4,1,3);
+      c.fillRect(1,2,5,3);c.fillRect(-1,2,1,3);
+      c.restore();
+    }
+    c.restore();
+  }
+  if(!game.battle && game.stepsToEncounter<=3 && game.equippedAccessories.includes('tide-earring')) {
+    const pulse=still ? .5 : (time%1100)/1100;
+    c.save();c.strokeStyle='#8fd9ec';c.globalAlpha=.8-.45*pulse;c.lineWidth=2;
+    c.beginPath();c.ellipse(x,y-3,13+pulse*11,4+pulse*4,0,0,Math.PI*2);c.stroke();c.restore();
+  }
+}
+
 function townEffects(c,time) {
   // The forge and fountain stay lively even while the player is standing still.
   for(let i=0;i<3;i++) {
@@ -472,6 +495,7 @@ export function makeField(canvas, images) {
       }
       ordered.sort((a,b)=>a.y-b.y);
     } else {
+      drawAccessoryTracks(c,game,x,y,time,reduceMotion);
       drawTownActorShadow(c,'night',x,y,heroLook.body,heroLook.bodyRow,view.frame);
       const chest=visibleDungeonChest(game);
       if(chest) {
