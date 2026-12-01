@@ -187,4 +187,57 @@ test("channel maps isolate movement and same-channel challenges while the town-w
     await notifyTownDeparture(realtime,departing,"disconnect-event");
     assert.equal((await town.child("channelSignals/2").get()).val(),"disconnect-event");
     assert.equal((await town.child("seekerSignal").get()).val(),"disconnect-event");
+
+    await t.test("town and attendance renew atomically while neighbors receive only visible changes",{timeout:10000},async t=>{
+      const web=require("firebase/app"),db=require("firebase/database");
+      const [host,port]=process.env.FIREBASE_DATABASE_EMULATOR_HOST.split(":");
+      function client(user) {
+        const app=web.initializeApp({projectId:project,databaseURL:realtime.app.options.databaseURL},project+"-"+user.uid);
+        const connection=db.getDatabase(app);
+        db.connectDatabaseEmulator(connection,host,Number(port),{mockUserToken:{sub:user.uid}});
+        t.after(()=>web.deleteApp(app));
+        return db.ref(connection,"questTown");
+      }
+      const writer=client(walker),viewer=client(local),attendanceId=id();
+      await join(walker,{preferredChannel:1});
+      await call(walker,"attendance",{sid:attendanceId});
+      assert.ok((await call(local,"roster")).peers.some(peer=>peer.id===walker.sid));
+      const posePath="sessions/"+walker.sid+"/presence",seatPath="channelSeats/ch1/"+walker.uid+"/"+walker.sid+"/until";
+      const attendancePath="occupancy/"+attendanceId+"/at";
+      const seen=[];
+      let receive,rejectRead;
+      const next=()=>new Promise((resolve,reject)=>{receive=resolve;rejectRead=reject;});
+      const appeared=next();
+      const appearance=db.query(db.child(viewer,posePath),db.orderByKey(),db.startAt("avatar"));
+      const unsubscribe=db.onValue(appearance,snapshot=>{seen.push(snapshot.val());receive();},error=>rejectRead(error));
+      try {
+        await appeared;
+        assert.equal(Object.hasOwn(seen[0],"at"),false);
+        const until=Date.now()+88000;
+        await db.update(writer,{[seatPath]:until,[posePath+"/at"]:db.serverTimestamp(),[attendancePath]:db.serverTimestamp()});
+        assert.equal(await value(town.child(seatPath)),until);
+        const refreshed=await value(town.child(posePath+"/at"));
+        assert.equal(await value(town.child(attendancePath)),refreshed);
+        const moved=next(),nextX=seen[0].x===12?11:12;
+        await db.update(db.child(writer,posePath),{x:nextX,at:db.serverTimestamp()});
+        await moved;
+        assert.deepEqual(seen,[seen[0],{...seen[0],x:nextX}]);
+
+        await town.child("occupancy/"+attendanceId).remove();
+        const lastMove=await value(town.child(posePath+"/at"));
+        const retryUntil=Date.now()+89000;
+        const townOnly={[seatPath]:retryUntil,[posePath+"/at"]:db.serverTimestamp()};
+        await assert.rejects(db.update(writer,{...townOnly,[attendancePath]:db.serverTimestamp()}),{code:"PERMISSION_DENIED"});
+        assert.equal(await value(town.child(seatPath)),until);
+        assert.equal(await value(town.child(posePath+"/at")),lastMove);
+        assert.equal(await value(town.child(attendancePath)),null);
+        await db.update(writer,townOnly);
+        assert.equal(await value(town.child(seatPath)),retryUntil);
+        const departing=await value(visiblePeer);
+        await call(walker,"leave");
+        await notifyTownDeparture(realtime,departing,"heartbeat-test-departure");
+        assert.equal(await value(channelSignal),"heartbeat-test-departure");
+        assert.ok(!(await call(local,"roster")).peers.some(peer=>peer.id===walker.sid));
+      } finally {unsubscribe();}
+    });
   });

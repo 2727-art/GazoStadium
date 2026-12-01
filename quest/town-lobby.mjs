@@ -256,7 +256,7 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
     const token=++generation;
     joining=true;status='connecting';paintRoster();
     try {
-      const {connectTownLobby}=await import('./lobby-network.mjs?v=leviathan-v1');
+      const {connectTownLobby}=await import('./lobby-network.mjs?v=town-heartbeat-v1');
       if(token!==generation)return;
       const connection=await connectTownLobby({self:self(),resumeDuelId:stored(handoffKey,true),returning,preferredChannel,
         onSafetyChange:version=>{
