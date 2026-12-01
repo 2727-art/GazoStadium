@@ -737,7 +737,7 @@ export function step(game, direction, guided=false) {
 }
 
 // Queued commands are short enough to recompute on each tap, including on mobile.
-function route(game,x,y,unseenChest=null) {
+export function route(game,x,y,unseenChest=null) {
   // Until manually seen, a tap on the coffer's tile plans the same route as a tap
   // on ordinary floor. The next step still checks the real collision at the site.
   const canPlan=(cx,cy)=>(unseenChest?.x===cx && unseenChest.y===cy) || isWalkable(game,cx,cy);
