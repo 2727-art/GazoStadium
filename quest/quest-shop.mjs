@@ -1,9 +1,9 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
 import {isHpInPeril} from './health-state.mjs';
-import {adventureProgress,maxHp,canUseQuestItem,herbRecovery} from './game-core.mjs?v=ranch-shrines-v1';
+import {adventureProgress,maxHp,canUseQuestItem,herbRecovery} from './game-core.mjs?v=campfire-v1';
 import {createForge,displayGear,renderBagGear} from './forge.mjs?v=town-trade-v1';
-import {createFishing} from './fishing.mjs?v=ranch-shrines-v1';
-import {createGuild} from './guild.mjs?v=ranch-shrines-v1';
+import {createFishing} from './fishing.mjs?v=campfire-v1';
+import {createGuild} from './guild.mjs?v=campfire-v1';
 import {createTownShrines} from './town-shrines.mjs?v=ranch-shrines-v1';
 import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
 
@@ -124,6 +124,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
       $('inn-rest').disabled=disabled || cost===null || full || Boolean(view?.run);
     }
     if(visible?.id==='fishing-dialog')fishing.paint();
+    if(visible?.id==='campfire-dialog')fishing.campfire(disabled,maxHp(game)-game.hp);
     if(visible?.id==='battle-dialog')renderBattle(disabled,view);
     if(visible?.id==='shop-dialog')fishing.market(disabled);
     if(visible?.id==='shop-dialog' || visible?.id==='bag-dialog') {
@@ -140,8 +141,8 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
       }
       if(visible.id==='shop-dialog' && view && view.balance<view.prices.herb)hint='薬草にはあと'+formatAnjuPay(view.prices.herb-view.balance)+'必要です。';
       if(visible.id==='bag-dialog') {
-        $('bag-hint').textContent=game.hp===maxHp(game)?'HPは満タンです。':!view?.run?'街では薬草や回復魚でHPを回復できます。':'';
-        fishing.meals(game.zone==='town',disabled || game.hp>=maxHp(game));
+        $('bag-hint').textContent=game.hp===maxHp(game)?'HPは満タンです。':'';
+        fishing.meals($('fish-meals'),disabled || Boolean(game.battle),maxHp(game)-game.hp);
         renderBagGear(view,disabled,chooseBagItem);
       }
     }
@@ -192,11 +193,8 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
       case 'sellFish': note=(snapshot.event?.fish?.name || '魚')+'を売却し、'+formatAnjuPay(command.expectedPrice)+'を受け取りました。';break;
       case 'sellFishBatch':note='魚を'+command.fishIds.length+'匹売却し、'+formatAnjuPay(command.expectedPrice)+'を受け取りました。';break;
       case 'setFishReserved':note=command.reserved?'魚を取り置きしました。':'魚の取り置きを解除しました。';break;
-      case 'eatFish': {
-        const meal=snapshot.event;
-        if(meal?.type==='fishMeal')note=meal.fish.name+'を食べてHPが'+meal.amount+'回復しました。';
-        break;
-      }
+      case 'cookFish':note=snapshot.event?.type==='cookFish'?snapshot.event.fish.name+'を焼いて、'+snapshot.event.rank+'の焼き魚を道具袋に入れました。':'焼き魚の所持数を確認しました。';break;
+      case 'eatMeal':note=snapshot.event?.type==='fishMeal'?snapshot.event.rank+'の焼き魚を食べてHPが'+snapshot.event.amount+'回復しました。':'HPと焼き魚の所持数を確認しました。';break;
       case 'buyGear': note='装備を購入しました。';break;
       case 'sellGear': {
         const sale=snapshot.event?.type==='sale'?snapshot.event:null;
@@ -268,7 +266,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
       const {x,y,facing}=game.player;
       command={...command,shore:{x,y,facing}};
     }
-    if(view.run && ['runTurn','use','equipGear','unequipShield'].includes(command.action)) {
+    if(view.run && ['runTurn','use','eatMeal','equipGear','unequipShield'].includes(command.action)) {
       command={...command,runId:view.run.id,revision:view.run.revision};
     }
     void synchronize(command);return true;

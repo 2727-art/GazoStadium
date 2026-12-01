@@ -28,7 +28,7 @@ export function makeTownLight(period, width, height, scenery) {
       halo.addColorStop(1,'rgba(238,154,75,0)');
       c.globalCompositeOperation='destination-out';c.fillStyle=halo;
       c.fillRect(x-radius,y-radius,radius*2,radius*2);
-      c.globalCompositeOperation='source-over';c.globalAlpha=.6;
+      c.globalCompositeOperation='source-over';c.globalAlpha=point.warmth ?? .6;
       c.fillRect(x-radius,y-radius,radius*2,radius*2);
       c.globalAlpha=1;
     }
@@ -37,6 +37,7 @@ export function makeTownLight(period, width, height, scenery) {
 }
 
 const lightSources={
+  campfire:{dx:0,dy:-14,radius:90,warmth:.35},
   lamp:{dx:0,dy:-30,radius:46},
   cottage:{dx:-23,dy:-27,radius:29},
   guild:{dx:-22,dy:-30,radius:25},

@@ -1,16 +1,16 @@
-import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest,activeStatueTargets} from './game-core.mjs?v=ranch-shrines-v1';
-import {createBattle,lootText} from './battle.mjs?v=ranch-shrines-v1';
+import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest,activeStatueTargets} from './game-core.mjs?v=campfire-v1';
+import {createBattle,lootText} from './battle.mjs?v=campfire-v1';
 import {createDungeonSfx} from './dungeon-sfx.mjs?v=doll-relic-v1';
-import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=ranch-shrines-v1';
-import {drawStair} from './dungeon-scenery.mjs?v=ranch-shrines-v1';
+import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=campfire-v1';
+import {drawStair} from './dungeon-scenery.mjs?v=campfire-v1';
 import {townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
 import {paintGlyph} from './glyphs.mjs?v=quest-music-v1';
 import {createBgmLibrary} from './bgm-cache.mjs';
 import {createDungeonMusic} from './dungeon-music.mjs?v=town-fish-v1';
 import {QUEST_MUSIC_TRACKS} from './quest-music-tracks.mjs?v=town-fish-v1';
-import {createTownLobby} from './town-lobby.mjs?v=ranch-shrines-v1';
-import {createQuestShop} from './quest-shop.mjs?v=ranch-shrines-v1';
-import {createDungeonWalk} from './dungeon-walk.mjs?v=ranch-shrines-v1';
+import {createTownLobby} from './town-lobby.mjs?v=campfire-v1';
+import {createQuestShop} from './quest-shop.mjs?v=campfire-v1';
+import {createDungeonWalk} from './dungeon-walk.mjs?v=campfire-v1';
 import {displayGear,visualGear} from './forge.mjs?v=town-trade-v1';
 import {installTownNotices} from './noticeboard.mjs?v=town-presence-v2';
 
@@ -23,13 +23,15 @@ let displayedTownPeriod = null;
 let displayedTownSeason = 'summer', lastTownMinute = null, loadingSeason = false;
 const forgeDialog = $('forge-dialog');
 const innDialog = $('inn-dialog');
+const campfireDialog = $('campfire-dialog');
 const helpDialog = $('help-dialog');
 const characterDialog = $('character-dialog');
 const fishingDialog=$('fishing-dialog'),boardDialog=$('board-dialog');
 const notices=installTownNotices();
 const offer=$('town-offer'),offerHome=offer.parentElement;
-for(const dialog of [fishingDialog,innDialog])dialog.addEventListener('close',()=>{
-  offerHome.insertBefore(offer,$('town-retry'));lobby?.publish();
+for(const dialog of [fishingDialog,innDialog,campfireDialog])dialog.addEventListener('close',()=>{
+  offerHome.insertBefore(offer,$('town-retry'));
+  if(dialog!==campfireDialog)lobby?.publish();
 });
 const characterOptions = [...characterDialog.querySelectorAll('[data-avatar]')];
 const gradeAppearance = $('grade-appearance');
@@ -197,13 +199,13 @@ function updateJournal() {
   drawGradePreviews(0);
 }
 function updateAction() {
-  const peer=lobby?.nearby();
   const action=getInteraction(game);
+  const peer=action?.id==='campfire'?null:lobby?.nearby();
   const label=peer?'話しかける':action?.label || '調べる';
   $('interact').hidden=!action && !peer;
   if($('interact').textContent!==label)$('interact').textContent=label;
   if($('touch-action').getAttribute('aria-label')!==label)$('touch-action').setAttribute('aria-label',label);
-  const touchLabel=peer?'話す':action?.id==='fishing'?'釣る':action?.id==='chest'?'開ける':'調べる';
+  const touchLabel=peer?'話す':action?.id==='fishing'?'釣る':action?.id==='campfire'?'焼く':action?.id==='chest'?'開ける':'調べる';
   if($('touch-action').textContent!==touchLabel)$('touch-action').textContent=touchLabel;
 }
 function paintTownPeriod() {
@@ -241,6 +243,7 @@ function renderPlaces() {
     {id:'forge',name:'鍛冶屋',detail:'装備の強化・売買',icon:'town/smithy'},
     {id:'inn',name:'広場の宿屋',detail:'泊まってHPを全回復',icon:'town/cottage'},
     {id:'shop',name:'道具屋',detail:'旅の道具・釣り餌・魚の買取',icon:'town/item-shop'},
+    {id:'campfire',name:'川辺の焚き火',detail:'広場の南西で魚を焼く',icon:'town/campfire'},
     {id:'board',name:'街の掲示板',detail:'大物釣り・ダンジョン到達階',icon:'town/noticeboard'},
     {id:'guild',name:'冒険者ギルド',detail:'今日の依頼・永久加護・装備倉庫',icon:'town/guild'},
     {id:'relics',name:'川辺の遺物',detail:'橋の南西にある剣と盾を調べる',icon:'gear/doll-liberator-sword'},
@@ -329,6 +332,10 @@ function act(event,previous,time) {
     motion=null;openDialog(fishingDialog);$('fishing-invite').append(offer);commerce.render();
     void commerce.refresh();lobby?.publish();
     message('ここで釣りながら対戦相手を待てます。','街の川辺');
+  } else if(event.type==='campfire') {
+    motion=null;openDialog(campfireDialog);$('campfire-invite').append(offer);commerce.render();
+    void commerce.refresh();
+    message('焚き火を囲んで、釣った魚を焼けます。','川辺の焚き火');
   } else if(event.type==='statue') {
     motion=null;openDialog($('shrine-dialog'));commerce.openShrine(event.kind);
   } else if(event.type==='relics') {
@@ -432,10 +439,11 @@ function immediateAction() {
   if(!field || dialogOpen()) return;
   unlockSound();
   stopWalking();
-  const peer=lobby?.nearby();
+  const action=getInteraction(game);
+  const peer=action?.id==='campfire'?null:lobby?.nearby();
   if(peer){lobby.approach(peer.id);return;}
   if(game.zone==='town')townAction(interact,performance.now());
-  else if(getInteraction(game)) {
+  else if(action) {
     if(commerce.send({action:'runTurn',command:{type:'interact'}}))selectDungeonCommand();
   }
   else message('宝箱や階段のそばで調べられます。');
@@ -532,7 +540,7 @@ function adoptJourney(view,prior,command) {
   game.xp=view.adventure?.xp ?? 0;
   if(run) {
     if(zone==='town') {
-      for(const dialog of [forgeDialog,innDialog,$('shop-dialog'),$('guild-dialog'),$('relic-dialog'),$('shrine-dialog'),$('stadium-dialog'),fishingDialog,boardDialog,$('town-talk'),$('town-name-dialog')])if(dialog.open)dialog.close();
+      for(const dialog of [forgeDialog,innDialog,campfireDialog,$('shop-dialog'),$('guild-dialog'),$('relic-dialog'),$('shrine-dialog'),$('stadium-dialog'),fishingDialog,boardDialog,$('town-talk'),$('town-name-dialog')])if(dialog.open)dialog.close();
     }
     restoreExpedition(game,run.snapshot);
     if(sameRun && floor===game.floor && (nextTurn || prior.run.revision===run.revision))game.path=tail;

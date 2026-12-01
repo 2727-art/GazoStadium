@@ -1,6 +1,6 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
 import {gearCard} from './forge.mjs?v=town-trade-v1';
-import {createGuildBlessings} from './guild-blessings.mjs?v=ranch-shrines-v1';
+import {createGuildBlessings} from './guild-blessings.mjs?v=campfire-v1';
 
 const $=id=>document.getElementById(id);
 const quests={

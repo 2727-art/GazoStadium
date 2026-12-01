@@ -1,4 +1,4 @@
-import {monsterDropChance} from './game-core.mjs?v=ranch-shrines-v1';
+import {monsterDropChance} from './game-core.mjs?v=campfire-v1';
 
 const $=id=>document.getElementById(id);
 const number=value=>value.toLocaleString('ja-JP');

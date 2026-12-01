@@ -240,6 +240,18 @@ dialog::backdrop { background: #101823ae; }
 [data-town-channel] { color:var(--gold); white-space:nowrap; }
 dialog .population { top:0; margin:5px 0 9px; font-size:11px; padding:3px 7px; }
 #fishing-dialog { width:min(430px,94vw); scroll-padding-top:34px; }
+#campfire-dialog { width:min(430px,94vw); }
+.campfire-hearth { display:flex; align-items:center; gap:12px; margin:13px 0; padding:8px 12px; border:1px solid #82694f; background:#332f2b; }
+.campfire-hearth img { width:64px; height:64px; object-fit:contain; }
+.campfire-hearth p { margin:0; color:#f5ddaf; line-height:1.65; font-size:14px; }
+#campfire-fish,#fish-meals { color:var(--muted); font-size:13px; margin-top:7px; }
+#campfire-dialog .fish-sale { border-color:#76674e; background:#333632; color:var(--cream); }
+#campfire-dialog .cook-yield { color:#ead29c; }
+#campfire-dialog .item-button,#fish-meals .item-button { min-height:42px; flex-shrink:0; }
+#campfire-dialog .trade-status:not(:empty) { margin:8px 0; padding:7px 9px; border-left:2px solid var(--gold); background:#222c31; }
+.meal-row { display:flex; align-items:center; gap:10px; margin-top:6px; padding:7px 8px; border:1px solid #676348; background:#303831; font-size:14px; color:var(--cream); }
+.meal-row small { display:block; margin-top:3px; font-size:12px; color:#c3d3c8; }
+.meal-row .item-button { margin-left:auto; }
 #guild-dialog { width:min(455px,94vw); }
 #guild-dialog .forge-categories { grid-template-columns:repeat(3,minmax(0,1fr)); }
 #guild-dialog .forge-categories button { min-height:40px; padding:5px 2px; }

@@ -129,7 +129,7 @@ function createQuestRules(core, catalog, HttpsError) {
       }
     }
     if (action === "runTurn" || data.runId != null || data.revision != null) {
-      if (!["runTurn","use","equipGear","unequipShield"].includes(action) || typeof data.runId !== "string" || !requestPattern.test(data.runId)
+      if (!["runTurn","use","eatMeal","equipGear","unequipShield"].includes(action) || typeof data.runId !== "string" || !requestPattern.test(data.runId)
           || !Number.isSafeInteger(data.revision) || data.revision < 0) invalid();
       order.runId=data.runId;order.revision=data.revision;
     }
@@ -231,6 +231,17 @@ function createQuestRules(core, catalog, HttpsError) {
     const recovered=Math.min(townMaxHp(state)-state.adventure.hp,amount);
     requireState(!state.run && recovered>0,"街でHPが減っているときに利用できます。");
     state.adventure.hp+=recovered;
+    return recovered;
+  }
+  function healForMeal(state,order,amount) {
+    if(state.run || order.runId)requireRun(state,order);
+    if(!state.run)return healTownHp(state,amount);
+    const game=activeGame(state);
+    requireState(!game.battle,"戦闘が終わってから焼き魚を食べてください。");
+    const recovered=Math.min(core.maxHp(game)-game.hp,amount);
+    requireState(recovered>0,"HPが減っているときに食べられます。");
+    game.hp+=recovered;
+    saveTurn(state,game,null);
     return recovered;
   }
   function gearSale(state,receivedAt) {
@@ -355,7 +366,7 @@ function createQuestRules(core, catalog, HttpsError) {
     if (DAILY_ACTIONS.has(action))return applyDaily(state,order,context,requireState);
     if (STORAGE_ACTIONS.has(action))return applyStorage(state,order,{balance,requireState,catalog:GEAR_CATALOG,townMaxHp});
     if (FISHING_ACTIONS.has(action))return applyFishing(state,order,{
-      ...context,healTownHp:amount=>healTownHp(state,amount),
+      ...context,healForMeal:amount=>healForMeal(state,order,amount),
     },requireState);
     let event=null, payment=null;
     if (action==="runTurn" || action==="use") {

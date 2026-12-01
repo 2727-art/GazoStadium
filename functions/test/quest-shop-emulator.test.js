@@ -418,39 +418,68 @@ test("bait, timed fishing, durable records and one fish sale share the real acco
   assert.ok((await fetch(inventory,{headers:adminHeaders})).ok);
 });
 
-test("eating one healing catch restores only missing town HP once and retains its journal record",emulatorOnly,async t=>{
-  const {act,inventory}=await createGuest(t,0);
+test("campfire meals preserve old catches, apply once, and heal in town and between dungeon battles",emulatorOnly,async t=>{
+  const {act,inventory,uid}=await createGuest(t,0);
+  const order=(action,data={})=>({action,expectedUid:uid,requestId:randomUUID(),...data});
   const fresh=await act({action:"state"});
   const fish={id:randomUUID(),speciesId:"minnow",name:"メダカ",lengthMm:32,price:1};
-  const healing={...fish,id:randomUUID(),healingRank:"SR"};
-  const journal={minnow:{count:2,maxLengthMm:32}};
-  const saved={fish:[fish,healing],best:healing,journal,xp:2};
+  const reserved={...fish,id:randomUUID(),reserved:true};
+  const healing={...fish,id:randomUUID(),healingRank:"SR",lengthMm:40};
+  const journal={minnow:{count:3,maxLengthMm:40}};
+  const saved={fish:[fish,reserved,healing],best:healing,journal,xp:3};
   const url=new URL(inventory);
   for(const key of Object.keys(saved))url.searchParams.append("updateMask.fieldPaths","fishing."+key);
   const seed=await fetch(url,{method:"PATCH",headers:{...adminHeaders,"Content-Type":"application/json"},
     body:JSON.stringify({fields:{fishing:firestoreValue(saved)}})});
   assert.ok(seed.ok,await seed.text());
-  const order={action:"eatFish",requestId:randomUUID(),fishId:healing.id};
   const rejected={code:"FAILED_PRECONDITION"};
-  await assert.rejects(act(order),rejected); // Never consume a fish at full HP.
+  await assert.rejects(act(order("cookFish",{fishId:reserved.id})),rejected);
+  const cook=order("cookFish",{fishId:healing.id});
+  const cooked=await Promise.all([act(cook),act(cook)]);
+  assert.deepEqual(cooked.map(v=>v.replayed).sort(),[false,true]);
+  for(const view of cooked) {
+    assert.equal(view.fishing.meals.SR,1);
+    assert.equal(view.fishing.fish.length,2);
+    assert.deepEqual(view.fishing.journal,journal);
+    assert.equal(view.adventure.hp,fresh.adventure.hp);
+  }
+  await assert.rejects(act(order("cookFish",{fishId:healing.id})),rejected);
+  await assert.rejects(act(order("sellFish",{fishId:healing.id,expectedPrice:1})),rejected);
+  await assert.rejects(act(order("eatMeal",{rank:"SR"})),rejected);
   const wound=await fetch(inventory+"?updateMask.fieldPaths=adventure.hp",{method:"PATCH",headers:{...adminHeaders,"Content-Type":"application/json"},
     body:JSON.stringify({fields:{adventure:firestoreValue({hp:fresh.adventure.hp-9})}})});
   assert.ok(wound.ok,await wound.text());
-  await assert.rejects(act({...order,fishId:fish.id,healingRank:"LR",healHp:70}),rejected);
-  const responses=await Promise.all([act(order),act(order)]);
+  await assert.rejects(act(order("eatFish",{fishId:fish.id,healingRank:"LR",healHp:70})),rejected);
+  const eat=order("eatMeal",{rank:"SR"});
+  const responses=await Promise.all([act(eat),act(eat)]);
   assert.equal(responses.filter(v=>v.replayed).length,1);
   for(const view of responses) {
     assert.equal(view.event.amount,9);
     assert.equal(view.adventure.hp,fresh.adventure.hp);
-    assert.deepEqual(view.fishing.fish,[fish]);
-    assert.deepEqual(view.fishing.best,healing);
+    assert.equal(view.fishing.meals.SR ?? 0,0);
+    assert.equal(view.fishing.best.id,healing.id);
     assert.deepEqual(view.fishing.journal,journal);
     assert.equal(view.balance,0);
   }
-  await assert.rejects(act({action:"sellFish",expectedPrice:1,fishId:healing.id,requestId:randomUUID()}),rejected);
+  await act(order("cookFish",{fishId:fish.id}));
+  const {run}=await act(order("startRun"));
+  await assert.rejects(act(order("cookFish",{fishId:reserved.id})),rejected);
+  const mealOrder=()=>order("eatMeal",{rank:"R",runId:run.id,revision:run.revision});
+  const {createEncounter}=await import("../quest-engine/dungeon-battle.mjs");
+  await seedRunSnapshot(inventory,{...run.snapshot,hp:2,battle:createEncounter(1,()=>0)});
+  await assert.rejects(act(mealOrder()),rejected);
+  await seedRunSnapshot(inventory,{...run.snapshot,hp:2});
+  await assert.rejects(act({...mealOrder(),revision:run.revision+1}),rejected);
+  const inCave=mealOrder(),used=await act(inCave);
+  assert.equal(used.run.snapshot.hp,8);
+  assert.equal(used.run.revision,run.revision+1);
+  assert.equal((await act(inCave)).replayed,true);
   const restored=await act({action:"state"});
   assert.deepEqual(restored.fishing.journal,journal);
-  assert.deepEqual(restored.fishing.fish,[fish]);
+  assert.deepEqual(restored.fishing.fish.map(f=>f.id),[reserved.id]);
+  assert.equal(restored.fishing.meals.R ?? 0,0);
+  assert.equal(restored.adventure.hp,8);
+  assert.equal(restored.balance,0);
 });
 
 test("the fish market reappraises saved fish by absolute size and credits exactly the quoted amount",emulatorOnly,async t=>{
@@ -517,7 +546,8 @@ test("bulk fish sales pay once for the previewed catches and preserve reservatio
   for(const view of [first,retry]) {
     assert.equal(view.balance,13);
     assert.deepEqual(view.event,{type:"fishBatchSale",count:2,price:13});
-    assert.deepEqual(view.fishing.fish,[held.fishing.fish[2],later]);
+    assert.deepEqual(view.fishing.fish.map(f=>f.id),[held.fishing.fish[2].id,later.id]);
+    assert.deepEqual(view.fishing.fish[0],held.fishing.fish[2]);
     assert.equal(view.fishing.best.id,fish[1].id);
     assert.equal(view.fishing.journal.minnow.count,3);
     assert.equal(view.fishing.journal.marlin.maxLengthMm,2600);

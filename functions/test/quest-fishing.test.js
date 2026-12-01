@@ -38,7 +38,7 @@ test("a cast resumes at its bank, with the same catch at every bank and for an o
     assert.deepEqual(order,shore?{action:"castLine",shore}:{action:"castLine"});
     const state=rules.load({},false,{});
     state.fishing=initialFishing();state.fishing.xp=54000;
-    const roll=limit=>limit===300000?2:limit===1000?0:limit-1;
+    const roll=limit=>limit===300000?2:limit-1;
     const context={now:10000,receivedAt:10000,requestId:id,roll};
     rules.apply(state,order,context);
     state.fishing=JSON.parse(JSON.stringify(state.fishing));
@@ -49,7 +49,7 @@ test("a cast resumes at its bank, with the same catch at every bank and for an o
       {...context,receivedAt:cast.biteAt+100});
     assert.equal(event.fish.speciesId,"star-sovereign");
     assert.equal(event.gearId,"marlin-sword");
-    assert.equal(event.fish.healingRank,"R");
+    assert.ok(!Object.hasOwn(event.fish,"healingRank"));
     catches.push(event);
   }
   assert.deepEqual(catches[0],catches[1]);
@@ -138,21 +138,74 @@ function catchWith(xp,roll) {
   return {event,view:fishingView(work.state.fishing,11300),gear:work.state.gear};
 }
 
-test("healing catches have independent rank odds and unlock as fishing levels rise",()=>{
-  const state=initialFishing(),tiers=fishingView(state,0).healingTiers;
-  assert.deepEqual(tiers.map(t=>[t.rank,t.level,t.healHp,t.tickets]),[
-    ["R",1,6,20],["SR",20,15,7],["SSR",50,35,2],["LR",80,70,1],
+test("catches are raw and recipes use species rarity or the better healing rank on a legacy fish",()=>{
+  const {event,view}=catchWith(54000,limit=>{
+    assert.notEqual(limit,1000,"new catches no longer roll for a healing effect");
+    return limit-1;
+  });
+  assert.ok(!Object.hasOwn(event.fish,"healingRank"));
+  assert.deepEqual(view.cookingTiers.map(t=>[t.rank,t.level,t.healHp]),[
+    ["R",1,6],["SR",20,15],["SSR",50,35],["LR",80,70],
   ]);
-  let xp=0;
-  for(const tier of tiers) {
-    while(fishingView({...state,xp},0).level<tier.level)xp=fishingView({...state,xp},0).nextLevelXp;
-    const counts={};
-    for(let ticket=0;ticket<1000;ticket++) {
-      const {event}=catchWith(xp,limit=>limit===1000?ticket:limit-1);
-      if(event.fish.healingRank)counts[event.fish.healingRank]=(counts[event.fish.healingRank] || 0)+1;
-    }
-    assert.deepEqual(counts,Object.fromEntries(tiers.filter(t=>t.level<=tier.level).map(t=>[t.rank,t.tickets])));
+  const state=initialFishing();
+  for(const [speciesId,healingRank,rank,hp] of [
+    ["minnow",null,"R",6],["ayu",null,"R",6],["char",null,"SR",15],
+    ["taimen",null,"SSR",35],["bluefin",null,"LR",70],["minnow","SSR","SSR",35],["bluefin","R","LR",70],
+  ]) {
+    const fish={id,speciesId,lengthMm:30,...(healingRank?{healingRank}:{})};
+    const work=trip(),f=work.state.fishing;
+    f.fish=[fish];f.best=fish;f.journal={[speciesId]:{count:1,maxLengthMm:30}};
+    const quoted=fishingView(f,0).fish[0];
+    assert.deepEqual([quoted.cookRank,quoted.cookHp],[rank,hp]);
+    assert.ok(!Object.hasOwn(fishingView(f,0,false).fish[0],"cookRank")); // Omit recipes in walk responses.
+    assert.throws(()=>work.apply("eatFish",1,{fishId:id}),/焚き火/);
+    work.apply("setFishReserved",1,{fishId:id,reserved:true});
+    assert.throws(()=>work.apply("cookFish",1,{fishId:id}),/取り置き/);
+    work.apply("setFishReserved",1,{fishId:id,reserved:false});
+    const {event:cooked,payment}=work.apply("cookFish",1,{fishId:id,rank:"LR",healHp:999});
+    assert.deepEqual([cooked.type,cooked.rank,cooked.healHp],["cookFish",rank,hp]);
+    assert.equal(payment,undefined);
+    assert.deepEqual(f.fish,[]);assert.equal(f.meals[rank],1);
+    assert.equal(f.best.id,fish.id);assert.deepEqual(f.journal,{[speciesId]:{count:1,maxLengthMm:30}});
+    assert.throws(()=>work.apply("cookFish",1,{fishId:id}));
+    assert.throws(()=>work.apply("sellFish",1,{fishId:id,expectedPrice:1}));
+    assert.equal(f.meals[rank],1);
   }
+  assert.deepEqual(fishingView(state,0).meals,{R:0,SR:0,SSR:0,LR:0});
+});
+
+test("cooked meals heal missing town or field HP once; a full, stale or battling expedition keeps the meal",async()=>{
+  const {createQuestRules}=require("../quest-expedition");
+  const [core,catalog]=await Promise.all([import("../quest-engine/game-core.mjs"),import("../quest-engine/gear-catalog.mjs")]);
+  const rules=createQuestRules(core,catalog,Error);
+  const state=rules.load({},false,{});
+  state.fishing=initialFishing();
+  state.fishing.meals={R:3};
+  const cap=state.adventure.hp,context={requestId:id,seed:13};
+  function act(action,fields={}) {
+    return rules.apply(state,rules.parse({action,...fields,requestId:id}),context);
+  }
+  assert.throws(()=>act("eatMeal",{rank:"__proto__"}),/invalid-argument/);
+  assert.throws(()=>act("cookFish",{fishId:"short"}),/invalid-argument/);
+  assert.throws(()=>act("eatMeal",{rank:"R"}),/failed-precondition/);
+  assert.equal(state.fishing.meals.R,3);
+  state.adventure.hp=cap-3;
+  assert.throws(()=>act("eatMeal",{rank:"R",runId:id,revision:0}),/failed-precondition/);
+  const meal=act("eatMeal",{rank:"R",healHp:99999}).event;
+  assert.deepEqual(meal,{type:"fishMeal",rank:"R",amount:3});
+  assert.equal(state.adventure.hp,cap);assert.equal(state.fishing.meals.R,2);
+  act("startRun");
+  state.run.snapshot.hp=cap-8;
+  const field=revision=>({rank:"R",runId:id,revision});
+  assert.throws(()=>act("eatMeal",{rank:"R"}),/failed-precondition/);
+  assert.throws(()=>act("cookFish",{fishId:id}),/failed-precondition/);
+  assert.equal(act("eatMeal",field(0)).event.amount,6);
+  assert.equal(state.run.snapshot.hp,cap-2);assert.equal(state.adventure.hp,cap-2);
+  assert.equal(state.run.revision,1);assert.equal(state.fishing.meals.R,1);
+  assert.throws(()=>act("eatMeal",field(0)),/failed-precondition/);
+  state.run.snapshot.battle={kind:"slime",turn:1};
+  assert.throws(()=>act("eatMeal",field(1)),/failed-precondition/);
+  assert.equal(state.fishing.meals.R,1);assert.equal(state.run.revision,1);
 });
 
 test("experienced anglers can catch larger existing species while preserving the early unlocks",()=>{
