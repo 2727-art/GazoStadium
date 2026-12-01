@@ -380,6 +380,7 @@ dialog .population { top:0; margin:5px 0 9px; font-size:11px; padding:3px 7px; }
 .river-scene[data-period="morning"] { background-image:url('./assets/fishing/river-morning.png'); }
 .river-scene[data-period="night"] { background-image:url('./assets/fishing/river-night.png'); }
 .river-scene i { display:none; position:absolute; left:50%; top:66%; }
+.river-scene[data-phase="leviathan"]::after { content:""; position:absolute; left:49%; top:66%; width:38%; height:32%; background:url('./assets/bestiary/leviathan.png') center / 100% 160% no-repeat; filter:brightness(.25); opacity:.62; border-radius:50%; }
 .river-scene[data-phase="waiting"] i,.river-scene[data-phase="bite"] i { display:block; }
 .river-float { width:5px; height:10px; margin:-8px 0 0 -2px; background:linear-gradient(#ffe5ac 40%,#db5946 40%); border-bottom:2px solid #66372e; animation:bobbing .85s steps(3) infinite alternate; }
 .float-line { width:57%; height:1px; transform-origin:0 50%; transform:rotate(158deg); background:#f7e8b587; }
@@ -425,6 +426,15 @@ dialog .population { top:0; margin:5px 0 9px; font-size:11px; padding:3px 7px; }
 .battle-tools { display:flex; align-items:center; gap:8px; flex-shrink:0; }
 .battle-tools .menu-button { min-width:32px; min-height:32px; padding:0 7px; justify-content:center; font-size:12px; }
 .battle-scene { position:relative; width:100%; aspect-ratio:12 / 5; isolation:isolate; overflow:hidden; border:1px solid #52605a; background:#14191f url('./assets/bestiary/ruined-hall.png') center / cover; image-rendering:pixelated; }
+.battle-scene[data-waterside] { background-image:url('./assets/fishing/river.png'); }
+.battle-scene[data-waterside][data-period="morning"] { background-image:url('./assets/fishing/river-morning.png'); }
+.battle-scene[data-waterside][data-period="night"] { background-image:url('./assets/fishing/river-night.png'); }
+.battle-scene[data-waterside] .battle-subject::before { background:none; border:1px solid #a0d4dc; height:4%; }
+.river-encounter { margin:12px 0; padding:12px; border:1px solid #67959b; background:#243940; }
+.river-encounter h3 { margin:0; font-size:16px; color:var(--gold); }
+.river-encounter p { margin:8px 0; }
+.river-encounter .sale-actions button { flex:1; min-height:42px; }
+#battle-tide-call { margin-top:6px; width:100%; }
 :root[data-hp-peril] .battle-scene { border-color:#b6766d; }
 :root[data-hp-peril] .battle-scene::after {
   content:''; position:absolute; inset:0; pointer-events:none;

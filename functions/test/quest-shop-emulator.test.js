@@ -332,6 +332,86 @@ function restoreGame(core,view) {
   return core.restoreExpedition(game,view.run.snapshot);
 }
 
+test("a river encounter resumes across tablets; its turns, pearl and guild right settle exactly once",emulatorOnly,async t=>{
+  const {uid,inventory,act}=await createGuest(t,0);
+  const order=(action,extra={})=>({action,expectedUid:uid,requestId:randomUUID(),...extra});
+  const saved=()=>act({action:"state"});
+  let view=await saved();
+  const patch=async values=>{
+    const url=new URL(inventory);
+    for(const key of Object.keys(values))url.searchParams.append("updateMask.fieldPaths",key);
+    const res=await fetch(url,{method:"PATCH",headers:{...adminHeaders,"Content-Type":"application/json"},
+      body:JSON.stringify({fields:Object.fromEntries(Object.entries(values).map(([k,v])=>[k,firestoreValue(v)]))})});
+    assert.ok(res.ok,await res.text());
+  };
+  async function offer(wins) {
+    await patch({leviathan:{wins,encounter:{id:randomUUID(),revision:0,phase:"offer",startedAt:Date.now()}}});
+    view=await saved();
+  }
+  const turn=command=>order("leviathanAction",{encounterId:view.leviathan.encounter.id,revision:view.leviathan.encounter.revision,command});
+  const blocked={code:"FAILED_PRECONDITION"};
+  await offer(0);
+  await assert.rejects(act({...turn("challenge"),expectedUid:uid+"-other"}),blocked);
+  const start=turn("challenge");
+  const begins=await Promise.all([act(start),act(start)]);
+  view=begins[0];assert.deepEqual(view.leviathan,begins[1].leviathan);
+  assert.equal(view.leviathan.encounter.phase,"battle");assert.equal(view.leviathan.encounter.revision,1);
+  assert.equal(view.fishing.speciesGuide,undefined);assert.equal(view.fishing.cookingTiers,undefined);
+  assert.deepEqual((await saved()).leviathan,view.leviathan);
+  await assert.rejects(act(order("startRun")),blocked);
+  await assert.rejects(act(order("depositGear",{itemId:view.equipped.weapon})),blocked);
+
+  // Set up a surviving enemy within one hit. All rewards use real callable transactions.
+  view.leviathan.encounter.battle.hp=1;
+  await patch({leviathan:{wins:0,encounter:view.leviathan.encounter}});
+  const finish=turn("attack"),obsolete=turn("guard");
+  const [win,retry]=await Promise.all([act(finish),act(finish)]);
+  assert.equal(win.event.outcome,"victory");assert.ok(win.event.firstWin);
+  assert.deepEqual(retry.event,win.event);assert.equal(retry.accessories["leviathan-pearl"],1);
+  assert.equal(win.leviathan.wins,1);
+  await assert.rejects(act(obsolete),blocked);
+  assert.equal((await act({action:"guild",expectedUid:uid})).companionBook.leviathanClaimable,true);
+  const claim=order("claimLeviathanCompanion");
+  await Promise.all([act(claim),act(claim)]);
+  assert.equal((await saved()).activeCompanion.kind,"leviathan");
+  await assert.rejects(act(order("claimLeviathanCompanion")),blocked);
+
+  // Earn a repeat LR reward then verify its appraisal and the two defeat paths.
+  await offer(1);view=await act(turn("challenge"));view.leviathan.encounter.battle.hp=1;
+  await patch({leviathan:{wins:1,encounter:view.leviathan.encounter}});
+  view=await act(turn("attack"));
+  assert.equal(view.leviathan.wins,2);assert.equal(view.event.firstWin,false);
+  const loot=view.gear.find(item=>item.id===view.event.loot.itemId);
+  assert.equal(loot.origin,"leviathan");assert.equal(view.gearSale.ordinaryQuotes[loot.id],3);
+  view=await act(order("equipAccessory",{accessoryId:"leviathan-pearl"}));
+  await patch({adventure:{...view.adventure,hp:1}});
+  const {createEncounter}=await import("../quest-engine/dungeon-battle.mjs");
+  view=await act(order("startRun"));
+  const ready={...createEncounter(1,()=>0),hp:20,maxHp:20};
+  await seedRunSnapshot(inventory,{...view.run.snapshot,hp:20,battle:ready});
+  const call=()=>order("runTurn",{command:{type:"battle",action:"tideCall"},runId:view.run.id,revision:view.run.revision});
+  const aid=call();
+  view=await act(aid);
+  assert.equal(view.event.assist.kind,"leviathan");assert.equal(view.run.snapshot.tideCallUsed,true);
+  assert.deepEqual((await act(aid)).event.assist,view.event.assist);
+  await assert.rejects(act(call()),blocked);
+  await seedRunSnapshot(inventory,{...view.run.snapshot,hp:1,battle:createEncounter(100,()=>0)});
+  view=await act(order("runTurn",{command:{type:"battle",action:"guard"},runId:view.run.id,revision:view.run.revision}));
+  assert.equal(view.lastOutcome.kind,"lost");assert.equal(view.accessories["leviathan-pearl"],1);
+  assert.deepEqual(view.equippedAccessories,["leviathan-pearl"]);
+  assert.ok(!view.gear.some(item=>item.id===loot.id));assert.equal(view.leviathan.wins,2);
+  for(const step of [1,2,3])view=await act(order("help",{lossId:view.recovery.lossId,step}));
+  await offer(2);view=await act(turn("challenge"));view=await act(turn("guard"));
+  assert.equal(view.adventure.hp,1);assert.ok(view.leviathan.encounter.endureUsed);
+  view=await saved();const release=turn("release");view=await act(release);
+  assert.equal(view.event.outcome,"released");assert.equal(view.adventure.hp,1);
+  assert.equal(view.gear.length,2);assert.equal((await act(release)).leviathan.wins,2);
+  await offer(2);view=await act(turn("challenge"));view=await act(turn("guard"));view=await act(turn("guard"));
+  assert.equal(view.event.outcome,"lost");assert.ok(view.recovery);assert.equal(view.leviathan.wins,2);
+  assert.equal(view.accessories["leviathan-pearl"],1);assert.equal(view.equippedAccessories[0],"leviathan-pearl");
+  assert.equal(view.activeCompanion.kind,"leviathan");
+});
+
 test("the guild promotes a legacy Lv.99 account exactly once per grade and keeps its earned progress",emulatorOnly,async t=>{
   const {act,uid,inventory}=await createGuest(t,55);
   const core=await import("../quest-engine/game-core.mjs");
@@ -901,6 +981,52 @@ test("only accepting a real town duel refunds unfinished fishing for its partici
     const {fishing}=await player.act({action:"state"});
     assert.equal(fishing.cast,null);assert.equal(fishing.bait,3);assert.equal(fishing.xp,0);
   }
+});
+
+test("town duels release an offered leviathan but cannot interrupt a committed battle",emulatorOnly,async t=>{
+  const [a,b]=await Promise.all([createGuest(t,0),createGuest(t,0)]);
+  const key=()=>randomUUID().replaceAll("-","");
+  const sa=key(),sb=key(),late=key(),duel=key(),db="http://127.0.0.1:9000/questTown/";
+  const endpoint=path=>db+path+".json?ns="+project+"-default-rtdb";
+  t.after(()=>Promise.all(["sessions/"+sa,"sessions/"+sb,"sessions/"+late,"duels/requests/"+duel,
+    "duels/players/"+a.uid,"duels/players/"+b.uid].map(path=>fetch(endpoint(path),{method:"DELETE",headers:adminHeaders}))));
+  const town=(user,data)=>user.act(data,true,"questLobbyAction");
+  const join=(user,sid,y)=>town(user,{action:"join",sid,name:"川辺の旅人",x:12,y});
+  const invite=()=>town(b,{action:"invite",sid:sb,target:sa,id:duel});
+  const readBusy=async sid=>(await (await fetch(endpoint("sessions/"+sid+"/presence/leviathan"),{headers:adminHeaders})).json());
+  const initial=await a.act({action:"state"});
+  await b.act({action:"state"});
+  await join(a,sa,5);await join(b,sb,6);
+  const offer=async()=>{
+    const encounter={id:key(),phase:"offer",revision:0,startedAt:Date.now()};
+    const res=await fetch(a.inventory+"?updateMask.fieldPaths=leviathan",{method:"PATCH",headers:adminHeaders,
+      body:JSON.stringify({fields:{leviathan:firestoreValue({wins:0,encounter})}})});
+    assert.ok(res.ok);return encounter.id;
+  };
+  const command=(id,revision,action)=>a.act({action:"leviathanAction",encounterId:id,revision,command:action,expectedUid:a.uid,requestId:key()});
+  const first=await offer();
+  await invite();
+  await command(first,0,"challenge");
+  assert.equal(await readBusy(sa),true);
+  await join(a,late,5);
+  assert.equal(await readBusy(late),true);
+  const rejected={code:"FAILED_PRECONDITION"};
+  await assert.rejects(town(a,{action:"respond",sid:sa,id:duel,accept:true}),rejected);
+  await assert.rejects(invite(),rejected);
+  const release=await command(first,1,"release");
+  assert.equal(release.adventure.hp,initial.adventure.hp);
+  assert.deepEqual(release.gear,initial.gear);
+  assert.equal(await readBusy(sa),null);assert.equal(await readBusy(late),null);
+  const second=await offer();
+  await town(a,{action:"respond",sid:sa,id:duel,accept:true});
+  let after=await a.act({action:"state"});
+  assert.ok(!after.leviathan?.encounter);assert.equal(after.fishing.bait,initial.fishing.bait);
+  await assert.rejects(command(second,0,"challenge"),rejected);
+  const third=await offer();
+  await town(a,{action:"respond",sid:sa,id:duel,accept:true});
+  after=await a.act({action:"state"});
+  assert.equal(after.leviathan.encounter.id,third);
+  await assert.rejects(command(third,0,"challenge"),rejected);
 });
 
 test("AnjuPay shop commits purchases, shield tiers, inventory and retries once per user operation",emulatorOnly,async t=>{

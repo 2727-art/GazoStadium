@@ -1,4 +1,4 @@
-import {COMPANIONS,COMPANION_COLORS,companionProgress} from './companions.mjs?v=companions-v1';
+import {COMPANIONS,COMPANION_COLORS,companionProgress} from './companions.mjs?v=leviathan-v1';
 
 const $=id=>document.getElementById(id);
 const portrait=kind=>'./assets/bestiary/'+kind+'.png';
@@ -6,6 +6,9 @@ const portrait=kind=>'./assets/bestiary/'+kind+'.png';
 export function createCompanionJournal(trade) {
   const cards=new Map(), swatches=[];
   let owner=null, members=null, active=null, chosen=null, color=0, locked=true;
+  let canClaim=false;
+  const claim=$('claim-leviathan');
+  claim.addEventListener('click',()=>{if(!locked && canClaim)trade({action:'claimLeviathanCompanion'});});
 
   for(const [kind,species] of Object.entries(COMPANIONS)) {
     const button=document.createElement('button');
@@ -38,6 +41,8 @@ export function createCompanionJournal(trade) {
 
   function paint() {
     const owned=Object.keys(members || {});
+    claim.hidden=!canClaim;
+    claim.disabled=locked || !canClaim;
     if(!members?.[chosen]) {
       chosen=members?.[active?.kind]?active.kind:owned[0];
       color=chosen===active?.kind && active?active.variant:members?.[chosen]?.colors[0];
@@ -66,6 +71,7 @@ export function createCompanionJournal(trade) {
     $('companion-detail-name').textContent=COMPANIONS[chosen].name+'　Lv.'+progress.level;
     $('companion-training').textContent='同行 '+detail.wins.toLocaleString('ja-JP')+' 勝　'+(progress.nextWins==null?'最高レベル':'次のLv.まで あと'+(progress.nextWins-detail.wins)+'勝');
     for(const [variant,button] of swatches.entries()) {
+      button.hidden=chosen==='leviathan' && variant!==0;
       const collected=detail.colors.includes(variant);
       button.disabled=!collected;
       button.textContent=COMPANION_COLORS[variant]+(collected?'':'・未登録');
@@ -75,13 +81,13 @@ export function createCompanionJournal(trade) {
     $('companion-select').textContent=following?'この姿で同行中':'この姿で連れ歩く';
   }
   function receive(view) {
-    if(view?.ownerUid!==owner){owner=view?.ownerUid;chosen=null;members=null;}
-    if(view?.companionBook)members=view.companionBook.members;
+    if(view?.ownerUid!==owner){owner=view?.ownerUid;chosen=null;members=null;canClaim=false;}
+    if(view?.companionBook){members=view.companionBook.members;canClaim=Boolean(view.companionBook.leviathanClaimable);}
   }
   function render(view,disabled) {
     receive(view);
     active=view?.activeCompanion;locked=disabled || Boolean(view?.run);
     paint();
   }
-  return {render,receive,open(){members=null;chosen=null;}};
+  return {render,receive,open(){members=null;chosen=null;canClaim=false;}};
 }

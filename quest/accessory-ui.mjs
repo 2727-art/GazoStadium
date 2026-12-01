@@ -1,4 +1,4 @@
-import {ACCESSORIES} from './accessories.mjs?v=fishing-accessories-v1';
+import {ACCESSORIES} from './accessories.mjs?v=leviathan-v1';
 
 const $=id=>document.getElementById(id);
 
@@ -10,7 +10,7 @@ export function accessoryCard(design,{count,worn=false,label,disabled=false,acti
   const rank=card.querySelector('.gear-rank');
   rank.dataset.rank=design.rank;rank.textContent=design.rank;
   card.querySelector('strong').textContent=design.name;
-  card.querySelector('small').textContent=design.description;
+  card.querySelector('small').textContent=(design.id==='leviathan-pearl'?'永久装備・':'')+design.description;
   if(count!=null) {
     const held=document.createElement('span');held.className='accessory-count';
     held.textContent='×'+count+(worn?' ・ 装備中':'');

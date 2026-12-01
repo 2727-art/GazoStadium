@@ -1,10 +1,10 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
-import {gearCard} from './forge.mjs?v=town-trade-v1';
-import {createGuildBlessings} from './guild-blessings.mjs?v=grades-v1';
-import {ACCESSORIES} from './accessories.mjs?v=fishing-accessories-v1';
-import {accessoryCard} from './accessory-ui.mjs?v=fishing-accessories-v1';
-import {createCompanionJournal} from './companion-journal.mjs?v=companions-v1';
-import {createGuildGrade} from './guild-grade.mjs?v=grades-v1';
+import {gearCard} from './forge.mjs?v=leviathan-v1';
+import {createGuildBlessings} from './guild-blessings.mjs?v=leviathan-v1';
+import {ACCESSORIES} from './accessories.mjs?v=leviathan-v1';
+import {accessoryCard} from './accessory-ui.mjs?v=leviathan-v1';
+import {createCompanionJournal} from './companion-journal.mjs?v=leviathan-v1';
+import {createGuildGrade} from './guild-grade.mjs?v=leviathan-v1';
 
 const $=id=>document.getElementById(id);
 const quests={

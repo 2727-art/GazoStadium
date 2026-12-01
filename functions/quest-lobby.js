@@ -2,7 +2,7 @@
 
 const crypto = require("node:crypto");
 const PRODUCTS = require("./product-catalog");
-const {cleanName,renameQuestRecords,readQuestBoard,registerAttendance,syncSessionGrade}=require("./quest-civic");
+const {cleanName,renameQuestRecords,readQuestBoard,registerAttendance,syncSessionGrade,syncSessionLeviathan}=require("./quest-civic");
 const {createQuestChannels,CHANNEL_CAPACITY}=require("./quest-channels");
 const {SESSION_TTL}=require("./quest-roster-events");
 const INVITE_TTL = 60000;
@@ -22,14 +22,16 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
     return id;
   };
   const nameOf = cleanName;
-  async function requireTown(uid,name,withAppearance=false) {
+  async function requireTown(uid,name,withAppearance=false,forDuel=false) {
     const inventory=firestore.collection("questInventories").doc(uid);
     const check=snapshot=>{
       if(snapshot.get("run"))fail("failed-precondition","探索中の冒険者は街での操作ができません。");
+      const leviathan=snapshot.get("leviathan.encounter.phase")==="battle";
+      if(forDuel && leviathan)fail("failed-precondition","リヴァイアサンとの交戦が終わると対戦を申し込めます。");
       const sequence=snapshot.get("sequence") || 0;
       if(!withAppearance)return sequence;
       const active=snapshot.get("companions.active");
-      return {sequence,grade:snapshot.get("adventure.grade") ?? 0,companion:active ? active.kind+":"+active.variant : null,
+      return {sequence,leviathan,grade:snapshot.get("adventure.grade") ?? 0,companion:active ? active.kind+":"+active.variant : null,
         companionAt:snapshot.updateTime?.toMillis() || 0};
     };
     if(name===undefined)return check(await inventory.get());
@@ -148,7 +150,7 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
     };
     const shieldLevel=gearLevel("shield"),weaponLevel=gearLevel("weapon");
     const name=nameOf(data.name);
-    const {sequence:townSequence,grade,companion,companionAt}=await requireTown(uid,name,true);
+    const {sequence:townSequence,grade,companion,companionAt,leviathan}=await requireTown(uid,name,true);
     const appearance=slot=>{
       const value=data[slot];
       if (value==="iron" || value==="none") return value;
@@ -171,9 +173,11 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
         if (old && (old.uid!==uid || old.townSequence>townSequence)) return old;
         const newer=old?.companionAt>companionAt;
         const currentPresence={...presence,grade:Math.max(grade,old?.presence?.grade || 0) || null};
+        const newerBoss=(old?.leviathanSequence ?? -1)>townSequence;
+        if(newerBoss?old.presence?.leviathan:leviathan)currentPresence.leviathan=true;
         if(newer)currentPresence.companion=old.presence.companion || null;
         return {...(resume && old?.channel===seat.channel?old:{}),uid,townSequence,channel:seat.channel,
-          presence:currentPresence,
+          presence:currentPresence,leviathanSequence:newerBoss?old.leviathanSequence:townSequence,
           companionAt:newer?old.companionAt:companionAt};
       });
       admitted=entry.snapshot.val();
@@ -183,6 +187,10 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
       // Reuse the existing post-admission town check to close the gap when
       // promotion published after the first read but before this session existed.
       const latest=await requireTown(uid,undefined,true);
+      if(latest.leviathan!==Boolean(admitted.presence.leviathan)) {
+        admitted=(await syncSessionLeviathan(session(sid),uid,latest.leviathan,latest.sequence)).snapshot.val();
+        if(!live(admitted) || admitted.uid!==uid)fail("failed-precondition","街に入り直してください。");
+      }
       if(latest.grade>(admitted.presence.grade || 0)) {
         const updated=await syncSessionGrade(session(sid),uid,latest.grade);
         admitted=updated.snapshot.val();
@@ -291,7 +299,7 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
   async function setSeeking(uid,data) {
     const sid=validateId(data.sid);
     if (typeof data.enabled!=="boolean") fail("invalid-argument","対戦希望を選んでください。");
-    const [own]=await Promise.all([requireSession(uid,sid),requireTown(uid)]);
+    const [own]=await Promise.all([requireSession(uid,sid),requireTown(uid,undefined,false,data.enabled)]);
     let changed=false;
     const result=await session(sid).transaction(row=>{
       changed=false;
@@ -324,7 +332,7 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
       if (++count>24) {more=true;return;}
       after=item.key;
       const row=item.val();
-      if (live(row) && row.uid!==uid && row.seeking===true)
+      if (live(row) && row.uid!==uid && row.seeking===true && !row.presence.leviathan)
         candidates.push({id:item.key,uid:row.uid,name:row.presence.name,channel:row.channel,at:row.presence.at});
     });
     const safe=await playerSafety.filterVisible(uid,candidates,p=>p.uid);
@@ -366,7 +374,7 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
     const [a,b]=await Promise.all([session(sid).get(),session(target).get()]).then(values=>values.map(v=>v.val()));
     const remote=data.mode==="seeking";
     await checkPlayers(a,b,uid,sid,target,remote,true);
-    await Promise.all([requireTown(uid),requireTown(b.uid),playerSafety.assertAllowed(uid,b.uid)]);
+    await Promise.all([requireTown(uid,undefined,false,true),requireTown(b.uid,undefined,false,true),playerSafety.assertAllowed(uid,b.uid)]);
     await mutate(id,(state,at)=>{
       const existing=state.requests[id];
       if (existing?.fromUid===uid && existing?.toSession===target) return;
@@ -398,7 +406,7 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
       const [a,b]=await Promise.all([session(sid).get(),session(row.fromSession).get()]).then(values=>values.map(v=>v.val()));
       if (a?.uid!==uid || b?.uid!==row.fromUid) fail("failed-precondition","対戦を申し込んだ相手は街を離れました。");
       await checkPlayers(b,a,row.fromUid,row.fromSession,sid,row.mode==="seeking",false);
-      await Promise.all([requireTown(uid),requireTown(row.fromUid),playerSafety.assertAllowed(uid,row.fromUid)]);
+      await Promise.all([requireTown(uid,undefined,false,true),requireTown(row.fromUid,undefined,false,true),playerSafety.assertAllowed(uid,row.fromUid)]);
     }
     let changed=false;
     const response=await mutate(id,(state,at)=>{
@@ -413,10 +421,14 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
     if (data.accept && response?.acceptedAt) {
       const clearListing=(id,owner)=>session(id).transaction(row=>
         row?.uid===owner && row.seeking && row.seekingAt<=response.acceptedAt?{...row,seeking:null,seekingAt:null}:row);
-      await Promise.all([
-        onDuelAccepted?.([response.fromUid,response.toUid],{id,acceptedAt:response.acceptedAt}),
-        clearListing(response.fromSession,response.fromUid),clearListing(response.toSession,response.toUid),
-      ]);
+      try {
+        await onDuelAccepted?.([response.fromUid,response.toUid],{id,acceptedAt:response.acceptedAt});
+      } catch(error) {
+        // A fishing challenge can commit between the preflight and RTDB acceptance.
+        if(error.code==="failed-precondition" && !response.roomId)await cancel(uid,id);
+        throw error;
+      }
+      await Promise.all([clearListing(response.fromSession,response.fromUid),clearListing(response.toSession,response.toUid)]);
     }
     if (changed) await signal("seekerSignal");
     return {id};

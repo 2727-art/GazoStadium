@@ -32,6 +32,8 @@ export function localCompanionTrail(old,owner,scene,canStand) {
 const species=['gel','bat','rat','toadstool','spider','beetle','wolf','skeleton','golem','mage','wyvern','dragon'];
 const facingColumn={down:0,left:1,right:2,up:3};
 export function companionFrame(companion,pose) {
+  if(companion?.kind==='leviathan' && companion.variant===0)
+    return {sheet:'leviathan',sx:(facingColumn[pose.facing]??0)*32,sy:0};
   const row=species.indexOf(companion?.kind);
   if(row<0 || !Number.isInteger(companion.variant) || companion.variant<0 || companion.variant>3)return null;
   return {sx:(companion.variant*4+(facingColumn[pose.facing]??0))*32,sy:row*32};

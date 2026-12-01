@@ -1,11 +1,11 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
 import {gradeAt,MAX_GRADE} from './grades.mjs?v=grades-v1';
 import {isHpInPeril} from './health-state.mjs';
-import {adventureProgress,maxHp,canUseQuestItem,herbRecovery,canRecall} from './game-core.mjs?v=grades-v1';
-import {renderBagAccessories} from './accessory-ui.mjs?v=fishing-accessories-v1';
-import {createForge,displayGear,renderBagGear} from './forge.mjs?v=town-trade-v1';
-import {createFishing} from './fishing.mjs?v=fishing-accessories-v1';
-import {createGuild} from './guild.mjs?v=grades-v1';
+import {adventureProgress,maxHp,canUseQuestItem,herbRecovery,canRecall} from './game-core.mjs?v=leviathan-v1';
+import {renderBagAccessories} from './accessory-ui.mjs?v=leviathan-v1';
+import {createForge,displayGear,renderBagGear} from './forge.mjs?v=leviathan-v1';
+import {createFishing} from './fishing.mjs?v=leviathan-v1';
+import {createGuild} from './guild.mjs?v=leviathan-v1';
 import {createTownShrines} from './town-shrines.mjs?v=ranch-shrines-v1';
 import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
 
@@ -187,6 +187,10 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     switch(command.action) {
       case 'promote':note=gradeAt(snapshot.adventure.grade).name+'に昇級しました。';break;
       case 'selectCompanion':note=command.kind?'同行するなかまと姿を変更しました。':'なかまを休ませました。';break;
+      case 'claimLeviathanCompanion':note='リヴァイアサンをなかま図鑑に登録しました。';break;
+      case 'leviathanAction':
+        if(snapshot.event?.outcome==='released')note='リヴァイアサンを安全にリリースしました。';
+        break;
       case 'worship':note=snapshot.shrinePrayer?'参拝しました。加護は日本時間の翌0時まで続きます。':'参拝記録を確認しました。';break;
       case 'claimRankMarks':note=snapshot.event?.type==='rankMarks'?'貼り合いの証を'+snapshot.event.amount+'枚受け取りました。':'証の受取状況を確認しました。';break;
       case 'upgradeBlessing':note=snapshot.event?.type==='blessingUpgrade'?'加護が第'+snapshot.event.rank+'段階になりました。':'永久加護の強化状況を確認しました。';break;

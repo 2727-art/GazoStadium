@@ -56,6 +56,19 @@ async function publishTownGrade(realtime,uid,grade) {
 }
 
 function savedZone(data={}) {return {zone:data?.run?"dungeon":"town",sequence:data?.sequence || 0};}
+function syncSessionLeviathan(ref,uid,busy,sequence) {
+  return ref.transaction(row=>{
+    if(!row)return null;
+    if(row.uid!==uid || !row.presence || (row.leviathanSequence ?? -1)>sequence)return row;
+    return {...row,leviathanSequence:sequence,presence:{...row.presence,leviathan:busy || null}};
+  });
+}
+async function publishTownLeviathan(realtime,uid,busy,sequence) {
+  const rows=await realtime.ref("questTown/sessions").orderByChild("uid").equalTo(uid).get();
+  const updates=[];
+  rows.forEach(row=>{updates.push(syncSessionLeviathan(row.ref,uid,busy,sequence));});
+  await Promise.all(updates);
+}
 function setLeaseZone(ref,actor,zone,sequence) {
   return ref.transaction(old=>{
     if(!old || old.actor!==actor || old.sequence>=sequence)return old;
@@ -98,4 +111,4 @@ async function registerAttendance({realtime,firestore,HttpsError,now},uid,sid) {
   return {ok:true};
 }
 
-module.exports={stageQuestRecords,renameQuestRecords,readQuestBoard,registerAttendance,updateQuestZone,syncSessionGrade,publishTownGrade,cleanName};
+module.exports={stageQuestRecords,renameQuestRecords,readQuestBoard,registerAttendance,updateQuestZone,syncSessionGrade,publishTownGrade,syncSessionLeviathan,publishTownLeviathan,cleanName};

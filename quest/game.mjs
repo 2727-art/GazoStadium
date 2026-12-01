@@ -1,17 +1,17 @@
-import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest,activeStatueTargets} from './game-core.mjs?v=grades-v1';
-import {createBattle,lootText} from './battle.mjs?v=grades-v1';
-import {createDungeonSfx} from './dungeon-sfx.mjs?v=companions-v1';
-import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=grades-v1';
-import {drawStair} from './dungeon-scenery.mjs?v=grades-v1';
+import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest,activeStatueTargets} from './game-core.mjs?v=leviathan-v1';
+import {createBattle,lootText} from './battle.mjs?v=leviathan-v1';
+import {createDungeonSfx} from './dungeon-sfx.mjs?v=leviathan-v1';
+import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=leviathan-v1';
+import {drawStair} from './dungeon-scenery.mjs?v=leviathan-v1';
 import {townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
 import {paintGlyph} from './glyphs.mjs?v=quest-music-v1';
 import {createBgmLibrary} from './bgm-cache.mjs';
 import {createDungeonMusic} from './dungeon-music.mjs?v=town-fish-v1';
 import {QUEST_MUSIC_TRACKS} from './quest-music-tracks.mjs?v=town-fish-v1';
-import {createTownLobby} from './town-lobby.mjs?v=grades-v1';
-import {createQuestShop} from './quest-shop.mjs?v=grades-v1';
-import {createDungeonWalk} from './dungeon-walk.mjs?v=grades-v1';
-import {displayGear,visualGear} from './forge.mjs?v=town-trade-v1';
+import {createTownLobby} from './town-lobby.mjs?v=leviathan-v1';
+import {createQuestShop} from './quest-shop.mjs?v=leviathan-v1';
+import {createDungeonWalk} from './dungeon-walk.mjs?v=leviathan-v1';
+import {displayGear,visualGear} from './forge.mjs?v=leviathan-v1';
 import {installTownNotices} from './noticeboard.mjs?v=town-presence-v2';
 
 const $ = id => document.getElementById(id);
@@ -108,7 +108,7 @@ function updateMusicButtons() {
   }
 }
 function syncMusicScene() {
-  const scene=game.zone==='dungeon'?(battleDialog.open?'battle':'dungeon'):'town';
+  const scene=battleDialog.open && (game.zone==='dungeon' || game.leviathanBattle)?'battle':game.zone==='dungeon'?'dungeon':'town';
   music.setScene(scene);
 }
 function unlockMusic(event) {
@@ -219,6 +219,7 @@ function syncTownPeriod() {
   lastTownMinute=minute;
   displayedTownPeriod=game.zone==='town' ? townPeriodAt(now) : null;
   $('river-scene').dataset.period=displayedTownPeriod || '';
+  $('battle-scene').dataset.period=displayedTownPeriod || '';
   paintTownPeriod();
   if(displayedTownPeriod && assets) {
     const season=townSeasonAt(now);
@@ -567,9 +568,21 @@ function adoptJourney(view,prior,command) {
   game.xpRemainder=view.adventure?.xpRemainder ?? 0;
   setGearLoadout(game,loadout);
   if(Number.isSafeInteger(view.adventure?.hp))game.hp=view.adventure.hp;
+  const seaDragon=view.leviathan?.encounter;
+  const wasFighting=game.leviathanBattle;
+  game.leviathanBattle=seaDragon?.phase==='battle';
+  if(game.leviathanBattle && !wasFighting){
+    for(const dialog of document.querySelectorAll('dialog[open]'))if(dialog!==battleDialog)dialog.close();
+    void dungeonSfx.prepare();
+  }
+  if(!prior && seaDragon)game.player=resumeFishingShore(seaDragon.shore);
+  if(wasFighting!==game.leviathanBattle)lobby?.refreshActivity();
   if(zone==='dungeon' && !run)dungeonSfx.stop();
   if(zone==='town' && run)void dungeonSfx.prepare();
-  battle.receive(view,event,command);
+  const bossEvent=command?.action==='leviathanAction' && view.event?.type==='leviathan'?view.event:null;
+  battle.receive(view,bossEvent || event,command);
+  if(bossEvent?.outcome==='released')message('リヴァイアサンをリリースした。','川辺');
+  if(bossEvent?.outcome==='lost')message('リヴァイアサンに敗れ、HP1で街の川辺に戻った。','川辺');
   syncMusicScene();
   armoryOwner=view.ownerUid;legacyShield=false;
   const time=performance.now();
@@ -588,11 +601,11 @@ function adoptJourney(view,prior,command) {
   else if(run && (!sameRun || floor!==game.floor)) {
     renderPlaces();message('地下'+game.floor+'階で中断した探索を再開した。');lobby?.syncZone();
   } else if(!run && (zone==='dungeon' || !prior && view.recovery)) {
-    renderPlaces();message(view.lastOutcome?.kind==='lost'?'洞窟で倒れ、HP1で街に戻った。道具袋で残った装備を確認しよう。':'街へ生還した。');lobby?.syncZone();
+    renderPlaces();message(view.lastOutcome?.kind==='lost'?'HP1で街に戻った。道具袋で残った装備を確認しよう。':'街へ生還した。');lobby?.syncZone();
   } else if(sameRun && !nextTurn && prior.run.revision!==run.revision)renderPlaces();
   else if(expected && command.action==='runTurn' && !walk)finishStep(null,time);
-  if(!prior && !run && view.fishing?.cast) {
-    game.player=resumeFishingShore(view.fishing.cast.shore);
+  if(!run && !battleDialog.open && (seaDragon?.phase==='offer' || !prior && view.fishing?.cast)) {
+    if(!seaDragon)game.player=resumeFishingShore(view.fishing.cast.shore);
     openDialog(fishingDialog);$('fishing-invite').append(offer);
   }
   if(!prior || command?.action!=='runTurn' || zone!==game.zone) {
@@ -602,14 +615,14 @@ function adoptJourney(view,prior,command) {
   if(event?.type==='return' && view.adventure?.checkpointFloor>(prior?.adventure?.checkpointFloor || 1)) {
     message($('message').textContent+'　次回は地下'+view.adventure.checkpointFloor+'階からも出発できる。');
   }
-  $('expedition-risk').textContent=run?'未帰還の戦利品 '+run.finds.length+'点。倒れると通常の携行装備を失います。':view.recovery?'鍛冶屋かギルドの倉庫で再出発の装備を用意できます。':'洞窟で倒れると通常の携行装備を失います。解放の遺物と倉庫に預けた装備は残ります。';
+  $('expedition-risk').textContent=run?'未帰還の戦利品 '+run.finds.length+'点。倒れると通常の携行装備を失います。':view.recovery?'鍛冶屋かギルドの倉庫で再出発の装備を用意できます。':'洞窟で倒れると通常の携行装備を失います。解放の遺物、海竜の真珠、倉庫に預けた装備は残ります。';
   updateAction();
 }
 for(const dialog of document.querySelectorAll('dialog')) {
   dialog.querySelector('.close')?.addEventListener('click',()=>dialog.close());
   dialog.addEventListener('close',()=>{clearInput();canvas.focus({preventScroll:true});});
   dialog.addEventListener('click',e=>{
-    if(e.target!==dialog || dialog.id==='battle-dialog') return;
+    if(e.target!==dialog || dialog.id==='battle-dialog' || dialog===fishingDialog && commerce?.current()?.leviathan?.encounter?.phase==='offer') return;
     const r=dialog.getBoundingClientRect();
     if(e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom) dialog.close();
   });

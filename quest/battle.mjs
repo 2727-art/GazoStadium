@@ -1,7 +1,7 @@
-import {canUseQuestItem,maxHp,MONSTERS} from './game-core.mjs?v=grades-v1';
+import {canUseQuestItem,maxHp,MONSTERS,LEVIATHAN} from './game-core.mjs?v=leviathan-v1';
 import {GEAR_CATALOG,abilityText} from './gear-catalog.mjs?v=doll-relic-v1';
-import {COMPANIONS,COMPANION_COLORS} from './companions.mjs?v=companions-v1';
-import {createBattleEffects} from './battle-effects.mjs?v=companions-v1';
+import {COMPANIONS,COMPANION_COLORS} from './companions.mjs?v=leviathan-v1';
+import {createBattleEffects} from './battle-effects.mjs?v=leviathan-v1';
 
 const $=id=>document.getElementById(id);
 const intentText={
@@ -10,14 +10,14 @@ const intentText={
   magic:'魔力が集まっている。',
   poison:'毒を使おうとしている。',
 };
-const intentNames={attack:'攻撃',heavy:'強打',magic:'魔法',poison:'毒攻撃'};
+const intentNames={attack:'攻撃',heavy:'強打',magic:'魔法',poison:'毒攻撃',wave:'大波'};
 
 // Foot position in the 80px sprite, contact-shadow width, and impact height on stage.
 // Flying monsters keep a gap above their smaller ground shadows.
 const poses={
   gel:[71,51,.55],bat:[67,23,.49],rat:[67,39,.65],toadstool:[69,30,.57],
   spider:[71,48,.65],beetle:[68,40,.65],wolf:[70,37,.57],skeleton:[68,27,.54],
-  golem:[70,47,.55],mage:[67,25,.52],wyvern:[68,24,.56],dragon:[65,43,.59],
+  golem:[70,47,.55],mage:[67,25,.52],wyvern:[68,24,.56],dragon:[65,43,.59],leviathan:[74,52,.55],
 };
 export function placeBattleMonster(scene,image,kind,variant,src='./assets/bestiary/'+encodeURIComponent(kind)+'.png') {
   const [foot,shadow,impact]=poses[kind] || poses.gel;
@@ -43,12 +43,70 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
   const scene=$('battle-scene'),image=$('battle-monster'),effects=createBattleEffects($('battle-effect'));
   const recruit=$('companion-recruit'),resume=$('battle-continue'),health=dialog.querySelector('.battle-health');
   let pendingOffer=null;
+  let boss=null;
+  const flee=commands.querySelector('[data-battle="flee"]'),tideCall=$('battle-tide-call');
   let combatant=null,encounterKey=null,targetY=.57,recipes=[];
   function clearImpact() {
     effects.clear();sfx.stopAttack();
   }
+  function receiveSeaDragon(view,event) {
+    const encounter=view.leviathan?.encounter;
+    const live=encounter?.phase==='battle'?encounter:null;
+    const resolved=event?.type==='leviathan' && ['victory','lost'].includes(event.outcome);
+    const previous=boss;
+    boss=live;
+    if(!live && !resolved) {
+      if(previous && dialog.open){clearImpact();dialog.close();}
+      return false;
+    }
+    const firstTurn=live && live.id!==previous?.id;
+    if(firstTurn || !dialog.open)clearImpact();
+    pendingOffer=null;recruit.hidden=true;
+    combatant={kind:'leviathan',finished:!live};
+    scene.dataset.waterside='true';scene.dataset.finished=event?.outcome==='victory'?'victory':'';
+    $('battle-location').textContent='こもれびの街　川辺';
+    $('battle-name').textContent='リヴァイアサン';
+    targetY=placeBattleMonster(scene,image,'leviathan',0);
+    flee.textContent='安全にリリース';
+    health.hidden=!live;commands.hidden=!live;mealPanel.hidden=true;tideCall.hidden=true;
+    resume.hidden=Boolean(live);resume.textContent='川辺に戻る';
+    const intent=$('battle-intent');
+    intent.hidden=!live;
+    if(live) {
+      const fight=live.battle;
+      $('battle-turn').textContent='第'+(fight.turn+1)+'ターン';
+      $('battle-enemy-hp').textContent=fight.hp+' / '+fight.maxHp;
+      $('battle-enemy-meter').max=fight.maxHp;$('battle-enemy-meter').value=fight.hp;
+      const forecast=fight.intent==='wave'?'川の水が引いていく。次は大波！　防御すると鱗が開く。':intentText[fight.intent] || '';
+      const lines=[...(fight.opening?['鱗が開いている。今なら守備を無視して攻撃できる。']:[]),forecast];
+      if(game.equippedAccessories.includes('scale-monocle')){
+        const next=intentNames[LEVIATHAN.pattern[(fight.turn+1)%LEVIATHAN.pattern.length]];
+        lines.push('銀鱗の片眼鏡：その次は'+next+'。');
+      }
+      if(live.endureUsed)lines.push('踏みとどまりは使用済み。今なら安全にリリースできます。');
+      intent.textContent=lines.join('　');
+      if(firstTurn)$('battle-log').textContent='リヴァイアサンが水面に身を起こした！';
+    } else {
+      $('battle-turn').textContent=event.outcome==='victory'?'討伐成功':'敗北';
+    }
+    if(!dialog.open)open(dialog);
+    if(event?.type==='leviathan') {
+      const lines=[...(event.messages || [])];
+      if(event.loot?.abilities?.length)lines.push(event.loot.abilities.map(abilityText).join(' ／ '));
+      if(event.outcome==='lost')lines.push('倉庫の品と永久装備は残っている。');
+      if(lines.length)$('battle-log').textContent=lines.join('\n');
+      effects.playTurn(event,{targetY});
+      if(event.attack?.weaponId)sfx.attack(event.attack.hits);
+      else sfx.stopAttack();
+    }
+    if(resolved)resume.focus({preventScroll:true});
+    else if(firstTurn || live.endureUsed && !previous?.endureUsed)flee.focus({preventScroll:true});
+    return true;
+  }
   function receive(view,event,command) {
     if(view.fishing?.cookingTiers)recipes=view.fishing.cookingTiers;
+    if(receiveSeaDragon(view,event))return;
+    delete scene.dataset.waterside;flee.textContent='逃げる';
     const battle=game.battle;
     if(!battle && dialog.open && combatant && event?.type==='return' && event.enemyStrike){
       const defeated=combatant;
@@ -60,7 +118,7 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
       return;
     }
     const previousOffer=pendingOffer;
-    pendingOffer=!battle && view.companionOffer || null;
+    pendingOffer=!battle && !view.leviathan?.encounter && view.companionOffer || null;
     recruit.hidden=!pendingOffer;
     if(pendingOffer) {
       const {kind,variant,id}=pendingOffer;
@@ -144,10 +202,13 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
     const herbs=view?.inventory.herb || 0;
     for(const button of buttons) {
       const herb=button.dataset.battle==='herb';
-      button.disabled=disabled || !game.battle || (herb && (!herbs || !canUseQuestItem(game,'herb')));
+      button.disabled=disabled || (!boss && !game.battle) || (herb && (!herbs || (boss?game.hp>=maxHp(game):!canUseQuestItem(game,'herb'))));
       if(herb)button.querySelector('small').textContent=herbs+'個';
     }
-    mealPanel.hidden=!game.battle || !game.equippedAccessories.includes('skewer-brooch');
+    tideCall.hidden=Boolean(boss) || !game.battle || !game.activeCompanion || !game.equippedAccessories.includes('leviathan-pearl');
+    tideCall.disabled=disabled || game.tideCallUsed;
+    tideCall.textContent=game.tideCallUsed?'潮呼びは使用済み':'潮呼びで攻撃（援護確定・1探索1回）';
+    mealPanel.hidden=Boolean(boss) || !game.battle || !game.equippedAccessories.includes('skewer-brooch');
     if(!mealPanel.hidden) {
       const stores=view?.fishing?.meals ?? {};
       for(const button of mealButtons) {
@@ -163,9 +224,16 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
     $('battle-hero-meter').max=maxHp(game);$('battle-hero-meter').value=game.hp;
   }
   for(const button of buttons)button.addEventListener('click',()=>{
-    if(!game.battle)return;
     const action=button.dataset.battle;
+    if(boss) {
+      if(trade({action:'leviathanAction',encounterId:boss.id,revision:boss.revision,command:action==='flee'?'release':action}))onSelect();
+      return;
+    }
+    if(!game.battle)return;
     if(trade(action==='herb'?{action:'use',item:'herb'}:{action:'runTurn',command:{type:'battle',action}}))onSelect();
+  });
+  tideCall.addEventListener('click',()=>{
+    if(game.battle && trade({action:'runTurn',command:{type:'battle',action:'tideCall'}}))onSelect();
   });
   for(const button of mealButtons)button.addEventListener('click',()=>{
     if(trade({action:'runTurn',command:{type:'battle',action:'meal',rank:button.dataset.mealRank}}))onSelect();
@@ -175,7 +243,7 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
       if(pendingOffer && trade({action:'recruitCompanion',offerId:pendingOffer.id,accept}))onSelect();
     });
   }
-  dialog.addEventListener('cancel',event=>{if(game.battle || pendingOffer)event.preventDefault();});
+  dialog.addEventListener('cancel',event=>{if(boss || game.battle || pendingOffer)event.preventDefault();});
   $('battle-continue').addEventListener('click',()=>{onSelect();dialog.close();});
   dialog.addEventListener('close',()=>{if(!dialog.open){clearImpact();combatant=null;encounterKey=null;}});
   return {receive,paint};

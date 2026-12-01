@@ -1,4 +1,4 @@
-import {approachPlayer, isWalkable, TOWN_TARGETS} from './game-core.mjs?v=grades-v1';
+import {approachPlayer, isWalkable, TOWN_TARGETS} from './game-core.mjs?v=leviathan-v1';
 import {createTownStamps} from './town-stamps.mjs?v=town-stamps-v1';
 import {createTownMatchList} from './town-match-list.mjs?v=town-channels-v1';
 import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
@@ -115,12 +115,12 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
       if(info)label.setAttribute('aria-label','現在地 チャンネル'+info.channel+' 定員'+info.capacity+'人中'+info.channelSize+'人');
     }
   }
-  function canInvite() {return game.zone==='town' && network && status==='online' && !activeInvite(invite) && !sending;}
+  function canInvite() {return game.zone==='town' && !game.leviathanBattle && network && status==='online' && !activeInvite(invite) && !sending;}
   function nearby() {
     if(game.zone!=='town' || !canInvite()) return null;
     let closest=null;
     for(const peer of peers.values()) {
-      if(distance(game.player,peer)<=1 && (!closest || distance(game.player,peer)<distance(game.player,closest))) closest=peer;
+      if(!peer.leviathan && distance(game.player,peer)<=1 && (!closest || distance(game.player,peer)<distance(game.player,closest))) closest=peer;
     }
     return closest;
   }
@@ -137,7 +137,8 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
     $('town-offer-message').textContent=incoming?invite.name+'さんから通常1on1のお誘いです。':
       pending?invite.name+'さんのお返事を待っています。':accepted?'お互いの申し込みが成立しました。':'';
     for(const button of box.querySelectorAll('button')) button.disabled=sending || !network || status!=='online';
-    $('town-invite').disabled=!canInvite() || !peers.has(talking);
+    $('town-accept').disabled ||= Boolean(game.leviathanBattle);
+    $('town-invite').disabled=!canInvite() || !peers.has(talking) || peers.get(talking).leviathan;
   }
   function paintRoster() {
     const online=status==='online';
@@ -149,14 +150,14 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
     $('town-retry').hidden=status!=='offline';
     const list=$('town-peers');
     const displayed=[...peers.values()].sort((a,b)=>a.name.localeCompare(b.name,'ja') || a.id.localeCompare(b.id));
-    const signature=JSON.stringify(displayed.map(p=>[p.id,p.name,p.fishing]));
+    const signature=JSON.stringify(displayed.map(p=>[p.id,p.name,p.fishing,p.leviathan]));
     if(signature!==previousRoster) {
       previousRoster=signature;list.replaceChildren();peerButtons.clear();
       for(const peer of displayed) {
         const button=document.createElement('button');
         button.type='button';button.className='town-peer';button.dataset.peer=peer.id;
         const icon=document.createElement('canvas');icon.width=60;icon.height=62;icon.setAttribute('aria-hidden','true');
-        const label=document.createElement('span');label.textContent=peer.name+(peer.fishing?'（釣り中）':'');
+        const label=document.createElement('span');label.textContent=peer.name+(peer.leviathan?'（リヴァイアサンと交戦中）':peer.fishing?'（釣り中）':'');
         const chevron=document.createElement('b');chevron.setAttribute('aria-hidden','true');chevron.textContent='›';
         button.append(icon,label,chevron);
         button.addEventListener('click',()=>approach(peer.id));
@@ -171,7 +172,7 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
         portrait(button.querySelector('canvas'),peer);
         button.dataset.appearance=appearance;
       }
-      button.disabled=!canInvite();
+      button.disabled=!canInvite() || peer.leviathan;
       button.dataset.x=peer.x;button.dataset.y=peer.y;
     }
     matchList(online && running?network:null);
@@ -210,7 +211,7 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
   }
   function displayTalk(id) {
     const peer=peers.get(id);
-    if(!peer || !canInvite())return;
+    if(!peer || peer.leviathan || !canInvite())return;
     target=null;talking=id;
     const dx=peer.x-game.player.x,dy=peer.y-game.player.y;
     if(dx || dy) game.player.facing=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');
@@ -227,7 +228,7 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
   }
   function approach(id) {
     const peer=peers.get(id);
-    if(!peer || !canInvite()) return;
+    if(!peer || peer.leviathan || !canInvite()) return;
     stopWalking();target=id;
     if(distance(game.player,peer)<=1) {displayTalk(id);return;}
     if(approachPlayer(game,peer)) {message(peer.name+'さんのところへ向かっている。','街の冒険者');$('field').focus({preventScroll:true});}
@@ -252,7 +253,7 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
     const token=++generation;
     joining=true;status='connecting';paintRoster();
     try {
-      const {connectTownLobby}=await import('./lobby-network.mjs?v=grades-v1');
+      const {connectTownLobby}=await import('./lobby-network.mjs?v=leviathan-v1');
       if(token!==generation)return;
       const connection=await connectTownLobby({self:self(),resumeDuelId:stored(handoffKey,true),returning,preferredChannel,
         onSafetyChange:version=>{
@@ -273,7 +274,7 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
           }
           if(target && !peers.has(target))arrival();
           const membersChanged=old.size!==peers.size || items.some(p=>
-            old.get(p.id)?.name!==p.name || old.get(p.id)?.fishing!==p.fishing || appearanceKey(old.get(p.id))!==appearanceKey(p));
+            old.get(p.id)?.name!==p.name || old.get(p.id)?.fishing!==p.fishing || old.get(p.id)?.leviathan!==p.leviathan || appearanceKey(old.get(p.id))!==appearanceKey(p));
           if(membersChanged) paintRoster();
           else {
             // A walking player changes position frequently. Keep the roster and its focus intact.
@@ -328,14 +329,14 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
     } finally {if(token===generation){sending=false;paintRoster();}}
   }
   $('town-invite').addEventListener('click',()=>{
-    if(!talking || !canInvite())return;
+    if(!talking || !canInvite() || peers.get(talking)?.leviathan)return;
     const id=talking;
     void perform(async connection=>{
       await connection.invite(id);
       if(talk.open)talk.close();
     });
   });
-  $('town-accept').addEventListener('click',()=>{if(invite)void perform(c=>c.respond(invite.id,true));});
+  $('town-accept').addEventListener('click',()=>{if(invite && !game.leviathanBattle)void perform(c=>c.respond(invite.id,true));});
   $('town-decline').addEventListener('click',()=>{if(invite)void perform(c=>c.respond(invite.id,false));});
   $('town-cancel').addEventListener('click',()=>{if(invite)void perform(c=>c.cancel(invite.id));});
   $('town-resume').addEventListener('click',handoff);
@@ -349,6 +350,6 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
   $('town-name').addEventListener('input',()=>{ $('town-name').setCustomValidity(''); });
   window.addEventListener('pagehide',()=>{running=false;leave();});
   window.addEventListener('pageshow',e=>{if(e.persisted){leaving=false;syncZone();}});
-  return {syncZone,publish,nearby,approach,arrival,cancelApproach:()=>{target=null;},
+  return {syncZone,publish,nearby,approach,arrival,refreshActivity:paintRoster,cancelApproach:()=>{target=null;},
     returned:duelIdPattern.test(returned||''),returnedFromRanch,returnedFromStadium};
 }

@@ -219,7 +219,7 @@ function cookCatches(fishing,fishIds,requireState) {
   return {event:{type:"cookFishBatch",count:selected.length,meals}};
 }
 
-function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,healForMeal},requireState) {
+function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,bossTicket,healForMeal},requireState) {
   const f=state.fishing;
   if (order.action==="eatMeal") {
     const tier=byRank.get(order.rank);
@@ -315,6 +315,12 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,healF
   f.fish.push(fish);
   recordJournalFish(f.journal,fish);
   if (!f.best || fish.lengthMm>f.best.lengthMm)f.best=fish;
+  // The shadow follows a successful catch. It never replaces its fish, XP or equipment.
+  if(level>=50 && (bossTicket ?? roll(12000))<(state.leviathan?.wins?1:4)) {
+    state.leviathan={wins:state.leviathan?.wins ?? 0,encounter:{
+      id:cast.id,phase:"offer",revision:0,startedAt:now,...(cast.shore?{shore:cast.shore}:{})
+    }};
+  }
   return {event:{type:"catch",fish,gearId,...(accessoryId?{accessoryId}:{}),journalMilestone}};
 }
 

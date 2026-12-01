@@ -2,11 +2,12 @@
 
 const {randomBytes,randomInt} = require("node:crypto");
 const {COMPANION_ACTIONS,activeCompanion}=require("./quest-companions");
+const {replayableBattleRoll}=require("./quest-leviathan");
 const {FieldPath} = require("firebase-admin/firestore");
 const {createQuestRules, fingerprint} = require("./quest-expedition");
 const {FISHING_ACTIONS,initialFishing,initializeFishingJournal,recordJournalFish,catchMilestone,
   fishingView,expireCast,refundCast} = require("./quest-fishing");
-const {stageQuestRecords,updateQuestZone,publishTownGrade}=require("./quest-civic");
+const {stageQuestRecords,updateQuestZone,publishTownGrade,publishTownLeviathan}=require("./quest-civic");
 const {DAILY_ACTIONS,recordDailyActivity,dailyView,jstDay,proofMatchCount}=require("./quest-guild-daily");
 const {STORAGE_ACTIONS,storageView}=require("./quest-guild-storage");
 const {BLESSING_ACTIONS}=require("./quest-blessings");
@@ -98,7 +99,8 @@ function createQuestShopService({
     const shrineRequest=order.action==="shrines" || order.action==="worship";
     const companionAction=COMPANION_ACTIONS.has(order.action);
     const promotion=order.action==="promote";
-    if ((relicRequest || rankPageRequest || blessingAction || shrineRequest || companionAction || promotion || order.action==="claimProofSupplies" || data.expectedUid !== undefined) && data.expectedUid !== uid) {
+    const bossAction=order.action==="leviathanAction";
+    if ((relicRequest || rankPageRequest || blessingAction || shrineRequest || companionAction || promotion || bossAction || order.action==="claimProofSupplies" || data.expectedUid !== undefined) && data.expectedUid !== uid) {
       throw new HttpsError("failed-precondition", "アカウントが切り替わりました。お店を開き直してください。");
     }
     const walletDoc=walletRef(uid);
@@ -118,12 +120,16 @@ function createQuestShopService({
     const guildRequest=order.action==="guild";
     const proofRequest=guildRequest || order.action==="claimProofSupplies";
     const proofDay=jstDay(receivedAt);
-    const guildResponse=guildRequest || promotion || order.action==="selectCompanion" || rankPageRequest || blessingAction || DAILY_ACTIONS.has(order.action) || STORAGE_ACTIONS.has(order.action);
+    const bookRequest=guildRequest || order.action==="selectCompanion" || order.action==="claimLeviathanCompanion";
+    const guildResponse=bookRequest || promotion || rankPageRequest || blessingAction || DAILY_ACTIONS.has(order.action) || STORAGE_ACTIONS.has(order.action);
     const readOnly=stateRequest || journalRequest || guildRequest || rankPageRequest || order.action==="relics";
     const receipt=readOnly || turn ? null : questDoc.collection("operations").doc(data.requestId);
     const signature=fingerprint(order);
     const seed=order.action==="startRun"?randomBytes(4).readUInt32LE():0;
     const recruitRoll=(order.command?.type==="battle" || order.action==="use")?randomInt(100):undefined;
+    const bossTicket=order.action==="reelLine"?randomInt(12000):undefined;
+    // Re-use each draw when Firestore retries this turn's transaction.
+    const bossDraws=[];
     const usesWallet=["buyGear","buyKit","upgradeGear","upgrade","buy","sellGear","sellGearBatch","sellFish","sellFishBatch","buyBait","restInn","expandStorage","claimDaily"].includes(order.action);
     let authCreatedAt;
 
@@ -147,7 +153,7 @@ function createQuestShopService({
       const hasFirstSword=items=>Array.isArray(items) && items.some(g=>g.id==="first-wood-sword");
       const originalKit=migrating || (!raw.originalKitLost && raw.lastOutcome?.kind!=="lost" && !raw.run &&
         (hasFirstSword(raw.gear) || hasFirstSword(raw.guildStorage?.gear)));
-      if (originalKit && !raw.legacyIronRetired && stateRequest && data.legacyIron===true && !raw.owned?.shield?.iron) {
+      if (originalKit && !raw.leviathan?.encounter && !raw.legacyIronRetired && stateRequest && data.legacyIron===true && !raw.owned?.shield?.iron) {
         const createdAt=walletSnapshot.createTime.toMillis();
         if (createdAt>0 && createdAt<ARMORY_CUTOVER) legacyIron=true;
         else {
@@ -173,6 +179,15 @@ function createQuestShopService({
         state.sequence++;
       }
       const prior=!readOnly && (receiptSnapshot?.data() || (state.lastTurn?.requestId===data.requestId ? state.lastTurn : null));
+      if(!prior && realtime && order.action==="leviathanAction" && order.command==="challenge") {
+        const duels=realtime.ref("questTown/duels");
+        const id=(await duels.child("players/"+uid).get()).val();
+        if(id) {
+          const invite=(await duels.child("requests/"+id).get()).val();
+          if(invite?.state==="accepted" && invite.expiresAt>receivedAt)
+            throw new HttpsError("failed-precondition","貼り合いの対戦準備に入っています。");
+        }
+      }
       const finishExpired=(stateRequest || guildRequest || order.action==="startRun") && expireCast(state.fishing,receivedAt);
       let event=null, balanceChanged=false;
       if (prior) {
@@ -181,6 +196,7 @@ function createQuestShopService({
         }
         if (prior.sequence===state.sequence || (order.action==="reelLine" && prior.event?.type==="catch")) event=prior.event ?? null;
       } else if (!readOnly) {
+        if(state.leviathan?.encounter && !bossAction)throw new HttpsError("failed-precondition","リヴァイアサンをリリースするか、戦闘を終えてください。");
         let result;
         if(order.action==="worship") {
           if(state.run)throw new HttpsError("failed-precondition","街に戻ってから参拝してください。");
@@ -197,7 +213,8 @@ function createQuestShopService({
           state.marks+=amount;
           result={event:{type:"rankMarks",amount,awardIds:order.awardIds}};
         } else {
-          result=engine.apply(state,order,{requestId:data.requestId,seed,balance:wallet.balance,receivedAt,now:Date.now(),relicUnlocked,proofProgress,recruitRoll});
+          result=engine.apply(state,order,{requestId:data.requestId,seed,balance:wallet.balance,receivedAt,now:Date.now(),
+            relicUnlocked,proofProgress,recruitRoll,bossTicket,...(bossAction?{battleRoll:replayableBattleRoll(bossDraws)}:{})});
         }
         recordDailyActivity(state,order,result,receivedAt);
         event=result.event;
@@ -232,6 +249,7 @@ function createQuestShopService({
         if (lastOutcome?.kind==="lost" && !raw.originalKitLost)fields.originalKitLost=true;
         if(!prior && event?.type==="gearDiscard" && event.gearId==="iron-shield")fields.legacyIronRetired=true;
         if (fishingChanged)fields.fishing=state.fishing;
+        if(!prior && (bossAction || event?.type==="catch" && state.leviathan?.encounter))fields.leviathan=state.leviathan;
         if(!prior && (companionAction || event?.outcome==="victory"))fields.companions=state.companions;
         if(hasAccessories || raw.accessories!==undefined)fields.accessories=state.accessories;
         if(state.equippedAccessories.length || raw.equippedAccessories!==undefined)fields.equippedAccessories=state.equippedAccessories;
@@ -247,13 +265,18 @@ function createQuestShopService({
         // Replace these map fields as whole values, including cleared runs and equipment.
         tx.set(questDoc,fields,{mergeFields:Object.keys(fields)});
       }
+      const includeFishingGuide=!turn && !(bossAction && state.leviathan?.encounter?.phase==="battle");
       const view={ownerUid:uid,balance:wallet.balance,gear,equipped,inventory,adventure,run,recovery,lastOutcome,
         gearSale:engine.gearSale(state,receivedAt),
-        sequence,owned,levels,prices:engine.prices,event,replayed:Boolean(prior),fishing:fishingView(state.fishing,Date.now(),!turn)};
+        sequence,owned,levels,prices:engine.prices,event,replayed:Boolean(prior),fishing:fishingView(state.fishing,Date.now(),includeFishingGuide)};
       const follower=activeCompanion(state.companions);
       if(follower)view.activeCompanion=follower;
+      if(!run && state.leviathan && (state.leviathan.wins || state.leviathan.encounter || bossAction)) {
+        view.leviathan={...state.leviathan,...(state.leviathan.encounter?{lossCount:engine.lossCount(state)}:{})};
+      }
       if(state.companions.pending)view.companionOffer=state.companions.pending;
-      if(!run && (guildRequest || order.action==="selectCompanion"))view.companionBook={members:state.companions.members};
+      if(!run && bookRequest)view.companionBook={members:state.companions.members,
+        ...(state.leviathan?.wins>0 && !state.companions.members.leviathan?{leviathanClaimable:true}:{})};
       if(hasAccessories)view.accessories=state.accessories;
       if(state.equippedAccessories.length)view.equippedAccessories=state.equippedAccessories;
       if(Object.keys(state.blessings).length)view.blessings=state.blessings;
@@ -281,6 +304,10 @@ function createQuestShopService({
     // Complete publication for every live tab. A retry with the same receipt
     // can repair RTDB after a committed Firestore transaction.
     if(realtime && promotion)await publishTownGrade(realtime,uid,result.view.adventure.grade);
+    if(realtime && order.action==="leviathanAction" &&
+        (order.command==="challenge" || !result.view.leviathan?.encounter)) {
+      await publishTownLeviathan(realtime,uid,result.view.leviathan?.encounter?.phase==="battle",result.view.sequence);
+    }
     if (realtime && (order.action==="startRun" || (order.runId && ["runTurn","use"].includes(order.action) && !result.view.run))) {
       await bestEffort("quest attendance",[updateQuestZone(realtime,uid,result.view.run?"dungeon":"town",result.view.sequence)]);
     }
@@ -288,12 +315,18 @@ function createQuestShopService({
     return result.view;
   }
   async function interruptForDuel(uids,{acceptedAt}) {
-    await Promise.all(uids.map(uid=>firestore.runTransaction(async tx=>{
-      const ref=firestore.collection("questInventories").doc(uid), raw=(await tx.get(ref)).data();
-      if (raw?.fishing && refundCast(raw.fishing,acceptedAt)) {
-        tx.update(ref,{fishing:raw.fishing,sequence:raw.sequence+1,updatedAt:Date.now()});
+    const refs=uids.map(uid=>firestore.collection("questInventories").doc(uid));
+    await firestore.runTransaction(async tx=>{
+      const snapshots=await tx.getAll(...refs);
+      for(const snap of snapshots) {
+        const raw=snap.data(),encounter=raw?.leviathan?.encounter;
+        if(encounter?.phase==="battle")throw new HttpsError("failed-precondition","リヴァイアサンとの交戦中です。");
+        const patch={};
+        if(encounter?.phase==="offer" && encounter.startedAt<=acceptedAt)patch["leviathan.encounter"]=null;
+        if(raw?.fishing && refundCast(raw.fishing,acceptedAt))patch.fishing=raw.fishing;
+        if(Object.keys(patch).length)tx.update(snap.ref,{...patch,sequence:raw.sequence+1,updatedAt:Date.now()});
       }
-    })));
+    });
   }
   return {performAction,interruptForDuel};
 }

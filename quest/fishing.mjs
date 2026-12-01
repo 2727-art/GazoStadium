@@ -1,8 +1,8 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
 import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
 import {createFishJournal,fishImage,lengthText} from './fish-journal.mjs?v=town-recovery-v1';
-import {ACCESSORIES} from './accessories.mjs?v=fishing-accessories-v1';
-import {accessoryCard} from './accessory-ui.mjs?v=fishing-accessories-v1';
+import {ACCESSORIES} from './accessories.mjs?v=leviathan-v1';
+import {accessoryCard} from './accessory-ui.mjs?v=leviathan-v1';
 import {createSkewerCooking} from './campfire-skewer.mjs?v=fishing-accessories-v1';
 export {lengthText};
 
@@ -14,6 +14,15 @@ export function createFishing({trade,locked,audio}) {
   const result=$('catch-result'), milestonePanel=$('catch-journal'), comparison=$('catch-sizes');
   let state=null, prices=null, balance=0, receivedAt=0, timer, attempted='', owner=null;
   let audibleCastId=null, fishingRank=0, harvestUntil=0;
+  let seaDragon=null, challengeReady=false;
+  const encounterPanel=$('leviathan-offer');
+  for(const [id,command] of [['leviathan-release','release'],['leviathan-challenge','challenge']]) {
+    $(id).addEventListener('click',()=>{
+      if(seaDragon?.phase==='offer' && !locked())
+        trade({action:'leviathanAction',encounterId:seaDragon.id,revision:seaDragon.revision,command});
+    });
+  }
+  dialog.addEventListener('cancel',event=>{if(seaDragon?.phase==='offer')event.preventDefault();});
   let saleQuote=null;
   const journal=createFishJournal(dialog);
   const renderSkewer=createSkewerCooking(trade);
@@ -21,7 +30,7 @@ export function createFishing({trade,locked,audio}) {
   $('accessory-guide').addEventListener('toggle',()=>{
     const list=$('accessory-guide-list');
     if($('accessory-guide').open && !list.childElementCount)
-      list.replaceChildren(...Object.values(ACCESSORIES).map(design=>accessoryCard(design)));
+      list.replaceChildren(...Object.values(ACCESSORIES).filter(design=>design.id!=='leviathan-pearl').map(design=>accessoryCard(design)));
   });
   let guide=[],cookingTiers=[];
   const serverTime=()=>state.serverNow+performance.now()-receivedAt;
@@ -57,6 +66,13 @@ export function createFishing({trade,locked,audio}) {
   function receive(view,command) {
     const next=view.fishing;
     if(!next)return;
+    seaDragon=view.leviathan?.encounter ?? null;
+    challengeReady=Boolean(view.equipped?.weapon && view.equipped?.shield && view.adventure?.hp>0);
+    if(seaDragon?.phase==='offer') {
+      const loss=view.leviathan.lossCount;
+      $('leviathan-risk').textContent='現在HP '+view.adventure.hp+'。敗北すると、携行中の通常装備 '+loss+'点を失います。'+
+        (challengeReady?'':'挑むには剣と盾の装備が必要です。');
+    }
     saleQuote=null;
     const previousLevel=view.ownerUid===owner?state?.level:undefined;
     const ownReel=audibleCastId!==null && command?.action==='reelLine' && command.castId===audibleCastId && view.ownerUid===owner;
@@ -79,6 +95,9 @@ export function createFishing({trade,locked,audio}) {
     if(command?.action==='reelLine' && !next.cast && ['catch','miss'].includes(view.event?.type)) {
       showResult(view.event,previousLevel);
       if(ownReel && view.event.type==='catch' && view.event.fish && dialog.open && !document.hidden)void audio.play();
+    } else if(seaDragon?.phase==='offer' && result.hidden) {
+      const fish=next.fish.find(item=>item.id===seaDragon.id);
+      if(fish)showResult({fish},next.level);
     }
     journal.receive(view,guide);
     const upcoming=guide.find(fish=>fish.level>next.level), nextHint=$('next-fish');
@@ -106,7 +125,12 @@ export function createFishing({trade,locked,audio}) {
     const phase=!cast?'idle':now<cast.biteAt?'waiting':now<cast.endsAt?'bite':'ended';
     const cool=state && !cast && state.nextCastAt>now;
     const correct=cast?.direction==='left'?'right':'left';
-    scene.dataset.phase=phase;scene.dataset.run=cast?.direction || '';
+    const hasOffer=seaDragon?.phase==='offer';
+    encounterPanel.hidden=!hasOffer;
+    dialog.querySelector('.close').disabled=hasOffer;
+    $('leviathan-release').disabled=locked() || !hasOffer;
+    $('leviathan-challenge').disabled=locked() || !hasOffer || !challengeReady;
+    scene.dataset.phase=hasOffer?'leviathan':phase;scene.dataset.run=cast?.direction || '';
     $('angler-level').textContent=state?.level ?? '—';
     $('angler-cap').textContent=state?.maxLevel ? ' / '+state.maxLevel : '';
     const startXp=state?.levelStartXp ?? 0;
@@ -122,7 +146,7 @@ export function createFishing({trade,locked,audio}) {
       progress.textContent=state?'最高レベル・累計熟練度 '+state.xp.toLocaleString('ja-JP'):'';
     }
     meter.setAttribute('aria-valuetext',progress.textContent);
-    $('cast-line').hidden=Boolean(cast);
+    $('cast-line').hidden=Boolean(cast || hasOffer);
     $('cast-line').disabled=locked() || !state || state.bait<1 || cool || state.fish.length>=state.capacity;
     $('rod-controls').hidden=!cast;
     for(const b of buttons) {
@@ -138,6 +162,7 @@ export function createFishing({trade,locked,audio}) {
     else if(state.fish.length>=state.capacity)prompt='魚籠がいっぱい。焚き火で魚を焼くか、道具屋で売ろう。';
     else if(!state.bait)prompt='餌を使い切った。東の道具屋で買おう。';
     if($('rod-prompt').textContent!==prompt)$('rod-prompt').textContent=prompt;
+    $('rod-prompt').hidden=hasOffer;
     $('fish-basket-note').textContent=state?'魚籠 '+state.fish.length+'匹'+(state.best?'　自己記録 '+lengthText(state.best.lengthMm):''):'';
     let nextPaint=now<harvestUntil?harvestUntil:Infinity;
     if(cast && attempted!==cast.id && !locked()) {
