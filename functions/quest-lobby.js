@@ -3,6 +3,7 @@
 const crypto = require("node:crypto");
 const PRODUCTS = require("./product-catalog");
 const {cleanName,renameQuestRecords,readQuestBoard,registerAttendance,syncSessionGrade,syncSessionLeviathan}=require("./quest-civic");
+const {readGoddessRanking}=require("./quest-goddess-ranking");
 const {createQuestChannels,CHANNEL_CAPACITY}=require("./quest-channels");
 const {SESSION_TTL}=require("./quest-roster-events");
 const INVITE_TTL = 60000;
@@ -25,7 +26,7 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
   async function requireTown(uid,name,withAppearance=false,forDuel=false) {
     const inventory=firestore.collection("questInventories").doc(uid);
     const check=snapshot=>{
-      if(snapshot.get("run"))fail("failed-precondition","探索中の冒険者は街での操作ができません。");
+      if(snapshot.get("run") || snapshot.get("goddess.active.expiresAt")>now())fail("failed-precondition","探索中の冒険者は街での操作ができません。");
       const leviathan=snapshot.get("leviathan.encounter.phase")==="battle";
       if(forDuel && leviathan)fail("failed-precondition","リヴァイアサンとの交戦が終わると対戦を申し込めます。");
       const sequence=snapshot.get("sequence") || 0;
@@ -472,7 +473,11 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
   async function action(uid,data) {
     switch(data.action) {
       case "attendance":return registerAttendance({realtime,firestore,HttpsError,now},uid,validateId(data.sid));
-      case "board":await requireTown(uid);return readQuestBoard(firestore);
+      case "board":{
+        await requireTown(uid);
+        const [records,goddess]=await Promise.all([readQuestBoard(firestore),readGoddessRanking(firestore,uid,now(),{includeBoard:true})]);
+        return {...records,goddess};
+      }
       case "rename":{
         await requireSession(uid,validateId(data.sid));
         await requireTown(uid,nameOf(data.name));return {ok:true};

@@ -32,6 +32,22 @@ function approachChest(q,game,chest) {
   }
   assert.fail("chest must be approachable from an ordinary floor tile");
 }
+test("the forest rift is reachable from town on foot, by tapping the rift, or by selecting its landmark",async()=>{
+  const q=await engine;
+  for(const way of ["foot","tap","landmark"]) {
+    const game=q.createGame(),target=q.TOWN_TARGETS.goddess;
+    if(way==="foot"){
+      for(const direction of q.route(game,target.x,target.y))assert.equal(q.step(game,direction).type,"move");
+    } else {
+      assert.ok(way==="tap"?q.walkTo(game,20,2):q.walkToLandmark(game,"goddess"));
+      let event;
+      while(game.path.length)event=q.tickPath(game);
+      assert.equal(event.type,"goddess");
+    }
+    assert.equal(q.interact(game).type,"goddess");
+    assert.equal(game.zone,"town");
+  }
+});
 test("the public and Firebase packaged expedition engines are identical",()=>{
   for(const file of ["game-core.mjs","dungeon-battle.mjs","gear-catalog.mjs","gear-abilities.mjs","health-state.mjs","accessories.mjs","companions.mjs","grades.mjs"]) {
     const source=dir=>fs.readFileSync(path.join(__dirname,dir,file),"utf8").replaceAll("\r\n","\n");

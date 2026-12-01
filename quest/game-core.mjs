@@ -57,6 +57,7 @@ export const TOWN_TARGETS = {
   gate: { x: 19, y: 8, label: 'ダンジョンに入る' },
   fountain: { x: 11, y: 9, label: '噴水を調べる' },
   board: { x: 13, y: 7, label: '掲示板を読む' },
+  goddess: { x:20, y:3, label:'森の異空間を調べる' },
   guild: { x: 13, y: 4, label: 'ギルドに入る' },
   relics: { x: 2, y: 15, label: '川辺の遺物を調べる' },
   stadium: { x: 5, y: 15, label: '貼り合いスタジアムへ' },
@@ -651,7 +652,7 @@ function perform(game, id, startFloor=1) {
     return {type:'campfire'};
   }
   if (id==='fishing') return {type:'fishing'};
-  if (['forge','shop','inn','fountain','board','guild','relics','ranch','stadium'].includes(id)) {
+  if (['forge','shop','inn','fountain','board','guild','relics','ranch','stadium','goddess'].includes(id)) {
     game.player.facing = id==='ranch' || id==='stadium'?'down':'up';
     return { type: id };
   }
@@ -837,6 +838,7 @@ export function walkTo(game, x, y) {
   if (game.zone === 'town') {
     const statue=activeStatueTargets(game).find(site=>x===site.x && (y===site.y || y===site.y-1));
     if(statue)return walkToLandmark(game,statue.id);
+    if(x===TOWN_TARGETS.goddess.x && (y===TOWN_TARGETS.goddess.y || y===2))return walkToLandmark(game,'goddess');
     if(x===firePit.x && y===firePit.y)return walkToLandmark(game,'campfire');
     if (tileAt(game,x,y)==='water') return walkToWater(game,x,y);
     if (x===TOWN_TARGETS.stadium.x && y===TOWN_TARGETS.stadium.y) return walkToLandmark(game,'stadium');

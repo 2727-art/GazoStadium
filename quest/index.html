@@ -443,7 +443,7 @@
   <dialog id="board-dialog" aria-labelledby="board-title">
     <div class="dialog-head"><div><span class="small-label">こもれびの街</span><h2 id="board-title">街の掲示板</h2></div><button type="button" class="close" aria-label="掲示板を閉じる">×</button></div>
     <p id="board-status" class="trade-status" role="status"></p><button type="button" id="board-retry" class="trade-retry" hidden>読み込み直す</button>
-    <div id="board-records" hidden><section><h3>大物釣り <small>TOP 10</small></h3><ol id="fish-ranking"></ol></section><section><h3>ダンジョン到達階 <small>TOP 10</small></h3><ol id="dungeon-ranking"></ol></section></div>
+    <div id="board-records" hidden><section><h3>大物釣り <small>TOP 10</small></h3><ol id="fish-ranking"></ol></section><section><h3>ダンジョン到達階 <small>TOP 10</small></h3><ol id="dungeon-ranking"></ol></section><div id="goddess-ranking"></div></div>
   </dialog>
   <dialog id="bag-dialog" aria-labelledby="bag-title">
     <div class="dialog-head"><h2 id="bag-title">道具袋</h2><button type="button" class="close" aria-label="道具袋を閉じる">×</button></div>
@@ -477,6 +477,7 @@
   <dialog id="help-dialog" aria-labelledby="help-title">
     <div class="dialog-head"><h2 id="help-title">操作方法</h2><button type="button" class="close" aria-label="操作方法を閉じる">×</button></div>
     <dl class="help-list">
+      <dt>無名の女神</dt><dd>道具屋の北東、奥の森の異空間から正規冒険者以上が日本時間で1日1回挑めます。最大10ターンの与ダメージが週間の封印に加算され、街の掲示板では個人の週間自己ベストを競います。4・8ターン目の「黄昏の審判」を防御すると次のターンは与ダメージ1.5倍。戦闘用HPで挑むため、帰還時のHPと装備は挑戦前のままです。</dd>
       <dt>歩く・調べる</dt><dd>矢印キー・WASD・画面の方向ボタンで移動します。地面や案内板から行き先を選ぶこともできます。施設のそばで Enter・スペース・「調べる」を押してください。</dd>
       <dt>冒険者と話す</dt><dd>街で相手の姿か名前を選ぶと、そばへ歩いて通常1on1を申し込めます。</dd>
       <dt>街の四季と時間帯</dt><dd>こもれびの街は日本時間の3月に桜の春、6月に緑の夏、9月に紅葉の秋、12月に雪の冬を迎えます。街と川釣りの景色は5時に朝、10時に昼、18時に夜へ切り替わります。</dd>
@@ -502,6 +503,8 @@
     </dl>
   </dialog>
   <noscript>遊ぶにはJavaScriptを有効にしてください。</noscript>
-  <script type="module" src="./game.mjs?v=rare-cave-v1"></script>
+  <!-- Older feature modules share the same field engine as the new town entry. -->
+  <script type="importmap">{"imports":{"./game-core.mjs?v=rare-cave-v1":"./game-core.mjs?v=goddess-v1"}}</script>
+  <script type="module" src="./game.mjs?v=goddess-v1"></script>
 </body>
 </html>

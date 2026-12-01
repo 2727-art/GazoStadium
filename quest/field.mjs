@@ -1,4 +1,4 @@
-import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, activeStatueTargets, getFishingWater, isWalkable, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=rare-cave-v1';
+import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, activeStatueTargets, getFishingWater, isWalkable, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=goddess-v1';
 import {buildGround, drawWaterGlints} from './terrain.mjs?v=rare-cave-v1';
 import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=rare-cave-v1';
 import {makeTownLight} from './town-light.mjs?v=campfire-v1';

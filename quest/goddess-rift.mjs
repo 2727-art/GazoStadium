@@ -1,9 +1,9 @@
-import {TILE} from './game-core.mjs?v=rare-cave-v1';
+import {TILE,TOWN_TARGETS} from './game-core.mjs?v=goddess-v1';
 
 // The opening hangs between the two northern trees. Visitors stand on its south bank.
 export function createGoddessRift(getLitRings) {
   const x=20.5*TILE, y=2.8*TILE;
-  const target={x:20,y:3};
+  const target=TOWN_TARGETS.goddess;
   const sprite=document.createElement('canvas');
   sprite.width=68;sprite.height=79;
   const art=sprite.getContext('2d');

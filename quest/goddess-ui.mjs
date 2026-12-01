@@ -1,4 +1,4 @@
-import {GODDESS_TURNS} from './goddess-combat.mjs';
+const GODDESS_TURNS=10;
 
 const source=new URL('./assets/goddess/goddess.png',import.meta.url).href;
 const stylesheet=new URL('./goddess.css',import.meta.url).href;
@@ -70,7 +70,7 @@ function logList(messages) {
   return log;
 }
 
-export function installGoddessUI({store,getPlayer,onScene=()=>{},openDialog=dialog=>dialog.showModal(),onReturn=()=>{}}) {
+export function installGoddessUI({store,getPlayer,knownActive=()=>false,onScene=()=>{},onRender=()=>{},openDialog=dialog=>dialog.showModal(),onReturn=()=>{}}) {
   if(!document.querySelector('link[data-goddess-style]')) {
     const link=element('link');link.rel='stylesheet';link.href=stylesheet;link.dataset.goddessStyle='';
     document.head.append(link);
@@ -78,11 +78,18 @@ export function installGoddessUI({store,getPlayer,onScene=()=>{},openDialog=dial
   const dialog=element('dialog','gd-dialog');dialog.id='goddess-dialog';
   dialog.setAttribute('aria-labelledby','goddess-title');
   const frameHost=element('div');
+  const counts=element('div','dialog-notices');
+  const population=document.getElementById('population');
+  if(population){
+    const live=population.cloneNode(true);live.removeAttribute('id');
+    counts.append(live);
+  }
   const liveStatus=element('p','gd-sr-status');
   liveStatus.setAttribute('role','status');liveStatus.setAttribute('aria-atomic','true');
-  dialog.append(frameHost,liveStatus);
+  dialog.append(counts,frameHost,liveStatus);
   document.body.append(dialog);
   let panel='portal',view=null,busy=false,error='',deadline=null,fighting=false,confirmRetreat=false,returnFocus=null;
+  let refreshing=false,needsRefresh=false,version=0;
   let bgmProxy=null,lastAction=null;
   const bgm=document.getElementById('bgm');
   function syncBgm() {
@@ -105,16 +112,15 @@ export function installGoddessUI({store,getPlayer,onScene=()=>{},openDialog=dial
     return view;
   }
 
-  function renderBoard(container) {
+  function renderBoard(container,board=store.view(getPlayer())) {
     if(!container)return;
-    const board=store.view(getPlayer());
     const section=element('section','gd-board');
     const heading=element('h3','','無名の女神');
     heading.append(element('small','','週間 TOP 10'));section.append(heading);
     const list=element('ol');
     for(const record of board.board.slice(0,10)) {
       const row=element('li');
-      if(record.id===getPlayer().id)row.className='gd-mine';
+      if(record.id && record.id===getPlayer()?.id)row.className='gd-mine';
       const entry=element('div','record-row');
       entry.append(element('span','',record.name),element('b','',number(record.score)));row.append(entry);list.append(row);
     }
@@ -203,26 +209,41 @@ export function installGoddessUI({store,getPlayer,onScene=()=>{},openDialog=dial
     body.append(actions);
   }
 
+  async function refresh() {
+    if(!dialog.open || busy || refreshing)return;
+    if(!store.refresh){render();return;}
+    const serial=version;
+    refreshing=true;clearTimeout(deadline);
+    try {
+      await store.refresh(getPlayer());
+      if(serial===version){needsRefresh=false;error='';}
+    } catch(issue) {
+      if(serial===version){needsRefresh=true;error=issue?.message || '女神戦の記録を読み込めませんでした。';}
+    } finally {
+      if(serial===version){refreshing=false;render();}
+    }
+  }
   function render() {
     if(!dialog.open)return;
     const activeFocus=dialog.contains(document.activeElement)?document.activeElement.dataset?.goddessAction:null;
     clearTimeout(deadline);
     const prev=view?.active;
     read();
-    if(view.active)panel='fight';
-    else if(panel==='fight') {result=view.lastResult;panel=result?'result':'portal';}
-    const isBattle=panel==='fight';
-    if(isBattle) {
+    if(view?.active)panel='fight';
+    else if(view && panel==='fight') {result=view.lastResult;panel=result?'result':'portal';}
+    const isBattle=Boolean(view?.active);
+    const now=store.now?.() ?? Date.now();
+    if(isBattle && !refreshing && !needsRefresh) {
       const active=view.active;
-      deadline=setTimeout(render,Math.max(0,active.expiresAt-Date.now())+70);
+      deadline=setTimeout(refresh,Math.max(0,active.expiresAt-now)+100);
       if(prev && active.id!==prev.id)confirmRetreat=false;
-    } else {
+    } else if(view && !refreshing && !needsRefresh) {
       const next=view.previousPending?Math.min(view.weekStart+600000,view.nextResetAt):view.nextResetAt;
-      deadline=setTimeout(render,Math.max(0,next-Date.now())+70);
+      if(Number.isFinite(next))deadline=setTimeout(refresh,Math.max(0,next-now)+100);
     }
     const frame=element('div','gd-frame');
     const header=element('header','gd-head'), identity=element('div');
-    const combat=view.active?.combat;
+    const combat=view?.active?.combat;
     const practice=(isBattle?view.active:panel==='result'?result:null)?.mode==='practice';
     const turn=isBattle?'第'+combat.turn+' / '+GODDESS_TURNS+'ターン':'北東の森';
     identity.append(element('p','gd-eyebrow',(practice?'練習戦　・　':'')+turn));
@@ -235,18 +256,25 @@ export function installGoddessUI({store,getPlayer,onScene=()=>{},openDialog=dial
     }
     tools.append(isBattle?button('離脱','leave','utility'):button('閉じる','close','utility'));
     header.append(tools);frame.append(header);
-    const counts=element('div','gd-counts',isBattle?'街にいる人 0人　 探索中 1人':'街にいる人 1人　 探索中 0人');
+    if(!population){counts.className='gd-counts';counts.textContent=isBattle?'街にいる人 0人　 探索中 1人':'街にいる人 1人　 探索中 0人';}
     frame.append(counts);
     const body=element('div','gd-body');
-    if(isBattle)fight(body);else if(panel==='result')results(body);else portal(body);
+    if(!view || refreshing && !isBattle) {
+      if(!needsRefresh)body.append(element('p','gd-note','女神戦の記録を確認しています…'));
+    } else if(isBattle)fight(body);else if(panel==='result')results(body);else portal(body);
     if(error){const problem=element('p','gd-error',error);problem.setAttribute('role','alert');body.append(problem);}
     frame.append(body);
-    for(const control of frame.querySelectorAll('button'))control.disabled=busy;
+    for(const control of frame.querySelectorAll('[data-goddess-action]')) {
+      control.disabled=busy || (refreshing || needsRefresh) && !['close','bgm'].includes(control.dataset.goddessAction)
+        || control.dataset.goddessAction==='close' && knownActive() && (!view || refreshing || needsRefresh);
+    }
+    if(needsRefresh)body.append(button('記録を読み込み直す','retry','primary'));
     frameHost.replaceChildren(frame);
     const announcement=isBattle?'第'+combat.turn+'ターン。'+forecast(combat).slice(0,2).join('。')+' 残りHP '+combat.hp+'、与ダメージ '+combat.score+'。':
       panel==='result' && result?(resultTitles[result.status] || '戦闘終了')+'。与ダメージ '+result.score+'。':'';
     if(liveStatus.textContent!==announcement)liveStatus.textContent=announcement;
-    scene(isBattle);
+    if(view && !refreshing && !needsRefresh)scene(isBattle);
+    onRender(!refreshing && !needsRefresh?view:null);
     if(activeFocus)frame.querySelector('[data-goddess-action="'+activeFocus+'"]')?.focus({preventScroll:true});
     lastAction=null;
   }
@@ -255,6 +283,8 @@ export function installGoddessUI({store,getPlayer,onScene=()=>{},openDialog=dial
     if(busy || !dialog.open)return;
     if(action==='close'){dialog.close();return;}
     if(action==='bgm'){bgm?.click();syncBgm();return;}
+    if(action==='retry'){await refresh();return;}
+    if(refreshing || needsRefresh)return;
     if(action==='leave' || action==='stay'){confirmRetreat=action==='leave';render();return;}
     if(action==='history') {result=view.todayResult;panel='result';render();return;}
     const active=view?.active;
@@ -274,6 +304,7 @@ export function installGoddessUI({store,getPlayer,onScene=()=>{},openDialog=dial
       if(action==='start' || action==='practice')panel='fight';
     } catch(issue) {
       error=issue?.message || '記録を読み込めませんでした。もう一度お試しください。';
+      needsRefresh=Boolean(store.refresh);
     } finally {
       busy=false;dialog.removeAttribute('aria-busy');render();
       if(dialog.open && !dialog.contains(document.activeElement))dialog.querySelector('.gd-actions button')?.focus({preventScroll:true});
@@ -284,24 +315,27 @@ export function installGoddessUI({store,getPlayer,onScene=()=>{},openDialog=dial
     if(control)void dispatch(control.dataset.goddessAction);
   });
   dialog.addEventListener('cancel',event=>{
-    if(fighting || busy) {
+    if(fighting || busy || knownActive()) {
       event.preventDefault();
       if(!busy){confirmRetreat=!confirmRetreat;render();}
     }
   });
   dialog.addEventListener('close',()=>{
     clearTimeout(deadline);
+    version++;refreshing=false;needsRefresh=false;
     scene(false);result=null;confirmRetreat=false;error='';lastAction=null;onReturn();
     if(returnFocus?.isConnected)returnFocus.focus({preventScroll:true});
     returnFocus=null;
   });
-  window.addEventListener('storage',()=>{if(dialog.open && !busy)render();});
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden && dialog.open && !busy)render();});
+  if(store.onChange)store.onChange(()=>void refresh());
+  else window.addEventListener('storage',()=>{if(dialog.open && !busy)render();});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden && dialog.open && !busy)void refresh();});
   function open() {
     if(dialog.open){render();return;}
     returnFocus=document.activeElement;
     panel='portal';error='';result=null;confirmRetreat=false;
-    openDialog(dialog);render();
+    openDialog(dialog);
+    if(store.refresh){void refresh();render();}else render();
     (dialog.querySelector('.gd-actions button') || dialog.querySelector('button'))?.focus({preventScroll:true});
   }
   return {open,render,renderBoard,dialog,isFighting:()=>fighting};

@@ -4,6 +4,7 @@ const {randomBytes,randomInt} = require("node:crypto");
 const {COMPANION_ACTIONS,activeCompanion}=require("./quest-companions");
 const {RARE_MONSTERS}=require("./quest-engine/rare-monsters.mjs");
 const {replayableBattleRoll}=require("./quest-leviathan");
+const {GODDESS_ACTIONS,activeGoddess,createGoddessService}=require("./quest-goddess");
 const {FieldPath} = require("firebase-admin/firestore");
 const {createQuestRules, fingerprint} = require("./quest-expedition");
 const {FISHING_ACTIONS,initialFishing,initializeFishingJournal,recordJournalFish,catchMilestone,
@@ -70,6 +71,7 @@ function createQuestShopService({
     }
     return rules;
   }
+  const goddess=createGoddessService({firestore,realtime,HttpsError,getRules});
   function settlePayment(transaction, ref, wallet, config, payment, requestId, time) {
     const {kind,delta,target,name,level,rank}=payment;
     const amount=Math.abs(delta);
@@ -91,6 +93,7 @@ function createQuestShopService({
   }
 
   async function performAction(uid, data) {
+    if(GODDESS_ACTIONS.has(data?.action))return goddess.perform(uid,data);
     const receivedAt=Date.now();
     const engine=await getRules();
     const order=engine.parse(data);
@@ -197,6 +200,7 @@ function createQuestShopService({
         }
         if (prior.sequence===state.sequence || (order.action==="reelLine" && prior.event?.type==="catch")) event=prior.event ?? null;
       } else if (!readOnly) {
+        if(activeGoddess(raw,Date.now()))throw new HttpsError("failed-precondition","女神戦を終えて街に戻ってから操作してください。");
         if(state.leviathan?.encounter && !bossAction)throw new HttpsError("failed-precondition","リヴァイアサンをリリースするか、戦闘を終えてください。");
         let result;
         if(order.action==="worship") {
@@ -272,6 +276,8 @@ function createQuestShopService({
         sequence,owned,levels,prices:engine.prices,event,replayed:Boolean(prior),fishing:fishingView(state.fishing,Date.now(),includeFishingGuide)};
       const follower=activeCompanion(state.companions);
       if(follower)view.activeCompanion=follower;
+      const raid=activeGoddess(raw,Date.now());
+      if(raid)view.goddessActive={id:raid.id,expiresAt:raid.expiresAt};
       if(!run && state.leviathan && (state.leviathan.wins || state.leviathan.encounter || bossAction)) {
         view.leviathan={...state.leviathan,...(state.leviathan.encounter?{lossCount:engine.lossCount(state)}:{})};
       }
@@ -300,7 +306,8 @@ function createQuestShopService({
         if(visibleKinds.some(kind=>Object.hasOwn(RARE_MONSTERS,kind)))
           throw new HttpsError("failed-precondition","希少な魔物に対応した画面が必要です。ページを再読み込みして冒険を続けてください。");
       }
-      return {view,balanceChanged};
+      return {view,balanceChanged,repairGoddess:Boolean(raw.goddess?.active && !raid) ||
+        (realtime && raw.goddess?.zoneSequence>(raw.goddessZonePublished || 0))};
     }
 
     let result=await firestore.runTransaction(transact);
@@ -310,6 +317,7 @@ function createQuestShopService({
       if (!result) throw new HttpsError("unavailable","AnjuPay残高を確認できません。");
     }
     if (result.balanceChanged) await bestEffort("quest shop wallet",[mirrorWallet(uid,result.view.balance)]);
+    if(result.repairGoddess)await goddess.repair(uid);
     // Complete publication for every live tab. A retry with the same receipt
     // can repair RTDB after a committed Firestore transaction.
     if(realtime && promotion)await publishTownGrade(realtime,uid,result.view.adventure.grade);
@@ -323,14 +331,19 @@ function createQuestShopService({
     result.view.fishing.serverNow=Date.now();
     return result.view;
   }
-  async function interruptForDuel(uids,{acceptedAt}) {
+  async function interruptForDuel(uids,{id,acceptedAt}) {
     const refs=uids.map(uid=>firestore.collection("questInventories").doc(uid));
     await firestore.runTransaction(async tx=>{
       const snapshots=await tx.getAll(...refs);
       for(const snap of snapshots) {
         const raw=snap.data(),encounter=raw?.leviathan?.encounter;
+        if(activeGoddess(raw,Date.now()))throw new HttpsError("failed-precondition","無名の女神との交戦中です。");
         if(encounter?.phase==="battle")throw new HttpsError("failed-precondition","リヴァイアサンとの交戦中です。");
         const patch={};
+        // After bindRoom the RTDB pointer is cleared. Fence an overlapping raid start
+        // with this Firestore write and remember which accepted room to check on entry.
+        if(id && raw?.adventure?.grade>=1 && (!raw.goddessDuel || acceptedAt>raw.goddessDuel.acceptedAt ||
+          (acceptedAt===raw.goddessDuel.acceptedAt && id!==raw.goddessDuel.id)))patch.goddessDuel={id,acceptedAt};
         if(encounter?.phase==="offer" && encounter.startedAt<=acceptedAt)patch["leviathan.encounter"]=null;
         if(raw?.fishing && refundCast(raw.fishing,acceptedAt))patch.fishing=raw.fishing;
         if(Object.keys(patch).length)tx.update(snap.ref,{...patch,sequence:raw.sequence+1,updatedAt:Date.now()});

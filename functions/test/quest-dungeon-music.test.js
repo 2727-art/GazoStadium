@@ -60,6 +60,13 @@ test('BGM loads on a visible enabled dungeon, one song plays and the other is pr
   music.setScene('silent');assert.ok(audio.paused);
   assert.deepEqual(requests,['dungeon','battle']);
 });
+test('the forest raid only loads its own music and returns to the town recording',async()=>{
+  const {music,audio,requests}=await fixture();
+  music.setEnabled(true);music.setScene('town');await flush();audio.metadata();audio.currentTime=14;
+  music.setScene('goddess');await flush();
+  assert.deepEqual(requests,['town','goddess']);assert.equal(audio.loop,true);audio.metadata();assert.equal(audio.currentTime,0);
+  music.setScene('town');await flush();audio.metadata();assert.equal(audio.currentTime,14);
+});
 
 test('town alone loads one song and its position survives fishing, muting and an expedition',async()=>{
   const {music,audio,requests}=await fixture();

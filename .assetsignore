@@ -37,6 +37,8 @@ scripts/
 # 絵を描くためのスクリプト（Blender）。描いた絵は assets/ に置く。
 art/
 quest/art/
+quest/goddess-demo/
+quest/goddess-demo-state.mjs
 market.js
 market.css
 market-transfer.mjs

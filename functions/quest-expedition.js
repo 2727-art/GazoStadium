@@ -577,7 +577,7 @@ function createQuestRules(core, catalog, HttpsError) {
     else if (order.action==="buy" || order.action==="use") target=order.item;
     return target && prior.action===order.action && prior.target===target && prior.level===(order.level||0);
   }
-  return {prices,parse,load,projection,gearSale,relicClaims,apply,matchesLegacy,lossCount};
+  return {prices,parse,load,townGame,projection,gearSale,relicClaims,apply,matchesLegacy,lossCount};
 }
 const fingerprint=order=>createHash("sha256").update(JSON.stringify(order)).digest("hex");
 module.exports={createQuestRules,fingerprint};

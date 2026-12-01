@@ -55,7 +55,9 @@ async function publishTownGrade(realtime,uid,grade) {
   await Promise.all(updates);
 }
 
-function savedZone(data={}) {return {zone:data?.run?"dungeon":"town",sequence:data?.sequence || 0};}
+function savedZone(data={},at=Date.now()) {
+  return {zone:data?.run || data?.goddess?.active?.expiresAt>at ? "dungeon":"town",sequence:data?.sequence || 0};
+}
 function syncSessionLeviathan(ref,uid,busy,sequence) {
   return ref.transaction(row=>{
     if(!row)return null;
@@ -99,13 +101,13 @@ async function registerAttendance({realtime,firestore,HttpsError,now},uid,sid) {
   const actor=actorKey(uid), users=realtime.ref("questTown");
   const ref=users.child("occupancy/"+sid), inventory=firestore.collection("questInventories").doc(uid);
   const [first]=await Promise.all([inventory.get(),users.child("attendanceKeys/"+uid).set(actor)]);
-  const initial=savedZone(first.data());
+  const initial=savedZone(first.data(),now());
   const result=await ref.transaction(old=>old && old.actor!==actor?old:{
     ...(old && old.sequence>initial.sequence?{zone:old.zone,sequence:old.sequence}:initial),actor,at:now(),
   });
   if(result.snapshot.val()?.actor!==actor)throw new HttpsError("already-exists","人数表示に接続し直してください。");
   // A transition may have committed while the new tab was registering its lease.
-  const latest=savedZone((await inventory.get()).data());
+  const latest=savedZone((await inventory.get()).data(),now());
   await setLeaseZone(ref,actor,latest.zone,latest.sequence);
   await ensureQuestPopulation(realtime);
   return {ok:true};
