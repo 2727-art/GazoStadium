@@ -61,7 +61,7 @@ export function createDungeonMusic({library,onStatus=()=>{},audio=new Audio()}) 
       play(rev);
     }).catch(()=>{if(rev===revision)report('error');});
     // An expedition can switch between exploration and battle at any moment.
-    if(track!=='town')void library.getSource(track==='dungeon'?'battle':'dungeon').catch(()=>{});
+    if(track==='dungeon' || track==='battle')void library.getSource(track==='dungeon'?'battle':'dungeon').catch(()=>{});
   }
   return {
     setScene(next) {

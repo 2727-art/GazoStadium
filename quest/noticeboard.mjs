@@ -1,7 +1,7 @@
 import {lengthText} from './fish-journal.mjs?v=rare-cave-v1';
 
 const $=id=>document.getElementById(id);
-export function installTownNotices() {
+export function installTownNotices({onGoddessBoard=()=>{}}={}) {
   const sample=$('population'),offer=$('town-offer'),home=offer.parentElement;
   for(const header of document.querySelectorAll('dialog .dialog-head')) {
     const strip=document.createElement('div');
@@ -46,6 +46,7 @@ export function installTownNotices() {
       const data=await civic.loadQuestBoard();
       if(!dialog.open || serial!==boardRequest)return;
       rankList('fish-ranking',data.fish,true);rankList('dungeon-ranking',data.dungeon,false);
+      if(data.goddess)onGoddessBoard($('goddess-ranking'),data.goddess);
       $('board-status').textContent='';$('board-records').hidden=false;
     } catch {
       if(!dialog.open || serial!==boardRequest)return;

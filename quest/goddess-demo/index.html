@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#181824"><meta name="robots" content="noindex">
+  <title>無名の女神｜貼り合いクエスト・ローカルデモ</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../quest.css"><link rel="stylesheet" href="./town.css">
+</head>
+<body>
+  <main class="raid-town">
+    <header class="mast">
+      <div class="brand"><canvas class="crest" data-glyph="crest" width="32" height="32" aria-hidden="true"></canvas>
+        <div><p class="wordmark">貼り合いクエスト</p><h1>無名の女神</h1></div>
+      </div>
+      <div class="raid-tools"><span class="demo-tag">ローカルデモ</span>
+        <button id="bgm" class="menu-button" data-bgm-toggle aria-label="BGM" aria-pressed="true"><canvas data-glyph="music" aria-hidden="true"></canvas>BGM</button></div>
+    </header>
+    <div class="raid-town-grid">
+      <section aria-label="こもれびの街">
+        <div class="map-frame"><div class="map-window">
+          <canvas id="field" tabindex="0" width="768" height="512" aria-label="こもれびの街。タップまたは矢印キーで歩き、Enterで調べる"></canvas>
+          <div class="location"><canvas data-glyph="pin" aria-hidden="true"></canvas><span>こもれびの街</span><span id="town-period"></span></div>
+          <div id="town-stamp-layer"></div>
+          <div id="loading" class="loading" role="status">森への道を読み込んでいます…</div>
+        </div></div>
+        <div class="trail-guide"><span class="trail-icon" aria-hidden="true">✦</span><p id="message" role="status">道具屋の右手を北へ進むと、木立に金環の光が見える。</p><button id="inspect" type="button" disabled>調べる</button></div>
+        <div class="walk-hint">地面をタップして移動 <span>／</span> 矢印キー・WASDで移動、Enterで調べる</div>
+      </section>
+      <aside class="town-sidebar">
+        <section class="town-panel"><h2>街の案内</h2>
+          <button class="trail-link forest" id="to-rift" disabled><span class="landmark-icon rift-icon" aria-hidden="true">◈</span><span>奥の森の異空間<small>道具屋の北東へ歩く</small></span><i aria-hidden="true">›</i></button>
+          <button class="trail-link" id="to-board" disabled><span class="landmark-icon"><canvas data-glyph="book" aria-hidden="true"></canvas></span><span>街の掲示板<small>女神戦の週間順位</small></span><i aria-hidden="true">›</i></button>
+        </section>
+        <section class="town-panel"><h2>デモの冒険者</h2>
+          <div class="traveler"><canvas id="portrait" width="64" height="64" aria-hidden="true"></canvas><div><label for="preset">冒険者を切り替える</label><select id="preset"><option value="adventurer">正規冒険者</option><option value="hero">勇者</option></select></div></div>
+          <p id="equipment"></p><p id="companion"></p><p id="town-health"></p>
+          <div class="local-pop" aria-label="デモの人数"><span>街にいる人 <strong id="in-town">1</strong>人</span><span>探索中 <strong id="in-raid">0</strong>人</span></div>
+        </section>
+      </aside>
+    </div>
+  </main>
+  <dialog id="raid-board" aria-labelledby="board-title"><div class="board-heading"><div><p>こもれびの街</p><h2 id="board-title">街の掲示板</h2></div><button class="menu-button" id="close-board">閉じる</button></div><div id="raid-board-content"></div></dialog>
+  <script type="module" src="./town.mjs"></script>
+</body>
+</html>

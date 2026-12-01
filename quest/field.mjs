@@ -1,4 +1,4 @@
-import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, activeStatueTargets, getFishingWater, isWalkable, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=rare-cave-v1';
+import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, activeStatueTargets, getFishingWater, isWalkable, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=goddess-v1';
 import {buildGround, drawWaterGlints} from './terrain.mjs?v=rare-cave-v1';
 import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=rare-cave-v1';
 import {makeTownLight} from './town-light.mjs?v=campfire-v1';
@@ -315,7 +315,7 @@ function fallingLeaf(c,tree,season,time) {
   c.fillRect(x+(wave>0?1:0),y-1,2,1);
 }
 
-export function makeField(canvas, images) {
+export function makeField(canvas, images, {landmark}={}) {
   const c = canvas.getContext('2d', {alpha:false});
   const town = makeTownScenery().sort((a,b)=>a.y-b.y);
   const townLights=new Map();
@@ -398,6 +398,7 @@ export function makeField(canvas, images) {
       }
     }
     if(currentZone==='town') {
+      if(landmark?.contains(x,y))return landmark.target;
       for(const item of statues) {
         const sprite=images[item.kind],px=Math.abs(x-item.x);
         if((px<=item.plate.width/2 && y>=item.y-6 && y<item.y-6+item.plate.height) ||
@@ -461,6 +462,7 @@ export function makeField(canvas, images) {
       actorRow[game.player.facing],game.grade);
     const hero = {kind:'hero',x,y};
     const ordered=game.zone==='town' ? [...town,...statues,hero] : [hero];
+    if(landmark && game.zone==='town')ordered.push(landmark);
     const canStand=(tx,ty)=>isWalkable(game,tx,ty);
     const addCompanion=(active,pose)=>{
       const frame=companionFrame(active,pose);
@@ -538,6 +540,10 @@ export function makeField(canvas, images) {
       if(stamps.size && (item.kind==='hero' || item.kind==='visitor'))
         positionStamp(item.kind==='hero'?'self':item.peer.id,item.x,item.y,occupiedStamps);
       if(item.x<cameraX-95 || item.x>cameraX+canvas.width+95 || item.y<cameraY || item.y>cameraY+canvas.height+140) continue;
+      if(landmark && item===landmark) {
+        landmark.draw(c,time,reduceMotion,period);
+        continue;
+      }
       if(item.kind==='companion') {
         const px=Math.round(item.x),py=Math.round(item.y);
         const flying=['bat','wyvern','mirror-moth'].includes(item.species);

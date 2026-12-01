@@ -1,18 +1,21 @@
-import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest,activeStatueTargets} from './game-core.mjs?v=rare-cave-v1';
+import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest,activeStatueTargets} from './game-core.mjs?v=goddess-v1';
 import {createBattle,lootText} from './battle.mjs?v=rare-cave-v1';
 import {createDungeonSfx} from './dungeon-sfx.mjs?v=rare-cave-v1';
-import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=rare-cave-v1';
+import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=goddess-v1';
 import {drawStair} from './dungeon-scenery.mjs?v=rare-cave-v1';
 import {townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
 import {paintGlyph} from './glyphs.mjs?v=quest-music-v1';
 import {createBgmLibrary} from './bgm-cache.mjs';
-import {createDungeonMusic} from './dungeon-music.mjs?v=town-fish-v1';
-import {QUEST_MUSIC_TRACKS} from './quest-music-tracks.mjs?v=town-fish-v1';
-import {createTownLobby} from './town-lobby.mjs?v=rare-cave-v1';
+import {createDungeonMusic} from './dungeon-music.mjs?v=goddess-v1';
+import {QUEST_MUSIC_TRACKS} from './quest-music-tracks.mjs?v=goddess-v1';
+import {createTownLobby} from './town-lobby.mjs?v=goddess-v1';
 import {createQuestShop} from './quest-shop.mjs?v=rare-cave-v1';
 import {createDungeonWalk} from './dungeon-walk.mjs?v=rare-cave-v1';
 import {displayGear,visualGear} from './forge.mjs?v=leviathan-v1';
-import {installTownNotices} from './noticeboard.mjs?v=rare-cave-v1';
+import {installTownNotices} from './noticeboard.mjs?v=goddess-v1';
+import {createGoddessRift} from './goddess-rift.mjs?v=goddess-v1';
+import {installGoddessUI} from './goddess-ui.mjs?v=goddess-v1';
+import {createGoddessStore} from './goddess-network.mjs?v=goddess-v1';
 
 const $ = id => document.getElementById(id);
 const canvas = $('field');
@@ -27,7 +30,9 @@ const campfireDialog = $('campfire-dialog');
 const helpDialog = $('help-dialog');
 const characterDialog = $('character-dialog');
 const fishingDialog=$('fishing-dialog'),boardDialog=$('board-dialog');
-const notices=installTownNotices();
+const notices=installTownNotices({onGoddessBoard(container,board){
+  rememberSeal(board);goddess.renderBoard(container,board);
+}});
 let openDialogs=[];
 for(const dialog of [fishingDialog,innDialog])dialog.addEventListener('close',()=>lobby?.publish());
 const characterOptions = [...characterDialog.querySelectorAll('[data-avatar]')];
@@ -63,6 +68,25 @@ const music=createDungeonMusic({library:bgmLibrary,onStatus(status){
 }});
 const battleDialog=$('battle-dialog');
 let lobby, commerce;
+let sealRings=0,sealWeek=null;
+function rememberSeal(view) {
+  if(view?.community){sealRings=view.community.rings;sealWeek=view.weekStart;}
+}
+const goddessStore=createGoddessStore();
+const rift=createGoddessRift(()=>sealWeek===null || goddessStore.now()>=sealWeek+7*86400000?0:sealRings);
+function setGoddessActivity(active) {
+  if(Boolean(game.goddessBattle)===active)return;
+  game.goddessBattle=active;
+  if(active){stopWalking();game.player={...TOWN_TARGETS.goddess,facing:'up'};}
+  lobby?.refreshActivity();lobby?.syncZone();syncTownOffer();syncMusicScene();
+}
+const goddess=installGoddessUI({store:goddessStore,getPlayer:()=>({id:commerce?.current()?.ownerUid}),openDialog,
+  knownActive:()=>Boolean(game.goddessBattle),onScene:scene=>setGoddessActivity(scene==='battle'),
+  onRender(view){if(view){rememberSeal(view);setGoddessActivity(Boolean(view.active));}syncTownOffer();},
+  onReturn(){openDialogs=openDialogs.filter(other=>other.open);syncTownOffer();}});
+goddessStore.onChange(activity=>{
+  if(activity && !goddess.dialog.open)void commerce?.refresh();
+});
 let motion=null, leg=0, transitionAt=-1000, nextStep=0, goal=null, lastFrame=0, loopId=0;
 const held=new Map();
 let navigating=false;
@@ -105,7 +129,7 @@ function updateMusicButtons() {
   }
 }
 function syncMusicScene() {
-  const scene=battleDialog.open && (game.zone==='dungeon' || game.leviathanBattle)?'battle':game.zone==='dungeon'?'dungeon':'town';
+  const scene=game.goddessBattle?'goddess':battleDialog.open && (game.zone==='dungeon' || game.leviathanBattle)?'battle':game.zone==='dungeon'?'dungeon':'town';
   music.setScene(scene);
 }
 function unlockMusic(event) {
@@ -242,7 +266,8 @@ function renderPlaces() {
     {id:'inn',name:'広場の宿屋',detail:'泊まってHPを全回復',icon:'town/cottage'},
     {id:'shop',name:'道具屋',detail:'旅の道具・釣り餌・魚の買取',icon:'town/item-shop'},
     {id:'campfire',name:'川辺の焚き火',detail:'広場の南西で魚を焼く',icon:'town/campfire'},
-    {id:'board',name:'街の掲示板',detail:'大物釣り・ダンジョン到達階',icon:'town/noticeboard'},
+    {id:'board',name:'街の掲示板',detail:'大物釣り・到達階・女神戦の週間順位',icon:'town/noticeboard'},
+    {id:'goddess',name:'奥の森の異空間',detail:'道具屋の北東 · 無名の女神',glyph:'compass'},
     {id:'guild',name:'冒険者ギルド',detail:'依頼・昇級・加護・倉庫・なかま',icon:'town/guild'},
     {id:'relics',name:'川辺の遺物',detail:'橋の南西にある剣と盾を調べる',icon:'gear/doll-liberator-sword'},
     {id:'stadium',name:'貼り合いスタジアム',detail:'橋を南に渡って対戦へ',glyph:'sign'},
@@ -294,7 +319,7 @@ function renderPlaces() {
 }
 function syncTownOffer() {
   const active=openDialogs.at(-1);
-  notices.placeTownOffer(game.zone==='town' && !game.leviathanBattle && active!==battleDialog?active:null);
+  notices.placeTownOffer(game.zone==='town' && !game.leviathanBattle && !game.goddessBattle && active!==battleDialog?active:null);
 }
 function openDialog(dialog) {
   stopWalking();
@@ -360,7 +385,10 @@ function act(event,previous,time) {
     message('依頼と補給は受付へ。ランキングの報酬は「証と加護」で受け取れます。','冒険者ギルド');
   } else if(event.type==='board') {
     motion=null;openDialog(boardDialog);void notices.readBoard();
-    message('大物釣りと洞窟探検の記録が貼り出されている。','街の掲示板');
+    message('大物釣り、洞窟探検、女神戦の記録が貼り出されている。','街の掲示板');
+  } else if(event.type==='goddess') {
+    motion=null;goddess.open();
+    message('木立の裂け目に金の輪が浮かんでいる。','奥の森');
   } else if(event.type==='stadium') {
     motion=null;openDialog($('stadium-dialog'));
   } else if(event.type==='ranch') {
@@ -545,6 +573,7 @@ $('character-apply').addEventListener('click',()=>{
 $('interact').addEventListener('click',immediateAction);
 $('touch-action').addEventListener('click',immediateAction);
 function adoptJourney(view,prior,command) {
+  goddessStore.bind(view.ownerUid);
   const before={...game.player}, zone=game.zone, floor=game.floor, tail=[...game.path];
   const run=view.run, sameRun=Boolean(run && prior?.run?.id===run.id);
   const expected=command?.runId && command.runId===prior?.run?.id && command.revision===prior.run.revision;
@@ -574,6 +603,11 @@ function adoptJourney(view,prior,command) {
   setGearLoadout(game,loadout);
   if(Number.isSafeInteger(view.adventure?.hp))game.hp=view.adventure.hp;
   const seaDragon=view.leviathan?.encounter;
+  if(view.goddessActive && !goddess.dialog.open){
+    setGoddessActivity(true);
+    for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
+    goddess.open();
+  }
   const wasFighting=game.leviathanBattle;
   game.leviathanBattle=seaDragon?.phase==='battle';
   if(zone!==game.zone || wasFighting!==game.leviathanBattle)syncTownOffer();
@@ -632,7 +666,8 @@ for(const dialog of document.querySelectorAll('dialog')) {
     if(!openDialogs.length)canvas.focus({preventScroll:true});
   });
   dialog.addEventListener('click',e=>{
-    if(e.target!==dialog || dialog.id==='battle-dialog' || dialog===fishingDialog && commerce?.current()?.leviathan?.encounter?.phase==='offer') return;
+    if(e.target!==dialog || dialog.id==='battle-dialog' || dialog===goddess.dialog ||
+      dialog===fishingDialog && commerce?.current()?.leviathan?.encounter?.phase==='offer') return;
     const r=dialog.getBoundingClientRect();
     if(e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom) dialog.close();
   });
@@ -696,7 +731,7 @@ try {
     displayedTownSeason=arrivalSeason;
     paintTownPeriod();
   } catch { /* The base town is playable while a seasonal download retries. */ }
-  field=makeField(canvas,assets);updateJournal();
+  field=makeField(canvas,assets,{landmark:rift});updateJournal();
   lobby=createTownLobby({game,message,openDialog,stopWalking,onChange:updateAction,
     onSafetyChange:()=>commerce?.refreshShrines(),
     showStamp:field.showStamp,clearStamps:field.clearStamps,

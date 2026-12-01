@@ -115,7 +115,8 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
       if(info)label.setAttribute('aria-label','現在地 チャンネル'+info.channel+' 定員'+info.capacity+'人中'+info.channelSize+'人');
     }
   }
-  function canInvite() {return game.zone==='town' && !game.leviathanBattle && network && status==='online' && !activeInvite(invite) && !sending;}
+  function inTown() {return game.zone==='town' && !game.goddessBattle;}
+  function canInvite() {return inTown() && !game.leviathanBattle && network && status==='online' && !activeInvite(invite) && !sending;}
   function nearby() {
     if(game.zone!=='town' || !canInvite()) return null;
     let closest=null;
@@ -128,7 +129,7 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
     const pending=invite?.state==='pending', accepted=invite?.state==='accepted';
     const incoming=pending && invite.direction==='incoming';
     const box=$('town-offer');
-    box.hidden=game.zone!=='town' || game.leviathanBattle || (!pending && !accepted);
+    box.hidden=!inTown() || game.leviathanBattle || (!pending && !accepted);
     box.classList.toggle('incoming',Boolean(incoming));
     $('town-accept').hidden=!incoming;
     $('town-decline').hidden=!incoming;
@@ -144,7 +145,7 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
   }
   function paintRoster() {
     const online=status==='online';
-    stamps.setAvailable(game.zone==='town',online && Boolean(network));
+    stamps.setAvailable(inTown(),online && Boolean(network));
     $('town-self-name').textContent=name;
     $('town-count').textContent=online?'オンライン':status==='connecting'?'接続中':'オフライン';
     $('town-status').textContent=online?(peers.size?'相手を選んで話しかける':'このチャンネルにはほかの冒険者が見当たりません。全チャンネルの対戦希望者を探せます。'):
@@ -181,7 +182,7 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
     paintOffer();onChange();
   }
   function handoff() {
-    if(leaving || invite?.state!=='accepted' || !duelIdPattern.test(invite.id)) return;
+    if(leaving || !inTown() || invite?.state!=='accepted' || !duelIdPattern.test(invite.id)) return;
     leaving=true;
     rememberReturn();
     store(handoffKey,invite.id,true);
@@ -195,7 +196,7 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
     const old=invite;
     invite=value;
     if(value?.state==='accepted' && stored(handoffKey,true)!==value.id) {handoff();return;}
-    if(game.zone==='town' && !game.leviathanBattle && value?.state==='pending' && value.direction==='incoming' && old?.id!==value.id) {
+    if(inTown() && !game.leviathanBattle && value?.state==='pending' && value.direction==='incoming' && old?.id!==value.id) {
       stopWalking(); target=null;
       if(talk.open)talk.close();
       message(value.name+'さんから通常1on1のお誘いが届いた。','街の冒険者');
@@ -237,7 +238,7 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
     else {target=null;message('相手の近くまで行けない。','街の冒険者');}
   }
   function publish() {
-    if(!network || game.zone!=='town' || !running)return;
+    if(!network || !inTown() || !running)return;
     const pose=self(), key=JSON.stringify(pose);
     if(key===lastSent)return;
     lastSent=key;
@@ -251,7 +252,7 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
     if(talk.open)talk.close();
   }
   async function join() {
-    if(!running || game.zone!=='town' || joining || network || leaving)return;
+    if(!running || !inTown() || joining || network || leaving)return;
     const token=++generation;
     joining=true;status='connecting';paintRoster();
     try {
@@ -291,7 +292,7 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
         },
         onInvite:value=>{if(token===generation)receiveInvite(value);},
         onStamp:(sender,stamp,remaining)=>{
-          if(token===generation && game.zone==='town')
+          if(token===generation && inTown())
             showStamp(sender,stamp,remaining,sender==='self'?name:peers.get(sender)?.name);
         },
         onStatus:value=>{
@@ -315,10 +316,10 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
     invite=null;sending=false;losePeers();showChannel(null);matchList(null);
   }
   function syncZone() {
-    const inTown=game.zone==='town';
-    stamps.setAvailable(inTown,inTown && status==='online' && Boolean(network));
-    $('town-panel').hidden=!inTown;
-    if(!inTown) {rememberReturn();if(running)leave();running=false;return;}
+    const present=inTown();
+    stamps.setAvailable(present,present && status==='online' && Boolean(network));
+    $('town-panel').hidden=!present;
+    if(!present) {rememberReturn();if(running)leave();running=false;return;}
     if(!running) {running=true;void join();}
   }
   async function perform(operation) {
@@ -338,7 +339,7 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
       if(talk.open)talk.close();
     });
   });
-  $('town-accept').addEventListener('click',()=>{if(invite && game.zone==='town' && !game.leviathanBattle)void perform(c=>c.respond(invite.id,true));});
+  $('town-accept').addEventListener('click',()=>{if(invite && inTown() && !game.leviathanBattle)void perform(c=>c.respond(invite.id,true));});
   $('town-decline').addEventListener('click',()=>{if(invite)void perform(c=>c.respond(invite.id,false));});
   $('town-cancel').addEventListener('click',()=>{if(invite)void perform(c=>c.cancel(invite.id));});
   $('town-resume').addEventListener('click',handoff);
