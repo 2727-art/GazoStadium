@@ -1,5 +1,5 @@
-import { COLS, ROWS, TILE, TOWN_OBJECTS, tileAt } from './game-core.mjs?v=town-trade-v1';
-import {buildDungeonGround} from './dungeon-scenery.mjs?v=town-trade-v1';
+import { COLS, ROWS, TILE, TOWN_OBJECTS, tileAt } from './game-core.mjs?v=permanent-blessings-v1';
+import {buildDungeonGround} from './dungeon-scenery.mjs?v=permanent-blessings-v1';
 
 const WIDTH = COLS * TILE;
 const HEIGHT = ROWS * TILE;

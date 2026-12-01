@@ -1,5 +1,6 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
 import {gearCard} from './forge.mjs?v=town-trade-v1';
+import {createGuildBlessings} from './guild-blessings.mjs?v=permanent-blessings-v1';
 
 const $=id=>document.getElementById(id);
 const quests={
@@ -7,10 +8,11 @@ const quests={
   dungeon:{name:'洞窟の討伐依頼',image:'bestiary/gel',goal:n=>'魔物に'+n+'回勝利する',unit:'勝',supply:'薬草'},
 };
 
-export function createGuild({trade,redraw,refresh}) {
+export function createGuild({trade,redraw,refresh,readRankPage}) {
   const dialog=$('guild-dialog');
   const tabs=[...dialog.querySelectorAll('[data-guild-tab]')];
   const cards={};
+  const blessings=createGuildBlessings({trade,redraw,readRankPage});
   let tab='daily',view=null,quote=null,deadline=null,timer,lastProof=null;
 
   for(const [id,def] of Object.entries(quests)) {
@@ -27,7 +29,7 @@ export function createGuild({trade,redraw,refresh}) {
     $('guild-quests').append(row);cards[id]=row;
   }
   for(const button of tabs)button.addEventListener('click',()=>{
-    tab=button.dataset.guildTab;quote=null;redraw();
+    tab=button.dataset.guildTab;quote=null;blessings.cancelReview();redraw();
   });
   $('guild-get-bait').addEventListener('click',()=>{
     if(view?.guildDaily)trade({action:'guildBait',day:view.guildDaily.day});
@@ -55,7 +57,8 @@ export function createGuild({trade,redraw,refresh}) {
       if(dialog.open && !document.hidden)void refresh();
     },Math.max(0,deadline-performance.now()+100));
   }
-  function receive(snapshot) {
+  function receive(snapshot,command) {
+    if(command?.action==='claimRankMarks')blessings.receivedClaim(snapshot);
     const daily=snapshot.guildDaily;
     // Storage and other guild transactions do not read the separate stadium record.
     if(daily?.proof)lastProof={owner:snapshot.ownerUid,day:daily.day,value:daily.proof};
@@ -63,7 +66,7 @@ export function createGuild({trade,redraw,refresh}) {
     deadline=daily?performance.now()+Math.max(0,daily.resetsAt-daily.serverNow):null;
     scheduleReset();
   }
-  dialog.addEventListener('close',()=>{clearTimeout(timer);quote=null;});
+  dialog.addEventListener('close',()=>{clearTimeout(timer);quote=null;blessings.reset();});
   document.addEventListener('visibilitychange',scheduleReset);
 
   function paintDaily(locked) {
@@ -140,9 +143,11 @@ export function createGuild({trade,redraw,refresh}) {
   function render(snapshot,locked) {
     view=snapshot;
     $('guild-daily').hidden=tab!=='daily';$('guild-storage').hidden=tab!=='storage';
+    $('guild-blessings').hidden=tab!=='blessings';$('guild-pay-wallet').hidden=tab==='blessings';
     for(const b of tabs)b.setAttribute('aria-pressed',String(b.dataset.guildTab===tab));
     if(tab==='daily')paintDaily(locked);
+    else if(tab==='blessings')blessings.render(snapshot,locked);
     else paintStorage(locked);
   }
-  return {open(){tab='daily';quote=null;},receive,render};
+  return {open(){tab='daily';quote=null;blessings.reset();},receive,render,invalidateRewards:blessings.invalidateRewards};
 }

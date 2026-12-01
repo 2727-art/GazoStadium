@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#131b28">
   <title>貼り合いクエスト｜貼り合いスタジアム</title>
-  <link rel="stylesheet" href="./quest.css?v=town-trade-v1">
+  <link rel="stylesheet" href="./quest.css?v=permanent-blessings-v1">
 </head>
 <body>
   <div class="shell">
@@ -297,9 +297,10 @@
   </dialog>
   <dialog id="guild-dialog" aria-labelledby="guild-title">
     <div class="dialog-head"><div><span class="small-label">こもれびの街</span><h2 id="guild-title">冒険者ギルド</h2></div><button type="button" class="close" aria-label="ギルドを閉じる">×</button></div>
-    <div class="shop-wallet"><span>AnjuPay残高</span><strong data-shop-balance>—</strong></div>
+    <div id="guild-pay-wallet" class="shop-wallet"><span>AnjuPay残高</span><strong data-shop-balance>—</strong></div>
     <nav class="forge-categories" aria-label="ギルドの受付">
       <button type="button" data-guild-tab="daily" aria-controls="guild-daily" aria-pressed="true">本日の依頼</button>
+      <button type="button" data-guild-tab="blessings" aria-controls="guild-blessings" aria-pressed="false">証と加護</button>
       <button type="button" data-guild-tab="storage" aria-controls="guild-storage" aria-pressed="false">装備倉庫</button>
     </nav>
     <p data-trade-status role="status" class="trade-status"></p><button type="button" data-trade-retry class="trade-retry" hidden>再確認する</button>
@@ -315,6 +316,31 @@
         </article>
       </div>
       <div id="guild-bait-aid" hidden><h3>釣りの再出発</h3><p class="quest-rule">残高・餌・魚籠が空の冒険者には、1日1回、釣り餌を配っています。</p><button type="button" id="guild-get-bait" class="item-button" disabled>餌を受け取る</button></div>
+    </section>
+    <section id="guild-blessings" aria-label="貼り合いの証と永久加護" hidden>
+      <div class="shop-wallet"><span>貼り合いの証</span><strong id="guild-marks-balance">—</strong></div>
+      <h3>ランキング報酬</h3>
+      <p id="guild-marks-status" class="quest-rule" role="status">確定順位を確認中…</p>
+      <details id="guild-marks-details" hidden><summary>受け取れる期間と順位</summary><ul id="guild-marks-periods" aria-label="未受取の報酬"></ul></details>
+      <button id="guild-claim-marks" class="item-button" type="button" hidden>証を受け取る</button>
+      <button id="guild-marks-retry" class="item-button" type="button" hidden>確定順位を読み直す</button>
+      <div id="guild-marks-pages" aria-label="報酬のページ" hidden><button id="guild-marks-prev" type="button" class="item-button">前のページ</button><button id="guild-marks-next" type="button" class="item-button">次のページ</button></div>
+      <details class="guild-marks-guide"><summary>受け取り条件・付与枚数</summary><p class="quest-rule">週間は三戦証明を2日以上、月間は週間ランキングを2週以上成立させると対象です。確定した期間ごとに1回受け取れます。</p><p class="quest-rule">週間は1位が12枚で、以降1順位につき1枚ずつ減り10位が3枚。11位以下は一律2枚です。月間は同じ順位の週間報酬の3倍です。</p></details>
+      <h3 class="bag-gear-title">永久加護</h3>
+      <p class="quest-rule">証を使って加護を育てます。効果はクエスト内で続き、倒れても残ります。</p>
+      <div id="guild-blessing-choices" role="group" aria-label="強化する加護"></div>
+      <div id="guild-blessing-info" hidden>
+        <h4 id="guild-blessing-title"></h4>
+        <p id="guild-blessing-effect"></p>
+        <p id="guild-blessing-detail" class="quest-rule"></p>
+        <p id="guild-blessing-shortage" class="quest-rule" hidden></p>
+        <button id="guild-blessing-review" type="button" class="item-button" aria-expanded="false" aria-controls="guild-blessing-question" disabled>強化内容を確認</button>
+        <div id="guild-blessing-question" hidden>
+          <p id="guild-blessing-payment"></p>
+          <p class="quest-rule">確定すると、使った証を戻したり別の加護に振り直したりすることはできません。</p>
+          <div class="sale-actions"><button type="button" id="guild-blessing-cancel" class="item-button">やめる</button><button type="button" id="guild-blessing-confirm" class="item-button">強化する</button></div>
+        </div>
+      </div>
     </section>
     <section id="guild-storage" aria-label="装備倉庫" hidden>
       <div class="guild-storage-head"><h3>倉庫の保管数</h3><strong id="guild-capacity">—</strong></div>
@@ -371,6 +397,7 @@
       <dt>川辺で釣る</dt><dd>街の川岸で水面に向かって歩くと、釣りを選べます。どの岸でも魚の種類や釣れる確率は同じです。最初の餌は3個。浮きが沈んだら、魚が走る方向と逆のボタンか矢印キーを一度だけ押します。早合わせや時間切れでは餌を失います。道具屋で餌を買い、魚を売れます。釣りレベルが上がると、大物や釣り限定の剣・盾に出会えます。累計54,000匹で最高Lv.99になります。</dd>
       <dt>街の掲示板</dt><dd>広場の掲示板を調べると、大物釣りとダンジョン到達階の上位10人が分かります。通常1on1の申し込みは街にいる人同士でできます。</dd>
       <dt>冒険者ギルド</dt><dd>掲示板の北にあるギルドで、その日の釣りと探索の依頼を確認し、達成報酬を受け取れます。スタジアムで三戦証明を達成した日は、薬草2個・釣り餌10個・帰還の巻物1枚も受け取れます。受け取りは日本時間の翌0時までです。装備倉庫は最初に2点を保管でき、AnjuPayで1枠ずつ増やせます。</dd>
+      <dt>貼り合いの証と永久加護</dt><dd>ギルドの「証と加護」で、スタジアムの週間・月間ランキングの確定順位に応じた証を受け取れます。証は好きな加護に使えます。各加護の第1段階は2枚、第2段階は4枚。以降も1段階ごとに必要数が2枚増えます。段階に上限はなく、振り直しはできません。</dd>
       <dt>全ロストと再出発</dt><dd>死亡すると通常の携行装備とその強化値を失います。川辺で引き抜いた遺物、倉庫に預けた装備、AnjuPay、道具は残ります。手元や倉庫の剣と盾で再出発できます。鍛冶屋での木装備一式の買い直しは10 Payです。残高が0 Payなら、鍛冶屋を3工程手伝うと一式がもらえます。中断した探索は次に開くと再開します。</dd>
       <dt>音楽・効果音</dt><dd>BGMをオンにすると、街・洞窟・戦闘の曲がそれぞれループします。曲は初回利用時にこのブラウザに保存します。スピーカーボタンで効果音をオンにすると、魚を釣り上げたときや、洞窟でコマンドを選んだとき、剣が命中したときに音が鳴ります。</dd>
       <dt>モンスターと戦う</dt><dd>洞窟を歩くと魔物に遭遇します。相手の構えを見て、剣で攻撃・防御・薬草・逃げるから選んでください。深い階の魔物ほど勝利時の経験値が多く、冒険者レベルに比べて浅い階では少なくなります。冒険者はLv.99まで成長し、死亡しても経験値とレベルは残ります。</dd>
@@ -380,6 +407,6 @@
     </dl>
   </dialog>
   <noscript>遊ぶにはJavaScriptを有効にしてください。</noscript>
-  <script type="module" src="./game.mjs?v=town-trade-v1"></script>
+  <script type="module" src="./game.mjs?v=permanent-blessings-v1"></script>
 </body>
 </html>

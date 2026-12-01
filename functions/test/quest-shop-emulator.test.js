@@ -1255,6 +1255,66 @@ test("guild proof supplies use only the owner's completed daily crown run and gr
   assert.equal(claimed.guildDaily.quests.fishing.spent,0);assert.equal(claimed.guildDaily.quests.dungeon.spent,0);
 });
 
+test("archived weekly and monthly marks fund permanent blessings exactly once across devices",emulatorOnly,async t=>{
+  const {act,uid}=await createGuest(t,0);
+  const {SERVER_RANKING_VERSION}=require("../server-ranking");
+  const dayMs=86400000;
+  const closedAt=Date.UTC(2026,8,1),weekly="weekly_2026-07-27",monthly="monthly_2026-08";
+  async function put(path,data) {
+    const url=firestoreBase+path;
+    const old=await fetch(url,{headers:adminHeaders});
+    const fields=Object.fromEntries(Object.entries(data).map(([k,v])=>[k,typeof v==="number"?{integerValue:String(v)}:{stringValue:v}]));
+    if(old.ok) {
+      const original=await old.json();
+      t.after(()=>fetch(url,{method:"PATCH",headers:adminHeaders,body:JSON.stringify({fields:original.fields})}));
+    } else {
+      assert.equal(old.status,404);
+      t.after(()=>fetch(url,{method:"DELETE",headers:adminHeaders}));
+    }
+    assert.ok((await fetch(url,{method:"PATCH",headers:adminHeaders,body:JSON.stringify({fields})})).ok);
+  }
+  const personal="serverRankingProfiles/"+uid+"/awards/";
+  const stamp={endsAt:closedAt,awardedAt:closedAt+dayMs};
+  await put(personal+weekly,{period:"weekly",key:"2026-07-27",version:SERVER_RANKING_VERSION,rank:11,...stamp});
+  const month={period:"monthly",key:"2026-08",status:"finalized"};
+  await put(personal+monthly,{period:month.period,key:month.key,source:"crown-circuit",rank:1,...stamp});
+  await put("crownCircuitPeriods/"+monthly,month);
+  await put("crownCircuitPeriods/"+monthly+"/entries/"+uid,{...month,rank:1});
+  const page=()=>act({action:"rankRewards",expectedUid:uid});
+  const claim={action:"claimRankMarks",expectedUid:uid,awardIds:[weekly,monthly],requestId:randomUUID()};
+  const spend=(name,rank,cost)=>({action:"upgradeBlessing",expectedUid:uid,blessing:name,expectedRank:rank,expectedCost:cost,requestId:randomUUID()});
+  assert.equal((await act({action:"guild"})).guildBlessings.rewards,undefined);
+  assert.deepEqual((await page()).guildBlessings.rewards.map(r=>[r.rank,r.amount]),[[1,36],[11,2]]);
+  const rejected={code:"FAILED_PRECONDITION"};
+  await assert.rejects(act({...claim,expectedUid:uid+"other"}),rejected);
+  await assert.rejects(act({...claim,awardIds:["monthly_2026-09",weekly]}),rejected);
+  const requests=[claim,{...claim,requestId:randomUUID()}];
+  const claimed=await Promise.allSettled(requests.map(c=>act(c)));
+  const ok=claimed.findIndex(r=>r.status==="fulfilled");
+  assert.ok(ok>=0 && claimed[1-ok].reason?.code===rejected.code);
+  assert.equal(claimed[ok].value.guildBlessings.balance,38);
+  assert.ok((await act(requests[ok])).replayed);
+  assert.deepEqual((await page()).guildBlessings.rewards,[]);
+  const purchase=spend("vitality",0,2);
+  await assert.rejects(act({...purchase,expectedCost:1}),{code:"INVALID_ARGUMENT"});
+  await assert.rejects(act({...purchase,expectedCost:4}),rejected);
+  const shoppers=[purchase,{...purchase,requestId:randomUUID()}];
+  const bought=await Promise.allSettled(shoppers.map(c=>act(c)));
+  const done=bought.findIndex(r=>r.status==="fulfilled");
+  assert.ok(done>=0 && bought[1-done].reason?.code===rejected.code);
+  assert.equal(bought[done].value.guildBlessings.balance,36);
+  assert.ok((await act(shoppers[done])).replayed);
+  for(const name of ["attack","defense","adventure","fishing","loot"])await act(spend(name,0,2));
+  const upgraded=await act(spend("vitality",1,4));
+  assert.equal(upgraded.balance,claimed[ok].value.balance);
+  assert.equal(upgraded.guildBlessings.balance,22);
+  assert.deepEqual((await act({action:"state"})).blessings,{attack:1,defense:1,vitality:2,adventure:1,fishing:1,loot:1});
+  await assert.rejects(act({...purchase,blessing:"reset",requestId:randomUUID()}),{code:"INVALID_ARGUMENT"});
+  await act({action:"startRun",requestId:randomUUID()});
+  await assert.rejects(act(spend("attack",1,4)),rejected);
+  await assert.rejects(page(),rejected);
+});
+
 test("the guild can restart fishing at zero Pay, with one supply per day and no reimbursement for the grant",emulatorOnly,async t=>{
   const {act,inventory}=await createGuest(t,0);
   const {guildDaily}=await act({action:"guild"});

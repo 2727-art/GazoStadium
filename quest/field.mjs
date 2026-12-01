@@ -1,9 +1,9 @@
-import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, getFishingWater, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=town-trade-v1';
-import {buildGround, drawWaterGlints} from './terrain.mjs?v=town-trade-v1';
-import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=town-trade-v1';
+import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, getFishingWater, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=permanent-blessings-v1';
+import {buildGround, drawWaterGlints} from './terrain.mjs?v=permanent-blessings-v1';
+import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=permanent-blessings-v1';
 import {makeTownLight} from './town-light.mjs?v=guild-v1';
 import {makeTownShadowLayer,drawTownActorShadow} from './town-shadows.mjs?v=guild-v1';
-import {receivePeerWalk,samplePeerWalk} from './peer-walk.mjs?v=town-trade-v1';
+import {receivePeerWalk,samplePeerWalk} from './peer-walk.mjs?v=permanent-blessings-v1';
 import {getStamp} from '../stamps.js';
 
 const mapWidth = COLS * TILE;

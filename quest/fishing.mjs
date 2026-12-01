@@ -10,7 +10,7 @@ export function createFishing({trade,locked,audio}) {
   const dialog=$('fishing-dialog'), scene=$('river-scene'), buttons=[...dialog.querySelectorAll('[data-reel]')];
   const result=$('catch-result'), milestonePanel=$('catch-journal'), comparison=$('catch-sizes');
   let state=null, prices=null, balance=0, receivedAt=0, timer, attempted='', owner=null;
-  let audibleCastId=null;
+  let audibleCastId=null, fishingRank=0;
   let saleQuote=null;
   const journal=createFishJournal(dialog);
   let guide=[],healingTiers=[];
@@ -59,6 +59,7 @@ export function createFishing({trade,locked,audio}) {
       $('healing-fish-guide').hidden=false;
     }
     state=next;prices=view.prices;balance=view.balance;receivedAt=performance.now();
+    fishingRank=view.blessings?.fishing ?? 0;
     if(!command || attempted!==next.cast?.id)attempted='';
     if(command?.action==='reelLine' && !next.cast && ['catch','miss'].includes(view.event?.type)) {
       showResult(view.event,previousLevel);
@@ -96,11 +97,14 @@ export function createFishing({trade,locked,audio}) {
     const startXp=state?.levelStartXp ?? 0;
     const meter=$('angler-meter'), progress=$('angler-progress-text');
     if(state?.nextLevelXp!=null) {
-      meter.max=state.nextLevelXp-startXp;meter.value=state.xp-startXp;
-      progress.textContent='次のレベルまで '+(state.nextLevelXp-state.xp).toLocaleString('ja-JP')+'匹';
+      const mastery=state.xp+(state.xpRemainder ?? 0)/100;
+      meter.max=state.nextLevelXp-startXp;meter.value=mastery-startXp;
+      const needed=(state.nextLevelXp-state.xp)*100-(state.xpRemainder ?? 0);
+      const catches=Math.ceil(needed/(100+2*fishingRank));
+      progress.textContent='次のレベルまで '+catches.toLocaleString('ja-JP')+'匹';
     } else {
       meter.max=1;meter.value=state?1:0;
-      progress.textContent=state?'最高レベル・累計 '+state.xp.toLocaleString('ja-JP')+'匹':'';
+      progress.textContent=state?'最高レベル・累計熟練度 '+state.xp.toLocaleString('ja-JP'):'';
     }
     meter.setAttribute('aria-valuetext',progress.textContent);
     $('cast-line').hidden=Boolean(cast);
