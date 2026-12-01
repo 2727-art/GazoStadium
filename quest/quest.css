@@ -447,13 +447,14 @@ dialog::backdrop { background: #101823ae; }
 }
 .battle-subject { position:absolute; left:50%; top:0; height:100%; aspect-ratio:1; transform:translateX(-50%); }
 .battle-subject::before { content:''; position:absolute; top:81.5%; left:51%; width:var(--shadow-width,36%); height:5%; transform:translateX(-50%); border-radius:50%; background:radial-gradient(ellipse,#080b0de0 12%,#10131584 53%,transparent 73%); }
-.battle-subject:has([data-species="bat"],[data-species="wyvern"])::before { opacity:.5; }
+.battle-subject:has([data-species="bat"],[data-species="wyvern"],[data-species="mirror-moth"])::before { opacity:.5; }
 #battle-monster { position:absolute; left:50%; bottom:var(--sprite-bottom,5%); height:82%; width:auto; transform:translateX(-50%); filter:var(--tint,brightness(1)) brightness(.92) saturate(.95); }
 #battle-effect { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
 :is(#battle-monster,.companion-portrait)[data-variant="1"] { --tint:sepia(.80) saturate(2.7) hue-rotate(158deg); }
 :is(#battle-monster,.companion-portrait)[data-variant="2"] { --tint:sepia(.85) saturate(3) hue-rotate(322deg); }
 :is(#battle-monster,.companion-portrait)[data-variant="3"] { --tint:sepia(.9) saturate(2.9) hue-rotate(242deg) brightness(1.2); }
 .battle-scene[data-finished="victory"] #battle-monster { opacity:.48; }
+.battle-scene[data-finished="enemyFled"] .battle-subject { visibility:hidden; }
 .battle-health { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:10px; }
 .battle-health>div { display:grid; grid-template-columns:1fr auto; gap:2px; font-size:12px; color:var(--cream); }
 .battle-health>div>span { color:var(--muted); min-height:18px; }

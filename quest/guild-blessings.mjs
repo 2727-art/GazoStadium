@@ -1,4 +1,4 @@
-import {monsterDropChance} from './game-core.mjs?v=leviathan-v1';
+import {monsterDropChance} from './game-core.mjs?v=rare-cave-v1';
 
 const $=id=>document.getElementById(id);
 const number=value=>value.toLocaleString('ja-JP');

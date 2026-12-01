@@ -1,4 +1,4 @@
-import {step} from './game-core.mjs?v=leviathan-v1';
+import {step} from './game-core.mjs?v=rare-cave-v1';
 
 const maxSteps=5;
 const idleMs=450;

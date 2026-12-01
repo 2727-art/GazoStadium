@@ -1,5 +1,5 @@
 import {GRADES,MAX_GRADE,gradeAt,baseStats} from './grades.mjs?v=grades-v1';
-import {maxAdventureXp,adventureProgress,combatStats} from './dungeon-battle.mjs?v=leviathan-v1';
+import {maxAdventureXp,adventureProgress,combatStats} from './dungeon-battle.mjs?v=rare-cave-v1';
 
 const $=id=>document.getElementById(id);
 const format=new Intl.NumberFormat('ja-JP',{maximumFractionDigits:2});

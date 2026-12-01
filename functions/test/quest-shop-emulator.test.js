@@ -33,6 +33,7 @@ async function createGuest(t,opening) {
   const legacy = rootDb + uid + ".json?ns=" + project + "-default-rtdb";
   const authHeaders = {Authorization: "Bearer " + idToken, "Content-Type": "application/json", "X-Firebase-AppCheck": emulatorToken()};
   async function act(data, auth = true, callable = "questShopAction") {
+    if(callable==="questShopAction")data={bestiary:2,...data};
     const response = await fetch(functionsBase + callable, {
       method: "POST", headers: auth ? authHeaders : {...authHeaders, Authorization: ""}, body: JSON.stringify({data}),
     });
@@ -548,6 +549,76 @@ test("a victory offer survives reload, recruits once, unlocks colors and keeps i
   assert.equal((await act(order("selectCompanion",{kind:"gel",variant:1}))).activeCompanion.variant,1);
   assert.ok(!(await act(order("selectCompanion",{kind:null}))).activeCompanion);
   assert.deepEqual((await act({action:"guild",expectedUid:uid})).companionBook,guild.companionBook);
+});
+
+test("rare cave recruitment survives a defeat and promotion, and concurrent turns settle a single kill and offer",emulatorOnly,async t=>{
+  const {act,uid,inventory}=await createGuest(t,0);
+  const {createEncounter,maxAdventureXp}=await import("../quest-engine/dungeon-battle.mjs");
+  const order=(action,fields={})=>({action,expectedUid:uid,requestId:randomUUID(),...fields});
+  let view=await act({action:"state"});
+  const seed=await fetch(inventory+"?updateMask.fieldPaths=adventure&updateMask.fieldPaths=companions",{
+    method:"PATCH",headers:{...adminHeaders,"Content-Type":"application/json"},body:JSON.stringify({fields:{
+      adventure:firestoreValue({...view.adventure,xp:maxAdventureXp(0),checkpointFloor:10}),
+      companions:firestoreValue({members:{gel:{wins:0,colors:[0]}},active:{kind:"gel",variant:0},pending:null,firstWins:9,
+        rareWins:{"bell-crab":3}}),
+    }})});
+  assert.ok(seed.ok);
+  const rejected={code:"FAILED_PRECONDITION"};
+  async function meet(battle,hp=view.run.snapshot.hp) {
+    await seedRunSnapshot(inventory,{...view.run.snapshot,hp,encounterSerial:view.run.snapshot.encounterSerial+1,battle});
+  }
+  const turn=action=>order("runTurn",{runId:view.run.id,revision:view.run.revision,command:{type:"battle",action}});
+  const start=()=>act(order("startRun",{floor:10}));
+  const answer=accept=>order("recruitCompanion",{offerId:view.companionOffer.id,accept});
+  const rare={...createEncounter(10,()=>0,0),hp:1};
+  assert.equal(rare.kind,"bell-crab");
+  view=await start();
+  await meet(rare);
+  await assert.rejects(act({action:"state",bestiary:1}),rejected);
+  const resumed=await act({action:"state"});
+  assert.equal(resumed.run.revision,view.run.revision);
+  assert.equal(resumed.run.snapshot.battle.kind,rare.kind);
+  assert.equal(resumed.run.snapshot.battle.hp,1);
+  const kill=turn("attack");
+  const [first,retry]=await Promise.all([act(kill),act(kill)]);
+  assert.equal(first.activeCompanion.wins,1);
+  assert.equal(retry.activeCompanion.wins,1);
+  assert.deepEqual(first.companionOffer,retry.companionOffer);
+  const persisted=await (await fetch(inventory,{headers:adminHeaders})).json();
+  const book=persisted.fields.companions.mapValue.fields;
+  assert.equal(book.rareWins.mapValue.fields["bell-crab"].integerValue,"4");
+  assert.equal(book.firstWins.integerValue,"9");
+  view=first;
+  if(view.companionOffer)view=await act(answer(false));
+  const hard={...createEncounter(10,()=>0),attack:10000};
+  await meet(hard,1);
+  view=await act(turn("guard"));
+  assert.equal(view.lastOutcome.kind,"lost");
+  const lossId=view.recovery.lossId;
+  assert.equal((await act(order("promote",{expectedGrade:0}))).adventure.grade,1);
+  for(let step=1;step<=3;step++)await act(order("help",{lossId,step}));
+  view=await start();
+  await meet(rare);
+  view=await act(turn("attack"));
+  assert.equal(view.companionOffer.kind,"bell-crab");
+  assert.equal(view.activeCompanion.wins,2);
+  view=await act({action:"state"});
+  view=await act(answer(false));
+  await meet(rare);
+  view=await act(turn("attack"));
+  assert.equal(view.companionOffer.kind,"bell-crab");
+  const recruit=answer(true);
+  const responses=await Promise.all([act(recruit),act(recruit)]);
+  assert.ok(responses.every(result=>!result.companionOffer && result.activeCompanion.kind==="gel" && result.activeCompanion.wins===3));
+  await assert.rejects(act({...recruit,requestId:randomUUID()}),rejected);
+  view=responses[0];
+  await meet(hard,1);
+  view=await act(turn("guard"));
+  assert.equal(view.lastOutcome.kind,"lost");
+  const guild=await act({action:"guild",expectedUid:uid});
+  assert.deepEqual(guild.companionBook.members["bell-crab"],{wins:0,colors:[0]});
+  assert.deepEqual(guild.activeCompanion,{kind:"gel",variant:0,level:2,wins:3});
+  assert.equal((await act(order("selectCompanion",{kind:"bell-crab",variant:0}))).activeCompanion.kind,"bell-crab");
 });
 
 test("fishing accessories share three slots and warehouse space, cook in batches, and only stored copies survive death",emulatorOnly,async t=>{

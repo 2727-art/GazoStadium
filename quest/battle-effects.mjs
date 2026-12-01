@@ -1,4 +1,4 @@
-import {drawMonsterImpact} from './monster-effects.mjs?v=leviathan-v1';
+import {drawMonsterImpact} from './monster-effects.mjs?v=rare-cave-v1';
 
 // Local coordinates are native sprite pixels around the point of impact.
 // Each palette runs from the coloured underside to the bright cutting edge.

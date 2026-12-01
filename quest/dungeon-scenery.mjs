@@ -1,4 +1,4 @@
-import {COLS, ROWS, TILE} from './game-core.mjs?v=leviathan-v1';
+import {COLS, ROWS, TILE} from './game-core.mjs?v=rare-cave-v1';
 
 const WIDTH = COLS * TILE, HEIGHT = ROWS * TILE;
 // The silhouette and lighting are sampled on the same two-pixel grid as the town.

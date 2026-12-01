@@ -1,8 +1,9 @@
 import {GEAR_CATALOG,LOOT_GEARS,gearPower,rollGearAbilities} from './gear-catalog.mjs?v=doll-relic-v1';
-import {MAX_HP,MONSTERS,adventureProgress,baseMaxHp,battleTurn,combatStats,createEncounter,herbRecovery,maxAdventureXp,maxHp} from './dungeon-battle.mjs?v=leviathan-v1';
+import {MAX_HP,MONSTERS,adventureProgress,baseMaxHp,battleTurn,combatStats,createEncounter,herbRecovery,maxAdventureXp,maxHp} from './dungeon-battle.mjs?v=rare-cave-v1';
+import {RARE_MONSTERS} from './rare-monsters.mjs?v=rare-cave-v1';
 import {gradeAt} from './grades.mjs?v=grades-v1';
-export {MAX_HP,MONSTERS,adventureProgress,combatStats,herbRecovery,maxAdventureXp,maxHp};
-export {LEVIATHAN,createLeviathanBattle,leviathanTurn} from './dungeon-battle.mjs?v=leviathan-v1';
+export {MAX_HP,MONSTERS,RARE_MONSTERS,adventureProgress,combatStats,herbRecovery,maxAdventureXp,maxHp};
+export {LEVIATHAN,createLeviathanBattle,leviathanTurn} from './dungeon-battle.mjs?v=rare-cave-v1';
 
 export const COLS = 24;
 export const ROWS = 16;
@@ -393,7 +394,8 @@ function mitigation(shield,level) {
 }
 
 export function monsterDamage(kind,shield,level,floor=1) {
-  return Math.max(1,MONSTERS[kind].attack+Math.floor(.72*(floor-1))-mitigation(shield,level));
+  const attack=RARE_MONSTERS[kind]?.attack ?? MONSTERS[kind].attack+Math.floor(.72*(floor-1));
+  return Math.max(1,attack-mitigation(shield,level));
 }
 
 function returnToTown(game,exhausted=false) {
@@ -553,7 +555,7 @@ function playBattleTurn(game,action,mealHp=0) {
   const assistRoll=game.activeCompanion?encounterRandom(game,salt^0x4cf5ad43):null;
   const event=battleTurn(game,action,roll,mealHp,assistRoll);
   if(event?.type==='return')returnToTown(game,true);
-  else if(event?.outcome==='victory' && roll(0x100000000)/0x100000000<monsterDropChance(game.blessings?.loot)) {
+  else if(event?.outcome==='victory' && !RARE_MONSTERS[event.kind] && roll(0x100000000)/0x100000000<monsterDropChance(game.blessings?.loot)) {
     // A new encounter always has a unique serial, even when walking back to a
     // previously cleared floor. Only chests need a persistent claimed set.
     event.loot=gearDrop(game.seed,game.floor,'battle-'+game.encounterSerial);
@@ -717,7 +719,9 @@ function advance(game, direction, guided=false) {
   if(discovered)game.path.length=0;
   if(game.zone==='dungeon' && --game.stepsToEncounter<=0) {
     game.encounterSerial++;
-    game.battle=createEncounter(game.floor,encounterRandom(game,0x9e3779b9));
+    // A separate stream keeps the ordinary species and color for every non-rare encounter.
+    const rareTicket=encounterRandom(game,0x315cb9d7)(10000);
+    game.battle=createEncounter(game.floor,encounterRandom(game,0x9e3779b9),rareTicket);
     game.path.length=0;resetDistance(game);
     return {type:'encounter',kind:game.battle.kind,name:game.battle.name};
   }

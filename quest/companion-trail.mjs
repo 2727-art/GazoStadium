@@ -30,10 +30,15 @@ export function localCompanionTrail(old,owner,scene,canStand) {
 
 // The row order is also used by art/companions_source.py.
 const species=['gel','bat','rat','toadstool','spider','beetle','wolf','skeleton','golem','mage','wyvern','dragon'];
+// One row per model in art/rare_monsters_source.py; these species have one form.
+const rareRows=['bell-crab','mirror-moth','star-stag'];
 const facingColumn={down:0,left:1,right:2,up:3};
 export function companionFrame(companion,pose) {
   if(companion?.kind==='leviathan' && companion.variant===0)
     return {sheet:'leviathan',sx:(facingColumn[pose.facing]??0)*32,sy:0};
+  const rareRow=rareRows.indexOf(companion?.kind);
+  if(rareRow>=0 && companion.variant===0)
+    return {sheet:'rare-companions',sx:(facingColumn[pose.facing]??0)*32,sy:rareRow*32};
   const row=species.indexOf(companion?.kind);
   if(row<0 || !Number.isInteger(companion.variant) || companion.variant<0 || companion.variant>3)return null;
   return {sx:(companion.variant*4+(facingColumn[pose.facing]??0))*32,sy:row*32};

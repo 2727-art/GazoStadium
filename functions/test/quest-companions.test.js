@@ -24,7 +24,7 @@ function select(state,kind,variant=0) {
 }
 
 test("all twelve monster families have the agreed recruitment thresholds, independent of color",()=>{
-  const caveSpecies=Object.entries(COMPANIONS).filter(([,row])=>row.source!=="fishingBoss");
+  const caveSpecies=Object.entries(COMPANIONS).filter(([,row])=>!row.source);
   assert.deepEqual(caveSpecies.map(([kind])=>kind),Object.keys(battle.MONSTERS));
   const chances=caveSpecies.map(([,row])=>row.chance);
   assert.deepEqual(chances,[3,3,3,3,2,2,2,2,1,1,1,1]);
@@ -58,6 +58,70 @@ test("first offer is guaranteed on the tenth eligible victory and declining spen
   victory(book,"dragon",3,0);recruit(state);
   assert.deepEqual(activeCompanion(book),{kind:"dragon",variant:3,wins:0,level:1});
 });
+test("rare cave species have independent 25% offers and a permanent guarantee from kill five",()=>{
+  const kinds=Object.keys(COMPANIONS).filter(kind=>COMPANIONS[kind].source==="rareCave");
+  assert.deepEqual(kinds,["bell-crab","mirror-moth","star-stag"]);
+  assert.equal(Object.keys(COMPANIONS).length,16);
+  for(const kind of kinds) {
+    const book=initialCompanions(),state={companions:book};
+    victory(book,kind,1,0);
+    assert.equal(book.pending,null);
+    assert.equal(book.rareWins,undefined);
+    for(let n=1;n<=4;n++) {
+      victory(book,kind,0,25);
+      assert.equal(book.pending,null);
+      assert.equal(book.rareWins[kind],n);
+    }
+    victory(book,kind,0,99);
+    assert.equal(book.pending.kind,kind);
+    recruit(state,false);
+    victory(book,kind,0,99);
+    recruit(state);
+    assert.deepEqual(activeCompanion(book),{kind,variant:0,level:1,wins:0});
+    assert.throws(()=>select(state,kind,1));
+    victory(book,kind,0,0);
+    assert.equal(book.members[kind].wins,1);
+    assert.equal(book.pending,null);
+    assert.equal(book.firstWins,0);
+    const lucky=initialCompanions();
+    victory(lucky,kind,0,24);
+    assert.equal(lucky.pending.kind,kind);
+    assert.equal(lucky.rareWins[kind],1);
+  }
+});
+test("rare and ordinary offers wait for each other without losing the first-ten guarantee or changing followers",()=>{
+  const book=initialCompanions(),state={companions:book};
+  let id=0;
+  function win(kind,roll) {
+    recordCompanionVictory(book,{kind,variant:0},{messages:[]},String(++id).padStart(32,"0"),roll);
+  }
+  function answer(accept) {
+    applyCompanionOrder(state,{action:"recruitCompanion",offerId:book.pending.id,accept},requireState);
+  }
+  win("star-stag",0);
+  const first=book.pending;
+  for(let i=0;i<10;i++)win("gel",99);
+  for(let i=0;i<6;i++)win("mirror-moth",99);
+  for(let i=0;i<4;i++)win("bell-crab",99);
+  assert.deepEqual(book.rareWins,{"star-stag":1,"mirror-moth":5,"bell-crab":4});
+  assert.equal(book.pending,first);
+  assert.deepEqual(book.queuedOffers.map(row=>row.kind),["gel","mirror-moth"]);
+  answer(true);
+  assert.equal(book.active.kind,"star-stag");
+  win("bell-crab",99);
+  answer(false);
+  assert.equal(book.pending.kind,"mirror-moth");
+  answer(true);
+  assert.equal(book.pending.kind,"bell-crab");
+  answer(true);
+  assert.equal(book.pending,null);
+  assert.equal(book.queuedOffers,undefined);
+  assert.equal(book.active.kind,"star-stag");
+  assert.equal(book.members["star-stag"].wins,1);
+  win("gel",99);
+  assert.equal(book.pending,null);
+});
+
 test("only the follower grows; caught colors share a level and the guild can rest the follower",()=>{
   const book=initialCompanions(), state={companions:book};
   victory(book,"gel",1,0);recruit(state);

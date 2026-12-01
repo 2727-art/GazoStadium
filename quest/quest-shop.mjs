@@ -1,11 +1,11 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
 import {gradeAt,MAX_GRADE} from './grades.mjs?v=grades-v1';
 import {isHpInPeril} from './health-state.mjs';
-import {adventureProgress,maxHp,canUseQuestItem,herbRecovery,canRecall} from './game-core.mjs?v=leviathan-v1';
+import {adventureProgress,maxHp,canUseQuestItem,herbRecovery,canRecall} from './game-core.mjs?v=rare-cave-v1';
 import {renderBagAccessories} from './accessory-ui.mjs?v=leviathan-v1';
 import {createForge,displayGear,renderBagGear} from './forge.mjs?v=leviathan-v1';
-import {createFishing} from './fishing.mjs?v=leviathan-v1';
-import {createGuild} from './guild.mjs?v=leviathan-v1';
+import {createFishing} from './fishing.mjs?v=rare-cave-v1';
+import {createGuild} from './guild.mjs?v=rare-cave-v1';
 import {createTownShrines} from './town-shrines.mjs?v=ranch-shrines-v1';
 import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
 
@@ -53,7 +53,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
   const forge=createForge({redraw(){if(!failed)note='';render();},trade:send});
   const locked=()=>busy || !view || failed || Boolean(pending);
   const shrines=createTownShrines({game,trade:send,locked,redraw:render,updateMap:updateShrines,async read(uid){
-    const {requestShop}=await import('./shop-network.mjs?v=expedition-v1');
+    const {requestShop}=await import('./shop-network.mjs?v=rare-cave-v1');
     return requestShop(uid,{action:'shrines'});
   }});
   const fishing=createFishing({trade:send,locked,audio:fishingAudio});
@@ -240,7 +240,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     let network,uid,entry;
     const query=()=>pageRequest?.expectedUid===uid?pageRequest:{action:relicDialog.open?'relics':guildDialog.open?'guild':'state',...legacyInfo(uid)};
     try {
-      network=await import('./shop-network.mjs?v=expedition-v1');
+      network=await import('./shop-network.mjs?v=rare-cave-v1');
       uid=await network.shopOwner();
       if(view && view.ownerUid!==uid){view=null;pending=null;command=null;}
       entry=pending?.uid===uid?pending:storedOrder(uid);

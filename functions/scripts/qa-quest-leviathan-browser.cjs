@@ -111,7 +111,7 @@ async function run() {
     await page.locator('[data-guild-tab="companions"]').click();
     await page.locator("#claim-leviathan").click();
     await textIncludes(page,"#companion-following","リヴァイアサン");
-    assert.match(await page.locator("#companion-count").textContent(),/1 \/ 13/);
+    assert.match(await page.locator("#companion-count").textContent(),/1 \/ 16/);
     await shot("#guild-companions","leviathan-companion.png");
     await page.locator("#guild-dialog .close").click();
     await page.locator("#bag-button").click();

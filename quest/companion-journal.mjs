@@ -1,4 +1,4 @@
-import {COMPANIONS,COMPANION_COLORS,companionProgress} from './companions.mjs?v=leviathan-v1';
+import {COMPANIONS,COMPANION_COLORS,companionProgress} from './companions.mjs?v=rare-cave-v1';
 
 const $=id=>document.getElementById(id);
 const portrait=kind=>'./assets/bestiary/'+kind+'.png';
@@ -71,7 +71,7 @@ export function createCompanionJournal(trade) {
     $('companion-detail-name').textContent=COMPANIONS[chosen].name+'　Lv.'+progress.level;
     $('companion-training').textContent='同行 '+detail.wins.toLocaleString('ja-JP')+' 勝　'+(progress.nextWins==null?'最高レベル':'次のLv.まで あと'+(progress.nextWins-detail.wins)+'勝');
     for(const [variant,button] of swatches.entries()) {
-      button.hidden=chosen==='leviathan' && variant!==0;
+      button.hidden=Boolean(COMPANIONS[chosen].source) && variant!==0;
       const collected=detail.colors.includes(variant);
       button.disabled=!collected;
       button.textContent=COMPANION_COLORS[variant]+(collected?'':'・未登録');

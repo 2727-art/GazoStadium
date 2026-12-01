@@ -1,4 +1,4 @@
-import {repeatMs} from './battle-effects.mjs?v=leviathan-v1';
+import {repeatMs} from './battle-effects.mjs?v=rare-cave-v1';
 
 const files={
   select:new URL('./assets/sfx/select.wav',import.meta.url),

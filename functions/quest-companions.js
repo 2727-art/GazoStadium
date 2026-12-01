@@ -21,7 +21,7 @@ function parseCompanionOrder(data,invalid) {
     return {action:data.action,offerId:data.offerId,accept:data.accept};
   }
   if(data.kind===null)return {action:data.action,kind:null};
-  if(!isKind(data.kind) || !isVariant(data.variant))invalid();
+  if(!isKind(data.kind) || !isVariant(data.variant) || (COMPANIONS[data.kind].source && data.variant!==0))invalid();
   return {action:data.action,kind:data.kind,variant:data.variant};
 }
 function applyCompanionOrder(state,order,requireState) {
@@ -52,7 +52,8 @@ function applyCompanionOrder(state,order,requireState) {
       if(state.run)state.run.revision++;
     }
   }
-  book.pending=null;
+  book.pending=book.queuedOffers?.shift() ?? null;
+  if(!book.queuedOffers?.length)delete book.queuedOffers;
   return {event:{type:order.action,accepted:order.accept,kind,variant}};
 }
 function trainActiveCompanion(book,event) {
@@ -70,6 +71,8 @@ function trainActiveCompanion(book,event) {
 function recordCompanionVictory(book,battle,event,offerId,roll) {
   const {kind,variant}=battle;
   if(!isKind(kind) || !isVariant(variant))return;
+  const species=COMPANIONS[kind];
+  if(species.source==="fishingBoss" || (species.source && variant!==0))return;
   trainActiveCompanion(book,event);
   const owned=book.members[kind];
   if(owned) {
@@ -81,12 +84,25 @@ function recordCompanionVictory(book,battle,event,offerId,roll) {
     }
     return;
   }
-  if(book.pending)return;
-  const firstOffer=book.firstWins<10;
-  if(firstOffer)book.firstWins++;
-  if((firstOffer && book.firstWins===10) || roll<COMPANIONS[kind].chance) {
+  // A different tab can win another encounter before the current offer is answered.
+  // Keep at most one ordinary offer and one for each as-yet-unrecruited rare species.
+  const offers=book.pending?[book.pending,...(book.queuedOffers ?? [])]:[];
+  if(species.source==="rareCave") {
+    const counts=book.rareWins ??= {};
+    counts[kind]=Math.min(species.guaranteedKills,(counts[kind] ?? 0)+1);
+    if(offers.some(offer=>offer.kind===kind))return;
+    if(counts[kind]<species.guaranteedKills && roll>=species.chance)return;
+  } else {
+    if(offers.some(offer=>!COMPANIONS[offer.kind].source))return;
+    const firstOffer=book.firstWins<10;
+    if(firstOffer)book.firstWins++;
+    if(!(firstOffer && book.firstWins===10) && roll>=species.chance)return;
     book.firstWins=10;
-    book.pending={id:offerId,kind,variant};
   }
+  const offer={id:offerId,kind,variant};
+  if(book.pending) {
+    book.queuedOffers ??= [];
+    book.queuedOffers.push(offer);
+  } else book.pending=offer;
 }
 module.exports={COMPANION_ACTIONS,initialCompanions,activeCompanion,parseCompanionOrder,applyCompanionOrder,recordCompanionVictory,trainActiveCompanion};
