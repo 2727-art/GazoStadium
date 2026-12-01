@@ -10,7 +10,7 @@ export function createFishing({trade,locked,audio}) {
   const dialog=$('fishing-dialog'), scene=$('river-scene'), buttons=[...dialog.querySelectorAll('[data-reel]')];
   const result=$('catch-result'), milestonePanel=$('catch-journal'), comparison=$('catch-sizes');
   let state=null, prices=null, balance=0, receivedAt=0, timer, attempted='', owner=null;
-  let audibleCastId=null, fishingRank=0;
+  let audibleCastId=null, fishingRank=0, harvestUntil=0;
   let saleQuote=null;
   const journal=createFishJournal(dialog);
   let guide=[],healingTiers=[];
@@ -60,6 +60,8 @@ export function createFishing({trade,locked,audio}) {
     }
     state=next;prices=view.prices;balance=view.balance;receivedAt=performance.now();
     fishingRank=view.blessings?.fishing ?? 0;
+    const prayer=view.shrinePrayer;
+    harvestUntil=prayer?.kind==='harvest' || prayer?.kind==='dual'?prayer.expiresAt:0;
     if(!command || attempted!==next.cast?.id)attempted='';
     if(command?.action==='reelLine' && !next.cast && ['catch','miss'].includes(view.event?.type)) {
       showResult(view.event,previousLevel);
@@ -100,7 +102,7 @@ export function createFishing({trade,locked,audio}) {
       const mastery=state.xp+(state.xpRemainder ?? 0)/100;
       meter.max=state.nextLevelXp-startXp;meter.value=mastery-startXp;
       const needed=(state.nextLevelXp-state.xp)*100-(state.xpRemainder ?? 0);
-      const catches=Math.ceil(needed/(100+2*fishingRank));
+      const catches=Math.ceil(needed/(100+2*fishingRank+(now<harvestUntil?5:0)));
       progress.textContent='次のレベルまで '+catches.toLocaleString('ja-JP')+'匹';
     } else {
       meter.max=1;meter.value=state?1:0;
@@ -124,11 +126,13 @@ export function createFishing({trade,locked,audio}) {
     else if(!state.bait)prompt='餌を使い切った。東の道具屋で買おう。';
     if($('rod-prompt').textContent!==prompt)$('rod-prompt').textContent=prompt;
     $('fish-basket-note').textContent=state?'魚籠 '+state.fish.length+'匹'+(state.best?'　自己記録 '+lengthText(state.best.lengthMm):''):'';
+    let nextPaint=now<harvestUntil?harvestUntil:Infinity;
     if(cast && attempted!==cast.id && !locked()) {
       if(now>=cast.endsAt+250){reel('timeout');return;}
       const next=phase==='waiting'?cast.biteAt:phase==='bite'?cast.endsAt:cast.endsAt+250;
-      timer=setTimeout(paint,Math.max(1,next-now+1));
-    } else if(cool)timer=setTimeout(paint,Math.max(1,state.nextCastAt-now+1));
+      nextPaint=Math.min(nextPaint,next);
+    } else if(cool)nextPaint=Math.min(nextPaint,state.nextCastAt);
+    if(Number.isFinite(nextPaint))timer=setTimeout(paint,Math.max(1,nextPaint-now+1));
   }
   function basketRow(fish,buttonText,disabled,action) {
     const row=document.createElement('div');row.className='fish-sale';

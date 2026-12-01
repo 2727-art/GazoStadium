@@ -1,6 +1,7 @@
 "use strict";
 
 const {randomInt} = require("node:crypto");
+const {activeShrinePrayer}=require("./quest-shrine");
 const FISHING_ACTIONS = new Set(["buyBait","castLine","reelLine","sellFish","sellFishBatch","setFishReserved","eatFish"]);
 const STARTING_THRESHOLDS = [0,5,20,60,150,350,800];
 const MAX_LEVEL = 99;
@@ -21,6 +22,7 @@ function buildLevelThresholds() {
 const XP_THRESHOLDS = buildLevelThresholds();
 const BASKET_CAPACITY = 200;
 const BITE_WINDOW = 1500;
+const HARVEST_WINDOW_BONUS = 200;
 // Account for the one-way trip from a player's visible decision to the callable.
 const NETWORK_GRACE = 300;
 // Each successful catch gets one independent roll out of 1000 for a healing rank.
@@ -147,8 +149,14 @@ function fishingView(fishing,now,includeGuide=true) {
     cast:cast?{id:cast.id,biteAt:cast.biteAt,endsAt:cast.endsAt,direction:cast.direction,...(cast.shore?{shore:cast.shore}:{})}:null};
 }
 
+function lastReelTime(cast) {
+  const deadline=cast.endsAt+NETWORK_GRACE;
+  if(!cast.harvestExpiresAt)return deadline;
+  // Once the prayer expires, only the ordinary input window and its network grace apply.
+  return Math.max(cast.biteAt+BITE_WINDOW+NETWORK_GRACE,Math.min(deadline,cast.harvestExpiresAt-1));
+}
 function expireCast(fishing,now) {
-  if (!fishing.cast || now<=fishing.cast.endsAt+NETWORK_GRACE)return false;
+  if (!fishing.cast || now<=lastReelTime(fishing.cast))return false;
   fishing.cast=null;
   return true;
 }
@@ -214,15 +222,20 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,healT
     requireState(f.bait>0,"餌がありません。道具屋で基本の餌を買えます。");
     requireState(f.fish.length<BASKET_CAPACITY,"魚籠がいっぱいです。道具屋で魚を売ってください。");
     const biteAt=now+1000+roll(2001);
-    f.cast={id:requestId,startedAt:now,biteAt,endsAt:biteAt+BITE_WINDOW,direction:roll(2)?"right":"left"};
+    const ordinaryEnd=biteAt+BITE_WINDOW;
+    const prayer=activeShrinePrayer(state.shrinePrayer,now);
+    const harvest=prayer?.kind==="harvest" || prayer?.kind==="dual";
+    const extra=harvest?Math.max(0,Math.min(HARVEST_WINDOW_BONUS,prayer.expiresAt-ordinaryEnd)):0;
+    f.cast={id:requestId,startedAt:now,biteAt,endsAt:ordinaryEnd+extra,direction:roll(2)?"right":"left"};
+    if(extra)f.cast.harvestExpiresAt=prayer.expiresAt;
     if (order.shore)f.cast.shore=order.shore;
-    f.bait--;f.nextCastAt=f.cast.endsAt;
+    f.bait--;f.nextCastAt=ordinaryEnd;
     return {event:{type:"cast"}};
   }
   const cast=f.cast;
   requireState(cast && cast.id===order.castId,"この一投はすでに終了しています。");
   if (order.direction==="timeout")requireState(receivedAt>=cast.endsAt,"まだ竿を合わせられます。");
-  const late=receivedAt>cast.endsAt+NETWORK_GRACE || order.direction==="timeout";
+  const late=receivedAt>lastReelTime(cast) || order.direction==="timeout";
   const miss=late?"late":receivedAt<cast.biteAt?"early":order.direction===cast.direction?"wrong":null;
   f.cast=null;
   if (miss)return {event:{type:"miss",reason:miss}};
@@ -243,7 +256,9 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,healT
     if (ticket<tier.tickets) {fish.healingRank=tier.rank;break;}
     ticket-=tier.tickets;
   }
-  const bonus=2*(state.blessings?.fishing ?? 0)+(f.xpRemainder ?? 0);
+  const prayer=activeShrinePrayer(state.shrinePrayer,receivedAt);
+  const harvest=prayer?.kind==="harvest" || prayer?.kind==="dual";
+  const bonus=2*(state.blessings?.fishing ?? 0)+(harvest?5:0)+(f.xpRemainder ?? 0);
   f.xp+=1+Math.floor(bonus/100);
   f.xpRemainder=bonus%100;
   f.fish.push(fish);
@@ -255,7 +270,7 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,healT
 // Invoked only from the verified town duel acceptance, for both participants.
 function refundCast(fishing,acceptedAt) {
   const cast=fishing.cast;
-  if (!cast || acceptedAt<cast.startedAt || acceptedAt>cast.endsAt+NETWORK_GRACE)return false;
+  if (!cast || acceptedAt<cast.startedAt || acceptedAt>lastReelTime(cast))return false;
   fishing.bait++;fishing.cast=null;
   return true;
 }

@@ -1,4 +1,4 @@
-import {COLS, ROWS, TILE} from './game-core.mjs?v=permanent-blessings-v1';
+import {COLS, ROWS, TILE} from './game-core.mjs?v=ranch-shrines-v1';
 
 const WIDTH = COLS * TILE, HEIGHT = ROWS * TILE;
 // The silhouette and lighting are sampled on the same two-pixel grid as the town.

@@ -153,6 +153,7 @@ const {
 const { createTributeService } = require("./tribute-service");
 const { createStadiumService } = require("./stadium-service");
 const { createQuestShopService } = require("./quest-shop-service");
+const { readShrineView } = require("./quest-shrine");
 const { throwRetiredCommunityMode } = require("./retired-community-modes");
 const { cleanupRetiredFreeTableHistory } = require("./free-table-retention");
 const {
@@ -15792,6 +15793,8 @@ exports.expireTributeContracts = onSchedule({
 
 const questShopService = createQuestShopService({
   firestore, realtime, HttpsError, ensureWallet, walletRef, anjuPayLedgerConfigRef, crownCircuitRunRef,
+  prepareShrineHall: tributeService.closePreviousMonth,
+  readShrineView: (tx,uid,hall,now)=>readShrineView(tx,uid,hall,now,playerSafetyService.isBlocked),
   async accountCreatedAt(uid) {
     const user = await adminAuth.getUser(uid);
     return Date.parse(user.metadata.creationTime);

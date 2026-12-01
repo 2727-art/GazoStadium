@@ -1,6 +1,6 @@
 import {GEAR_CATALOG,LOOT_GEARS,gearPower,rollGearAbilities} from './gear-catalog.mjs?v=doll-relic-v1';
-import {MAX_HP,MONSTERS,adventureProgress,baseMaxHp,battleTurn,createEncounter,maxHp} from './dungeon-battle.mjs?v=permanent-blessings-v1';
-export {MAX_HP,MONSTERS,adventureProgress,maxHp};
+import {MAX_HP,MONSTERS,adventureProgress,baseMaxHp,battleTurn,createEncounter,herbRecovery,maxHp} from './dungeon-battle.mjs?v=ranch-shrines-v1';
+export {MAX_HP,MONSTERS,adventureProgress,herbRecovery,maxHp};
 
 export const COLS = 24;
 export const ROWS = 16;
@@ -56,6 +56,16 @@ export const TOWN_TARGETS = {
   stadium: { x: 5, y: 15, label: '貼り合いスタジアムへ' },
   ranch: { x: 16, y: 12, label: 'お貢ぎ牧場に入る' },
 };
+
+// The visitor stands below the plinth, clear of the path to the ranch gate.
+const statueSites = {
+  challenge: {id:'challengeStatue',x:13,y:12,label:'番付加算首位の銅像を調べる'},
+  harvest: {id:'harvestStatue',x:19,y:12,label:'貢がれ総額首位の銅像を調べる'},
+  dual: {id:'dualStatue',x:13,y:12,label:'二冠の銅像を調べる'},
+};
+export function activeStatueTargets(game) {
+  return (game.statues ?? []).map(({kind,name})=>({...statueSites[kind],kind,name}));
+}
 
 function inBounds(x, y) {
   return Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < COLS && y < ROWS;
@@ -403,7 +413,7 @@ export function applyQuestItem(game, item) {
     return {type:'return', reason:'scroll'};
   }
   if(game.battle)return playBattleTurn(game,'herb');
-  const amount = Math.min(10, maxHp(game) - game.hp);
+  const amount = Math.min(herbRecovery(game), maxHp(game) - game.hp);
   game.hp += amount;
   return {type:'heal', amount};
 }
@@ -435,7 +445,10 @@ export function isWalkable(game, x, y) {
   const tile = tileAt(game, x, y);
   const chest=game.dungeon?.chest;
   return tile !== 'wall' && tile !== 'water' && !(chest?.x===x && chest.y===y)
-    && (game.zone !== 'town' || !solidTownObject(x, y));
+    && (game.zone !== 'town' || !(solidTownObject(x,y) || game.statues?.some(({kind})=>{
+      const site=statueSites[kind];
+      return site && site.x===x && site.y-1===y;
+    })));
 }
 
 const distance = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
@@ -469,7 +482,10 @@ export function resumeFishingShore(shore) {
 }
 
 function targets(game) {
-  if (game.zone === 'town') return TOWN_TARGETS;
+  if (game.zone === 'town') {
+    if(!game.statues?.length)return TOWN_TARGETS;
+    return {...TOWN_TARGETS,...Object.fromEntries(activeStatueTargets(game).map(site=>[site.id,site]))};
+  }
   return {
     up: { ...game.dungeon.up, label: game.floor === game.entryFloor ? '街へ戻る' : 'ひとつ上の階へ' },
     down: { ...game.dungeon.down, label: 'ひとつ下の階へ' },
@@ -481,6 +497,10 @@ export function getInteraction(game) {
   if(game.zone==='town' && getFishingWater(game.player))return {id:'fishing',label:'川で釣る'};
   const [dx, dy] = DELTAS[game.player.facing];
   const front = { x: game.player.x + dx, y: game.player.y + dy };
+  if(game.zone==='town' && game.statues?.length) {
+    const site=activeStatueTargets(game).find(s=>s.x===front.x && s.y-1===front.y);
+    if(site)return {id:site.id,label:site.label};
+  }
   const chest=visibleDungeonChest(game);
   const nearChest=chest && !chest.opened && distance(game.player,chest)===1;
   const chestAction=()=>({id:'chest',label:'宝箱を開ける',x:chest.x,y:chest.y});
@@ -581,6 +601,13 @@ export function beginExpedition(game,seed,startFloor=1) {
 }
 
 function perform(game, id, startFloor=1) {
+  if(game.zone==='town' && game.statues?.length) {
+    const statue=activeStatueTargets(game).find(site=>site.id===id);
+    if(statue){
+      if(game.player.y===statue.y)game.player.facing='up';
+      return {type:'statue',kind:statue.kind};
+    }
+  }
   game.path.length = 0;
   if (id==='fishing') return {type:'fishing'};
   if (['forge','shop','inn','fountain','board','guild','relics','ranch','stadium'].includes(id)) {
@@ -748,6 +775,8 @@ export function walkTo(game, x, y) {
     return true;
   }
   if (game.zone === 'town') {
+    const statue=activeStatueTargets(game).find(site=>x===site.x && (y===site.y || y===site.y-1));
+    if(statue)return walkToLandmark(game,statue.id);
     if (tileAt(game,x,y)==='water') return walkToWater(game,x,y);
     if (x===TOWN_TARGETS.stadium.x && y===TOWN_TARGETS.stadium.y) return walkToLandmark(game,'stadium');
     if (y===TOWN_TARGETS.ranch.y && Math.abs(x-TOWN_TARGETS.ranch.x)<=1) return walkToLandmark(game,'ranch');

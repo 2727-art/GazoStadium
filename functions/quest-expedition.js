@@ -4,6 +4,7 @@ const {createHash} = require("node:crypto");
 const {FISHING_ACTIONS,parseFishing,applyFishing} = require("./quest-fishing");
 const {DAILY_ACTIONS,parseDaily,applyDaily}=require("./quest-guild-daily");
 const {BLESSING_ACTIONS,parseRankPage,parseBlessingOrder,applyUpgrade,loadBlessingRanks}=require("./quest-blessings");
+const {activeShrinePrayer,parseWorship}=require("./quest-shrine");
 const {STORAGE_ACTIONS,loadStorage,applyStorage} = require("./quest-guild-storage");
 const slots = ["weapon", "shield"];
 const materials = ["wood", "iron"];
@@ -65,9 +66,10 @@ function createQuestRules(core, catalog, HttpsError) {
   }
   function parse(data) {
     if(data?.action==="rankRewards")return parseRankPage(data,invalid);
-    if (["state","fishJournal","guild","relics"].includes(data?.action)) return {action:data.action};
+    if (["state","fishJournal","guild","relics","shrines"].includes(data?.action)) return {action:data.action};
     if (typeof data?.requestId !== "string" || !requestPattern.test(data.requestId)) invalid();
     const action=data.action;
+    if(action==="worship")return parseWorship(data,invalid);
     const order={action};
     if (["sellGearBatch","discardGear","reserveGear"].includes(action)) {
       if(!Number.isSafeInteger(data.expectedSequence) || data.expectedSequence<0)invalid();
@@ -359,6 +361,8 @@ function createQuestRules(core, catalog, HttpsError) {
     if (action==="runTurn" || action==="use") {
       if (action==="runTurn" || state.run || order.runId)requireRun(state,order);
       const game=state.run?activeGame(state):townGame(state);
+      const prayer=activeShrinePrayer(state.shrinePrayer,context.receivedAt);
+      game.challengeGrace=prayer?.kind==="challenge" || prayer?.kind==="dual";
       if (action==="use") {
         requireState(state.inventory[order.item]>0,"この道具を持っていません。");
         requireState(core.canUseQuestItem(game,order.item),"今はこの道具を使えません。");

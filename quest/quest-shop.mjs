@@ -1,9 +1,10 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
 import {isHpInPeril} from './health-state.mjs';
-import {adventureProgress,maxHp,canUseQuestItem} from './game-core.mjs?v=permanent-blessings-v1';
+import {adventureProgress,maxHp,canUseQuestItem,herbRecovery} from './game-core.mjs?v=ranch-shrines-v1';
 import {createForge,displayGear,renderBagGear} from './forge.mjs?v=town-trade-v1';
-import {createFishing} from './fishing.mjs?v=permanent-blessings-v1';
-import {createGuild} from './guild.mjs?v=permanent-blessings-v1';
+import {createFishing} from './fishing.mjs?v=ranch-shrines-v1';
+import {createGuild} from './guild.mjs?v=ranch-shrines-v1';
+import {createTownShrines} from './town-shrines.mjs?v=ranch-shrines-v1';
 import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
 
 const $=id=>document.getElementById(id);
@@ -32,7 +33,7 @@ function itemRow(id,mode) {
   return row;
 }
 
-export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBattle,takeWalk,onBagChoice,fishingAudio}) {
+export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBattle,takeWalk,onBagChoice,fishingAudio,updateShrines}) {
   let view=null,busy=false,failed=false,note='',pending=null;
   let activeWalk=null;
   let saleRefreshTimer;
@@ -49,6 +50,10 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
   const retryButtons=document.querySelectorAll('[data-trade-retry]');
   const forge=createForge({redraw(){if(!failed)note='';render();},trade:send});
   const locked=()=>busy || !view || failed || Boolean(pending);
+  const shrines=createTownShrines({game,trade:send,locked,redraw:render,updateMap:updateShrines,async read(uid){
+    const {requestShop}=await import('./shop-network.mjs?v=expedition-v1');
+    return requestShop(uid,{action:'shrines'});
+  }});
   const fishing=createFishing({trade:send,locked,audio:fishingAudio});
   const guildDialog=$('guild-dialog');
   const relicDialog=$('relic-dialog');
@@ -98,6 +103,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     if(visible?.id==='forge-dialog')hint=forge.render(view,disabled);
     if(visible?.id==='guild-dialog')guild.render(view,disabled);
     if(visible?.id==='relic-dialog')renderRelics(disabled);
+    if(visible?.id==='shrine-dialog')shrines.render();
     if(visible?.id==='inn-dialog') {
       const rate=view?.prices.inn;
       const missingHp=Math.max(0,maxHp(game)-game.hp);
@@ -108,7 +114,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
         const herbPrice=view.prices.herb;
         description='一泊'+formatAnjuPay(rate)+'（薬草'+(rate/herbPrice)+'個分）で全回復します。';
         if(missingHp>0) {
-          const herbs=Math.ceil(missingHp/herbHealing);
+          const herbs=Math.ceil(missingHp/herbRecovery(game));
           description+='今のけが（HP'+missingHp+'）を薬草で治すなら、'+herbs+'個で'+formatAnjuPay(herbs*herbPrice)+'です。';
         }
         if(cost<rate)description+='手持ちが足りないときは、今ある分で泊まれます。';
@@ -121,6 +127,8 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     if(visible?.id==='battle-dialog')renderBattle(disabled,view);
     if(visible?.id==='shop-dialog')fishing.market(disabled);
     if(visible?.id==='shop-dialog' || visible?.id==='bag-dialog') {
+      for(const label of visible.querySelectorAll('[data-herb-description]'))label.textContent=
+        game.challengeGrace?'参拝の加護で、街でも洞窟でもHPを最大12回復。':items.herb.description;
       for(const id of Object.keys(items)) {
         const count=view?.inventory[id],price=view?.prices[id];
         document.querySelectorAll('[data-count="'+id+'"]').forEach(el=>el.textContent=count??'—');
@@ -153,6 +161,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     guild.receive(snapshot,command);
     fishing.receive(snapshot,command);
     onSnapshot(snapshot,previous,command);
+    shrines.receive(snapshot);
   }
   function clearPending(uid) {
     pending=null;
@@ -166,6 +175,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
   function finish(command,snapshot) {
     if(!command)return;
     switch(command.action) {
+      case 'worship':note=snapshot.shrinePrayer?'参拝しました。加護は日本時間の翌0時まで続きます。':'参拝記録を確認しました。';break;
       case 'claimRankMarks':note=snapshot.event?.type==='rankMarks'?'貼り合いの証を'+snapshot.event.amount+'枚受け取りました。':'証の受取状況を確認しました。';break;
       case 'upgradeBlessing':note=snapshot.event?.type==='blessingUpgrade'?'加護が第'+snapshot.event.rank+'段階になりました。':'永久加護の強化状況を確認しました。';break;
       case 'pullRelic':note=GEAR_CATALOG['doll-liberator-'+command.item].name+'を受け取りました。道具袋で装備できます。';break;
@@ -229,6 +239,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
       const code=String(error?.code || '').replace(/^functions\//,'');
       if(entry && definitive.has(code)) {
         clearPending(uid);note=error.message;
+        if(entry.data.action==='worship')shrines.invalidate();
         if(entry.data.action==='claimRankMarks')guild.invalidateRewards();
         try {adopt(await network.requestShop(uid,query()));}
         catch {failed=true;}
@@ -309,6 +320,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
   for(const id of Object.keys(items)) {
     for(const [list,mode] of [[$('shop-items'),'buy'],[$('bag-items'),'use']]) {
       const row=itemRow(id,mode);
+      if(id==='herb')row.querySelector('.item-description').dataset.herbDescription='';
       row.querySelector('button').addEventListener('click',event=>{
         if(event.detail>1 || !view)return;
         const command={action:mode,item:id};
@@ -319,5 +331,6 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     }
   }
   for(const button of retryButtons)button.addEventListener('click',()=>void synchronize());
-  return {refresh,send,flushWalk,locked,current:()=>view,openForge:forge.open,openGuild(){guild.open();return refreshDetails();},openRelics:refreshDetails,render,renderHealth};
+  return {refresh,send,flushWalk,locked,current:()=>view,openForge:forge.open,openGuild(){guild.open();return refreshDetails();},openRelics:refreshDetails,
+    openShrine(kind){if(!failed && !pending)note='';shrines.open(kind);render();},refreshShrines:shrines.invalidate,render,renderHealth};
 }
