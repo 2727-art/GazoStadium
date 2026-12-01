@@ -241,6 +241,8 @@ dialog::backdrop { background: #101823ae; }
 dialog .population { top:0; margin:5px 0 9px; font-size:11px; padding:3px 7px; }
 #fishing-dialog { width:min(430px,94vw); scroll-padding-top:34px; }
 #guild-dialog { width:min(455px,94vw); }
+#guild-dialog .forge-categories { grid-template-columns:repeat(3,minmax(0,1fr)); }
+#guild-dialog .forge-categories button { min-height:40px; padding:5px 2px; }
 .stadium-modes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:16px 0; }
 .stadium-modes a { display:grid; place-items:center; min-height:44px; text-align:center; text-decoration:none; }
 #relic-dialog { width:min(500px,94vw); }
@@ -275,6 +277,23 @@ dialog .population { top:0; margin:5px 0 9px; font-size:11px; padding:3px 7px; }
 #guild-expand { width:100%; }
 #guild-expand-review { padding:10px; background:#313b3d; border:1px solid #867450; }
 #guild-expand-review p { margin:0 0 9px; font-size:14px; line-height:1.6; }
+#guild-marks-details,.guild-marks-guide { margin:8px 0; font-size:13px; }
+#guild-blessings summary { cursor:pointer; color:var(--cream); }
+#guild-marks-periods { list-style:none; margin:7px 0; padding:0 9px; max-height:13em; overflow:auto; background:#1e2b32; }
+#guild-marks-periods li { display:flex; align-items:baseline; justify-content:space-between; gap:8px; padding:7px 0; border-bottom:1px solid var(--line); }
+#guild-marks-periods li:last-child { border:0; }
+#guild-marks-periods strong { color:var(--gold); white-space:nowrap; }
+#guild-marks-pages { display:flex; gap:8px; margin:8px 0; }
+#guild-marks-pages button { flex:1; }
+#guild-claim-marks,#guild-blessing-review { width:100%; min-height:40px; }
+#guild-blessing-choices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; margin:8px 0; }
+#guild-blessing-choices button { text-align:left; min-height:44px; padding:7px 10px; border:1px solid var(--line); border-radius:3px; background:#233139; color:var(--cream); font-weight:700; }
+#guild-blessing-choices button[aria-pressed=true] { color:var(--gold); border-color:var(--gold); background:#393d38; }
+#guild-blessing-choices small { display:block; margin-top:2px; color:var(--muted); font-size:11px; font-weight:400; }
+#guild-blessing-info { padding:11px; background:#27373d; border:1px solid #576867; border-radius:3px; }
+#guild-blessing-title { margin:0 0 6px; font-size:14px; }
+#guild-blessing-effect,#guild-blessing-payment { margin:4px 0; font-size:14px; color:var(--mint); }
+#guild-blessing-question { border-top:1px solid var(--line); margin-top:9px; padding-top:7px; }
 .river-scene { position:relative; overflow:hidden; margin:10px 0 0; aspect-ratio:320/104; border:1px solid #71908e; background:#295760 url('./assets/fishing/river.png') center / cover; image-rendering:pixelated; }
 .river-scene[data-period="morning"] { background-image:url('./assets/fishing/river-morning.png'); }
 .river-scene[data-period="night"] { background-image:url('./assets/fishing/river-night.png'); }

@@ -1,4 +1,4 @@
-import {step} from './game-core.mjs?v=town-trade-v1';
+import {step} from './game-core.mjs?v=permanent-blessings-v1';
 
 const maxSteps=5;
 const idleMs=450;

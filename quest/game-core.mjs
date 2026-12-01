@@ -1,5 +1,5 @@
 import {GEAR_CATALOG,LOOT_GEARS,gearPower,rollGearAbilities} from './gear-catalog.mjs?v=doll-relic-v1';
-import {MAX_HP,MONSTERS,adventureProgress,baseMaxHp,battleTurn,createEncounter,maxHp} from './dungeon-battle.mjs?v=doll-relic-v1';
+import {MAX_HP,MONSTERS,adventureProgress,baseMaxHp,battleTurn,createEncounter,maxHp} from './dungeon-battle.mjs?v=permanent-blessings-v1';
 export {MAX_HP,MONSTERS,adventureProgress,maxHp};
 
 export const COLS = 24;
@@ -257,6 +257,11 @@ export function chestSpawnChance(floor) {
   return (((floor-1)%10)+1)*10;
 }
 
+export function monsterDropChance(lootRank=0) {
+  // Baseline odds of 8:92. Each rank adds 5% of the original winning weight.
+  return (20+lootRank)/(250+lootRank);
+}
+
 export function generateDungeon(seed, floor, preserveChest=false) {
   const random = numberGenerator(seed, floor);
   const grid = Array.from({ length: ROWS }, () => Array(COLS).fill('wall'));
@@ -327,11 +332,11 @@ export function normalizeAvatar(avatar) {
   return avatar === 'heroine' ? 'heroine' : 'hero';
 }
 
-export function createGame({ shield = 'wood', weapon = 'wood', avatar, seed, xp=0 } = {}) {
+export function createGame({ shield = 'wood', weapon = 'wood', avatar, seed, xp=0, xpRemainder=0, blessings={} } = {}) {
   const progress=adventureProgress(xp);
   return {
     zone: 'town', floor: 0, shield: shield === 'iron' ? 'iron' : 'wood', avatar: normalizeAvatar(avatar),
-    hp: baseMaxHp(progress.level), xp:progress.xp,
+    hp: baseMaxHp(progress.level), xp:progress.xp, xpRemainder, blessings,
     battle:null,encounterSerial:0,stepsToEncounter:0,endureUsed:false,entryFloor:1,legacyChestFloor:0,
     shieldLevels: {wood:0,iron:0}, weapon:weapon === 'iron' ? 'iron' : 'wood',
     lootedSources:new Set(), discoveredChests:new Set(), gearLoadout:null,
@@ -518,7 +523,7 @@ function playBattleTurn(game,action) {
   const roll=encounterRandom(game,Math.imul(game.battle.turn+1,0x27d4eb2d));
   const event=battleTurn(game,action,roll);
   if(event?.type==='return')returnToTown(game,true);
-  else if(event?.outcome==='victory' && roll(100)<8) {
+  else if(event?.outcome==='victory' && roll(0x100000000)/0x100000000<monsterDropChance(game.blessings?.loot)) {
     // A new encounter always has a unique serial, even when walking back to a
     // previously cleared floor. Only chests need a persistent claimed set.
     event.loot=gearDrop(game.seed,game.floor,'battle-'+game.encounterSerial);
@@ -536,6 +541,7 @@ function loadFloor(game) {
 export function serializeExpedition(game) {
   if(game.zone!=='dungeon')return null;
   return {seed:game.seed,floor:game.floor,hp:game.hp,xp:game.xp,player:{...game.player},
+    ...(game.xpRemainder?{xpRemainder:game.xpRemainder}:{}),
     entryFloor:game.entryFloor,legacyChestFloor:game.legacyChestFloor,battle:game.battle?{...game.battle}:null,encounterSerial:game.encounterSerial,
     stepsToEncounter:game.stepsToEncounter,endureUsed:game.endureUsed,looted:[...game.lootedSources],
     ...(game.discoveredChests.size?{discoveredChests:[...game.discoveredChests]}:{})};
@@ -550,6 +556,7 @@ export function restoreExpedition(game,snapshot) {
   game.zone='dungeon';game.floor=snapshot.floor;game.seed=snapshot.seed>>>0;game.hp=snapshot.hp;
   game.player={...snapshot.player};game.path.length=0;
   game.xp=adventureProgress(snapshot.xp??game.xp).xp;
+  game.xpRemainder=snapshot.xpRemainder ?? 0;
   game.entryFloor=snapshot.entryFloor??1;
   // Before probabilistic chests, players could already see their current
   // floor's coffer. Honor it through reloads and revisits of this expedition.

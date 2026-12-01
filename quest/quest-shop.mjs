@@ -1,9 +1,9 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
 import {isHpInPeril} from './health-state.mjs';
-import {adventureProgress,maxHp,canUseQuestItem} from './game-core.mjs?v=town-trade-v1';
+import {adventureProgress,maxHp,canUseQuestItem} from './game-core.mjs?v=permanent-blessings-v1';
 import {createForge,displayGear,renderBagGear} from './forge.mjs?v=town-trade-v1';
-import {createFishing} from './fishing.mjs?v=town-trade-v1';
-import {createGuild} from './guild.mjs?v=town-trade-v1';
+import {createFishing} from './fishing.mjs?v=permanent-blessings-v1';
+import {createGuild} from './guild.mjs?v=permanent-blessings-v1';
 import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
 
 const $=id=>document.getElementById(id);
@@ -62,11 +62,12 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     row.querySelector('button').addEventListener('click',()=>send({action:'pullRelic',item}));
   }
   let detailReadNeeded=false;
+  let shopReady=Promise.resolve();
   function refreshDetails() {
     detailReadNeeded=true;
     return refresh();
   }
-  const guild=createGuild({trade:send,redraw:render,refresh:refreshDetails});
+  const guild=createGuild({trade:send,redraw:render,refresh:refreshDetails,readRankPage});
   for(const panel of [guildDialog,relicDialog])panel.addEventListener('close',()=>{
     if(!guildDialog.open && !relicDialog.open)detailReadNeeded=false;
   });
@@ -149,7 +150,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     if(!Array.isArray(snapshot?.gear) || !snapshot.equipped)throw new Error('探索記録を読み取れません。');
     const previous=view;view=snapshot;
     if((guildDialog.open && snapshot.guildDaily && snapshot.guildStorage) || (relicDialog.open && snapshot.relics))detailReadNeeded=false;
-    guild.receive(snapshot);
+    guild.receive(snapshot,command);
     fishing.receive(snapshot,command);
     onSnapshot(snapshot,previous,command);
   }
@@ -165,6 +166,8 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
   function finish(command,snapshot) {
     if(!command)return;
     switch(command.action) {
+      case 'claimRankMarks':note=snapshot.event?.type==='rankMarks'?'貼り合いの証を'+snapshot.event.amount+'枚受け取りました。':'証の受取状況を確認しました。';break;
+      case 'upgradeBlessing':note=snapshot.event?.type==='blessingUpgrade'?'加護が第'+snapshot.event.rank+'段階になりました。':'永久加護の強化状況を確認しました。';break;
       case 'pullRelic':note=GEAR_CATALOG['doll-liberator-'+command.item].name+'を受け取りました。道具袋で装備できます。';break;
       case 'claimDaily':note='依頼を達成。'+formatAnjuPay(command.expectedReward)+'を受け取りました。';break;
       case 'claimProofSupplies':note='三戦証明の補給品（薬草2個・釣り餌10個・帰還の巻物1枚）を受け取りました。';break;
@@ -200,11 +203,13 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
         note=snapshot.recovery?'手伝いが進みました。':'木の剣と木の盾を装備しました。洞窟へ向かえます。';break;
     }
   }
-  async function synchronize(command) {
+  async function synchronize(command,pageRequest=null) {
     if(busy)return;
+    let release;
+    shopReady=new Promise(resolve=>{release=resolve;});
     busy=true;failed=false;note='';render();
     let network,uid,entry;
-    const query=()=>({action:relicDialog.open?'relics':guildDialog.open?'guild':'state',...legacyInfo(uid)});
+    const query=()=>pageRequest?.expectedUid===uid?pageRequest:{action:relicDialog.open?'relics':guildDialog.open?'guild':'state',...legacyInfo(uid)};
     try {
       network=await import('./shop-network.mjs?v=expedition-v1');
       uid=await network.shopOwner();
@@ -220,9 +225,11 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
       if(entry)clearPending(uid);
       return snapshot;
     } catch(error) {
+      if(pageRequest && !entry)return;
       const code=String(error?.code || '').replace(/^functions\//,'');
       if(entry && definitive.has(code)) {
         clearPending(uid);note=error.message;
+        if(entry.data.action==='claimRankMarks')guild.invalidateRewards();
         try {adopt(await network.requestShop(uid,query()));}
         catch {failed=true;}
       } else {
@@ -230,9 +237,20 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
       }
       onProblem(note);
     } finally {
-      busy=false;render();refreshAtSaleReset();
+      busy=false;release();render();refreshAtSaleReset();
       if(detailReadNeeded && (guildDialog.open || relicDialog.open) && !failed && !view?.run)void synchronize();
     }
+  }
+  async function readRankPage(cursor=null) {
+    const owner=view?.ownerUid;
+    while(busy)await shopReady;
+    if(!guildDialog.open || !owner || view?.ownerUid!==owner)return;
+    const query={action:'rankRewards',cursor,expectedUid:owner};
+    const snapshot=await synchronize(null,query);
+    if(snapshot?.ownerUid!==owner || !guildDialog.open)return;
+    if(snapshot.guildBlessings?.rewards)return snapshot;
+    // A pending trade can take precedence over a read. Finish loading its page afterwards.
+    if(!pending && !failed)return readRankPage(cursor);
   }
   function sendNow(command) {
     if(command.action==='castLine') {

@@ -1,16 +1,16 @@
-import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest} from './game-core.mjs?v=town-trade-v1';
-import {createBattle,lootText} from './battle.mjs?v=town-trade-v1';
+import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest} from './game-core.mjs?v=permanent-blessings-v1';
+import {createBattle,lootText} from './battle.mjs?v=permanent-blessings-v1';
 import {createDungeonSfx} from './dungeon-sfx.mjs?v=doll-relic-v1';
-import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=town-trade-v1';
-import {drawStair} from './dungeon-scenery.mjs?v=town-trade-v1';
+import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=permanent-blessings-v1';
+import {drawStair} from './dungeon-scenery.mjs?v=permanent-blessings-v1';
 import {townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
 import {paintGlyph} from './glyphs.mjs?v=quest-music-v1';
 import {createBgmLibrary} from './bgm-cache.mjs';
 import {createDungeonMusic} from './dungeon-music.mjs?v=town-fish-v1';
 import {QUEST_MUSIC_TRACKS} from './quest-music-tracks.mjs?v=town-fish-v1';
-import {createTownLobby} from './town-lobby.mjs?v=town-trade-v1';
-import {createQuestShop} from './quest-shop.mjs?v=town-trade-v1';
-import {createDungeonWalk} from './dungeon-walk.mjs?v=town-trade-v1';
+import {createTownLobby} from './town-lobby.mjs?v=permanent-blessings-v1';
+import {createQuestShop} from './quest-shop.mjs?v=permanent-blessings-v1';
+import {createDungeonWalk} from './dungeon-walk.mjs?v=permanent-blessings-v1';
 import {displayGear,visualGear} from './forge.mjs?v=town-trade-v1';
 import {installTownNotices} from './noticeboard.mjs?v=town-presence-v2';
 
@@ -242,7 +242,7 @@ function renderPlaces() {
     {id:'inn',name:'広場の宿屋',detail:'泊まってHPを全回復',icon:'town/cottage'},
     {id:'shop',name:'道具屋',detail:'旅の道具・釣り餌・魚の買取',icon:'town/item-shop'},
     {id:'board',name:'街の掲示板',detail:'大物釣り・ダンジョン到達階',icon:'town/noticeboard'},
-    {id:'guild',name:'冒険者ギルド',detail:'今日の依頼・装備倉庫',icon:'town/guild'},
+    {id:'guild',name:'冒険者ギルド',detail:'今日の依頼・永久加護・装備倉庫',icon:'town/guild'},
     {id:'relics',name:'川辺の遺物',detail:'橋の南西にある剣と盾を調べる',icon:'gear/doll-liberator-sword'},
     {id:'stadium',name:'貼り合いスタジアム',detail:'橋を南に渡って対戦へ',glyph:'sign'},
     {id:'ranch',name:'お貢ぎ牧場',detail:'街の南東にある牧場へ（18歳以上）',icon:'town/ranch-gate'},
@@ -332,7 +332,7 @@ function act(event,previous,time) {
     motion=null;openDialog($('relic-dialog'));void commerce.openRelics();
   } else if(event.type==='guild') {
     motion=null;openDialog($('guild-dialog'));void commerce.openGuild();
-    message('今日の依頼を確認したり、装備を倉庫に預けたりできる。','冒険者ギルド');
+    message('依頼と補給は受付へ。ランキングの報酬は「証と加護」で受け取れます。','冒険者ギルド');
   } else if(event.type==='board') {
     motion=null;openDialog(boardDialog);void notices.readBoard();
     message('大物釣りと洞窟探検の記録が貼り出されている。','街の掲示板');
@@ -540,6 +540,8 @@ function adoptJourney(view,prior,command) {
     motion=null;clearInput();navigating=false;goal=null;
   }
   game.relicClaims=view.relicClaims;
+  game.blessings=view.blessings ?? {};
+  game.xpRemainder=view.adventure?.xpRemainder ?? 0;
   setGearLoadout(game,loadout);
   if(Number.isSafeInteger(view.adventure?.hp))game.hp=view.adventure.hp;
   if(zone==='dungeon' && !run)dungeonSfx.stop();

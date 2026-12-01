@@ -8,6 +8,8 @@ const {FISHING_ACTIONS,initialFishing,initializeFishingJournal,recordJournalFish
 const {stageQuestRecords,updateQuestZone}=require("./quest-civic");
 const {DAILY_ACTIONS,recordDailyActivity,dailyView,jstDay,proofMatchCount}=require("./quest-guild-daily");
 const {STORAGE_ACTIONS,storageView}=require("./quest-guild-storage");
+const {BLESSING_ACTIONS}=require("./quest-blessings");
+const {readRankRewards,readRankClaim,stageRankClaims}=require("./quest-marks");
 const {DOLLMASTER_ACHIEVEMENT_ID}=require("./achievement-code");
 const ARMORY_CUTOVER = Date.parse("2026-11-29T12:40:00Z");
 const JOURNAL_PAGE_SIZE = 400;
@@ -88,7 +90,9 @@ function createQuestShopService({
     const engine=await getRules();
     const order=engine.parse(data);
     const relicRequest=order.action==="relics" || order.action==="pullRelic";
-    if ((relicRequest || order.action==="claimProofSupplies" || data.expectedUid !== undefined) && data.expectedUid !== uid) {
+    const rankPageRequest=order.action==="rankRewards";
+    const blessingAction=BLESSING_ACTIONS.has(order.action);
+    if ((relicRequest || rankPageRequest || blessingAction || order.action==="claimProofSupplies" || data.expectedUid !== undefined) && data.expectedUid !== uid) {
       throw new HttpsError("failed-precondition", "アカウントが切り替わりました。お店を開き直してください。");
     }
     const walletDoc=walletRef(uid);
@@ -97,8 +101,8 @@ function createQuestShopService({
     const guildRequest=order.action==="guild";
     const proofRequest=guildRequest || order.action==="claimProofSupplies";
     const proofDay=jstDay(receivedAt);
-    const guildResponse=guildRequest || DAILY_ACTIONS.has(order.action) || STORAGE_ACTIONS.has(order.action);
-    const readOnly=stateRequest || journalRequest || guildRequest || order.action==="relics";
+    const guildResponse=guildRequest || rankPageRequest || blessingAction || DAILY_ACTIONS.has(order.action) || STORAGE_ACTIONS.has(order.action);
+    const readOnly=stateRequest || journalRequest || guildRequest || rankPageRequest || order.action==="relics";
     const receipt=readOnly || turn ? null : questDoc.collection("operations").doc(data.requestId);
     const signature=fingerprint(order);
     const seed=order.action==="startRun"?randomBytes(4).readUInt32LE():0;
@@ -113,6 +117,7 @@ function createQuestShopService({
       ]);
       if (!walletSnapshot.exists) return null;
       const wallet=readWallet(walletSnapshot), raw=questSnapshot.data() || {};
+      if((rankPageRequest || blessingAction) && raw.run)throw new HttpsError("failed-precondition","街に戻ってからギルドを利用してください。");
       if(relicRequest && raw.run)throw new HttpsError("failed-precondition","街に戻ってから石座を調べてください。");
       const unlockedAt=relicRequest && achievement.get("unlocked."+DOLLMASTER_ACHIEVEMENT_ID);
       const relicUnlocked=Number.isSafeInteger(unlockedAt) && unlockedAt>0;
@@ -135,6 +140,8 @@ function createQuestShopService({
       // First quest use, including older town visitors, is independent of wallet and account age.
       const initialStartedAt=Math.floor(questSnapshot.createTime?.toMillis() ?? receivedAt);
       const state=engine.load(raw,legacyIron,data.legacyLoadout,initialStartedAt);
+      state.marks=raw.marks ?? 0;
+      const rankPage=rankPageRequest?await readRankRewards(tx,firestore,questDoc,uid,order.cursor):null;
       state.guildDaily=raw.guildDaily;
       state.fishing=raw.fishing ?? initialFishing();
       const initializedJournal=initializeFishingJournal(state.fishing,state.sequence);
@@ -155,7 +162,18 @@ function createQuestShopService({
         }
         if (prior.sequence===state.sequence || (order.action==="reelLine" && prior.event?.type==="catch")) event=prior.event ?? null;
       } else if (!readOnly) {
-        const result=engine.apply(state,order,{requestId:data.requestId,seed,balance:wallet.balance,receivedAt,now:Date.now(),relicUnlocked,proofProgress});
+        let result;
+        if(order.action==="claimRankMarks") {
+          const rewards=await readRankClaim(tx,firestore,uid,order.awardIds);
+          if(rewards.length!==order.awardIds.length)throw new HttpsError("failed-precondition","受取状況が変わりました。確定済みの順位報酬をもう一度確認してください。");
+          const amount=rewards.reduce((sum,reward)=>sum+reward.amount,0);
+          if(!Number.isSafeInteger(state.marks) || state.marks<0 || !Number.isSafeInteger(state.marks+amount))throw new HttpsError("out-of-range","証の残高を確認できません。");
+          stageRankClaims(tx,firestore,uid,rewards,receivedAt);
+          state.marks+=amount;
+          result={event:{type:"rankMarks",amount,awardIds:order.awardIds}};
+        } else {
+          result=engine.apply(state,order,{requestId:data.requestId,seed,balance:wallet.balance,receivedAt,now:Date.now(),relicUnlocked,proofProgress});
+        }
         recordDailyActivity(state,order,result,receivedAt);
         event=result.event;
         if (event?.journalMilestone && state.fishing.journalMigration) {
@@ -188,6 +206,8 @@ function createQuestShopService({
         if(!prior && event?.type==="gearDiscard" && event.gearId==="iron-shield")fields.legacyIronRetired=true;
         if (fishingChanged)fields.fishing=state.fishing;
         if (state.guildDaily!==raw.guildDaily)fields.guildDaily=state.guildDaily;
+        if (!prior && blessingAction)fields.marks=state.marks;
+        if (!prior && order.action==="upgradeBlessing")fields.blessings=state.blessings;
         if (!prior && STORAGE_ACTIONS.has(order.action))fields.guildStorage=state.guildStorage;
         if (recordImproved) {
           fields.questRecords=stageQuestRecords(tx,firestore,uid,{records,name:raw.questDisplayName,floor,
@@ -199,6 +219,7 @@ function createQuestShopService({
       const view={ownerUid:uid,balance:wallet.balance,gear,equipped,inventory,adventure,run,recovery,lastOutcome,
         gearSale:engine.gearSale(state,receivedAt),
         sequence,owned,levels,prices:engine.prices,event,replayed:Boolean(prior),fishing:fishingView(state.fishing,Date.now(),!turn)};
+      if(Object.keys(state.blessings).length)view.blessings=state.blessings;
       const claims=engine.relicClaims(state);
       if(claims.sword || claims.shield)view.relicClaims=claims;
       if(relicRequest)view.relics={unlocked:relicUnlocked,claimed:{sword:!!claims.sword,shield:!!claims.shield}};
@@ -206,6 +227,7 @@ function createQuestShopService({
         const now=Date.now();
         view.guildDaily=dailyView(state,wallet.balance,now,proofRequest && jstDay(now)!==proofDay?0:proofProgress);
         view.guildStorage=storageView(state.guildStorage);
+        view.guildBlessings={balance:state.marks,ranks:state.blessings,...rankPage};
       }
       return {view,balanceChanged};
     }

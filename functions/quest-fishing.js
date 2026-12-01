@@ -140,7 +140,7 @@ function parseFishing(order,data,invalid,getFishingWater) {
 function fishingView(fishing,now,includeGuide=true) {
   const level=levelFor(fishing.xp);
   const cast=fishing.cast;
-  return {bait:fishing.bait,xp:fishing.xp,level,maxLevel:MAX_LEVEL,
+  return {bait:fishing.bait,xp:fishing.xp,...(fishing.xpRemainder?{xpRemainder:fishing.xpRemainder}:{}),level,maxLevel:MAX_LEVEL,
     journal:fishing.journal,journalReady:Boolean(fishing.journal && !fishing.journalMigration),
     levelStartXp:XP_THRESHOLDS[level-1],nextLevelXp:XP_THRESHOLDS[level]??null,...(includeGuide?{speciesGuide,healingTiers}:{}),
     fish:fishing.fish.map(appraise),best:fishing.best?appraise(fishing.best):null,capacity:BASKET_CAPACITY,nextCastAt:fishing.nextCastAt,serverNow:now,
@@ -243,7 +243,10 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,healT
     if (ticket<tier.tickets) {fish.healingRank=tier.rank;break;}
     ticket-=tier.tickets;
   }
-  f.fish.push(fish);f.xp++;
+  const bonus=2*(state.blessings?.fishing ?? 0)+(f.xpRemainder ?? 0);
+  f.xp+=1+Math.floor(bonus/100);
+  f.xpRemainder=bonus%100;
+  f.fish.push(fish);
   recordJournalFish(f.journal,fish);
   if (!f.best || fish.lengthMm>f.best.lengthMm)f.best=fish;
   return {event:{type:"catch",fish,gearId,journalMilestone}};

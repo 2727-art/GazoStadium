@@ -3,6 +3,7 @@
 const {createHash} = require("node:crypto");
 const {FISHING_ACTIONS,parseFishing,applyFishing} = require("./quest-fishing");
 const {DAILY_ACTIONS,parseDaily,applyDaily}=require("./quest-guild-daily");
+const {BLESSING_ACTIONS,parseRankPage,parseBlessingOrder,applyUpgrade,loadBlessingRanks}=require("./quest-blessings");
 const {STORAGE_ACTIONS,loadStorage,applyStorage} = require("./quest-guild-storage");
 const slots = ["weapon", "shield"];
 const materials = ["wood", "iron"];
@@ -63,6 +64,7 @@ function createQuestRules(core, catalog, HttpsError) {
     return invalid();
   }
   function parse(data) {
+    if(data?.action==="rankRewards")return parseRankPage(data,invalid);
     if (["state","fishJournal","guild","relics"].includes(data?.action)) return {action:data.action};
     if (typeof data?.requestId !== "string" || !requestPattern.test(data.requestId)) invalid();
     const action=data.action;
@@ -83,7 +85,8 @@ function createQuestRules(core, catalog, HttpsError) {
           order.reserved=data.reserved;
         }
       }
-    } else if (action==="pullRelic") {
+    } else if (BLESSING_ACTIONS.has(action))parseBlessingOrder(order,data,invalid);
+    else if (action==="pullRelic") {
       if (typeof data.item!=="string" || !Object.hasOwn(relicGear,data.item))invalid();
       order.item=data.item;
     } else if (DAILY_ACTIONS.has(action))parseDaily(order,data,invalid);
@@ -146,6 +149,7 @@ function createQuestRules(core, catalog, HttpsError) {
       && catalog.validGearAbilities(g.gearId,g.abilities);
   }
   function load(raw, hasLegacyIron, preferences, initialStartedAt = Date.now()) {
+    const blessings=loadBlessingRanks(raw.blessings);
     const inventory=readCounts(raw.inventory,items,Number.MAX_SAFE_INTEGER);
     const adventure={xp:raw.adventure?.xp ?? raw.run?.snapshot?.xp ?? 0,checkpointFloor:raw.adventure?.checkpointFloor ?? 1,
       startedAt:raw.adventure?.startedAt ?? initialStartedAt};
@@ -153,6 +157,11 @@ function createQuestRules(core, catalog, HttpsError) {
       && Number.isSafeInteger(adventure.startedAt) && adventure.startedAt>=0
       && (adventure.checkpointFloor===1 || adventure.checkpointFloor>=10 && adventure.checkpointFloor%10===0),
       "冒険者の成長記録を確認できません。");
+    if(raw.adventure?.xpRemainder!==undefined) {
+      const remainder=raw.adventure.xpRemainder;
+      requireState(Number.isInteger(remainder) && remainder>=0 && remainder<100,"冒険者の経験値を確認できません。");
+      if(remainder)adventure.xpRemainder=remainder;
+    }
     const sold=raw.adventure?.ordinaryGearSales;
     if(sold!=null) {
       requireState(Number.isSafeInteger(sold.resetsAt) && sold.resetsAt>0 && Number.isSafeInteger(sold.paid)
@@ -166,7 +175,7 @@ function createQuestRules(core, catalog, HttpsError) {
           gear.some(g=>g.id===equipped[slot] && GEAR_CATALOG[g.gearId].slot===slot))
         && Number.isSafeInteger(sequence) && sequence>=0,"装備の保存状態を確認できません。");
       const guildStorage=loadStorage(raw.guildStorage,gear,validGear,requireState);
-      return restoreHealth({gear,equipped,inventory,adventure,run,recovery,lastOutcome,sequence,lastTurn:lastTurn??null,guildStorage},raw.adventure?.hp);
+      return restoreHealth({gear,equipped,inventory,adventure,blessings,run,recovery,lastOutcome,sequence,lastTurn:lastTurn??null,guildStorage},raw.adventure?.hp);
     }
     requireState(raw.equipmentVersion == null,"新しいクエストの保存形式です。更新してから開いてください。");
     const levels=readCounts(raw.levels,materials,3);
@@ -180,7 +189,7 @@ function createQuestRules(core, catalog, HttpsError) {
       equipped[slot]="first-"+baseId(slot,hasIron && preferences?.[slot]==="iron"?"iron":"wood");
     }
     const guildStorage=loadStorage(raw.guildStorage,gear,validGear,requireState);
-    return restoreHealth({gear,equipped,inventory,adventure,run:null,recovery:null,lastOutcome:null,sequence:0,lastTurn:null,guildStorage},raw.adventure?.hp);
+    return restoreHealth({gear,equipped,inventory,adventure,blessings,run:null,recovery:null,lastOutcome:null,sequence:0,lastTurn:null,guildStorage},raw.adventure?.hp);
   }
   function projection(state) {
     const owned={weapon:{wood:false,iron:false},shield:{wood:false,iron:false}}, levels={wood:0,iron:0};
@@ -196,7 +205,7 @@ function createQuestRules(core, catalog, HttpsError) {
     return Object.fromEntries(slots.map(slot=>[slot,state.gear.find(g=>g.id===state.equipped[slot])??null]));
   }
   function townMaxHp(state) {
-    return core.maxHp({xp:state.adventure.xp,gearLoadout:loadout(state)});
+    return core.maxHp({xp:state.adventure.xp,gearLoadout:loadout(state),blessings:state.blessings});
   }
   function relicClaims(state) {
     const owned={};
@@ -280,19 +289,21 @@ function createQuestRules(core, catalog, HttpsError) {
       "探索が更新されています。最新の位置と装備を読み込み直してください。");
   }
   function activeGame(state) {
-    const game=core.createGame({xp:state.adventure.xp});
-    core.restoreExpedition(game,{...state.run.snapshot,xp:state.adventure.xp});
+    const game=core.createGame({blessings:state.blessings});
+    core.restoreExpedition(game,{...state.run.snapshot,xp:state.adventure.xp,xpRemainder:state.adventure.xpRemainder});
     core.setGearLoadout(game,loadout(state));
     return game;
   }
   function townGame(state,seed) {
-    const game=core.createGame({seed,xp:state.adventure.xp});
+    const game=core.createGame({seed,xp:state.adventure.xp,xpRemainder:state.adventure.xpRemainder,blessings:state.blessings});
     core.setGearLoadout(game,loadout(state));
     game.hp=state.adventure.hp;
     return game;
   }
   function saveTurn(state, game, event) {
     state.adventure.xp=game.xp;
+    if(game.xpRemainder)state.adventure.xpRemainder=game.xpRemainder;
+    else delete state.adventure.xpRemainder;
     state.adventure.hp=game.hp;
     const run=state.run;
     run.peakFloor=Math.max(run.peakFloor ?? 1,run.snapshot.floor,game.floor);
@@ -338,6 +349,7 @@ function createQuestRules(core, catalog, HttpsError) {
   function apply(state,order,context) {
     const {requestId,seed,balance}=context;
     const {action}=order;
+    if(action==="upgradeBlessing")return applyUpgrade(state,order,requireState);
     if (DAILY_ACTIONS.has(action))return applyDaily(state,order,context,requireState);
     if (STORAGE_ACTIONS.has(action))return applyStorage(state,order,{balance,requireState,catalog:GEAR_CATALOG,townMaxHp});
     if (FISHING_ACTIONS.has(action))return applyFishing(state,order,{

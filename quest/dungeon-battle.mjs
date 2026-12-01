@@ -58,7 +58,8 @@ export function createEncounter(floor,roll) {
 export function maxHp(game) {
   const shield=abilityValues(game.gearLoadout?.shield);
   const base=baseMaxHp(adventureProgress(game.xp).level);
-  return base+shield.maxHp+Math.floor(base*shield.maxHpPercent/100);
+  const equipped=base+shield.maxHp+Math.floor(base*shield.maxHpPercent/100);
+  return equipped+Math.floor(equipped*3*(game.blessings?.vitality ?? 0)/200);
 }
 export function surviveHit(game,damage) {
   if(!damage)return false;
@@ -69,7 +70,8 @@ export function surviveHit(game,damage) {
 function strikeEnemy(game,battle,roll,messages) {
   const gear=game.gearLoadout?.weapon, effects=abilityValues(gear);
   const level=adventureProgress(game.xp).level;
-  const power=(gear?gearPower(gear.gearId,gear.level):game.weapon==='iron'?4:2)+Math.floor(.85*(level-1))+effects.attack;
+  const equipped=(gear?gearPower(gear.gearId,gear.level):game.weapon==='iron'?4:2)+Math.floor(.85*(level-1))+effects.attack;
+  const power=equipped*(100+(game.blessings?.attack ?? 0))/100;
   const armor=battle.armor*(1-effects.pierce/100);
   const base=Math.max(1,power-armor);
   let bonus=100;
@@ -117,7 +119,8 @@ function enemyAttack(game,battle,guard,roll,messages) {
   const item=game.gearLoadout?.shield, effects=abilityValues(item);
   const magic=battle.intent==='magic', heavy=battle.intent==='heavy';
   const armor=item?gearPower(item.gearId,item.level):(game.shield==='iron'?1:0)+(game.shieldLevels[game.shield] || 0);
-  const defense=armor+effects.defense+Math.floor(.47*(adventureProgress(game.xp).level-1));
+  const equipped=armor+effects.defense+Math.floor(.47*(adventureProgress(game.xp).level-1));
+  const defense=equipped*(100+(game.blessings?.defense ?? 0))/100;
   const blocked=Boolean(item || game.shield) && roll(100)<5+effects.blockRate;
   let damage=Math.max(1,battle.attack*(heavy?1.7:1)-defense*(magic?0.5:1));
   if(guard)damage*=.45;
@@ -177,7 +180,10 @@ export function battleTurn(game,action,roll) {
   if(!battle.hp) {
     game.battle=null;event.outcome='victory';
     const before=adventureProgress(game.xp);
-    game.xp=Math.min(MAX_ADVENTURE_XP,game.xp+victoryExperience(game.floor,before.level));
+    const earned=victoryExperience(game.floor,before.level);
+    const bonus=earned*2*(game.blessings?.adventure ?? 0)+(game.xpRemainder ?? 0);
+    game.xp=Math.min(MAX_ADVENTURE_XP,game.xp+earned+Math.floor(bonus/100));
+    game.xpRemainder=game.xp===MAX_ADVENTURE_XP?0:bonus%100;
     event.xpGain=game.xp-before.xp;
     const after=adventureProgress(game.xp);
     messages.push(battle.name+'を倒した！ 経験値＋'+event.xpGain+'。');
