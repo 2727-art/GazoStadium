@@ -1,9 +1,9 @@
-import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, getFishingWater, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=doll-relic-v1';
-import {buildGround, drawWaterGlints} from './terrain.mjs?v=doll-relic-v1';
-import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=doll-relic-v1';
+import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, getFishingWater, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=town-trade-v1';
+import {buildGround, drawWaterGlints} from './terrain.mjs?v=town-trade-v1';
+import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=town-trade-v1';
 import {makeTownLight} from './town-light.mjs?v=guild-v1';
 import {makeTownShadowLayer,drawTownActorShadow} from './town-shadows.mjs?v=guild-v1';
-import {receivePeerWalk,samplePeerWalk} from './peer-walk.mjs?v=doll-relic-v1';
+import {receivePeerWalk,samplePeerWalk} from './peer-walk.mjs?v=town-trade-v1';
 import {getStamp} from '../stamps.js';
 
 const mapWidth = COLS * TILE;
@@ -193,6 +193,7 @@ const signs = [
   {id:'gate',x:624,y:164,width:76,text:'洞窟の入口'},
   {id:'board',x:432,y:142,width:53,text:'掲示板'},
   {id:'ranch',x:528,y:329,width:79,text:'お貢ぎ牧場'},
+  {id:'stadium',x:222,y:485,width:87,text:'↓ スタジアム'},
 ];
 
 function drawRod(c,x,y,angler,time,still) {

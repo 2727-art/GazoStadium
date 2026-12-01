@@ -1,4 +1,4 @@
-import {approachPlayer, isWalkable, TOWN_TARGETS} from './game-core.mjs?v=doll-relic-v1';
+import {approachPlayer, isWalkable, TOWN_TARGETS} from './game-core.mjs?v=town-trade-v1';
 import {createTownStamps} from './town-stamps.mjs?v=town-stamps-v1';
 import {createTownMatchList} from './town-match-list.mjs?v=town-channels-v1';
 import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
@@ -53,6 +53,7 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
   if(['localhost','127.0.0.1'].includes(startURL.hostname)) startURL.searchParams.set('firebaseEmulators','');
   const returned=startURL.searchParams.get('questReturned');
   const returnedFromRanch=startURL.searchParams.get('fromRanch')==='1';
+  const returnedFromStadium=startURL.searchParams.get('fromStadium')==='1';
   let returning=duelIdPattern.test(returned || '') || Boolean(stored(returnChannelKey,true));
   let preferredChannel=Number(stored(returnChannelKey,true)) || undefined;
   if(duelIdPattern.test(returned||'')) {
@@ -64,14 +65,26 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
   } else if(returnedFromRanch) {
     const {x,y}=TOWN_TARGETS.ranch;
     Object.assign(game.player,{x,y,facing:'up'});
+  } else if(returnedFromStadium) {
+    const {x,y}=TOWN_TARGETS.stadium;
+    Object.assign(game.player,{x,y,facing:'up'});
   }
   startURL.searchParams.delete('questReturned');
   startURL.searchParams.delete('fromRanch');
+  startURL.searchParams.delete('fromStadium');
   if(startURL.href!==location.href) history.replaceState(history.state,'',startURL);
   if(startURL.searchParams.has('firebaseEmulators')) {
     const stadium=new URL('../',startURL);
     stadium.searchParams.set('firebaseEmulators','1');
     document.querySelector('.back').href=stadium.href;
+  }
+  for(const link of document.querySelectorAll('#stadium-dialog a')) {
+    if(startURL.searchParams.has('firebaseEmulators')) {
+      const url=new URL(link.href);
+      url.searchParams.set('firebaseEmulators','1');
+      link.href=url.href;
+    }
+    link.addEventListener('click',()=>rememberReturn());
   }
   function self() {return {name,x:game.player.x,y:game.player.y,facing:game.player.facing,...equipment(),avatar:game.avatar};}
   function rememberReturn() {
@@ -326,5 +339,5 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
   window.addEventListener('pagehide',()=>{running=false;leave();});
   window.addEventListener('pageshow',e=>{if(e.persisted){leaving=false;syncZone();}});
   return {syncZone,publish,nearby,approach,arrival,cancelApproach:()=>{target=null;},
-    returned:duelIdPattern.test(returned||''),returnedFromRanch};
+    returned:duelIdPattern.test(returned||''),returnedFromRanch,returnedFromStadium};
 }

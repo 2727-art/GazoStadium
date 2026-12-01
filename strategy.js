@@ -1596,7 +1596,7 @@ function renderProfile() {
   return `<section class="screen strategy-screen">
     <div class="section-head"><div><span class="eyebrow">STRATEGY 1ON1 / 貼り合い本式</span><h1>貼り合いプロフィール</h1>
       <p>女の子になりきって、相手の弱点を読み、画像に言葉を乗せて刺し、点数で落とす対戦です。弱点候補を3つ登録し、本当の弱点を1つ選びます。</p></div>
-      <button class="button button-ghost button-small" id="strategyBackHome">タイトルへ</button></div>
+      <button class="button button-ghost button-small" id="strategyBackHome">${window.HariaiApp?.fromQuestStadium ? "街に戻る" : "タイトルへ"}</button></div>
     <div class="online-profile-strip"><span class="connection-pill ${state.authReady ? "connected" : ""}">${state.authReady ? "● Firebase接続済み" : "○ Firebaseへ接続中…"}</span>
       <span>STRATEGY RATE ${Number(state.profile.rating || INITIAL_RATING)}</span><span>${state.profile.wins}勝 ${state.profile.losses}敗 ${state.profile.draws}分</span></div>
     ${window.HariaiOnline?.renderOverallRankingParticipation?.({ controlId: "strategyOverallRanking" }) || ""}
@@ -1833,7 +1833,7 @@ function renderGameOver() {
     ${renderStrategyShareConsentAsk()}
     ${renderStrategyReviewInvite()}
     ${state.playerSafetyStopped ? "" : renderPostMatchTip({ mode: "strategy", roomId: state.roomId, viewerUid: state.uid, recipients: state.players, balance: state.economy.points })}
-    <div class="screen-actions strategy-final-actions">${shareButton}${state.playerSafetyStopped ? "" : '<button class="button button-ghost" type="button" id="strategyShareCard">名場面カードを作る</button>'}<button class="button button-ghost" id="strategyNewMatch">別の相手を探す</button><button class="button button-primary" id="strategyFinish">タイトルへ戻る</button></div>
+    <div class="screen-actions strategy-final-actions">${shareButton}${state.playerSafetyStopped ? "" : '<button class="button button-ghost" type="button" id="strategyShareCard">名場面カードを作る</button>'}<button class="button button-ghost" id="strategyNewMatch">別の相手を探す</button><button class="button button-primary" id="strategyFinish">${window.HariaiApp?.fromQuestStadium ? "街に戻る" : "タイトルへ戻る"}</button></div>
   </div></section>`;
 }
 
@@ -4408,17 +4408,17 @@ async function verifyFinalWeaknessReveals(reveals) {
 }
 
 function renderWithdrawn() {
-  return renderStatusCard("×", "NO CONTEST", "勝負は撤退されました", "プレイヤーネームと弱点は公開されず、戦績にも影響しません。", "", `<button class="button button-primary" id="strategyWithdrawAgain">別の相手を探す</button><button class="button button-ghost" id="strategyWithdrawHome">タイトルへ戻る</button>`);
+  return renderStatusCard("×", "NO CONTEST", "勝負は撤退されました", "プレイヤーネームと弱点は公開されず、戦績にも影響しません。", "", `<button class="button button-primary" id="strategyWithdrawAgain">別の相手を探す</button><button class="button button-ghost" id="strategyWithdrawHome">${window.HariaiApp?.fromQuestStadium ? "街に戻る" : "タイトルへ戻る"}</button>`);
 }
 
 function renderNoContest() {
-  if (state.idleStopReason) return renderStatusCard("×", "NO CONTEST", "開始前の待機を終了しました", state.idleStopReason, "", `<button class="button button-primary" id="strategyNoContestAgain">別の相手を探す</button><button class="button button-ghost" id="strategyNoContestHome">タイトルへ戻る</button>`);
-  if (state.playerSafetyStopped) return renderStatusCard("×", "CONTACT CLOSED", "交流を終了しました", "画像・音声・チャットを閉じました。確定済みの結果は残ります。", "", `<button class="button button-primary" id="strategyNoContestAgain">別の相手を探す</button><button class="button button-ghost" id="strategyNoContestHome">タイトルへ戻る</button>`);
-  return renderStatusCard("×", "NO CONTEST", "戦略型1on1対戦を終了しました", "ルームが破棄されました。画像と進行情報への参照を解放しました。", "", `<button class="button button-primary" id="strategyNoContestAgain">別の相手を探す</button><button class="button button-ghost" id="strategyNoContestHome">タイトルへ戻る</button>`);
+  if (state.idleStopReason) return renderStatusCard("×", "NO CONTEST", "開始前の待機を終了しました", state.idleStopReason, "", `<button class="button button-primary" id="strategyNoContestAgain">別の相手を探す</button><button class="button button-ghost" id="strategyNoContestHome">${window.HariaiApp?.fromQuestStadium ? "街に戻る" : "タイトルへ戻る"}</button>`);
+  if (state.playerSafetyStopped) return renderStatusCard("×", "CONTACT CLOSED", "交流を終了しました", "画像・音声・チャットを閉じました。確定済みの結果は残ります。", "", `<button class="button button-primary" id="strategyNoContestAgain">別の相手を探す</button><button class="button button-ghost" id="strategyNoContestHome">${window.HariaiApp?.fromQuestStadium ? "街に戻る" : "タイトルへ戻る"}</button>`);
+  return renderStatusCard("×", "NO CONTEST", "戦略型1on1対戦を終了しました", "ルームが破棄されました。画像と進行情報への参照を解放しました。", "", `<button class="button button-primary" id="strategyNoContestAgain">別の相手を探す</button><button class="button button-ghost" id="strategyNoContestHome">${window.HariaiApp?.fromQuestStadium ? "街に戻る" : "タイトルへ戻る"}</button>`);
 }
 
 function renderError() {
-  return renderStatusCard("!", "CONNECTION ERROR", "戦略型1on1へ接続できません", state.errorMessage || "通信状態を確認してください。", "", `<button class="button button-primary" id="strategyRetry">もう一度試す</button><button class="button button-ghost" id="strategyErrorHome">タイトルへ戻る</button>`);
+  return renderStatusCard("!", "CONNECTION ERROR", "戦略型1on1へ接続できません", state.errorMessage || "通信状態を確認してください。", "", `<button class="button button-primary" id="strategyRetry">もう一度試す</button><button class="button button-ghost" id="strategyErrorHome">${window.HariaiApp?.fromQuestStadium ? "街に戻る" : "タイトルへ戻る"}</button>`);
 }
 
 function renderWaiting(eyebrow, title, body, extraActions = "") {

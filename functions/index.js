@@ -15791,7 +15791,7 @@ exports.expireTributeContracts = onSchedule({
 });
 
 const questShopService = createQuestShopService({
-  firestore, realtime, HttpsError, ensureWallet, walletRef, anjuPayLedgerConfigRef,
+  firestore, realtime, HttpsError, ensureWallet, walletRef, anjuPayLedgerConfigRef, crownCircuitRunRef,
   async accountCreatedAt(uid) {
     const user = await adminAuth.getUser(uid);
     return Date.parse(user.metadata.creationTime);

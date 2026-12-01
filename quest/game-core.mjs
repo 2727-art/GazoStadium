@@ -53,6 +53,7 @@ export const TOWN_TARGETS = {
   board: { x: 13, y: 7, label: '掲示板を読む' },
   guild: { x: 13, y: 4, label: 'ギルドに入る' },
   relics: { x: 2, y: 15, label: '川辺の遺物を調べる' },
+  stadium: { x: 5, y: 15, label: '貼り合いスタジアムへ' },
   ranch: { x: 16, y: 12, label: 'お貢ぎ牧場に入る' },
 };
 
@@ -575,8 +576,8 @@ export function beginExpedition(game,seed,startFloor=1) {
 function perform(game, id, startFloor=1) {
   game.path.length = 0;
   if (id==='fishing') return {type:'fishing'};
-  if (['forge','shop','inn','fountain','board','guild','relics','ranch'].includes(id)) {
-    game.player.facing = id==='ranch'?'down':'up';
+  if (['forge','shop','inn','fountain','board','guild','relics','ranch','stadium'].includes(id)) {
+    game.player.facing = id==='ranch' || id==='stadium'?'down':'up';
     return { type: id };
   }
   if (id === 'up' && game.floor === game.entryFloor) {
@@ -617,6 +618,8 @@ function advance(game, direction, guided=false) {
   const y = game.player.y + delta[1];
   game.player.facing = direction;
   if (!isWalkable(game, x, y)) {
+    if(game.zone==='town' && direction==='down' && game.player.x===TOWN_TARGETS.stadium.x &&
+      game.player.y===TOWN_TARGETS.stadium.y)return perform(game,'stadium');
     if (game.zone==='town' && getFishingWater(game.player)) return perform(game,'fishing');
     const chest=game.dungeon?.chest;
     if(chest && chest.x===x && chest.y===y) {
@@ -739,6 +742,7 @@ export function walkTo(game, x, y) {
   }
   if (game.zone === 'town') {
     if (tileAt(game,x,y)==='water') return walkToWater(game,x,y);
+    if (x===TOWN_TARGETS.stadium.x && y===TOWN_TARGETS.stadium.y) return walkToLandmark(game,'stadium');
     if (y===TOWN_TARGETS.ranch.y && Math.abs(x-TOWN_TARGETS.ranch.x)<=1) return walkToLandmark(game,'ranch');
     if (rectangle(x,y,8,2,10,3) || (x===TOWN_TARGETS.inn.x && y===TOWN_TARGETS.inn.y)) return walkToLandmark(game,'inn');
     if (rectangle(x,y,12,2,14,3) || (x===TOWN_TARGETS.guild.x && y===TOWN_TARGETS.guild.y)) return walkToLandmark(game,'guild');

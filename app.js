@@ -1909,8 +1909,21 @@
     }
   });
 
+  const initialParams = new URLSearchParams(location.search);
+  const stadiumMode = initialParams.get("questStadium");
+  const fromQuestStadium = stadiumMode === "solo" || stadiumMode === "strategy";
+  function bridgeReturnUrl() {
+    const url = new URL("./quest/", location.href);
+    url.searchParams.set("fromStadium", "1");
+    if (initialParams.has("firebaseEmulators")) url.searchParams.set("firebaseEmulators", "1");
+    return url.href;
+  }
   window.HariaiApp = {
-    returnHome: renderLandingScreen,
+    fromQuestStadium,
+    returnHome() {
+      if (fromQuestStadium) location.replace(bridgeReturnUrl());
+      else renderLandingScreen();
+    },
     openNormal1on1: startOnlineBattle,
     openFreeTable: showRetiredFreeTable,
     openRouletteTraining: startRouletteTraining,
@@ -1972,13 +1985,17 @@
 
   if (!openInitialFreeTableInvite()) renderLandingScreen();
   showAnjuPayUnitNoticeOnce();
-  const initialParams = new URLSearchParams(location.search);
   let recoverAccount = initialParams.get("account") === "1"
     || ["/account-transfer.html", "/account-transfer"].includes(location.pathname);
   try { recoverAccount ||= sessionStorage.getItem("hariai-open-account-recovery-v1") === "1"; } catch {}
   const townDuel = initialParams.get("questDuel");
   if (/^[a-f0-9]{32}$/.test(townDuel || "")) {
     startOnlineBattle();
+  } else if (fromQuestStadium && !initialParams.has(FREE_TABLE_INVITE_QUERY_KEY)) {
+    const townLink = document.querySelector(".vl-tile-quest");
+    if (townLink) townLink.href = bridgeReturnUrl();
+    if (stadiumMode === "solo") startOnlineBattle();
+    else startStrategyLab();
   } else if (initialParams.get("questRanch") === "1" && !initialParams.has("ranch") && !initialParams.has(FREE_TABLE_INVITE_QUERY_KEY)) {
     startTribute({ fromQuestTown: true });
   } else if (initialParams.has("ranch") || initialParams.get("open") === "ranch") {

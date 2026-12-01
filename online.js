@@ -4334,7 +4334,7 @@ function renderSetup() {
     <div class="section-head">
       <div><span class="eyebrow">${state.questDuel ? "貼り合いクエスト" : "ONLINE DECK SETUP"}</span><h1>${state.questDuel ? "街で申し込んだ通常1on1" : "オンライン対戦の準備"}</h1>
         <p>${state.questDuel && state.questOpponent ? `${escapeHtml(state.questOpponent.name)}さんとの対戦です。` : ""}画像を5枚選ぶと対戦できます。控えを3枚まで追加すると、各ラウンドで最大8枚から選べます。</p></div>
-      <button class="button button-ghost button-small" id="onlineBackHome">${state.questDuel ? "街に戻る" : "タイトルへ"}</button>
+      <button class="button button-ghost button-small" id="onlineBackHome">${state.questDuel || window.HariaiApp?.fromQuestStadium ? "街に戻る" : "タイトルへ"}</button>
     </div>
     ${state.soloHiddenWaitStopped ? `<div class="solo-familiar-book-note" role="status">
       <div><strong>相手の検索を停止しました</strong>
@@ -5841,7 +5841,7 @@ function renderGameOver() {
     ${state.playerSafetyStopped ? '<p role="status">この相手との交流を終了しました。確定済みの結果は残ります。</p>' : `${renderShareConsentAsk()}<div class="result-chat">${renderOnlineChat()}</div>${renderPostMatchTip({ mode: "solo", roomId: state.roomId, viewerUid: state.uid, recipients: state.players, balance: state.economy.points })}`}
     <div class="gameover-actions">${shareButton}${state.playerSafetyStopped ? "" : '<button class="button button-ghost" type="button" id="onlineShareCard">名場面カードを作る</button>'}${state.questDuel ? "" : '<button class="button button-primary" id="onlineNewMatch">別の相手を探す</button>'}
       <button class="button button-ghost" id="onlineGameoverMissions">ミッション・ショップ</button>
-      <button class="button ${state.questDuel ? "button-primary" : "button-ghost"}" id="onlineGameoverHome">${state.questDuel ? "街に戻る" : "タイトルへ戻る"}</button></div>
+      <button class="button ${state.questDuel ? "button-primary" : "button-ghost"}" id="onlineGameoverHome">${state.questDuel || window.HariaiApp?.fromQuestStadium ? "街に戻る" : "タイトルへ戻る"}</button></div>
   </div></section>`;
 }
 
@@ -6031,7 +6031,7 @@ function renderNoContest() {
   return renderStatusCard({
     icon: "×", eyebrow: "NO CONTEST", title: state.playerSafetyStopped ? "交流を終了しました" : "ルームが破棄されました",
     body: state.playerSafetyStopped ? "画像・音声・チャットを閉じました。対戦結果はサーバーで確認済みの内容に従って扱われます。" : "この対戦は勝敗・勝率・連勝数に影響しません。画像とチャットへの参照を破棄しました。",
-    actions: state.questDuel ? '<button class="button button-primary" id="onlineNoContestHome">街に戻る</button>' : '<button class="button button-primary" id="onlineNoContestAgain">別の相手を探す</button><button class="button button-ghost" id="onlineNoContestHome">タイトルへ</button>',
+    actions: state.questDuel ? '<button class="button button-primary" id="onlineNoContestHome">街に戻る</button>' : `<button class="button button-primary" id="onlineNoContestAgain">別の相手を探す</button><button class="button button-ghost" id="onlineNoContestHome">${window.HariaiApp?.fromQuestStadium ? "街に戻る" : "タイトルへ"}</button>`,
   });
 }
 
@@ -6039,7 +6039,7 @@ function renderError() {
   return renderStatusCard({
     icon: "!", eyebrow: "CONNECTION ERROR", title: "オンライン接続に失敗しました",
     body: state.errorMessage || "通信状態を確認して、もう一度お試しください。",
-    actions: `<button class="button button-primary" id="onlineRetry">もう一度試す</button><button class="button button-ghost" id="onlineErrorHome">${state.questDuel ? "街に戻る" : "タイトルへ"}</button>`,
+    actions: `<button class="button button-primary" id="onlineRetry">もう一度試す</button><button class="button button-ghost" id="onlineErrorHome">${state.questDuel || window.HariaiApp?.fromQuestStadium ? "街に戻る" : "タイトルへ"}</button>`,
   });
 }
 

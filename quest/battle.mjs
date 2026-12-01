@@ -1,4 +1,4 @@
-import {canUseQuestItem,maxHp} from './game-core.mjs?v=doll-relic-v1';
+import {canUseQuestItem,maxHp} from './game-core.mjs?v=town-trade-v1';
 import {GEAR_CATALOG,abilityText} from './gear-catalog.mjs?v=doll-relic-v1';
 import {createBattleEffects} from './battle-effects.mjs?v=doll-relic-v1';
 

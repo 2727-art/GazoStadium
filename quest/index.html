@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#131b28">
   <title>貼り合いクエスト｜貼り合いスタジアム</title>
-  <link rel="stylesheet" href="./quest.css?v=doll-relic-v1">
+  <link rel="stylesheet" href="./quest.css?v=town-trade-v1">
 </head>
 <body>
   <div class="shell">
@@ -114,6 +114,12 @@
     <button type="button" class="primary" id="battle-continue" hidden>探索に戻る</button>
     <p data-trade-status role="status" class="trade-status"></p><button type="button" data-trade-retry class="trade-retry" hidden>再確認する</button>
   </dialog>
+  <dialog id="stadium-dialog" aria-labelledby="stadium-title">
+    <div class="dialog-head"><div><span class="small-label">南の街道</span><h2 id="stadium-title">貼り合いスタジアム</h2></div><button type="button" class="close" aria-label="街にとどまる">×</button></div>
+    <p>橋の先はスタジアムへ続いている。どちらの対戦に向かいますか？</p>
+    <div class="stadium-modes"><a class="item-button" href="../?questStadium=solo">通常型1on1へ</a><a class="item-button" href="../?questStadium=strategy">戦略型1on1へ</a></div>
+    <p class="quest-rule">対戦準備で「三戦証明」を選び、3試合を終えると、その日のうちに街のギルドで補給品を受け取れます。</p>
+  </dialog>
   <dialog id="entry-dialog" aria-labelledby="entry-title">
     <div class="dialog-head"><h2 id="entry-title">洞窟の入口</h2><button type="button" class="close" aria-label="入口を閉じる">×</button></div>
     <form id="checkpoint-form"><label for="checkpoint-floor">出発する節目の階</label><input type="number" id="checkpoint-floor" min="10" step="10" required><p id="checkpoint-hint" class="quest-rule"></p><button type="submit" class="primary">この階から探索する</button></form>
@@ -171,11 +177,34 @@
     <div class="smith-line"><img src="./assets/actors/smith.png" width="44" height="49" alt=""><p>「余った剣や盾は買い取るぞ。腕が上がったら、深い階の品も見せてくれ。」</p></div>
     <div class="shop-wallet"><span>AnjuPay残高</span><strong data-shop-balance>—</strong></div>
     <section id="forge-restart" class="upgrade-box" hidden><strong>再出発の支度</strong><p id="kit-description"></p><button id="kit-buy" class="primary" type="button" disabled>木装備一式を買う</button><button id="kit-help" class="primary" type="button" hidden>鍛冶屋を手伝う</button></section>
-    <div id="forge-stock"><p id="forge-sale-rules" class="quest-rule"></p><div class="forge-categories" role="group" aria-label="装備の種類"><button type="button" data-forge-slot="shield" aria-pressed="true">盾</button><button type="button" data-forge-slot="weapon" aria-pressed="false">武器</button></div>
+    <div id="forge-stock"><p id="forge-sale-rules" class="quest-rule"></p>
+    <details class="sale-box forge-bulk" id="gear-bulk"><summary>ランク別にまとめて売る</summary>
+      <fieldset><legend>売りたい装備のランク</legend>
+        <label><input type="checkbox" name="sell-gear-rank" value="R"> R</label>
+        <label><input type="checkbox" name="sell-gear-rank" value="SR"> SR</label>
+        <label><input type="checkbox" name="sell-gear-rank" value="SSR"> SSR</label>
+        <label><input type="checkbox" name="sell-gear-rank" value="LR"> LR</label>
+      </fieldset>
+      <p class="quest-rule">剣・盾をまとめて、所持品の順に査定します。装備中・取り置き中の品は手元に残ります。</p>
+      <p id="gear-bulk-quote" role="status"></p>
+      <button id="gear-bulk-review" class="item-button" type="button" aria-controls="gear-bulk-confirmation" aria-expanded="false" disabled>売却する装備を確認</button>
+      <div id="gear-bulk-confirmation" hidden><ul id="gear-bulk-list" aria-label="売却する装備"></ul>
+        <div class="sale-actions"><button id="gear-bulk-cancel" class="item-button" type="button">やめる</button><button id="gear-bulk-confirm" type="button" class="primary">売却を確定</button></div>
+      </div>
+    </details>
+    <div class="forge-categories" role="group" aria-label="装備の種類"><button type="button" data-forge-slot="shield" aria-pressed="true">盾</button><button type="button" data-forge-slot="weapon" aria-pressed="false">武器</button></div>
     <div id="shield-options" class="gear-options" role="group" aria-label="盾を選ぶ"></div>
     <div id="weapon-options" class="gear-options" role="group" aria-label="武器を選ぶ" hidden></div>
     <button type="button" id="buy-gear" class="primary" hidden disabled>購入する</button>
     <button id="equip" class="change-character" type="button">この装備で店を出る</button>
+    <div id="gear-sort-item" class="sale-box" hidden>
+      <div class="sale-actions"><button id="gear-reserve" class="item-button" type="button">取り置きする</button>
+        <button id="gear-discard" class="item-button" type="button" aria-controls="gear-discard-review" aria-expanded="false">この装備を捨てる</button></div>
+      <p id="gear-discard-hint" class="quest-rule" hidden></p>
+      <div id="gear-discard-review" hidden><p id="gear-discard-question"></p>
+        <div class="sale-actions"><button id="gear-discard-cancel" class="item-button" type="button">やめる</button><button id="gear-discard-confirm" type="button" class="item-button">廃棄を確定</button></div>
+      </div>
+    </div>
     <div class="upgrade-box" id="upgrade-box"><strong id="upgrade-name">盾の強化</strong><p id="upgrade-effect"></p>
       <button id="upgrade-shield" class="primary" type="button" disabled>強化料金を確認中…</button>
     </div>
@@ -196,7 +225,15 @@
     <div class="shop-wallet"><span>AnjuPay残高</span><strong data-shop-balance>—</strong></div>
     <div id="shop-items" class="item-list"></div>
     <div class="bait-shop"><img src="./assets/items/bait.png" width="40" height="40" alt=""><div><strong>釣り餌</strong><small>所持 <b data-bait>—</b> 個</small></div><div class="bait-prices"><button class="item-button" type="button" id="buy-bait" disabled>1個買う</button><button class="item-button" type="button" id="buy-bait-pack" disabled>5個買う</button></div></div>
-    <h3 class="bag-gear-title">魚の買取</h3><p class="quest-rule">魚種と体長で値が決まります。川辺で釣り図鑑を開くと、大物に値が付く体長を確認できます。</p><div id="fish-market"></div>
+    <h3 class="bag-gear-title">魚の買取</h3><p class="quest-rule">魚種と体長で値が決まります。川辺の釣り図鑑で、大物に値が付く体長を確認できます。残したい魚は「取り置き」を選んでください。</p>
+    <div id="fish-bulk" hidden>
+      <button id="fish-bulk-open" class="item-button" type="button" aria-controls="fish-bulk-review" aria-expanded="false"></button>
+      <div id="fish-bulk-review" role="group" aria-labelledby="fish-bulk-question" hidden>
+        <p id="fish-bulk-question"></p>
+        <div class="sale-actions"><button type="button" class="item-button" id="fish-bulk-cancel">やめる</button><button type="button" class="primary" id="fish-bulk-confirm">売却を確定</button></div>
+      </div>
+    </div>
+    <div id="fish-market"></div>
     <p data-trade-status role="status" class="trade-status"></p><button type="button" data-trade-retry class="trade-retry" hidden>再確認する</button>
   </dialog>
   <dialog id="fishing-dialog" aria-labelledby="fishing-title">
@@ -268,7 +305,15 @@
     <p data-trade-status role="status" class="trade-status"></p><button type="button" data-trade-retry class="trade-retry" hidden>再確認する</button>
     <section id="guild-daily" aria-label="本日の依頼">
       <p class="quest-rule">依頼の進み具合は自動で記録されます。達成したら日本時間の翌0時までにギルドで報酬を受け取ってください。</p>
-      <div id="guild-quests"></div>
+      <div id="guild-quests">
+        <article class="guild-quest" id="guild-proof" hidden>
+          <h3>三戦証明の補給品</h3>
+          <p class="quest-rule">スタジアムで三戦証明を開始し、その日の対象試合を3戦終えると受け取れます。</p>
+          <div class="guild-job-progress"><progress id="guild-proof-meter" max="3" value="0" aria-label="今日の三戦証明の達成度"></progress><span id="guild-proof-count"></span></div>
+          <p data-budget id="guild-proof-items"></p>
+          <button type="button" id="guild-get-proof" class="item-button" disabled>補給品を受け取る</button>
+        </article>
+      </div>
       <div id="guild-bait-aid" hidden><h3>釣りの再出発</h3><p class="quest-rule">残高・餌・魚籠が空の冒険者には、1日1回、釣り餌を配っています。</p><button type="button" id="guild-get-bait" class="item-button" disabled>餌を受け取る</button></div>
     </section>
     <section id="guild-storage" aria-label="装備倉庫" hidden>
@@ -321,11 +366,11 @@
       <dt>街の四季と時間帯</dt><dd>こもれびの街は日本時間の3月に桜の春、6月に緑の夏、9月に紅葉の秋、12月に雪の冬を迎えます。街と川釣りの景色は5時に朝、10時に昼、18時に夜へ切り替わります。</dd>
       <dt>宝箱を探す</dt><dd>矢印キー・十字ボタンで歩くか、地面をタップして宝箱の上下左右の隣まで近づくと発見できます。案内板で階段へ向かう間は発見しません。見つけた箱は隣からタップするか、箱の方を向いてEnterで開けます。出現率は地下1階の10%から1階ごとに10ポイント上がり、地下10階で100%になります。地下11階から同じ周期を繰り返します。</dd>
       <dt>装備を拾って持ち帰る</dt><dd>宝箱と魔物からR・SR・SSR・LRの剣や盾が手に入ります。道具袋で持ち替えられ、街に生還すると戦利品が確定します。鍛冶屋では所持している剣・盾を個別に+3まで強化できます。装備中の剣や盾の縁は、+1で銀色、+2で金色、+3で紫色に輝きます。</dd>
-      <dt>戦利品を売る</dt><dd>洞窟から持ち帰った剣や盾は初日から鍛冶屋で売れます。通常査定は1点1〜3 Pay、日本時間の1日につき合計15 Payまでです。冒険者Lv.、生還済みの階、拾った階がすべて50・70・90の各段階に届くと、通常枠を使わず深層価格で売れます。装備中の品は先に持ち替えてください。</dd>
+      <dt>戦利品を売る</dt><dd>洞窟から持ち帰った剣や盾は初日から鍛冶屋で売れます。通常査定は1点1〜3 Pay、日本時間の1日につき合計15 Payまでです。冒険者Lv.、生還済みの階、拾った階がすべて50・70・90の各段階に届くと、通常枠を使わず深層価格で売れます。複数のランクを選んでまとめて売ることも、不要な1点を捨てることもできます。残したい品は取り置きしてください。</dd>
       <dt>街でHPを回復する</dt><dd>階段や巻物で街に戻ると、残ったHPを引き継ぎます。薬草は1個5 PayでHPを最大10回復。広場北の宿屋は一泊15 Pay（薬草3個分）で全回復し、HPが31以上減っていれば宿の方が割安です。所持金が足りなければ手持ちの分で泊まれます。道具袋では川で釣れた回復魚も食べられます。ランクごとの回復量は釣り図鑑で確認できます。</dd>
       <dt>川辺で釣る</dt><dd>街の川岸で水面に向かって歩くと、釣りを選べます。どの岸でも魚の種類や釣れる確率は同じです。最初の餌は3個。浮きが沈んだら、魚が走る方向と逆のボタンか矢印キーを一度だけ押します。早合わせや時間切れでは餌を失います。道具屋で餌を買い、魚を売れます。釣りレベルが上がると、大物や釣り限定の剣・盾に出会えます。累計54,000匹で最高Lv.99になります。</dd>
       <dt>街の掲示板</dt><dd>広場の掲示板を調べると、大物釣りとダンジョン到達階の上位10人が分かります。通常1on1の申し込みは街にいる人同士でできます。</dd>
-      <dt>冒険者ギルド</dt><dd>掲示板の北にあるギルドで、その日の釣りと探索の依頼を確認し、達成報酬を受け取れます。依頼は日本時間0時に更新されます。装備倉庫は最初に2点を保管でき、AnjuPayで1枠ずつ増やせます。</dd>
+      <dt>冒険者ギルド</dt><dd>掲示板の北にあるギルドで、その日の釣りと探索の依頼を確認し、達成報酬を受け取れます。スタジアムで三戦証明を達成した日は、薬草2個・釣り餌10個・帰還の巻物1枚も受け取れます。受け取りは日本時間の翌0時までです。装備倉庫は最初に2点を保管でき、AnjuPayで1枠ずつ増やせます。</dd>
       <dt>全ロストと再出発</dt><dd>死亡すると通常の携行装備とその強化値を失います。川辺で引き抜いた遺物、倉庫に預けた装備、AnjuPay、道具は残ります。手元や倉庫の剣と盾で再出発できます。鍛冶屋での木装備一式の買い直しは10 Payです。残高が0 Payなら、鍛冶屋を3工程手伝うと一式がもらえます。中断した探索は次に開くと再開します。</dd>
       <dt>音楽・効果音</dt><dd>BGMをオンにすると、街・洞窟・戦闘の曲がそれぞれループします。曲は初回利用時にこのブラウザに保存します。スピーカーボタンで効果音をオンにすると、魚を釣り上げたときや、洞窟でコマンドを選んだとき、剣が命中したときに音が鳴ります。</dd>
       <dt>モンスターと戦う</dt><dd>洞窟を歩くと魔物に遭遇します。相手の構えを見て、剣で攻撃・防御・薬草・逃げるから選んでください。深い階の魔物ほど勝利時の経験値が多く、冒険者レベルに比べて浅い階では少なくなります。冒険者はLv.99まで成長し、死亡しても経験値とレベルは残ります。</dd>
@@ -335,6 +380,6 @@
     </dl>
   </dialog>
   <noscript>遊ぶにはJavaScriptを有効にしてください。</noscript>
-  <script type="module" src="./game.mjs?v=doll-relic-v1"></script>
+  <script type="module" src="./game.mjs?v=town-trade-v1"></script>
 </body>
 </html>

@@ -73,3 +73,31 @@ test("starter bait is a once-a-day supply for a stranded angler and never create
     {quest:"dungeon",expectedReward:21},{quest:"fishing",expectedReward:0}])
     assert.throws(()=>parseDaily({action:"claimDaily"},{day:"2026-12-01",...bad},()=>{throw Error("invalid");}));
 });
+
+test("proof supplies use today's verified progress, expire at JST midnight and do not accrue expenses",()=>{
+  const s={...makeState(),inventory:{herb:3,scroll:1}};
+  const day=view(s).day;
+  const grant=(now,dayKey=day)=>applyDaily(s,{action:"claimProofSupplies",day:dayKey},
+    {proofProgress:3,balance:5,receivedAt:beforeMidnight,now},requireState);
+  assert.throws(()=>grant(nextDay));
+  assert.equal(dailyView(s,5,beforeMidnight,2).proof.progress,2);
+  assert.deepEqual(grant(beforeMidnight),{event:{type:"proofSupplies",herb:2,bait:10,scroll:1}});
+  assert.deepEqual(s.inventory,{herb:5,scroll:2});assert.equal(s.fishing.bait,10);
+  assert.throws(()=>grant(beforeMidnight));
+  assert.ok(view(s).proof.claimed);assert.equal(view(s).quests.dungeon.spent,0);
+  assert.equal(view(s).quests.fishing.spent,0);
+  const tomorrow=dailyView(s,5,nextDay,0);
+  assert.equal(tomorrow.proof.claimed,false);assert.equal(tomorrow.proof.progress,0);
+  const order={action:"claimProofSupplies",day:tomorrow.day};
+  const context={receivedAt:nextDay,now:nextDay,balance:5};
+  for (const proofProgress of [undefined,0,1,2]) {
+    assert.throws(()=>applyDaily(s,order,{...context,proofProgress},requireState));
+  }
+  s.run={};assert.throws(()=>applyDaily(s,order,{...context,proofProgress:3},requireState));s.run=null;
+  s.inventory.scroll=Number.MAX_SAFE_INTEGER;
+  assert.throws(()=>applyDaily(s,order,{...context,proofProgress:3},requireState));
+  assert.equal(s.inventory.herb,5);assert.equal(s.fishing.bait,10);
+  s.inventory.scroll=2;
+  applyDaily(s,order,{...context,proofProgress:3},requireState);
+  assert.deepEqual(s.inventory,{herb:7,scroll:3});assert.equal(s.fishing.bait,20);
+});

@@ -66,6 +66,55 @@ async function createGuest(t,opening) {
   return {act,uid,idToken,inventory,wallet,legacy};
 }
 
+test("the smith's batch credits exactly the reviewed items and discards an unreserved spare without pay",emulatorOnly,async t=>{
+  const {act,inventory}=await createGuest(t,0);
+  const initial=await act({action:"state"});
+  const item=(id,gearId,foundFloor=1)=>({id,gearId,foundFloor,level:0});
+  const shallow=item("ordinary","bronze-edge"),deep=item("deep","star-ring",90);
+  const capped=item("capped","dawn-brand"), kept=item("kept","silver-wing"), fish=item("fish","pearl-shield");
+  const relic={id:"doll-liberator-sword",gearId:"doll-liberator-sword",level:0};
+  const gear=[...initial.gear,shallow,deep,capped,kept,fish,relic];
+  const {adventureProgress}=await import("../quest-engine/game-core.mjs");
+  let xp=0;
+  while(adventureProgress(xp).level<90)xp=adventureProgress(xp).nextLevelXp;
+  const adventure={...initial.adventure,xp,checkpointFloor:90,ordinaryGearSales:{resetsAt:initial.gearSale.resetsAt,paid:14}};
+  const db=await fetch(inventory+"?updateMask.fieldPaths=gear&updateMask.fieldPaths=adventure",{
+    method:"PATCH",headers:{...adminHeaders,"Content-Type":"application/json"},body:JSON.stringify({fields:{gear:firestoreValue(gear),adventure:firestoreValue(adventure)}})});
+  assert.ok(db.ok,await db.text());
+  const order=(action,fields)=>({action,...fields,requestId:randomUUID()});
+  const rejected={code:"FAILED_PRECONDITION"};
+  const read=()=>act({action:"state"});
+  const before=await read();
+  const stale=order("sellGearBatch",{itemIds:[shallow.id,deep.id],expectedSequence:before.sequence,expectedPrice:17});
+  const held=await act(order("reserveGear",{itemId:kept.id,expectedSequence:before.sequence,reserved:true}));
+  await assert.rejects(act(stale),rejected);
+  const batch=(items,price)=>order("sellGearBatch",{itemIds:items.map(i=>i.id),expectedSequence:held.sequence,expectedPrice:price});
+  for(const blocked of [capped,kept,fish,relic,initial.gear[0]]) {
+    await assert.rejects(act(batch([shallow,blocked],2)),rejected);
+  }
+  await assert.rejects(act(batch([deep,shallow],1)),rejected);
+  await assert.rejects(act(batch([deep,deep],32)),{code:"INVALID_ARGUMENT"});
+  const retry=batch([deep,shallow],17);
+  const sold=await Promise.all([act(retry),act(retry)]);
+  assert.deepEqual(sold.map(v=>v.replayed).sort(),[false,true]);
+  for(const result of sold) {
+    assert.equal(result.balance,17);
+    assert.equal(result.gearSale.remaining,0);
+    assert.equal(result.gear.length,gear.length-2);
+    assert.equal(result.gear.find(i=>i.id===kept.id).reserved,true);
+  }
+  const discard=id=>order("discardGear",{itemId:id,expectedSequence:sold[0].sequence});
+  for(const id of [kept.id,relic.id,initial.equipped.weapon])await assert.rejects(act(discard(id)),rejected);
+  await assert.rejects(act(order("sellGear",{itemId:kept.id,expectedPrice:1})),rejected);
+  const remove=discard(capped.id);
+  const removed=await act(remove);
+  assert.equal(removed.balance,17);
+  assert.equal(removed.gear.some(i=>i.id===capped.id),false);
+  assert.equal((await act(remove)).replayed,true);
+  const {entries}=await act({action:"get_anju_pay_wallet"},true,"economyAction");
+  assert.equal(entries.filter(e=>e.kind==="quest_gear_sale").length,1);
+});
+
 test("only the authenticated achievement owner may pull each permanent relic, including after storage and death",emulatorOnly,async t=>{
   const {act,uid,idToken,inventory}=await createGuest(t,100);
   const action=(name,data={})=>({action:name,expectedUid:uid,requestId:randomUUID(),...data});
@@ -384,6 +433,52 @@ test("the fish market reappraises saved fish by absolute size and credits exactl
   const sales=wallet.entries.filter(e=>e.kind==="quest_fish_sale").sort((a,b)=>a.sequence-b.sequence);
   assert.deepEqual(sales.map(entry=>[entry.details.questItem,entry.details.questGearName,entry.delta]),
     sample.map(([speciesId,name,,price])=>[speciesId,name,price]));
+});
+
+test("bulk fish sales pay once for the previewed catches and preserve reservations, later catches and the journal",emulatorOnly,async t=>{
+  const {act,inventory}=await createGuest(t,0);
+  await act({action:"state"});
+  const fish=[
+    {id:randomUUID(),speciesId:"minnow",name:"メダカ",lengthMm:40,price:99},
+    {id:randomUUID(),speciesId:"marlin",name:"カジキ",lengthMm:2600,price:1},
+    {id:randomUUID(),speciesId:"minnow",name:"メダカ",lengthMm:30,price:1,healingRank:"R"},
+  ];
+  const journal={minnow:{count:2,maxLengthMm:40},marlin:{count:1,maxLengthMm:2600}};
+  async function saveFish(fields) {
+    const url=new URL(inventory);
+    for(const key of Object.keys(fields))url.searchParams.append("updateMask.fieldPaths","fishing."+key);
+    const write=await fetch(url,{method:"PATCH",headers:{...adminHeaders,"Content-Type":"application/json"},
+      body:JSON.stringify({fields:{fishing:firestoreValue(fields)}})});
+    assert.ok(write.ok,await write.text());
+  }
+  await saveFish({fish,best:fish[1],xp:3,journal});
+  const reserve=reserved=>act({action:"setFishReserved",requestId:randomUUID(),fishId:fish[2].id,reserved});
+  const held=await reserve(true);
+  assert.ok(held.fishing.fish[2].reserved);
+  assert.ok((await act({action:"state"})).fishing.fish[2].reserved);
+  const quote=held.fishing.fish.filter(f=>!f.reserved);
+  const sale={action:"sellFishBatch",requestId:randomUUID(),fishIds:quote.map(f=>f.id),expectedPrice:13};
+  const rejected={code:"FAILED_PRECONDITION"};
+  await assert.rejects(act({...sale,fishIds:fish.map(f=>f.id),expectedPrice:14}),rejected);
+  await assert.rejects(act({action:"sellFish",requestId:randomUUID(),fishId:fish[2].id,expectedPrice:1}),rejected);
+  await assert.rejects(act({...sale,expectedPrice:11}),rejected);
+  const later={...fish[0],id:randomUUID(),price:1};
+  await saveFish({fish:[...held.fishing.fish,later],xp:4,journal:{...journal,minnow:{count:3,maxLengthMm:40}}});
+  const [first,retry]=await Promise.all([act(sale),act(sale)]);
+  assert.notEqual(first.replayed,retry.replayed);
+  for(const view of [first,retry]) {
+    assert.equal(view.balance,13);
+    assert.deepEqual(view.event,{type:"fishBatchSale",count:2,price:13});
+    assert.deepEqual(view.fishing.fish,[held.fishing.fish[2],later]);
+    assert.equal(view.fishing.best.id,fish[1].id);
+    assert.equal(view.fishing.journal.minnow.count,3);
+    assert.equal(view.fishing.journal.marlin.maxLengthMm,2600);
+  }
+  await assert.rejects(act({...sale,requestId:randomUUID()}),rejected);
+  const wallet=await act({action:"get_anju_pay_wallet"},true,"economyAction");
+  assert.deepEqual(wallet.entries.filter(entry=>entry.kind==="quest_fish_sale").map(entry=>entry.delta),[13]);
+  assert.ok(!(await reserve(false)).fishing.fish[0].reserved);
+  assert.equal((await act({action:"sellFish",requestId:randomUUID(),fishId:fish[2].id,expectedPrice:1})).balance,14);
 });
 
 test("the fishing journal restores sold and held fish once per cast across receipt pages",emulatorOnly,async t=>{
@@ -1121,6 +1216,43 @@ test("guild daily claims settle once across concurrent reports, survive replay a
   const away=await guild();
   assert.ok(away.run);assert.equal(away.guildDaily,undefined);assert.equal(away.guildStorage,undefined);
   await assert.rejects(act({...dungeonClaim,requestId:randomUUID()}),{code:"FAILED_PRECONDITION"});
+});
+
+test("guild proof supplies use only the owner's completed daily crown run and grant the items once",emulatorOnly,async t=>{
+  const {act,uid}=await createGuest(t,0);
+  const guild=()=>act({action:"guild",expectedUid:uid});
+  const initial=await guild(),day=initial.guildDaily.day;
+  const runRef=owner=>firestoreBase+"serverRankingProfiles/"+owner+"/crownRuns/daily_"+day;
+  const other="guild-proof-"+randomUUID();
+  t.after(()=>Promise.all([uid,other].map(owner=>fetch(runRef(owner),{method:"DELETE",headers:adminHeaders}))));
+  async function report(owner,count) {
+    const run={period:"daily",key:day,matchCount:count,status:count===3?"complete":"active",
+      wins:0,losses:count,draws:0};
+    const response=await fetch(runRef(owner),{method:"PATCH",headers:{...adminHeaders,"Content-Type":"application/json"},
+      body:JSON.stringify({fields:firestoreValue(run).mapValue.fields})});
+    assert.ok(response.ok);
+  }
+  const order={action:"claimProofSupplies",day,expectedUid:uid,requestId:randomUUID()};
+  assert.equal(initial.guildDaily.proof.progress,0);
+  await report(other,3);
+  await assert.rejects(act({...order,expectedUid:other}),{code:"FAILED_PRECONDITION"});
+  await assert.rejects(act({...order,proofProgress:3}),{code:"FAILED_PRECONDITION"});
+  await report(uid,2);
+  assert.equal((await guild()).guildDaily.proof.progress,2);
+  await assert.rejects(act(order),{code:"FAILED_PRECONDITION"});
+  await report(uid,3);
+  const commands=[order,{...order,requestId:randomUUID()}];
+  const responses=await Promise.allSettled(commands.map(c=>act(c)));
+  const winner=responses.findIndex(r=>r.status==="fulfilled");
+  assert.ok(winner>=0 && responses[1-winner].reason?.code==="FAILED_PRECONDITION");
+  const replay=await act(commands[winner]);
+  assert.ok(replay.replayed);
+  const claimed=await guild();
+  assert.ok(claimed.guildDaily.proof.claimed);assert.equal(claimed.balance,initial.balance);
+  assert.equal(claimed.inventory.herb,initial.inventory.herb+2);
+  assert.equal(claimed.inventory.scroll,initial.inventory.scroll+1);
+  assert.equal(claimed.fishing.bait,initial.fishing.bait+10);
+  assert.equal(claimed.guildDaily.quests.fishing.spent,0);assert.equal(claimed.guildDaily.quests.dungeon.spent,0);
 });
 
 test("the guild can restart fishing at zero Pay, with one supply per day and no reimbursement for the grant",emulatorOnly,async t=>{

@@ -1,9 +1,9 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
 import {isHpInPeril} from './health-state.mjs';
-import {adventureProgress,maxHp,canUseQuestItem} from './game-core.mjs?v=doll-relic-v1';
-import {createForge,displayGear,renderBagGear} from './forge.mjs?v=doll-relic-v1';
-import {createFishing} from './fishing.mjs?v=doll-relic-v1';
-import {createGuild} from './guild.mjs?v=doll-relic-v1';
+import {adventureProgress,maxHp,canUseQuestItem} from './game-core.mjs?v=town-trade-v1';
+import {createForge,displayGear,renderBagGear} from './forge.mjs?v=town-trade-v1';
+import {createFishing} from './fishing.mjs?v=town-trade-v1';
+import {createGuild} from './guild.mjs?v=town-trade-v1';
 import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
 
 const $=id=>document.getElementById(id);
@@ -167,6 +167,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     switch(command.action) {
       case 'pullRelic':note=GEAR_CATALOG['doll-liberator-'+command.item].name+'を受け取りました。道具袋で装備できます。';break;
       case 'claimDaily':note='依頼を達成。'+formatAnjuPay(command.expectedReward)+'を受け取りました。';break;
+      case 'claimProofSupplies':note='三戦証明の補給品（薬草2個・釣り餌10個・帰還の巻物1枚）を受け取りました。';break;
       case 'guildBait':note=snapshot.event?'釣り餌を'+snapshot.event.quantity+'個受け取りました。':'支援の餌の受け取りを確認しました。';break;
       case 'depositGear':note='装備を倉庫に預けました。';break;
       case 'withdrawGear':note='装備を道具袋に戻しました。';break;
@@ -176,6 +177,8 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
       case 'buy': note=items[command.item].name+'を1個買いました。';break;
       case 'buyBait': note='基本の餌を'+(command.quantity || 5)+'個買いました。';break;
       case 'sellFish': note=(snapshot.event?.fish?.name || '魚')+'を売却し、'+formatAnjuPay(command.expectedPrice)+'を受け取りました。';break;
+      case 'sellFishBatch':note='魚を'+command.fishIds.length+'匹売却し、'+formatAnjuPay(command.expectedPrice)+'を受け取りました。';break;
+      case 'setFishReserved':note=command.reserved?'魚を取り置きしました。':'魚の取り置きを解除しました。';break;
       case 'eatFish': {
         const meal=snapshot.event;
         if(meal?.type==='fishMeal')note=meal.fish.name+'を食べてHPが'+meal.amount+'回復しました。';
@@ -188,6 +191,9 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
         break;
       }
       case 'upgradeGear': note='強化に成功しました。';break;
+      case 'sellGearBatch':note='装備を'+command.itemIds.length+'点売却し、'+formatAnjuPay(command.expectedPrice)+'を受け取りました。';break;
+      case 'discardGear':note='選んだ装備を1点廃棄しました。';break;
+      case 'reserveGear':note=command.reserved?'装備を取り置きしました。':'装備の取り置きを解除しました。';break;
       case 'equipGear': note='装備を持ち替えました。';break;
       case 'unequipShield': note='盾を外しました。';break;
       case 'buyKit': case 'help':
