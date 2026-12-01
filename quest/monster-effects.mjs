@@ -8,6 +8,9 @@ const palettes={
   golem:['#5a4940','#b48561','#e4c793'],mage:['#493867','#b47fe2','#f5d8ff'],
   wyvern:['#34575d','#74c7be','#d9fff0'],dragon:['#95372c','#f48c41','#fff0a0'],
   leviathan:['#225572','#4fc3c7','#d7fff0'],
+  'bell-crab':['#71452d','#e6ba64','#fff3c3'],
+  'mirror-moth':['#63578e','#83d6dc','#effff9'],
+  'star-stag':['#584b87','#e0bb79','#ffefc1'],
 };
 function line(ctx,points,color,width=1,close=false){
   ctx.beginPath();ctx.moveTo(...points[0]);
@@ -29,6 +32,30 @@ function ringPoints(count,r,angle=0){
   return Array.from({length:count},(_,i)=>[r*Math.cos(angle+i*tau/count),r*Math.sin(angle+i*tau/count)]);
 }
 const motifs={
+  'bell-crab'(c,[shade,mid,lit],p){
+    for(let i=0;i<3;i++){
+      const x=-18+i*12,r=5+i*2+4*p;
+      oval(c,x,0,r*.43,r,shade,false);
+      oval(c,x+1,-1,r*.43,r,mid,false);
+      line(c,[[x+1,-r],[x+3,-r+2],[x+4,-r+4]],lit);
+    }
+  },
+  'mirror-moth'(c,[shade,mid,lit],p){
+    const bend=Math.round(6*Math.sin(p*Math.PI)),tip=[21,-3-bend];
+    shape(c,[[-11,0],[-4,-12],[1,-3],[-4,6]],shade);
+    shape(c,[[-4,-10],[-1,-3],[-5,2]],mid);
+    line(c,[[-24,7],[-6,-2],[2,5],tip],mid,3);
+    line(c,[[-24,6],[-6,-3],[2,4],tip],lit);
+    line(c,[[1,6],[11,2],[21,4]],shade);
+  },
+  'star-stag'(c,[shade,mid,lit],p){
+    const stars=[[-21,5],[-12,-7],[-2,1],[9,-9],[20,0]];
+    line(c,stars,shade,3);line(c,stars,mid);
+    for(const [i,[x,y]] of stars.entries()){
+      const r=2+2*Math.max(0,Math.cos((p-i*.16)*tau));
+      shape(c,[[x,y-r],[x+1,y-1],[x+r,y],[x+1,y+1],[x,y+r],[x-1,y+1],[x-r,y],[x-1,y-1]],lit);
+    }
+  },
   leviathan(c,[shade,mid,foam],p,intent){
     const surge=intent==='wave',s=surge?1.45:1;
     c.scale(s,s);

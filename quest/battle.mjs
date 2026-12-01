@@ -1,7 +1,7 @@
-import {canUseQuestItem,maxHp,MONSTERS,LEVIATHAN} from './game-core.mjs?v=leviathan-v1';
+import {canUseQuestItem,maxHp,MONSTERS,RARE_MONSTERS,LEVIATHAN} from './game-core.mjs?v=rare-cave-v1';
 import {GEAR_CATALOG,abilityText} from './gear-catalog.mjs?v=doll-relic-v1';
-import {COMPANIONS,COMPANION_COLORS} from './companions.mjs?v=leviathan-v1';
-import {createBattleEffects} from './battle-effects.mjs?v=leviathan-v1';
+import {COMPANIONS,COMPANION_COLORS} from './companions.mjs?v=rare-cave-v1';
+import {createBattleEffects} from './battle-effects.mjs?v=rare-cave-v1';
 
 const $=id=>document.getElementById(id);
 const intentText={
@@ -18,6 +18,7 @@ const poses={
   gel:[71,51,.55],bat:[67,23,.49],rat:[67,39,.65],toadstool:[69,30,.57],
   spider:[71,48,.65],beetle:[68,40,.65],wolf:[70,37,.57],skeleton:[68,27,.54],
   golem:[70,47,.55],mage:[67,25,.52],wyvern:[68,24,.56],dragon:[65,43,.59],leviathan:[74,52,.55],
+  'bell-crab':[76,49,.60],'mirror-moth':[68,24,.51],'star-stag':[76,33,.54],
 };
 export function placeBattleMonster(scene,image,kind,variant,src='./assets/bestiary/'+encodeURIComponent(kind)+'.png') {
   const [foot,shadow,impact]=poses[kind] || poses.gel;
@@ -167,18 +168,19 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
       scene.dataset.finished='';
       $('battle-enemy-hp').textContent=battle.hp+' / '+battle.maxHp;
       $('battle-enemy-meter').max=battle.maxHp;$('battle-enemy-meter').value=battle.hp;
-      $('battle-intent').textContent=intentText[battle.intent] || '';
+      const rare=RARE_MONSTERS[battle.kind];
+      $('battle-intent').textContent=rare ? (battle.turn===0?'まだ逃げる様子はない。':'逃走の気配。敵が行動すると'+rare.escapePercent+'%で逃げる。') : intentText[battle.intent] || '';
       if(game.equippedAccessories.includes('scale-monocle')) {
-        const pattern=MONSTERS[battle.kind].pattern;
-        $('battle-intent').textContent+='　銀鱗の片眼鏡：その次は'+intentNames[pattern[(battle.turn+1)%pattern.length]]+'。';
+        const pattern=(rare ?? MONSTERS[battle.kind]).pattern;
+        const next=intentNames[pattern[(battle.turn+1)%pattern.length]];
+        $('battle-intent').textContent+='　銀鱗の片眼鏡：その次は'+(rare?'逃げるか、'+next:next)+'。';
       }
       $('battle-intent').hidden=false;
-      if(fresh)$('battle-log').textContent=battle.name+'が現れた！';
+      if(fresh)$('battle-log').textContent=rare?'希少な'+battle.name+'が現れた！ 通常打は1ダメージ。会心と連撃が有効だ。':battle.name+'が現れた！';
       commands.hidden=false;$('battle-continue').hidden=true;
       if(!dialog.open)open(dialog);
     }
     if(event?.type!=='battle')return;
-    effects.playTurn(event,{targetY});
     if(event.attack?.weaponId)sfx.attack(event.attack.hits);
     else sfx.stopAttack();
     const lines=[...(event.messages || [])];
@@ -186,15 +188,20 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
     if(!battle && combatant) {
       combatant.finished=true;
       commands.hidden=true;resume.hidden=Boolean(pendingOffer);
-      $('battle-turn').textContent=event.outcome==='victory'?'勝利':'離脱';
+      $('battle-turn').textContent=event.outcome==='victory'?'勝利':event.outcome==='enemyFled'?'魔物が逃げた':'離脱';
       $('battle-intent').hidden=true;
-      scene.dataset.finished=pendingOffer?'recruit':event.outcome;
+      scene.dataset.finished=pendingOffer?'recruit':event.outcome==='enemyFled'?'retreating':event.outcome;
+      if(event.outcome==='enemyFled')health.hidden=true;
       if(event.outcome==='victory') {
         $('battle-enemy-meter').value=0;$('battle-enemy-hp').textContent='0 / '+combatant.maxHp;
       }
       if(!pendingOffer)resume.focus({preventScroll:true});
     }
     $('battle-log').textContent=lines.join('\n');
+    const departing=event.outcome==='enemyFled'?combatant:null;
+    effects.playTurn(event,{targetY,onEnd:departing?()=>{
+      if(dialog.open && combatant===departing)scene.dataset.finished='enemyFled';
+    }:undefined});
   }
   function paint(disabled,view) {
     if(!dialog.open)return;

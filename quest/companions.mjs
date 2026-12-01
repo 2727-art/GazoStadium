@@ -1,3 +1,5 @@
+import {RARE_MONSTERS} from './rare-monsters.mjs?v=rare-cave-v1';
+
 export const COMPANIONS={
   gel:{name:'しずくスライム',chance:3},
   bat:{name:'洞窟コウモリ',chance:3},
@@ -12,6 +14,8 @@ export const COMPANIONS={
   wyvern:{name:'飛竜',chance:1},
   dragon:{name:'古竜',chance:1},
   leviathan:{name:'リヴァイアサン',source:'fishingBoss'},
+  ...Object.fromEntries(Object.entries(RARE_MONSTERS).map(([kind,{name}])=>
+    [kind,{name,source:'rareCave',chance:25,guaranteedKills:5}])),
 };
 export const COMPANION_COLORS=['通常','蒼紋','紅蓮','宵闇'];
 const milestones=[[1,0],[10,30],[30,220],[50,650],[75,1400],[99,2400]];

@@ -2,6 +2,7 @@
 
 const {randomBytes,randomInt} = require("node:crypto");
 const {COMPANION_ACTIONS,activeCompanion}=require("./quest-companions");
+const {RARE_MONSTERS}=require("./quest-engine/rare-monsters.mjs");
 const {replayableBattleRoll}=require("./quest-leviathan");
 const {FieldPath} = require("firebase-admin/firestore");
 const {createQuestRules, fingerprint} = require("./quest-expedition");
@@ -290,6 +291,14 @@ function createQuestShopService({
         view.guildDaily=dailyView(state,wallet.balance,now,proofRequest && jstDay(now)!==proofDay?0:proofProgress);
         view.guildStorage=storageView(state.guildStorage);
         view.guildBlessings={balance:state.marks,ranks:state.blessings,...rankPage};
+      }
+      // A tab opened before the rare species release cannot render these records.
+      // Abort the transaction so a reload resumes at the same step or offer.
+      if(!(Number.isSafeInteger(data.bestiary) && data.bestiary>=2)) {
+        const visibleKinds=[run?.snapshot.battle?.kind,view.companionOffer?.kind,follower?.kind,event?.kind,
+          ...Object.keys(view.companionBook?.members ?? {})];
+        if(visibleKinds.some(kind=>Object.hasOwn(RARE_MONSTERS,kind)))
+          throw new HttpsError("failed-precondition","希少な魔物に対応した画面が必要です。ページを再読み込みして冒険を続けてください。");
       }
       return {view,balanceChanged};
     }

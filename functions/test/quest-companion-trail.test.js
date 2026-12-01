@@ -53,4 +53,12 @@ test("every monster and encounter color has four map-facing atlas frames",async(
   for(const [i,facing] of ["down","left","right","up"].entries())
     assert.deepEqual(companionFrame({kind:"leviathan",variant:0},{facing}),{sheet:"leviathan",sx:i*32,sy:0});
   assert.equal(companionFrame({kind:"leviathan",variant:1},{facing:"left"}),null);
+  const rareSheet=require("node:fs").readFileSync(require("node:path").join(__dirname,"../../quest/assets/actors/rare-companions.png"));
+  assert.deepEqual([rareSheet.readUInt32BE(16),rareSheet.readUInt32BE(20)],[128,96]);
+  for(const [row,kind] of ["bell-crab","mirror-moth","star-stag"].entries()){
+    for(const [column,facing] of ["down","left","right","up"].entries()) {
+      assert.deepEqual(companionFrame({kind,variant:0},{facing}),{sheet:"rare-companions",sx:column*32,sy:row*32});
+    }
+    assert.equal(companionFrame({kind,variant:1},{facing:"down"}),null);
+  }
 });

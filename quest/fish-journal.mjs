@@ -60,7 +60,7 @@ export function createFishJournal(dialog) {
     const uid=owner;
     loading=true;
     try {
-      const {requestShop}=await import('./shop-network.mjs?v=expedition-v1');
+      const {requestShop}=await import('./shop-network.mjs?v=rare-cave-v1');
       const view=await requestShop(uid,{action:'fishJournal'});
       if(uid===owner)merge(view.fishing);
     } catch {

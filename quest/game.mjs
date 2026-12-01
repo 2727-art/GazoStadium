@@ -1,18 +1,18 @@
-import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest,activeStatueTargets} from './game-core.mjs?v=leviathan-v1';
-import {createBattle,lootText} from './battle.mjs?v=leviathan-v1';
-import {createDungeonSfx} from './dungeon-sfx.mjs?v=leviathan-v1';
-import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=leviathan-v1';
-import {drawStair} from './dungeon-scenery.mjs?v=leviathan-v1';
+import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest,activeStatueTargets} from './game-core.mjs?v=rare-cave-v1';
+import {createBattle,lootText} from './battle.mjs?v=rare-cave-v1';
+import {createDungeonSfx} from './dungeon-sfx.mjs?v=rare-cave-v1';
+import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=rare-cave-v1';
+import {drawStair} from './dungeon-scenery.mjs?v=rare-cave-v1';
 import {townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
 import {paintGlyph} from './glyphs.mjs?v=quest-music-v1';
 import {createBgmLibrary} from './bgm-cache.mjs';
 import {createDungeonMusic} from './dungeon-music.mjs?v=town-fish-v1';
 import {QUEST_MUSIC_TRACKS} from './quest-music-tracks.mjs?v=town-fish-v1';
-import {createTownLobby} from './town-lobby.mjs?v=town-invite-v1';
-import {createQuestShop} from './quest-shop.mjs?v=leviathan-v1';
-import {createDungeonWalk} from './dungeon-walk.mjs?v=leviathan-v1';
+import {createTownLobby} from './town-lobby.mjs?v=rare-cave-v1';
+import {createQuestShop} from './quest-shop.mjs?v=rare-cave-v1';
+import {createDungeonWalk} from './dungeon-walk.mjs?v=rare-cave-v1';
 import {displayGear,visualGear} from './forge.mjs?v=leviathan-v1';
-import {installTownNotices} from './noticeboard.mjs?v=town-invite-v1';
+import {installTownNotices} from './noticeboard.mjs?v=rare-cave-v1';
 
 const $ = id => document.getElementById(id);
 const canvas = $('field');

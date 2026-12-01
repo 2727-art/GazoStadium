@@ -1,7 +1,8 @@
 import {abilityValues,gearPower} from './gear-catalog.mjs?v=doll-relic-v1';
 import {isHpInPeril} from './health-state.mjs';
-import {COMPANIONS} from './companions.mjs?v=leviathan-v1';
+import {COMPANIONS} from './companions.mjs?v=rare-cave-v1';
 import {GRADES,MAX_GRADE,baseStats,gradeAt} from './grades.mjs?v=grades-v1';
+import {RARE_MONSTERS,rareEncounterKind} from './rare-monsters.mjs?v=rare-cave-v1';
 
 // Saved accounts store raw XP. Keep these original level thresholds stable
 // and tune future victory rewards independently.
@@ -62,7 +63,13 @@ export function createLeviathanBattle() {
   return {kind:'leviathan',variant:0,name,hp:maxHp,maxHp,attack,armor,intent:pattern[0],turn:0,
     enemyPoison:0,playerPoison:0,riposte:false,opening:false};
 }
-export function createEncounter(floor,roll) {
+export function createEncounter(floor,roll,rareTicket) {
+  const rareKind=rareEncounterKind(floor,rareTicket);
+  if(rareKind) {
+    const {name,maxHp,attack,pattern}=RARE_MONSTERS[rareKind];
+    return {kind:rareKind,variant:0,name,hp:maxHp,maxHp,attack,armor:0,intent:pattern[0],turn:0,
+      enemyPoison:0,playerPoison:0,riposte:false};
+  }
   const available=Math.min(families.length,2+Math.floor((floor-1)/2));
   const index=roll(available), kind=families[index], family=MONSTERS[kind];
   const firstFloor=1+2*Math.max(0,index-1);
@@ -107,13 +114,14 @@ export function surviveHit(game,damage) {
 function strikeEnemy(game,battle,roll,messages,assistRoll,call) {
   const gear=game.gearLoadout?.weapon, effects=abilityValues(gear);
   const grade=gradeAt(game.grade);
+  const rare=RARE_MONSTERS[battle.kind];
   const power=attackPower(game,effects);
   const armor=battle.opening?0:battle.armor*(1-effects.pierce/100);
-  const base=Math.max(1,power-armor);
+  const base=rare?1:Math.max(1,power-armor);
   let bonus=100;
   if(isHpInPeril(game.hp,maxHp(game)))bonus+=effects.lastStandAttack;
-  if(battle.kind==='leviathan' || MONSTERS[battle.kind].dragon)bonus+=effects.dragonBane;
-  if(battle.riposte) {
+  if(battle.kind==='leviathan' || MONSTERS[battle.kind]?.dragon)bonus+=effects.dragonBane;
+  if(battle.riposte && !rare) {
     bonus+=effects.riposte;
     if(gear?.gearId==='doll-liberator-sword')messages.push('盾受けに応えて、剣の紫水晶が輝いた！');
   }
@@ -132,7 +140,8 @@ function strikeEnemy(game,battle,roll,messages,assistRoll,call) {
   for(let i=0;i<hits && battle.hp>0;i++) {
     const critical=roll(100)<5+effects.critRate+grade.critical;
     const multiplier=critical?1.5+effects.critDamage/100:1;
-    const damage=Math.max(1,Math.round(base*(bonus+(battle.enemyPoison?effects.poisonBane:0))/100*multiplier));
+    let damage=Math.max(1,Math.round(base*(bonus+(battle.enemyPoison?effects.poisonBane:0))/100*multiplier));
+    if(rare)damage=critical?Math.min(4,Math.round(2*multiplier)):1;
     attack.hits.push({critical,damage:Math.min(battle.hp,damage)});
     battle.hp=Math.max(0,battle.hp-damage);
     messages.push((critical?'会心！ ':'')+damage+'ダメージ。');
@@ -224,6 +233,7 @@ export function leviathanTurn(game,action,roll,assistRoll=roll) {
 }
 function resolveTurn(game,action,roll,mealHp,assistRoll,boss) {
   const battle=game.battle;
+  const rare=RARE_MONSTERS[battle.kind];
   const messages=[];
   const event={type:'battle',action,kind:battle.kind,name:battle.name,outcome:'ongoing',messages,xpGain:0};
   battle.turn++;
@@ -240,18 +250,24 @@ function resolveTurn(game,action,roll,mealHp,assistRoll,boss) {
     game.hp+=amount;messages.push((action==='herb'?'薬草':'焼き魚')+'でHPを'+amount+'回復。');
   } else Object.assign(event,strikeEnemy(game,battle,roll,messages,assistRoll,action==='tideCall'));
   if(battle.hp && battle.enemyPoison) {
-    const damage=Math.max(1,Math.ceil(.07*battle.maxHp));
+    const damage=rare?1:Math.max(1,Math.ceil(.07*battle.maxHp));
     battle.enemyPoison--;battle.hp=Math.max(0,battle.hp-damage);messages.push('毒で魔物に'+damage+'ダメージ。');
   }
   if(!battle.hp) {
     game.battle=null;event.outcome='victory';
     if(boss)messages.push(battle.name+'を討伐した！');
-    else awardDungeonExperience(game,event);
+    else awardDungeonExperience(game,event,rare?.xpMultiplier ?? 1);
     const recovery=Math.min(maxHp(game)-game.hp,gradeAt(game.grade).victoryHeal);
     if(recovery>0) {
       game.hp+=recovery;
       messages.push('昇級能力でHPが'+recovery+'回復。');
     }
+    return event;
+  }
+  if(rare && battle.turn>=2 && roll(100)<rare.escapePercent) {
+    game.battle=null;
+    event.outcome='enemyFled';
+    messages.push(battle.name+'は逃げ出した！');
     return event;
   }
   event.enemyStrike={kind:battle.kind,variant:battle.variant,intent:battle.intent};
@@ -265,14 +281,14 @@ function resolveTurn(game,action,roll,mealHp,assistRoll,boss) {
   }
   if(!game.hp)return {type:'return',reason:'exhausted',kind:battle.kind,name:battle.name,damage,messages,
     enemyStrike:event.enemyStrike,...(event.attack?{attack:event.attack}:{}),...(event.assist?{assist:event.assist}:{})};
-  const pattern=boss?LEVIATHAN.pattern:MONSTERS[battle.kind].pattern;
+  const pattern=boss?LEVIATHAN.pattern:(rare ?? MONSTERS[battle.kind]).pattern;
   battle.intent=pattern[battle.turn%pattern.length];
   return event;
 }
 
-function awardDungeonExperience(game,event) {
+function awardDungeonExperience(game,event,multiplier) {
   const before=adventureProgress(game.xp,game.grade);
-  const earned=victoryExperience(game.floor,before.level,game.grade);
+  const earned=victoryExperience(game.floor,before.level,game.grade)*multiplier;
   const bonusPercent=2*(game.blessings?.adventure ?? 0)+(game.challengeGrace?5:0);
   const bonus=earned*bonusPercent+(game.xpRemainder ?? 0);
   const cap=maxAdventureXp(game.grade);

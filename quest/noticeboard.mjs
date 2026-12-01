@@ -1,4 +1,4 @@
-import {lengthText} from './fish-journal.mjs?v=town-recovery-v1';
+import {lengthText} from './fish-journal.mjs?v=rare-cave-v1';
 
 const $=id=>document.getElementById(id);
 export function installTownNotices() {
