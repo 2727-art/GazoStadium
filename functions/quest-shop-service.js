@@ -1,6 +1,7 @@
 "use strict";
 
 const {randomBytes,randomInt} = require("node:crypto");
+const {isDeepStrictEqual}=require("node:util");
 const {COMPANION_ACTIONS,activeCompanion}=require("./quest-companions");
 const {RARE_MONSTERS}=require("./quest-engine/rare-monsters.mjs");
 const {replayableBattleRoll}=require("./quest-leviathan");
@@ -8,7 +9,7 @@ const {GODDESS_ACTIONS,activeGoddess,createGoddessService}=require("./quest-godd
 const {FieldPath} = require("firebase-admin/firestore");
 const {createQuestRules, fingerprint} = require("./quest-expedition");
 const {FISHING_ACTIONS,initialFishing,initializeFishingJournal,recordJournalFish,catchMilestone,
-  fishingView,expireCast,refundCast} = require("./quest-fishing");
+  fishingView,fishingActivityView,fishWithRecipe,expireCast,refundCast} = require("./quest-fishing");
 const {stageQuestRecords,updateQuestZone,publishTownGrade,publishTownLeviathan}=require("./quest-civic");
 const {DAILY_ACTIONS,recordDailyActivity,dailyView,jstDay,proofMatchCount}=require("./quest-guild-daily");
 const {STORAGE_ACTIONS,storageView}=require("./quest-guild-storage");
@@ -18,6 +19,47 @@ const {activeShrinePrayer,applyWorship}=require("./quest-shrine");
 const {DOLLMASTER_ACHIEVEMENT_ID}=require("./achievement-code");
 const ARMORY_CUTOVER = Date.parse("2026-11-29T12:40:00Z");
 const JOURNAL_PAGE_SIZE = 400;
+const ACTIVITY_ACTIONS=new Set(["startRun","runTurn","castLine","reelLine","leviathanAction"]);
+
+function expeditionDelta(previous,run) {
+  const delta={id:run.id,baseRevision:previous.revision,revision:run.revision,snapshot:{}};
+  for(const [key,value] of Object.entries(run)) {
+    if(key!=="snapshot" && !isDeepStrictEqual(previous[key],value))delta[key]=value;
+  }
+  for(const [key,value] of Object.entries(run.snapshot)) {
+    if(!isDeepStrictEqual(previous.snapshot[key],value))delta.snapshot[key]=value;
+  }
+  // Optional fields disappear, e.g. after opening the last discovered chest.
+  const removed=Object.keys(previous.snapshot).filter(key=>!Object.hasOwn(run.snapshot,key));
+  if(removed.length)delta.removedSnapshot=removed;
+  return delta;
+}
+
+function activityReply(view,order,raw,gearChanged,previousRun) {
+  const {ownerUid,sequence,balance,event,fishing}=view;
+  const patch={replyVersion:1,baseSequence:raw.sequence,ownerUid,sequence,balance,event,replayed:false,fishing};
+  const lost=event?.outcome==="lost" || (event?.type==="return" && event.reason==="exhausted");
+  const expedition=order.action==="startRun" || Boolean(order.runId);
+  if(previousRun && previousRun.id===view.run?.id)patch.runDelta=expeditionDelta(previousRun,view.run);
+  else if(expedition)patch.run=view.run;
+  if(!isDeepStrictEqual(raw.adventure,view.adventure))patch.adventure=view.adventure;
+  if(!isDeepStrictEqual(raw.inventory,view.inventory))patch.inventory=view.inventory;
+  if(gearChanged)Object.assign(patch,{gear:view.gear,owned:view.owned,levels:view.levels});
+  if(lost || order.action==="equipGear" || order.action==="unequipShield")patch.equipped=view.equipped;
+  if(lost || event?.accessoryId)patch.accessories=view.accessories ?? {};
+  if(lost || order.action==="equipAccessory" || order.action==="unequipAccessory")patch.equippedAccessories=view.equippedAccessories ?? [];
+  if(lost || event?.type==="return")Object.assign(patch,{lastOutcome:view.lastOutcome,recovery:view.recovery});
+  if(event?.outcome==="victory")Object.assign(patch,{activeCompanion:view.activeCompanion ?? null,companionOffer:view.companionOffer ?? null});
+  if(order.action==="startRun" || event?.type==="return" || order.action==="leviathanAction" || (event?.type==="catch" && view.leviathan?.encounter)) {
+    patch.leviathan=view.leviathan ?? null;
+  }
+  if(view.gearSale)patch.gearSale=view.gearSale;
+  // These effects can expire independently of the inventory sequence.
+  if(raw.shrinePrayer)patch.shrinePrayer=view.shrinePrayer ?? null;
+  if(raw.goddess)patch.goddessActive=view.goddessActive ?? null;
+  if(event?.type==="catch")patch.event={...event,fish:fishWithRecipe(event.fish)};
+  return patch;
+}
 
 async function restoreJournalPage(tx,questDoc,fishing) {
   const migration=fishing.journalMigration;
@@ -97,6 +139,7 @@ function createQuestShopService({
     const receivedAt=Date.now();
     const engine=await getRules();
     const order=engine.parse(data);
+    const activityRequest=data.replyVersion===1 && (ACTIVITY_ACTIONS.has(order.action) || Boolean(order.runId));
     const relicRequest=order.action==="relics" || order.action==="pullRelic";
     const rankPageRequest=order.action==="rankRewards";
     const blessingAction=BLESSING_ACTIONS.has(order.action);
@@ -183,6 +226,13 @@ function createQuestShopService({
         state.sequence++;
       }
       const prior=!readOnly && (receiptSnapshot?.data() || (state.lastTurn?.requestId===data.requestId ? state.lastTurn : null));
+      // The previous view must describe this exact revision. A retry, migration
+      // or another tab's command receives an authoritative full snapshot.
+      const compact=activityRequest && Number.isSafeInteger(data.baseSequence) && data.baseSequence===state.sequence &&
+        !prior && !migrating && !grantLateLegacy && !initializedJournal && !state.fishing.journalMigration;
+      const previousGearCount=state.gear.length;
+      // saveTurn updates the loaded run and appends finds in place.
+      const previousRun=compact && order.runId && state.run?structuredClone(state.run):null;
       if(!prior && realtime && order.action==="leviathanAction" && order.command==="challenge") {
         const duels=realtime.ref("questTown/duels");
         const id=(await duels.child("players/"+uid).get()).val();
@@ -270,10 +320,13 @@ function createQuestShopService({
         // Replace these map fields as whole values, including cleared runs and equipment.
         tx.set(questDoc,fields,{mergeFields:Object.keys(fields)});
       }
-      const includeFishingGuide=!turn && !(bossAction && state.leviathan?.encounter?.phase==="battle");
+      const includeFishingGuide=activityRequest || (!turn && !(bossAction && state.leviathan?.encounter?.phase==="battle"));
+      const gearChanged=gear.length!==previousGearCount;
+      const refreshSale=!compact || gearChanged || order.action==="startRun" || event?.type==="return";
       const view={ownerUid:uid,balance:wallet.balance,gear,equipped,inventory,adventure,run,recovery,lastOutcome,
-        gearSale:engine.gearSale(state,receivedAt),
-        sequence,owned,levels,prices:engine.prices,event,replayed:Boolean(prior),fishing:fishingView(state.fishing,Date.now(),includeFishingGuide)};
+        ...(refreshSale?{gearSale:engine.gearSale(state,receivedAt)}:{}),
+        sequence,owned,levels,prices:engine.prices,event,replayed:Boolean(prior),
+        fishing:compact?fishingActivityView(state.fishing,order,event):fishingView(state.fishing,Date.now(),includeFishingGuide)};
       const follower=activeCompanion(state.companions);
       if(follower)view.activeCompanion=follower;
       const raid=activeGoddess(raw,Date.now());
@@ -306,7 +359,7 @@ function createQuestShopService({
         if(visibleKinds.some(kind=>Object.hasOwn(RARE_MONSTERS,kind)))
           throw new HttpsError("failed-precondition","希少な魔物に対応した画面が必要です。ページを再読み込みして冒険を続けてください。");
       }
-      return {view,balanceChanged,repairGoddess:Boolean(raw.goddess?.active && !raid) ||
+      return {view:compact?activityReply(view,order,raw,gearChanged,previousRun):view,inDungeon:Boolean(run),balanceChanged,repairGoddess:Boolean(raw.goddess?.active && !raid) ||
         (realtime && raw.goddess?.zoneSequence>(raw.goddessZonePublished || 0))};
     }
 
@@ -325,8 +378,8 @@ function createQuestShopService({
         (order.command==="challenge" || !result.view.leviathan?.encounter)) {
       await publishTownLeviathan(realtime,uid,result.view.leviathan?.encounter?.phase==="battle",result.view.sequence);
     }
-    if (realtime && (order.action==="startRun" || (order.runId && ["runTurn","use"].includes(order.action) && !result.view.run))) {
-      await bestEffort("quest attendance",[updateQuestZone(realtime,uid,result.view.run?"dungeon":"town",result.view.sequence)]);
+    if (realtime && (order.action==="startRun" || (order.runId && ["runTurn","use"].includes(order.action) && !result.inDungeon))) {
+      await bestEffort("quest attendance",[updateQuestZone(realtime,uid,result.inDungeon?"dungeon":"town",result.view.sequence)]);
     }
     result.view.fishing.serverNow=Date.now();
     return result.view;

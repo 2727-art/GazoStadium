@@ -1,7 +1,7 @@
 "use strict";
 
 const assert=require("node:assert/strict");
-const {enterTerrainScenario,questView}=require("./qa-quest-shop.cjs");
+const {enterTerrainScenario,questView,actionView}=require("./qa-quest-shop.cjs");
 const corePromise=import("../quest-engine/game-core.mjs");
 const directions=[["left",-1,0],["right",1,0],["up",0,-1],["down",0,1]];
 
@@ -43,9 +43,7 @@ async function takeTurn(page,input) {
   const pending=page.waitForResponse(r=>r.url().endsWith("/questShopAction") &&
     r.request().method()==="POST" && r.request().postDataJSON().data?.action==="runTurn");
   const [response]=await Promise.all([pending,input()]);
-  const data=await response.json();
-  assert.ok(data.result,JSON.stringify(data));
-  return data.result;
+  return actionView(response);
 }
 
 async function checkBoard(page) {

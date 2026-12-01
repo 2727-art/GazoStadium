@@ -11,6 +11,32 @@ const town = origin + "/quest/?firebaseEmulators=";
 const project = "demo-gazostadium";
 const documents = "http://127.0.0.1:8080/v1/projects/"+project+"/databases/(default)/documents";
 const owner = {Authorization:"Bearer owner"};
+const actionViews=new WeakMap();
+
+// Assertions that inspect a particular turn need the view at that exact sequence,
+// including when the browser sends another batched step immediately afterwards.
+async function observeActionViews(page) {
+  const {mergeActionView}=await import("../../quest/action-reply.mjs");
+  let view=null,previous=Promise.resolve();
+  page.on("response",response=>{
+    if(!response.ok() || response.request().method()!=="POST" || !response.url().endsWith("/questShopAction"))return;
+    const body=response.json().catch(()=>null);
+    const reading=previous.then(async()=>{
+      const wire=(await body)?.result;
+      if(wire?.replyVersion===undefined && !Array.isArray(wire?.gear))return wire;
+      const current=mergeActionView(view,wire);
+      if(current)view=current;
+      return current;
+    });
+    previous=reading;
+    actionViews.set(response,reading);
+  });
+}
+async function actionView(response) {
+  const view=await actionViews.get(response);
+  assert.ok(view,"expected a complete quest view for the observed response");
+  return view;
+}
 
 async function provision(browser, opening, name) {
   // Opening a static page lets us populate only this new guest's legacy balance
@@ -26,6 +52,7 @@ async function provision(browser, opening, name) {
     const result=await fetch(legacy,{method:"PUT",headers:{...owner,"Content-Type":"application/json"},body:JSON.stringify(opening)});
     assert.equal(result.ok,true);
   }
+  await observeActionViews(player.page);
   await player.page.goto(town);
   return {...player,wallet,uid};
 }
@@ -156,7 +183,7 @@ async function stepOnFloor(page) {
     r.request().postDataJSON().data?.command?.type==="walk");
   await page.locator("#field").focus();
   const [response]=await Promise.all([pending,page.keyboard.press("Arrow"+direction[0])]);
-  const {result}=await response.json();
+  const result=await actionView(response);
   assert.equal(result.run.snapshot.player.x,x+direction[1]);
   assert.equal(result.run.snapshot.player.y,y+direction[2]);
   return result;
@@ -368,5 +395,5 @@ async function run() {
     await funded.context.close();assert.deepEqual(funded.errors,[]);
   } finally {await browser.close();}
 }
-module.exports={provision,go,close,waitNumber,balance,bag,ready,selectGear,enter,enterTerrainScenario,questView,configureTerrainFixture,stepOnFloor};
+module.exports={provision,go,close,waitNumber,balance,bag,ready,selectGear,enter,enterTerrainScenario,questView,actionView,configureTerrainFixture,stepOnFloor};
 if(require.main===module)run().then(()=>process.exit(0),error=>{console.error(error);process.exit(1);});

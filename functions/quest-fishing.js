@@ -164,15 +164,35 @@ function parseFishing(order,data,invalid,getFishingWater) {
   }
 }
 
-function fishingView(fishing,now,includeGuide=true) {
+function fishingProgress(fishing) {
   const level=levelFor(fishing.xp);
-  const cast=fishing.cast;
-  return {bait:fishing.bait,xp:fishing.xp,...(fishing.xpRemainder?{xpRemainder:fishing.xpRemainder}:{}),level,maxLevel:MAX_LEVEL,
+  return {xp:fishing.xp,level,levelStartXp:XP_THRESHOLDS[level-1],nextLevelXp:XP_THRESHOLDS[level]??null};
+}
+function publicCast(cast) {
+  return cast?{id:cast.id,biteAt:cast.biteAt,endsAt:cast.endsAt,direction:cast.direction,...(cast.shore?{shore:cast.shore}:{})}:null;
+}
+function mealCounts(fishing) {
+  return Object.fromEntries(cookingTiers.map(({rank})=>[rank,fishing.meals?.[rank] ?? 0]));
+}
+function fishingView(fishing,now,includeGuide=true) {
+  return {bait:fishing.bait,...fishingProgress(fishing),...(fishing.xpRemainder?{xpRemainder:fishing.xpRemainder}:{}),maxLevel:MAX_LEVEL,
     journal:fishing.journal,journalReady:Boolean(fishing.journal && !fishing.journalMigration),
-    levelStartXp:XP_THRESHOLDS[level-1],nextLevelXp:XP_THRESHOLDS[level]??null,...(includeGuide?{speciesGuide,cookingTiers}:{}),
-    meals:Object.fromEntries(cookingTiers.map(({rank})=>[rank,fishing.meals?.[rank] ?? 0])),
+    ...(includeGuide?{speciesGuide,cookingTiers}:{}),meals:mealCounts(fishing),
     fish:fishing.fish.map(includeGuide?fishWithRecipe:appraise),best:fishing.best?appraise(fishing.best):null,capacity:BASKET_CAPACITY,nextCastAt:fishing.nextCastAt,serverNow:now,
-    cast:cast?{id:cast.id,biteAt:cast.biteAt,endsAt:cast.endsAt,direction:cast.direction,...(cast.shore?{shore:cast.shore}:{})}:null};
+    cast:publicCast(fishing.cast)};
+}
+
+function fishingActivityView(fishing,order,event) {
+  // A state read in another tab can expire a cast without advancing the sequence.
+  const patch={cast:publicCast(fishing.cast)};
+  if(order.action==="castLine")Object.assign(patch,{bait:fishing.bait,nextCastAt:fishing.nextCastAt});
+  if(event?.type==="catch") {
+    const speciesId=event.fish.speciesId;
+    Object.assign(patch,fishingProgress(fishing),{xpRemainder:fishing.xpRemainder ?? 0,journal:{[speciesId]:fishing.journal[speciesId]}});
+    if(fishing.best?.id===event.fish.id)patch.best=appraise(fishing.best);
+  }
+  if(order.action==="eatMeal" || order.command?.action==="meal")patch.meals=mealCounts(fishing);
+  return patch;
 }
 
 function lastReelTime(cast) {
@@ -336,4 +356,4 @@ function refundCast(fishing,acceptedAt) {
 }
 
 module.exports={FISHING_ACTIONS,baitPrices,cookingTiers,initialFishing,initializeFishingJournal,recordJournalFish,catchMilestone,
-  parseFishing,applyFishing,fishingView,expireCast,refundCast};
+  parseFishing,applyFishing,fishingView,fishingActivityView,fishWithRecipe,expireCast,refundCast};
