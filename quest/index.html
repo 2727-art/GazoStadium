@@ -240,7 +240,13 @@
     <div class="dialog-head"><div><span class="small-label">こもれびの街</span><h2 id="shop-title">街の道具屋</h2></div><button type="button" class="close" aria-label="道具屋を閉じる">×</button></div>
     <div class="shop-wallet"><span>AnjuPay残高</span><strong data-shop-balance>—</strong></div>
     <div id="shop-items" class="item-list"></div>
-    <div class="bait-shop"><img src="./assets/items/bait.png" width="40" height="40" alt=""><div><strong>釣り餌</strong><small>所持 <b data-bait>—</b> 個</small></div><div class="bait-prices"><button class="item-button" type="button" id="buy-bait" disabled>1個買う</button><button class="item-button" type="button" id="buy-bait-pack" disabled>5個買う</button></div></div>
+    <div class="bait-shop"><img src="./assets/items/bait.png" width="40" height="40" alt=""><div><strong>釣り餌</strong><small>所持 <b data-bait>—</b> 個</small></div>
+      <div class="bait-prices">
+        <button class="item-button" type="button" id="buy-bait" disabled>1個買う</button>
+        <button class="item-button" type="button" id="buy-bait-pack" disabled>5個買う</button>
+        <button class="item-button" type="button" id="buy-bait-bulk" disabled>50個買う</button>
+      </div>
+    </div>
     <h3 class="bag-gear-title">魚の買取</h3><p class="quest-rule">魚種と体長で値が決まります。焼き魚にする魚は「取り置き」で残せます。</p>
     <div id="fish-bulk" hidden>
       <button id="fish-bulk-open" class="item-button" type="button" aria-controls="fish-bulk-review" aria-expanded="false"></button>
@@ -505,6 +511,6 @@
   <noscript>遊ぶにはJavaScriptを有効にしてください。</noscript>
   <!-- Older feature modules share the same field engine as the new town entry. -->
   <script type="importmap">{"imports":{"./game-core.mjs?v=rare-cave-v1":"./game-core.mjs?v=goddess-v1"}}</script>
-  <script type="module" src="./game.mjs?v=goddess-v1"></script>
+  <script type="module" src="./game.mjs?v=bait-bulk-v1"></script>
 </body>
 </html>

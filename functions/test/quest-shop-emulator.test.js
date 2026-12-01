@@ -746,6 +746,27 @@ function encounterApproach(core,view) {
   assert.fail("no random encounter while walking");
 }
 
+test("a 50-bait purchase spends 50 AnjuPay and adds 50 bait exactly once",emulatorOnly,async t=>{
+  const {act,uid,wallet}=await createGuest(t,50);
+  const before=await act({action:"state"});
+  const purchase={action:"buyBait",quantity:50,expectedCost:50,expectedUid:uid,requestId:randomUUID()};
+  await assert.rejects(act({...purchase,expectedCost:5}),{code:"FAILED_PRECONDITION"});
+  const views=await Promise.all([act(purchase),act(purchase)]);
+  assert.deepEqual(views.map(v=>v.replayed).sort(),[false,true]);
+  for(const view of views){
+    assert.equal(view.balance,0);
+    assert.equal(view.fishing.bait,before.fishing.bait+50);
+    assert.deepEqual(view.event,{type:"bait",quantity:50});
+  }
+  await assert.rejects(act({...purchase,quantity:5,expectedCost:5}),{code:"ALREADY_EXISTS"});
+  await assert.rejects(act({...purchase,requestId:randomUUID()}),{code:"FAILED_PRECONDITION"});
+  const after=await act({action:"state"});
+  assert.equal(after.fishing.bait,before.fishing.bait+50);assert.equal(after.balance,0);
+  const entries=await (await fetch(wallet+"/anjuPayEntries",{headers:adminHeaders})).json();
+  const debits=entries.documents.filter(doc=>doc.fields.kind.stringValue==="quest_item_purchase");
+  assert.equal(debits.length,1);assert.equal(debits[0].fields.delta.integerValue,"-50");
+});
+
 test("bait, timed fishing, durable records and one fish sale share the real account",emulatorOnly,async t=>{
   const {act,uid,inventory}=await createGuest(t,5);
   const state=()=>act({action:"state"}), order=(action,data={})=>({action,requestId:randomUUID(),...data});

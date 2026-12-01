@@ -9,7 +9,7 @@ import {createBgmLibrary} from './bgm-cache.mjs';
 import {createDungeonMusic} from './dungeon-music.mjs?v=goddess-v1';
 import {QUEST_MUSIC_TRACKS} from './quest-music-tracks.mjs?v=goddess-v1';
 import {createTownLobby} from './town-lobby.mjs?v=goddess-v1';
-import {createQuestShop} from './quest-shop.mjs?v=rare-cave-v1';
+import {createQuestShop} from './quest-shop.mjs?v=bait-bulk-v1';
 import {createDungeonWalk} from './dungeon-walk.mjs?v=rare-cave-v1';
 import {displayGear,visualGear} from './forge.mjs?v=leviathan-v1';
 import {installTownNotices} from './noticeboard.mjs?v=goddess-v1';

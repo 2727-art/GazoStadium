@@ -4,7 +4,7 @@ import {isHpInPeril} from './health-state.mjs';
 import {adventureProgress,maxHp,canUseQuestItem,herbRecovery,canRecall} from './game-core.mjs?v=rare-cave-v1';
 import {renderBagAccessories} from './accessory-ui.mjs?v=leviathan-v1';
 import {createForge,displayGear,renderBagGear} from './forge.mjs?v=leviathan-v1';
-import {createFishing} from './fishing.mjs?v=rare-cave-v1';
+import {createFishing} from './fishing.mjs?v=bait-bulk-v1';
 import {createGuild} from './guild.mjs?v=rare-cave-v1';
 import {createTownShrines} from './town-shrines.mjs?v=ranch-shrines-v1';
 import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
