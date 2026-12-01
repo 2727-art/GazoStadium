@@ -92,6 +92,26 @@ test("the guild north of the noticeboard and the board each have their own reach
   assert.equal(q.walkToLandmark(game,"guild"),false);
 });
 
+test("the campfire can be used from four sides while the adjoining riverbank still allows fishing", async () => {
+  const q=await core, game=q.createGame();
+  const {x,y}=q.TOWN_TARGETS.campfire;
+  assert.equal(q.isWalkable(game,x,y),false);
+  assert.equal(arrive(q,game,"campfire").type,"campfire");
+  for(const [dx,dy,facing] of [[-1,0,"right"],[1,0,"left"],[0,-1,"down"],[0,1,"up"]]) {
+    game.player={x:x+dx,y:y+dy,facing};
+    assert.ok(q.isWalkable(game,game.player.x,game.player.y));
+    assert.equal(q.interact(game).type,"campfire");
+    assert.equal(q.step(game,facing).type,"campfire");
+    assert.ok(q.walkTo(game,x,y));
+    assert.equal(q.tickPath(game).type,"campfire");
+    assert.deepEqual(game.player,{x:x+dx,y:y+dy,facing});
+  }
+  game.player.facing="down";
+  assert.equal(q.interact(game).type,"fishing");
+  assert.equal(arrive(q,game,"campfire").type,"campfire");
+  assert.equal(game.player.facing,"up");
+});
+
 test("the sword, shield and guide lead across the bridge to the southwest bank", async () => {
   const q=await core,game=q.createGame();
   const relics=q.TOWN_OBJECTS.filter(object=>object.relic);

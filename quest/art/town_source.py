@@ -2,6 +2,7 @@
 
 Run with Blender's --background --factory-startup --python option.
 Add '-- --ranch-statues' to export the ranch statues and their separate scene.
+Add '-- --campfire' to export the riverside hearth and its animation strip.
 Meshes, named collections, materials and sprite cameras are retained in town.blend.
 """
 
@@ -706,7 +707,7 @@ def roof_snow(x, y, eave, width, depth, rise, cols):
     box("Soft ridge crest",x-width*.015,y,eave+rise+.170,width*.90,.10,.052,"#e6ebe7")
 
 
-def export_pixel_camera(name, width, height, destination, frame_count=None):
+def export_pixel_camera(name, width, height, destination, frame_count=None, write_sprite=True):
     # Sample the real Blender meshes at pixel centres with a one-pixel ink contour.
     # Unfiltered samples and a fixed warm key light keep each tiny sprite readable.
     direction=np.array([.20,-1,.87])
@@ -737,7 +738,7 @@ def export_pixel_camera(name, width, height, destination, frame_count=None):
     camera.rotation_euler=(target-camera.location).to_track_quat("-Z","Y").to_euler()
     camera_data.type="ORTHO"
     camera_data.ortho_scale=max(width,height)/scale
-    if name in {"smithy", "statue-dual"}:
+    if name in {"smithy", "statue-dual", "campfire"}:
         scene.camera=camera
     depth=np.full((height,width),-np.inf)
     pixels=np.zeros((height,width,4),dtype=np.uint8)
@@ -788,8 +789,10 @@ def export_pixel_camera(name, width, height, destination, frame_count=None):
         contour |= valid & (~other_filled | (other<depth-12/scale))
     pixels[contour,:3]=(pixels[contour,:3]*.67+np.array([3,5,8])).astype(np.uint8)
     destination.mkdir(parents=True, exist_ok=True)
-    save_png(destination/(name+".png"),pixels)
+    if write_sprite:
+        save_png(destination/(name+".png"),pixels)
     print("Sprite:",name,width,height,flush=True)
+    return pixels
 
 
 def manager_statue(title):
@@ -869,7 +872,51 @@ def manager_statue(title):
                 beam("Laurel leaf",(x,.05,z),(x+side*.024,.02,z+.13),.046,gold)
 
 
+def campfire(frame):
+    """Fire ring, cross-laid logs and a river fish roasting on a forked spit."""
+    cylinder("Bed of ash",0,0,.05,.92,.68,.11,"#514440",12)
+    stone_colors = ["#87877b", "#a79981", "#9b8b78", "#857b72"]
+    for i in range(11):
+        a = math.tau*i/11
+        boulder("River stone",.94*math.cos(a),.72*math.sin(a),.015,
+                .24,.19,.24+.04*(i%3),stone_colors[i%4],46+i)
+    for i,(start,end) in enumerate([
+        ((-.69,-.37,.22),(.38,.47,.25)),((.67,-.42,.24),(-.39,.47,.30)),
+        ((-.47,-.52,.32),(.51,.32,.36))]):
+        beam("Charred bark",start,end,.152,"#694331",8)
+        cap = Vector(start).lerp(Vector(end),-.038)
+        beam("Cut end",cap,start,.119,"#cb9558",8)
+        beam("Heartwood",cap,Vector(cap).lerp(Vector(start),-.16),.054,"#97613f",7)
+    for x,y in [(-.40,-.16),(.12,-.29),(.33,.07),(-.20,.14)]:
+        cylinder("Live coals",x,y,.26,.14,.10,.075,"#f28443",7)
+    # The fork on either end supports the spit above the fire.
+    for side in (-1,1):
+        x,y=side*.83,.22
+        beam("Greenwood uprights",(x,0,.08),(x+.03,y,1.31),.044,"#88633f")
+        beam("Fork of branch",(x+.015,y-.04,1.08),(x-.11,y+.03,1.32),.034,"#be9861")
+    beam("Willow spit",(-1.07,.22,1.22),(1.08,.22,1.25),.032,"#d5ae73")
+    # Profile of a whole fish, including its forked tail, dorsal fin and eye.
+    fish=[(-.48,.04),(-.29,.11),(-.11,.13),(-.04,.20),(.04,.12),(.23,.07),
+          (.40,.20),(.36,.04),(.44,-.08),(.22,-.04),(.08,-.12),(-.19,-.13),(-.41,-.06)]
+    plank_face("Roasting river trout",.13,.18,1.24,fish,.10,"#dcac6a")
+    for x in (-.03,.11):
+        beam("Grill mark",(x,.122,1.32),(x+.053,.118,1.20),.018,"#94623e",5)
+    box("Trout eye",-.19,.118,1.27,.055,.03,.047,"#554336")
+    # All four poses share a fixed camera anchored to the hearth and spit.
+    fixed_meshes=len(geometry[collection.name])
+    for i,(x,y,r,height) in enumerate([(-.34,.02,.23,.67),(.14,.08,.32,1.04),(.33,-.03,.20,.58)]):
+        angle=math.tau*(i/3+frame/4)
+        h=height+.14*math.cos(angle)
+        sway=.12*math.sin(angle)
+        tiers("Amber flame",x,y,[(.29,r*.68,r*.44),(.45,r,r*.62),(.51+h*.34,r*.69,r*.46,-sway,0),
+              (.41+h*.71,r*.35,r*.27,sway*.75,0),(.32+h,.012,.012,sway-.09,0)],"#ff833b",7)
+        tiers("Hot yellow core",x-.02,y-r*.40,[(.32,r*.57,r*.28),(.45,r*.62,r*.35),
+              (.51+h*.16,r*.34,r*.25,-sway*.32,0),(.49+h*.46,.012,.012,sway*.60,0)],"#ffdb70",6)
+    return fixed_meshes
+
+
 statues_only = "--ranch-statues" in sys.argv
+campfire_only = "--campfire" in sys.argv
 models = [
         ("smithy",125,105,shop),("cottage",95,82,cottage),("gate",110,88,grotto),
         ("tree",49,64,tree),("fountain",57,52,fountain),
@@ -885,14 +932,23 @@ if statues_only:
     models = [("statue-challenge",56,61,lambda: manager_statue("challenge")),
               ("statue-harvest",52,59,lambda: manager_statue("harvest")),
               ("statue-dual",65,70,lambda: manager_statue("dual"))]
+elif campfire_only:
+    models = [("campfire" if i==0 else f"campfire-{i}",52,44,lambda i=i: campfire(i)) for i in range(4)]
+    campfire_frames = []
 for index,(name,width,height,builder) in enumerate(models):
     collection=bpy.data.collections.new(name.title())
     scene.collection.children.link(collection)
     geometry[collection.name]=[]
     offset=index*6
-    builder()
+    frame_count=builder()
     destination = ASSETS.parent/"items" if name in {"herb","scroll"} else ASSETS
-    export_pixel_camera(name,width,height,destination)
+    if campfire_only:
+        campfire_frames.append(export_pixel_camera(name,width,height,destination,frame_count,write_sprite=index==0))
+    else:
+        export_pixel_camera(name,width,height,destination)
+
+if campfire_only:
+    save_png(ASSETS/"campfire-flames.png",np.concatenate(campfire_frames,axis=1))
 
 for index,(name,width,height,_) in enumerate(models):
     base = name.title()
@@ -921,4 +977,5 @@ for screen in bpy.data.screens:
             area.spaces.active.shading.color_type="MATERIAL"
             area.spaces.active.region_3d.view_perspective="CAMERA"
 bpy.context.preferences.filepaths.save_version=0
-bpy.ops.wm.save_as_mainfile(filepath=str(ART/("ranch-statues.blend" if statues_only else "town.blend")),compress=True)
+scene_file="campfire.blend" if campfire_only else "ranch-statues.blend" if statues_only else "town.blend"
+bpy.ops.wm.save_as_mainfile(filepath=str(ART/scene_file),compress=True)

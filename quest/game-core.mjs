@@ -31,6 +31,8 @@ const townRelics = [
   { id: 'relicShield', kind: 'doll-liberator-shield-ground', relic:'shield', x: 3.12, y: 14.97 },
 ];
 
+const firePit = {x:8,y:11};
+
 export const TOWN_OBJECTS = [
   { id: 'forge', kind: 'smithy', x: 5.5, y: 6.75 },
   { id: 'inn', kind: 'cottage', x: 9.6, y: 3.95 },
@@ -42,6 +44,7 @@ export const TOWN_OBJECTS = [
   ...treeAnchors.map(([x, y], index) => ({ id: `tree-${index}`, kind: 'tree', x, y })),
   { id: 'guild', kind: 'guild', x: 13.5, y: 3.92 },
   ...townRelics,
+  { id:'campfire', kind:'campfire', x:firePit.x+.5, y:firePit.y+.85 },
 ];
 
 export const TOWN_TARGETS = {
@@ -55,6 +58,7 @@ export const TOWN_TARGETS = {
   relics: { x: 2, y: 15, label: '川辺の遺物を調べる' },
   stadium: { x: 5, y: 15, label: '貼り合いスタジアムへ' },
   ranch: { x: 16, y: 12, label: 'お貢ぎ牧場に入る' },
+  campfire: {...firePit, label:'焚き火で魚を焼く'},
 };
 
 // The visitor stands below the plinth, clear of the path to the ranch gate.
@@ -97,6 +101,7 @@ const treeTrunks = new Set(treeAnchors.map(([x, y]) => Math.floor(y - 0.2) * COL
 
 function solidTownObject(x, y) {
   return treeTrunks.has(y * COLS + x)
+    || (x===firePit.x && y===firePit.y)
     || rectangle(x, y, 4, 4, 7, 6)
     || rectangle(x, y, 8, 2, 10, 3)
     || rectangle(x, y, 12, 2, 14, 3)
@@ -609,6 +614,13 @@ function perform(game, id, startFloor=1) {
     }
   }
   game.path.length = 0;
+  if (id==='campfire') {
+    if(game.zone!=='town' || distance(game.player,firePit)!==1)return null;
+    const [facing]=Object.entries(DELTAS).find(([, [dx,dy]])=>
+      game.player.x+dx===firePit.x && game.player.y+dy===firePit.y);
+    game.player.facing=facing;
+    return {type:'campfire'};
+  }
   if (id==='fishing') return {type:'fishing'};
   if (['forge','shop','inn','fountain','board','guild','relics','ranch','stadium'].includes(id)) {
     game.player.facing = id==='ranch' || id==='stadium'?'down':'up';
@@ -652,6 +664,7 @@ function advance(game, direction, guided=false) {
   const y = game.player.y + delta[1];
   game.player.facing = direction;
   if (!isWalkable(game, x, y)) {
+    if(game.zone==='town' && x===firePit.x && y===firePit.y)return perform(game,'campfire');
     if(game.zone==='town' && direction==='down' && game.player.x===TOWN_TARGETS.stadium.x &&
       game.player.y===TOWN_TARGETS.stadium.y)return perform(game,'stadium');
     if (game.zone==='town' && getFishingWater(game.player)) return perform(game,'fishing');
@@ -715,6 +728,12 @@ export function walkToLandmark(game, id) {
   if(game.battle)return false;
   const target = targets(game)[id];
   if (!target) return false;
+  if(id==='campfire') {
+    // Leave each visitor on their nearest bank-side tile so they can gather around the fire.
+    if(!approachPlayer(game,target))return false;
+    game.path.push('campfire');
+    return true;
+  }
   const path = route(game, target.x, target.y);
   if (!path) return false;
   game.path.push(...path, 'interact');
@@ -777,6 +796,7 @@ export function walkTo(game, x, y) {
   if (game.zone === 'town') {
     const statue=activeStatueTargets(game).find(site=>x===site.x && (y===site.y || y===site.y-1));
     if(statue)return walkToLandmark(game,statue.id);
+    if(x===firePit.x && y===firePit.y)return walkToLandmark(game,'campfire');
     if (tileAt(game,x,y)==='water') return walkToWater(game,x,y);
     if (x===TOWN_TARGETS.stadium.x && y===TOWN_TARGETS.stadium.y) return walkToLandmark(game,'stadium');
     if (y===TOWN_TARGETS.ranch.y && Math.abs(x-TOWN_TARGETS.ranch.x)<=1) return walkToLandmark(game,'ranch');
@@ -801,6 +821,7 @@ export function walkTo(game, x, y) {
 export function tickPath(game) {
   const command = game.path.shift();
   if (!command) return null;
+  if (command === 'campfire') return perform(game,'campfire');
   if (command === 'interact') return interact(game);
   if (typeof command === 'object') return replayCommand(game,command);
   // Only a landmark route ends in an automatic interaction at the stairs.

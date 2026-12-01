@@ -1,16 +1,16 @@
-import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, activeStatueTargets, getFishingWater, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=ranch-shrines-v1';
-import {buildGround, drawWaterGlints} from './terrain.mjs?v=ranch-shrines-v1';
-import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=ranch-shrines-v1';
-import {makeTownLight} from './town-light.mjs?v=guild-v1';
+import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, activeStatueTargets, getFishingWater, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=campfire-v1';
+import {buildGround, drawWaterGlints} from './terrain.mjs?v=campfire-v1';
+import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=campfire-v1';
+import {makeTownLight} from './town-light.mjs?v=campfire-v1';
 import {makeTownShadowLayer,drawTownActorShadow} from './town-shadows.mjs?v=guild-v1';
-import {receivePeerWalk,samplePeerWalk} from './peer-walk.mjs?v=ranch-shrines-v1';
+import {receivePeerWalk,samplePeerWalk} from './peer-walk.mjs?v=campfire-v1';
 import {getStamp} from '../stamps.js';
 
 const mapWidth = COLS * TILE;
 const mapHeight = ROWS * TILE;
 const actorRow = {down:0, left:1, right:2, up:3};
 const assetGroups = {
-  town: ['smithy','cottage','guild','item-shop','gate','tree','pine','cart','fountain','noticeboard','ranch-gate','town-shadows','doll-liberator-sword-ground','doll-liberator-shield-ground','statue-challenge','statue-harvest','statue-dual'],
+  town: ['smithy','cottage','guild','item-shop','gate','tree','pine','cart','fountain','noticeboard','ranch-gate','town-shadows','doll-liberator-sword-ground','doll-liberator-shield-ground','statue-challenge','statue-harvest','statue-dual','campfire','campfire-flames'],
   actors: ['hero-wood','hero-iron','heroine-wood','heroine-iron','blade-wood','blade-iron','wood','iron','smith','grade-travelers'],
   props: ['flowers','lamp','boulder'],
   dungeon: ['cavern'],
@@ -243,6 +243,22 @@ function drawRod(c,x,y,angler,time,still) {
   c.fillStyle='#c5654a';c.fillRect(floatX-2,floatY-2,5,3);c.restore();
 }
 
+function drawCampfire(c,sheet,item,time,still) {
+  const x=Math.round(item.x),y=Math.round(item.y);
+  const width=sheet.width/4,height=sheet.height;
+  const frame=still?0:Math.floor(time/160)%4;
+  shadow(c,x,y-6,width-6,11,'#4b403e55');
+  c.drawImage(sheet,frame*width,0,width,height,x-width/2,y-height,width,height);
+  if(still)return;
+  for(let i=0;i<3;i++) {
+    const rise=(time/(1550+i*210)+i/3)%1;
+    if(rise>.82)continue;
+    const dx=Math.round(3*Math.sin(7*rise+i*3)+rise*8);
+    c.fillStyle=rise<.38?'#ffe19a':'#dc9a5f';
+    c.fillRect(x+dx-2,y-25-Math.round(rise*23),rise<.38?2:1,1);
+  }
+}
+
 function townEffects(c,time) {
   // The forge and fountain stay lively even while the player is standing still.
   for(let i=0;i<3;i++) {
@@ -366,7 +382,7 @@ export function makeField(canvas, images) {
       if(sign) return TOWN_TARGETS[sign.id];
       for (const object of town) {
         if(object.relic && Math.abs(x-object.x)<=14 && y>=object.y-40 && y<=object.y+2)return TOWN_TARGETS.relics;
-        if(!['forge','shop','inn','guild','gate','board','ranch'].includes(object.id)) continue;
+        if(!['forge','shop','inn','guild','gate','board','ranch','campfire'].includes(object.id)) continue;
         const w=images[object.kind].width*object.scale, h=images[object.kind].height*object.scale;
         if(Math.abs(x-object.x)<w*.44 && y>object.y-h*.85 && y<object.y) return TOWN_TARGETS[object.id];
       }
@@ -425,7 +441,7 @@ export function makeField(canvas, images) {
     if(game.zone==='town') {
       const lighting=season+'/'+period+'/'+Number(Boolean(game.relicClaims?.sword))+Number(Boolean(game.relicClaims?.shield))+'/'+statueShadowKey;
       if(lighting!==shadowKey) {
-        const standing=town.filter(item=>!item.relic || !game.relicClaims?.[item.relic]);
+        const standing=town.filter(item=>item.kind!=='campfire' && (!item.relic || !game.relicClaims?.[item.relic]));
         shadowLayer=makeTownShadowLayer(mapWidth,mapHeight,period,[...standing,...statues],images,item=>scenerySpriteName(images,item,season));
         shadowKey=lighting;
       }
@@ -504,6 +520,10 @@ export function makeField(canvas, images) {
         continue;
       }
       if(item.kind!=='hero') {
+        if(item.kind==='campfire') {
+          drawCampfire(c,images['campfire-flames'],item,time,reduceMotion);
+          continue;
+        }
         if(item.relic && game.relicClaims?.[item.relic]) {
           // The socket remains visible where this traveler pulled out the relic.
           const px=Math.round(item.x),py=Math.round(item.y)-3;

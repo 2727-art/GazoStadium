@@ -13,9 +13,8 @@ export function createFishing({trade,locked,audio}) {
   let audibleCastId=null, fishingRank=0, harvestUntil=0;
   let saleQuote=null;
   const journal=createFishJournal(dialog);
-  let guide=[],healingTiers=[];
+  let guide=[],cookingTiers=[];
   const serverTime=()=>state.serverNow+performance.now()-receivedAt;
-  const healingTier=fish=>healingTiers.find(tier=>tier.rank===fish?.healingRank);
   function showResult(event,previousLevel) {
     const {fish,journalMilestone}=event, image=$('catch-image');
     image.hidden=!fish;
@@ -23,12 +22,11 @@ export function createFishing({trade,locked,audio}) {
     $('catch-title').textContent=fish?fish.name+'　'+lengthText(fish.lengthMm):missed[event.reason] || '魚に逃げられた。';
     const gear=GEAR_CATALOG[event.gearId];
     $('catch-reward').textContent=gear?'釣り限定装備「'+gear.name+'」も入手！':fish?'魚籠に入れた。道具屋の買取額 '+formatAnjuPay(fish.price):'この一投の餌を1個使いました。';
-    const tier=healingTier(fish);
-    $('catch-healing').hidden=!tier;
-    $('catch-healing').textContent=tier?tier.rank+'の回復魚！ 街の道具袋で食べるとHPが'+tier.healHp+'回復します。':'';
+    const caught=fish && state.fish.find(item=>item.id===fish.id);
+    $('catch-cooking').hidden=!caught?.cookRank;
+    $('catch-cooking').textContent=caught?.cookRank?'焚き火で焼くと '+caught.cookRank+' 焼き魚（HP＋'+caught.cookHp+'）':'';
     const newlyAvailable=entry=>entry.level>previousLevel && entry.level<=state.level;
     const unlocked=guide.filter(newlyAvailable).map(species=>species.name);
-    for(const entry of healingTiers.filter(newlyAvailable))unlocked.push(entry.rank+'の回復魚');
     $('catch-unlock').hidden=!unlocked.length;
     $('catch-unlock').textContent=unlocked.length?'Lv.'+state.level+'　'+unlocked.join('・')+'が釣れるようになった！':'';
 
@@ -52,11 +50,11 @@ export function createFishing({trade,locked,audio}) {
     if(view.ownerUid!==owner || next.cast || command?.action==='castLine')result.hidden=true;
     owner=view.ownerUid;
     if(next.speciesGuide)guide=next.speciesGuide;
-    if(next.healingTiers) {
-      healingTiers=next.healingTiers;
-      $('healing-fish-guide').textContent='どの魚種にも、まれに回復魚がいます。'+healingTiers.map(tier=>
-        '釣りLv.'+tier.level+'から '+tier.rank+'（HP＋'+tier.healHp+'）').join('、')+'。街の道具袋で食べられます。';
-      $('healing-fish-guide').hidden=false;
+    if(next.cookingTiers) {
+      cookingTiers=next.cookingTiers;
+      $('cooking-fish-guide').textContent='焚き火で焼いた魚の回復量は、魚種の解放レベルで決まります。'+cookingTiers.map(tier=>
+        'Lv.'+tier.level+'～ '+tier.rank+'（HP＋'+tier.healHp+'）').join('、')+'。';
+      $('cooking-fish-guide').hidden=false;
     }
     state=next;prices=view.prices;balance=view.balance;receivedAt=performance.now();
     fishingRank=view.blessings?.fishing ?? 0;
@@ -122,7 +120,7 @@ export function createFishing({trade,locked,audio}) {
     else if(phase==='bite')prompt=correct==='left'?'魚が右に走った！　← 左に引こう':'魚が左に走った！　右に引こう →';
     else if(phase==='ended')prompt='当たりの時間が過ぎた。';
     else if(cool)prompt='水面が静まるのを待とう。';
-    else if(state.fish.length>=state.capacity)prompt='魚籠がいっぱい。道具屋で魚を売ろう。';
+    else if(state.fish.length>=state.capacity)prompt='魚籠がいっぱい。焚き火で魚を焼くか、道具屋で売ろう。';
     else if(!state.bait)prompt='餌を使い切った。東の道具屋で買おう。';
     if($('rod-prompt').textContent!==prompt)$('rod-prompt').textContent=prompt;
     $('fish-basket-note').textContent=state?'魚籠 '+state.fish.length+'匹'+(state.best?'　自己記録 '+lengthText(state.best.lengthMm):''):'';
@@ -134,30 +132,53 @@ export function createFishing({trade,locked,audio}) {
     } else if(cool)nextPaint=Math.min(nextPaint,state.nextCastAt);
     if(Number.isFinite(nextPaint))timer=setTimeout(paint,Math.max(1,nextPaint-now+1));
   }
-  function basketRow(fish,buttonText,disabled,action) {
+  function basketRow(fish,description,buttonText,disabled,action) {
     const row=document.createElement('div');row.className='fish-sale';
     const img=document.createElement('img');img.src=fishImage(fish.speciesId);img.alt='';
     const label=document.createElement('span');label.textContent=fish.name;
-    const tier=healingTier(fish),detail=document.createElement('small');
-    detail.textContent=lengthText(fish.lengthMm)+(tier?'・'+tier.rank+'回復魚　HP＋'+tier.healHp:'');label.append(detail);
+    const detail=document.createElement('small');detail.textContent=description;label.append(detail);
     const button=document.createElement('button');button.type='button';button.className='item-button';button.disabled=disabled;
-    button.textContent=buttonText;button.setAttribute('aria-label',fish.name+' '+buttonText);
+    button.textContent=buttonText;button.setAttribute('aria-label',fish.name+' '+lengthText(fish.lengthMm)+' '+buttonText);
     button.addEventListener('click',action);
     row.append(img,label,button);return row;
   }
-  function meals(inTown,disabled) {
-    const fish=inTown?state?.fish.filter(item=>healingTier(item)) || []:[];
-    $('bag-healing-fish').hidden=fish.length===0;
-    const list=$('fish-meals');list.replaceChildren();
-    for(const item of fish) {
-      const row=basketRow(item,'食べる',disabled,()=>trade({action:'eatFish',fishId:item.id}));
-      row.dataset.meal=item.id;list.append(row);
+  function meals(list,disabled,missingHp) {
+    list.replaceChildren();
+    const owned=cookingTiers.filter(tier=>state?.meals?.[tier.rank]>0);
+    if(!owned.length)list.textContent=state?'川辺の焚き火で魚を焼くと、ここに入ります。':'焼き魚を確認中…';
+    for(const {rank,healHp} of owned) {
+      const row=document.createElement('div');row.className='meal-row';row.dataset.meal=rank;
+      const badge=document.createElement('b');badge.className='gear-rank';badge.dataset.rank=rank;badge.textContent=rank;
+      const label=document.createElement('div');label.textContent='焼き魚 ×'+state.meals[rank];
+      const detail=document.createElement('small');detail.textContent='HPを最大'+healHp+'回復';label.append(detail);
+      const button=document.createElement('button');button.type='button';button.className='item-button';
+      button.disabled=disabled || missingHp<=0;button.textContent=missingHp<=0?'HP満タン':'食べる';
+      button.setAttribute('aria-label',rank+'の焼き魚を食べる（HP＋'+Math.min(missingHp,healHp)+'）');
+      button.addEventListener('click',()=>trade({action:'eatMeal',rank}));
+      row.append(badge,label,button);list.append(row);
+    }
+    return owned.length>0;
+  }
+  function campfire(disabled,missingHp) {
+    $('campfire-meal-section').hidden=!meals($('campfire-meals'),disabled,missingHp);
+    const list=$('campfire-fish');list.replaceChildren();
+    if(!state?.fish.length)list.textContent=state?'魚籠は空です。すぐそばの川で魚を釣ってみよう。':'魚籠を確認中…';
+    for(const fish of state?.fish || []) {
+      const detail=lengthText(fish.lengthMm)+' ・ 買取 '+formatAnjuPay(fish.price);
+      const buttonText=fish.reserved?'取り置きを解除':'焼く';
+      const row=basketRow(fish,detail,buttonText,disabled || !fish.cookRank,()=>{
+        if(fish.reserved)trade({action:'setFishReserved',fishId:fish.id,reserved:false});
+        else trade({action:'cookFish',fishId:fish.id});
+      });
+      const outcome=document.createElement('small');outcome.className='cook-yield';
+      outcome.textContent=fish.cookRank?'焼き上がり　'+fish.cookRank+' ・ HP＋'+fish.cookHp:'焼き上がりを確認中…';
+      row.querySelector('span').append(outcome);
+      row.dataset.cookFish=fish.id;list.append(row);
     }
   }
   function batchQuote() {
     const fish=(state?.fish || []).filter(item=>!item.reserved);
-    return {fishIds:fish.map(item=>item.id),price:fish.reduce((sum,item)=>sum+item.price,0),
-      healing:fish.filter(item=>item.healingRank).length};
+    return {fishIds:fish.map(item=>item.id),price:fish.reduce((sum,item)=>sum+item.price,0)};
   }
   function renderFishSale(disabled) {
     const open=$('fish-bulk-open'),review=$('fish-bulk-review');
@@ -169,8 +190,7 @@ export function createFishing({trade,locked,audio}) {
     open.setAttribute('aria-expanded',String(Boolean(saleQuote)));
     review.hidden=!saleQuote;
     if(saleQuote) {
-      $('fish-bulk-question').textContent=count+'匹を合計'+formatAnjuPay(quote.price)+'で売りますか？'+
-        (quote.healing?' 回復魚が'+quote.healing+'匹含まれます。':'');
+      $('fish-bulk-question').textContent=count+'匹を合計'+formatAnjuPay(quote.price)+'で売りますか？';
       $('fish-bulk-confirm').disabled=disabled;
     }
   }
@@ -198,7 +218,8 @@ export function createFishing({trade,locked,audio}) {
     const list=$('fish-market');list.replaceChildren();
     if(!state?.fish.length){list.textContent=state?'魚籠は空です。街の川で釣った魚を買い取ります。':'魚籠を確認中…';return;}
     for(const fish of state.fish) {
-      const row=basketRow(fish,formatAnjuPay(fish.price)+'で売る',disabled || fish.reserved,
+      const detail=lengthText(fish.lengthMm)+(fish.cookRank?' ・ 焼くと '+fish.cookRank+'（HP＋'+fish.cookHp+'）':'');
+      const row=basketRow(fish,detail,formatAnjuPay(fish.price)+'で売る',disabled || fish.reserved,
         ()=>trade({action:'sellFish',fishId:fish.id,expectedPrice:fish.price}));
       const label=document.createElement('label'),keep=document.createElement('input');
       label.className='fish-reserve';keep.type='checkbox';keep.checked=Boolean(fish.reserved);keep.disabled=disabled;
@@ -223,5 +244,5 @@ export function createFishing({trade,locked,audio}) {
   function cancelCatchSound(){audibleCastId=null;audio.stop();}
   dialog.addEventListener('close',()=>{clearTimeout(timer);cancelCatchSound();});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelCatchSound();});
-  return {receive,paint,market,meals};
+  return {receive,paint,market,meals,campfire};
 }

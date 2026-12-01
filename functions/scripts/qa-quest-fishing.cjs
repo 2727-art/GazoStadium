@@ -196,30 +196,32 @@ async function seedFishingFields(uid,fields,removed=[]) {
   assert.ok(seeded.ok,await seeded.text());
 }
 async function healingMeal(browser) {
-  const {page,uid,errors}=await provision(browser,0,"回復魚を持つ旅人");
+  const {page,uid,errors}=await provision(browser,0,"焚き火に集う旅人");
   await touchRiver(page);
   const caught=await fish(page,"catch"),specimen=caught.event.fish;
   await page.locator("#fish-unlocks summary").tap();
-  assert.match(await page.locator("#healing-fish-guide").innerText(),/SSR（HP＋35）/);
+  assert.match(await page.locator("#cooking-fish-guide").innerText(),/SSR.*35/);
   await close(page,"fishing-dialog");
 
-  // Give this real catch the rare SSR roll already covered by the distribution test.
-  const fields={id:{stringValue:specimen.id},name:{stringValue:specimen.name},speciesId:{stringValue:specimen.speciesId},
-    lengthMm:{integerValue:String(specimen.lengthMm)},price:{integerValue:String(specimen.price)},healingRank:{stringValue:"SSR"}};
-  await seedFishingFields(uid,{fish:{arrayValue:{values:[{mapValue:{fields}}]}}});
+  assert.equal(specimen.healingRank,undefined);
   const url="http://127.0.0.1:8080/v1/projects/demo-gazostadium/databases/(default)/documents/questInventories/"+uid;
   const patch=await fetch(url+"?updateMask.fieldPaths=adventure.hp",{method:"PATCH",
     headers:{Authorization:"Bearer owner","Content-Type":"application/json"},
-    body:JSON.stringify({fields:{adventure:{mapValue:{fields:{hp:{integerValue:"3"}}}}}})});
+    body:JSON.stringify({fields:{adventure:{mapValue:{fields:{hp:{integerValue:"16"}}}}}})});
   assert.ok(patch.ok,await patch.text());
   await page.reload();
-  await bag(page);
-  const row=page.locator('[data-meal="'+specimen.id+'"]'),bagHp=page.locator("#bag-dialog [data-hp]");
-  await bagHp.filter({hasText:"3 / 20"}).waitFor();
-  assert.match(await row.innerText(),/SSR回復魚.*35/);
+  await go(page,"campfire","campfire-dialog");
+  const cookRow=page.locator('#campfire-dialog [data-cook-fish="'+specimen.id+'"]');
+  await cookRow.getByRole("button").tap();
+  await page.locator('#campfire-dialog [data-meal="R"]').waitFor();
+  assert.equal((await questView(page)).adventure.hp,16);
+  await close(page,"campfire-dialog");await bag(page);
+  const row=page.locator('#bag-dialog [data-meal="R"]'),bagHp=page.locator("#bag-dialog [data-hp]");
+  await bagHp.filter({hasText:"16 / 20"}).waitFor();
+  assert.match(await row.innerText(),/6/);
   await row.getByRole("button").tap();
   await bagHp.filter({hasText:"20 / 20"}).waitFor();
-  await page.locator("#bag-dialog [data-trade-status]").filter({hasText:"HPが17回復"}).waitFor();
+  await page.locator("#bag-dialog [data-trade-status]").filter({hasText:/HP.*4.*回復/}).waitFor();
   assert.equal(await row.count(),0);
   await page.reload();
   const after=await questView(page);
@@ -227,7 +229,7 @@ async function healingMeal(browser) {
   assert.deepEqual(after.fishing.fish,[]);
   assert.deepEqual(after.fishing.journal,caught.fishing.journal);
   assert.deepEqual(errors,[]);
-  console.log("PASS mobile town bag eats a healing fish, restores only missing HP and preserves its catch record after reload");
+  console.log("PASS mobile angler catches, cooks, eats and restores only missing HP, with the journal intact after reload");
 }
 async function catchResults(browser,files) {
   const newcomer=await provision(browser,0,"図鑑を開く旅人");
