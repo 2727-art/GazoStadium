@@ -1,6 +1,7 @@
 "use strict";
 
 const {COMPANIONS,COMPANION_COLORS,companionProgress,MAX_COMPANION_WINS}=require("./quest-engine/companions.mjs");
+const {companionSkill}=require("./quest-engine/companion-skills.mjs");
 const COMPANION_ACTIONS=new Set(["recruitCompanion","selectCompanion","claimLeviathanCompanion"]);
 const isKind=kind=>typeof kind==="string" && Object.hasOwn(COMPANIONS,kind);
 const isVariant=variant=>Number.isInteger(variant) && variant>=0 && variant<COMPANION_COLORS.length;
@@ -12,7 +13,26 @@ function activeCompanion(book) {
   if(!book.active)return null;
   const {kind,variant}=book.active;
   const {level,wins}=companionProgress(book.members[kind].wins);
-  return {kind,variant,level,wins};
+  return {kind,variant,level,wins,colors:[...book.members[kind].colors]};
+}
+function announceColor(event,kind,variant,member) {
+  event.companionColor={kind,variant};
+  event.messages ??= [];
+  const name=COMPANIONS[kind].name;
+  if(variant===0) {
+    event.messages.push(name+"の通常の姿を図鑑に初登録！");
+    return;
+  }
+  const {colors}=member;
+  const {level}=companionProgress(member.wins);
+  const before=companionSkill({kind,level,colors:colors.filter(color=>color!==variant)});
+  const after=companionSkill({kind,level,colors});
+  const missing=COMPANION_COLORS.filter((_,id)=>id!==0 && !colors.includes(id));
+  event.messages.push(
+    COMPANION_COLORS[variant]+"の"+name+"を図鑑に初登録！",
+    "「"+after.name+"」の色違い強化 ＋"+before.colorBonus+"% → ＋"+after.colorBonus+"%",
+    missing.length ? "あと"+missing.length+"色（"+missing.join("・")+"）で最大強化" : "3色そろって最大強化！",
+  );
 }
 function parseCompanionOrder(data,invalid) {
   if(data.action==="claimLeviathanCompanion")return {action:data.action};
@@ -44,9 +64,11 @@ function applyCompanionOrder(state,order,requireState) {
   const offer=book.pending;
   requireState(offer && order.offerId===offer.id,"このなかまの申し出は解決済みです。");
   const {kind,variant}=offer;
+  const event={type:order.action,accepted:order.accept,kind,variant};
   if(order.accept) {
     const first=Object.keys(book.members).length===0;
     book.members[kind]={wins:0,colors:[variant]};
+    if(variant!==0)announceColor(event,kind,variant,book.members[kind]);
     if(first) {
       book.active={kind,variant};
       if(state.run)state.run.revision++;
@@ -54,7 +76,7 @@ function applyCompanionOrder(state,order,requireState) {
   }
   book.pending=book.queuedOffers?.shift() ?? null;
   if(!book.queuedOffers?.length)delete book.queuedOffers;
-  return {event:{type:order.action,accepted:order.accept,kind,variant}};
+  return {event};
 }
 function trainActiveCompanion(book,event) {
   if(book.active) {
@@ -65,6 +87,8 @@ function trainActiveCompanion(book,event) {
     if(level>before.level) {
       event.companionLevel={kind:activeKind,level};
       event.messages.push(COMPANIONS[activeKind].name+"がなかまLv."+level+"に上がった！");
+      const skill=companionSkill({kind:activeKind,level:before.level,colors:member.colors});
+      if(level===skill.nextLevel)event.messages.push("固有特技「"+skill.name+"」が強くなった！");
     }
   }
 }
@@ -79,8 +103,7 @@ function recordCompanionVictory(book,battle,event,offerId,roll) {
     if(!owned.colors.includes(variant)) {
       owned.colors.push(variant);
       owned.colors.sort((a,b)=>a-b);
-      event.companionColor={kind,variant};
-      event.messages.push(COMPANIONS[kind].name+"の「"+COMPANION_COLORS[variant]+"」の姿を図鑑に登録した！");
+      announceColor(event,kind,variant,owned);
     }
     return;
   }

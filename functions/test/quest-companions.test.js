@@ -55,8 +55,10 @@ test("first offer is guaranteed on the tenth eligible victory and declining spen
   assert.equal(book.pending,null);
   assert.equal(book.firstWins,10);
   assert.deepEqual(book.members,{});
-  victory(book,"dragon",3,0);recruit(state);
-  assert.deepEqual(activeCompanion(book),{kind:"dragon",variant:3,wins:0,level:1});
+  victory(book,"dragon",3,0);
+  const enrolled=recruit(state).event;
+  assert.match(enrolled.messages.join(" "),/宵闇の古竜.*＋0% → ＋5%.*あと2色/);
+  assert.deepEqual(activeCompanion(book),{kind:"dragon",variant:3,wins:0,level:1,colors:[3]});
 });
 test("rare cave species have independent 25% offers and a permanent guarantee from kill five",()=>{
   const kinds=Object.keys(COMPANIONS).filter(kind=>COMPANIONS[kind].source==="rareCave");
@@ -77,7 +79,7 @@ test("rare cave species have independent 25% offers and a permanent guarantee fr
     recruit(state,false);
     victory(book,kind,0,99);
     recruit(state);
-    assert.deepEqual(activeCompanion(book),{kind,variant:0,level:1,wins:0});
+    assert.deepEqual(activeCompanion(book),{kind,variant:0,level:1,wins:0,colors:[0]});
     assert.throws(()=>select(state,kind,1));
     victory(book,kind,0,0);
     assert.equal(book.members[kind].wins,1);
@@ -141,7 +143,13 @@ test("only the follower grows; caught colors share a level and the guild can res
   victory(book,"wolf",1,0);recruit(state);
   assert.equal(book.active,null,"a rested party is preserved on later recruits");
   select(state,"dragon",0);
-  assert.deepEqual(activeCompanion(book),{kind:"dragon",variant:0,wins:1,level:1});
+  assert.deepEqual(activeCompanion(book),{kind:"dragon",variant:0,wins:1,level:1,colors:[0,2]});
+  assert.match(victory(book,"dragon",1).messages.join(" "),/＋5% → ＋10%.*宵闇/);
+  assert.match(victory(book,"dragon",3).messages.join(" "),/＋10% → ＋15%.*最大強化/);
+  assert.equal(victory(book,"dragon",3).companionColor,undefined);
+  assert.deepEqual(activeCompanion(book).colors,[0,1,2,3]);
+  book.members.dragon.wins=219;
+  assert.match(victory(book).messages.join(" "),/Lv.30.*固有特技.*強くなった/);
 });
 test("level anchors use cumulative wins, thresholds are strictly increasing and cap at 99",()=>{
   for(const [level,wins] of [[1,0],[10,30],[30,220],[50,650],[75,1400],[99,2400]]) {
@@ -232,6 +240,6 @@ test("authoritative victory saves an offer, poison victory credits the follower 
   state.run.snapshot.battle={...enemy(),attack:99};
   assert.equal(command("guard").reason,"exhausted");
   assert.equal(state.run,null);assert.equal(state.gear.length,0);
-  assert.deepEqual(activeCompanion(state.companions),{kind:"gel",variant:0,wins:1,level:1});
+  assert.deepEqual(activeCompanion(state.companions),{kind:"gel",variant:0,wins:1,level:1,colors:[0,2]});
   assert.deepEqual(state.companions.members.gel.colors,[0,2]);
 });

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const {createGoddessFight:start,playGoddessTurn:act,GODDESS_TURNS} = require('../../quest/goddess-combat.mjs');
 const {combatStats} = require('../../quest/dungeon-battle.mjs');
+const {GODDESS_SKILLS_START,companionSkill} = require('../../quest/companion-skills.mjs');
 
 function hero(weaponAbilities=[],shieldAbilities=[]) {
   return {
@@ -50,6 +51,80 @@ test('a JSON round trip replays the same turn and never consumes or rerolls a re
   assert.equal(retreat.score,next.score);
   assert.equal(retreat.status,'retreated');
   assert.equal(act(retreat,'attack'),retreat);
+});
+
+test('the first eligible week enables skills, preserves legacy turns and snapshots the registered colors',()=>{
+  const game = hero();
+  game.activeCompanion = {kind:'rat',level:99,variant:0,colors:[0,1,2]};
+  const old = start(game,0,GODDESS_SKILLS_START-1);
+  const fight = start(game,0,GODDESS_SKILLS_START);
+  game.activeCompanion.colors.push(3);
+  assert.equal(old.loadout.companion.colors,undefined);
+  assert.deepEqual(fight.loadout.companion.colors,[0,1,2]);
+  const legacy = act(JSON.parse(JSON.stringify(old)),'attack');
+  assert.equal(legacy.last.assist,null);
+  assert.equal(legacy.score,148);
+  assert.equal(legacy.seed,3519870697);
+  const next = act(fight,'attack');
+  assert.equal(next.seed,legacy.seed);
+  assert.equal(next.score,legacy.score+next.last.assist.damage);
+  assert.match(next.messages.join(''),/先駆け/);
+  assert.deepEqual(act(JSON.parse(JSON.stringify(fight)),'attack'),next);
+  assert.equal(fight.allyUsed,undefined);
+  assert.equal(next.allyUsed,true);
+});
+
+test('a shield counter replaces the pearl assist without extra score or life steal',()=>{
+  const game = hero([{id:'lifeSteal',value:12}]);
+  game.activeCompanion = {kind:'skeleton',level:99,variant:1,colors:[0,1,2,3]};
+  const fight = start(game,8,GODDESS_SKILLS_START);
+  fight.hp = 100;
+  const next = act(fight,'tideCall');
+  const {attack,assist,taken} = next.last;
+  const counter = Math.round((fight.loadout.attack-48)*companionSkill(game.activeCompanion).percent/100);
+  assert.equal(assist.counter,true);
+  assert.equal(assist.damage,counter);
+  assert.equal(next.score,attack[0].damage+counter);
+  assert.equal(next.hp,100+Math.floor(attack[0].damage*.12)-taken);
+  assert.equal(next.pearlReady,false);
+});
+
+test('magic reflection requires actual HP loss and a surviving player',()=>{
+  const game = hero([],[{id:'endure',value:1}]);
+  game.activeCompanion = {kind:'mirror-moth',level:99,variant:0,colors:[0]};
+  const magic = act(start(game,0,GODDESS_SKILLS_START),'guard');
+  assert.equal(magic.intent,'magic');
+  assert.ok(act(magic,'guard').last.assist.counter);
+  const endured = act({...magic,hp:1},'guard');
+  assert.ok(endured.endureUsed);
+  assert.equal(endured.last.assist,null);
+  const defeated = act({...magic,hp:1,endureUsed:true},'guard');
+  assert.equal(defeated.status,'defeated');
+  assert.equal(defeated.last.assist,null);
+});
+
+test('judgment guard triggers skills and the next opening boosts a charged wave only once',()=>{
+  function judgment(kind,week=GODDESS_SKILLS_START) {
+    const game = hero();
+    game.activeCompanion = {kind,level:99,variant:0,colors:[0]};
+    let fight = start(game,0,week);
+    for(let i=0;i<3;i++)fight=act(fight,'attack');
+    return act(fight,'guard');
+  }
+  const guarded = judgment('beetle');
+  assert.ok(guarded.riposte && guarded.last.taken<judgment('beetle',0).last.taken);
+  const dragon = judgment('dragon');
+  assert.equal(dragon.last.damage,dragon.last.assist.damage);
+  const wave = judgment('leviathan');
+  assert.ok(wave.opening && wave.allyPrimed);
+  const next = act(JSON.parse(JSON.stringify(wave)),'tideCall');
+  const percent = companionSkill(wave.loadout.companion).percent;
+  const expected = Math.round((wave.loadout.attack-48)*1.5*percent/100);
+  assert.equal(next.last.assist.damage,expected);
+  assert.equal(next.score-wave.score,next.last.attack[0].damage+expected);
+  assert.equal(next.pearlReady,false);
+  assert.equal(next.allyUsed,true);
+  assert.ok(!act(next,'guard').allyPrimed);
 });
 
 test('the announced judgment grants exactly one 1.5x opening on turns five and nine when actively guarded',()=>{
