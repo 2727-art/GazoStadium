@@ -130,7 +130,7 @@ export function createGoddessDemoStore({
         const prior = attempts.findIndex(attempt => attempt.playerId === player.id && attempt.mode === 'practice');
         if (prior >= 0) attempts.splice(prior,1);
       }
-      const combat = createGoddessFight(player, crypto.getRandomValues(new Uint32Array(1))[0]);
+      const combat = createGoddessFight(player, crypto.getRandomValues(new Uint32Array(1))[0],weekStart);
       attempts.push({id:crypto.randomUUID(), playerId:player.id, name:player.name, mode, status:'active',
         revision:0, day, weekStart, startedAt:time, expiresAt:time + GRACE, finishedAt:null,
         score:0, combat});

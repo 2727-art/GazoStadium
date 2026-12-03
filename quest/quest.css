@@ -312,11 +312,21 @@ dialog::backdrop { background: #101823ae; }
 #companion-species span { font-size:12px; line-height:1.3; }
 #companion-species small { color:var(--muted); font-size:10px; margin-top:2px; }
 .companion-portrait { object-fit:contain; image-rendering:pixelated; filter:var(--tint,brightness(1)); }
-#companion-species button[data-owned="false"] img { filter:brightness(0) invert(.48); }
+#companion-species button[data-owned="false"] img, #companion-detail[data-owned="false"] img { filter:brightness(0) invert(.55); }
 #companion-detail, #companion-recruit { padding:10px; background:#203239; border:1px solid #576c68; border-radius:4px; }
 .companion-detail-head { display:flex; align-items:center; gap:8px; }
 .companion-detail-head h4, #companion-recruit h3 { margin:0; color:var(--gold); font-size:16px; }
 #companion-training, #companion-recruit-hint { font-size:13px; line-height:1.5; margin:4px 0 6px; }
+.companion-skill { background:#192b31; border-left:3px solid #d6b980; padding:8px 10px; margin:6px 0 9px; font-size:14px; }
+.companion-skill > div { display:flex; gap:5px; justify-content:space-between; align-items:baseline; flex-wrap:wrap; }
+.companion-skill strong, #battle-ally summary { color:var(--gold); }
+.companion-skill small, #companion-skill-bonus { color:var(--muted); font-size:13px; }
+.companion-skill p, #battle-ally-skill { margin:5px 0 0; font-size:14px; line-height:1.55; }
+#companion-skill-next { color:#b7dbcf; font-size:13px; }
+#battle-ally { margin:6px 0 0; font-size:13px; }
+#battle-ally summary { cursor:pointer; padding:6px 0; }
+#companion-recruit-hint, #companion-skill-bonus, #companion-training { white-space:pre-line; }
+#companion-species span, #companion-detail-name, #companion-skill-next { text-wrap:balance; }
 #companion-colors { display:flex; gap:4px; flex-wrap:wrap; margin:5px 0 9px; }
 #companion-colors button { min-height:36px; padding:4px 7px; font-size:12px; }
 #companion-colors button:disabled { color:var(--muted); background:#27343b; }

@@ -1,0 +1,193 @@
+"use strict";
+
+const assert=require("node:assert/strict");
+const test=require("node:test");
+const {readFileSync}=require("node:fs");
+const {join}=require("node:path");
+const core=require("../quest-engine/game-core.mjs");
+const {COMPANIONS}=require("../quest-engine/companions.mjs");
+const {companionSkill}=require("../quest-engine/companion-skills.mjs");
+const {battleTurn,combatStats,createEncounter,createLeviathanBattle,leviathanTurn}=require("../quest-engine/dungeon-battle.mjs");
+
+const high=()=>99,low=()=>0;
+const turn=(game,action="attack",roll=high,assist=high)=>battleTurn(game,action,roll,30,assist);
+const percent=game=>companionSkill(game.activeCompanion).percent;
+function fight(kind,grade=5) {
+  const game=core.createGame({grade,seed:18});
+  core.beginExpedition(game,18);
+  game.battle={...createEncounter(1,low),hp:4000,maxHp:4000,attack:combatStats(game).defense+20};
+  game.activeCompanion={kind,level:99,variant:0,colors:[0,1,2,3]};
+  return game;
+}
+function blade(game,...ids) {
+  game.gearLoadout={weapon:{gearId:"dawn-brand",level:3,abilities:ids.map(id=>({id,value:25}))}};
+}
+
+test("all 16 skills grow in four stages; displayed color and duplicate colors never stack bonuses",()=>{
+  for(const file of ["companion-skills.mjs","dungeon-battle.mjs"]) {
+    assert.deepEqual(readFileSync(join(__dirname,"../../quest",file)),readFileSync(join(__dirname,"../quest-engine",file)));
+  }
+  const names=new Set();
+  for(const [kind,species] of Object.entries(COMPANIONS)) {
+    const skill=(level,colors=[0],variant=0)=>companionSkill({kind,level,colors,variant});
+    names.add(skill(1).name);
+    let prior=0;
+    for(const [index,level] of [1,30,60,99].entries()) {
+      const {percent,nextLevel,stage}=skill(level);
+      assert.equal(stage,index+1);
+      assert.deepEqual(skill(nextLevel?nextLevel-1:99),skill(level));
+      assert.ok(percent>prior);
+      prior=percent;
+      for(let count=0;count<4;count++) {
+        const colors=[0,1,2,3].slice(0,count+1);
+        const value=skill(level,colors);
+        assert.equal(value.colorBonus,species.source?0:count*5);
+        assert.equal(value.percent,percent*(100+value.colorBonus)/100);
+        assert.deepEqual(skill(level,[...colors,...colors],count),value);
+      }
+    }
+  }
+  assert.equal(names.size,16);
+  assert.equal(companionSkill(null),null);
+});
+
+test("healing and failed retreat protection do not change healing caps or escape odds",()=>{
+  const gel=fight("gel"),cap=gel.hp;
+  gel.battle.attack=1;
+  gel.hp=cap-4;
+  turn(gel,"herb");
+  assert.equal(gel.hp,cap-1);
+  assert.ok(!gel.battle.allyUsed);
+  gel.hp=cap-100;
+  turn(gel,"meal");
+  assert.equal(gel.hp,cap-100+30+Math.round(30*percent(gel)/100)-1);
+  const damaged=gel.hp;
+  turn(gel,"herb");
+  assert.equal(gel.hp,damaged+10-1);
+  const bat=fight("bat");
+  bat.battle.playerPoison=2;
+  turn(bat,"flee");
+  const first=cap-bat.hp;
+  turn(bat,"flee");
+  assert.ok(first>0 && cap-bat.hp>2*first);
+  assert.equal(turn(bat,"flee",low).outcome,"escaped");
+});
+
+test("opening, critical, combo and fourth-turn strikes each replace a weaker assist only once",()=>{
+  const rat=fight("rat");
+  rat.activeCompanion.colors=[0];
+  assert.equal(turn(rat,"attack",high,low).assist.damage,Math.round(combatStats(rat).attack*Math.max(.4,percent(rat)/100)));
+  assert.equal(turn(rat).assist,undefined);
+  const wolf=fight("wolf");
+  assert.equal(turn(wolf).assist,undefined);
+  assert.equal(turn(wolf,"attack",low,low).assist.damage,Math.round(combatStats(wolf).attack*percent(wolf)/100));
+  assert.equal(turn(wolf,"attack",low).assist,undefined);
+  const wyvern=fight("wyvern");
+  blade(wyvern,"multiHit","multiHit");
+  assert.equal(turn(wyvern).assist,undefined);
+  const combo=turn(wyvern,"attack",low);
+  assert.equal(combo.attack.hits.length,3);
+  assert.equal(combo.assist.damage,Math.round(combatStats(wyvern).attack*percent(wyvern)/100*1.25));
+  const dragon=fight("dragon");
+  for(let i=0;i<3;i++)assert.equal(turn(dragon,"guard").assist,undefined);
+  assert.ok(turn(dragon,"guard").assist.damage>0);
+  assert.equal(turn(dragon,"guard").assist,undefined);
+});
+
+test("miss streaks, charged spells and consumed skills survive save/reload",()=>{
+  const stag=fight("star-stag");
+  turn(stag);
+  turn(stag,"attack",high,low);
+  for(let i=0;i<3;i++)assert.equal(turn(stag).assist,undefined);
+  turn(stag,"guard");
+  core.restoreExpedition(stag,core.serializeExpedition(stag));
+  assert.equal(stag.battle.allyMisses,3);
+  assert.ok(turn(stag).assist.damage>0);
+  assert.ok(stag.battle.allyUsed);
+  for(const [kind,affix] of [["mage","pierce"],["toadstool","poisonBane"],["toadstool",null]]) {
+    const game=fight(kind);
+    if(affix)blade(game,affix);
+    game.battle.armor=80;
+    const first=turn(game,"attack",high,low);
+    const damage=first.attack.hits[0].damage;
+    assert.ok(game.battle.allyPrimed);
+    turn(game,"guard");
+    core.restoreExpedition(game,core.serializeExpedition(game));
+    const second=turn(game,"attack",high,low);
+    const added=kind==="mage"?80*.75:damage*(affix?25:8)/100;
+    assert.equal(second.attack.hits[0].damage,Math.round(damage+added*percent(game)/100));
+    assert.equal(second.assist.damage,first.assist.damage);
+    assert.equal(game.battle.enemyPoison,0);
+    assert.ok(game.battle.allyUsed && !game.battle.allyPrimed);
+    core.restoreExpedition(game,core.serializeExpedition(game));
+    assert.equal(turn(game).attack.hits[0].damage,damage);
+  }
+});
+
+test("four defensive species distinguish block, low health, heavy attacks and the turn after guard",()=>{
+  for(const kind of ["beetle","golem","spider","bell-crab"]) {
+    const game=fight(kind);
+    turn(game,kind==="bell-crab"?"guard":"attack");
+    assert.ok(!game.battle.allyUsed);
+    if(kind==="spider")game.battle.intent="heavy";
+    if(kind==="golem")game.hp=Math.floor(combatStats(game).hp*.3);
+    const action=kind==="beetle"?"guard":"attack";
+    const reference=structuredClone(game);
+    reference.activeCompanion=null;
+    turn(reference,action);
+    turn(game,action);
+    assert.ok(game.battle.allyUsed && game.hp>reference.hp,kind);
+    assert.equal(game.battle.riposte,kind==="beetle");
+  }
+  const beetle=fight("beetle");
+  beetle.shield=null;
+  turn(beetle,"guard");
+  assert.ok(!beetle.battle.allyUsed);
+});
+
+test("counters resolve after the enemy, override assistance by the difference, and can end a battle once",()=>{
+  const guard=fight("skeleton",1);
+  const expected=Math.round(combatStats(guard).attack*percent(guard)/100);
+  const result=turn(guard,"attack",low,low);
+  assert.ok(result.assist.counter);
+  assert.equal(result.assist.damage,expected);
+  assert.equal(guard.battle.hp,4000-result.attack.hits[0].damage-expected);
+  const moth=fight("mirror-moth",1);
+  moth.battle.intent="magic";
+  moth.battle.hp=1;
+  const victory=turn(moth,"guard");
+  assert.ok(victory.enemyStrike && victory.assist.counter);
+  assert.equal(victory.outcome,"victory");
+  assert.equal(victory.assist.damage,1);
+  assert.ok(victory.xpGain>0);
+  assert.equal(turn(moth),null);
+  const lost=fight("mirror-moth",1);
+  lost.hp=1;
+  lost.battle.intent="magic";
+  assert.equal(turn(lost,"guard").assist,undefined);
+  assert.equal(lost.hp,0);
+});
+
+test("shells limit ally damage to one per turn, including counters, and cannot be primed with spores",()=>{
+  for(const kind of ["skeleton","toadstool","mage","rat","wolf"]) {
+    const game=fight(kind);
+    game.battle=createEncounter(80,high,0);
+    const hp=game.battle.hp;
+    const event=turn(game,"attack",low,low);
+    assert.equal(event.assist.damage,1);
+    assert.equal(game.battle.hp,hp-event.attack.hits[0].damage-1);
+    assert.ok(!game.battle.allyPrimed);
+  }
+});
+
+test("guarding a boss wave charges a single surge using the exposed scales",()=>{
+  const game=fight("leviathan");
+  game.battle=createLeviathanBattle();
+  game.battle.intent="wave";
+  leviathanTurn(game,"guard",high,high);
+  assert.ok(game.battle.allyPrimed && game.battle.opening);
+  const result=leviathanTurn(game,"attack",high,low);
+  assert.equal(result.assist.damage,Math.round(combatStats(game).attack*percent(game)/100));
+  assert.ok(game.battle.allyUsed);
+  assert.equal(leviathanTurn(game,"attack",high,high).assist,undefined);
+});

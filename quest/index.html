@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#131b28">
   <title>貼り合いクエスト｜貼り合いスタジアム</title>
-  <link rel="stylesheet" href="./quest.css?v=rare-cave-v1">
+  <link rel="stylesheet" href="./quest.css?v=companion-skills-v1">
 </head>
 <body>
   <div class="shell">
@@ -128,6 +128,7 @@
       <div><button type="button" data-meal-rank="R"></button><button type="button" data-meal-rank="SR"></button><button type="button" data-meal-rank="SSR"></button><button type="button" data-meal-rank="LR"></button></div>
       <small id="battle-meal-status" role="status"></small>
     </fieldset>
+    <details id="battle-ally" hidden><summary id="battle-ally-name"></summary><p id="battle-ally-skill"></p></details>
     <button type="button" class="primary" id="battle-continue" hidden>探索に戻る</button>
     <p data-trade-status role="status" class="trade-status"></p><button type="button" data-trade-retry class="trade-retry" hidden>再確認する</button>
   </dialog>
@@ -424,9 +425,15 @@
       <p id="companion-following" class="quest-rule"></p>
       <p id="companion-journal-hint" class="quest-rule"></p>
       <button type="button" id="claim-leviathan" class="item-button" hidden>海竜リヴァイアサンを迎える</button>
-      <div id="companion-species" role="group" aria-label="登録した種族を選ぶ"></div>
+      <div id="companion-species" role="group" aria-label="特技を調べる種族を選ぶ"></div>
       <section id="companion-detail" aria-labelledby="companion-detail-name" hidden>
         <div class="companion-detail-head"><img id="companion-preview" class="companion-portrait" width="64" height="64" alt=""><div><h4 id="companion-detail-name"></h4><p id="companion-training"></p></div></div>
+        <div class="companion-skill" aria-live="polite" aria-atomic="true">
+          <div><strong id="companion-skill-name"></strong><small>1戦に1回</small></div>
+          <p id="companion-skill-info"></p>
+          <p id="companion-skill-next"></p>
+          <p id="companion-skill-bonus"></p>
+        </div>
         <div id="companion-colors" role="group" aria-label="連れ歩く姿を選ぶ"></div>
         <button type="button" id="companion-select" class="item-button">この姿で連れ歩く</button>
       </section>
@@ -503,6 +510,8 @@
       <dt>冒険者の昇級</dt><dd>Lv.99に達したら街のギルドで昇級できます。新しい称号・衣装・専用能力を得て、正規冒険者から勇者候補までは育てた基礎能力を引き継いだLv.1で次の修練を始めます。5回目の昇級で勇者Lv.99に到達します。</dd>
       <dt>剣の連撃とダメージ吸収</dt><dd>SSR・LRの剣には、攻撃で削った敵HPの一部を回復する「ダメージ吸収」が付きます。連撃が2枠あると、両方の発動で最大3回攻撃。それぞれの一撃に会心判定があります。吸収が2枠なら、両方の割合を足して全ヒット分をまとめて回復します。</dd>
       <dt>なかまを連れ歩く</dt><dd>勝利後、起き上がった魔物をなかまにできます。最初の1匹はその場から同行します。街のギルドの「なかま図鑑」で、連れ歩く1匹とその姿を選べます。登録済みの種族の色違いを倒すと、その姿も図鑑に加わります。なかまは剣で攻撃したときに加勢することがあり、一緒に戦闘に勝つとLv.99まで育ちます。冒険者が倒れても登録と成長は残ります。</dd>
+      <dt>なかまの固有特技</dt><dd>なかまは種族ごとに異なる特技を持ち、条件を満たすと1戦に1回、自動で使います。なかまのLv.30・60・99で特技が強くなります。蒼紋・紅蓮・宵闇を図鑑に登録すると、1色につき特技の効果が5%ずつ上がり、3色で1.15倍になります。最初に迎えた姿や、これまでに集めた色違いも数えます。同じ種族なら、どの姿で連れ歩いても効果は同じです。姿が1種類のなかまは初めから1.15倍です。</dd>
+      <dt>援護と追撃</dt><dd>同じターンに通常の援護と特技の追撃・反撃が重なると、大きい方のダメージが適用されます。なかまが希少な魔物に与えられるのは1ターンに1ダメージまでです。毒胞子と鎧砕きの呪文は希少な魔物には効きません。</dd>
       <dt>希少な魔物を探す</dt><dd>鈴殻ヤドカリは地下5〜29階、鏡羽の蛾は30〜79階、星環ジカは80階以降に現れます。遭遇1回あたりの出現率は順に1%・0.75%・0.5%です。通常打は1ダメージ、会心は3〜4ダメージ。2ターン目から逃げることがあるので、連撃やなかまの援護が役立ちます。倒すと同じ階の通常経験値の6倍・10倍・16倍を獲得します。各種25%で起き上がり、同じ種族の5回目の討伐からは加入するまで毎回申し出ます。</dd>
       <dt>深層への再入場</dt><dd>10階ごとの節目に到達して生還すると、次回はその階からも出発できます。</dd>
       <dt>ダンジョンを探索する</dt><dd>洞窟を歩くと魔物に遭遇します。宝箱は隣に立って調べると開きます。探索中は出発階の上り階段か、道具袋の帰還の巻物で街に戻れます。戦闘から退くときは「逃げる」を選んでください。</dd>
@@ -510,7 +519,7 @@
   </dialog>
   <noscript>遊ぶにはJavaScriptを有効にしてください。</noscript>
   <!-- Older feature modules share the current field engine and quest network client. -->
-  <script type="importmap">{"imports":{"./game-core.mjs?v=rare-cave-v1":"./game-core.mjs?v=goddess-v1","./shop-network.mjs?v=rare-cave-v1":"./shop-network.mjs?v=quest-facilities-v1"}}</script>
-  <script type="module" src="./game.mjs?v=quest-facilities-v1"></script>
+  <script type="importmap">{"imports":{"./game-core.mjs?v=rare-cave-v1":"./game-core.mjs?v=goddess-v1","./shop-network.mjs?v=rare-cave-v1":"./shop-network.mjs?v=quest-facilities-v1","./dungeon-battle.mjs?v=rare-cave-v1":"./dungeon-battle.mjs?v=companion-skills-v1","./companion-journal.mjs?v=rare-cave-v1":"./companion-journal.mjs?v=companion-skills-v1","./battle-effects.mjs?v=rare-cave-v1":"./battle-effects.mjs?v=companion-skills-v1"}}</script>
+  <script type="module" src="./game.mjs?v=companion-skills-v1"></script>
 </body>
 </html>

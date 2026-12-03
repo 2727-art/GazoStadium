@@ -90,7 +90,7 @@ function createGoddessService({firestore,realtime,HttpsError,getRules,now=Date.n
         const state=rules.load(raw,false,undefined,time);
         const game=rules.townGame(state,seed);
         game.activeCompanion=activeCompanion(state.companions);
-        const combat=createGoddessFight(game,seed);
+        const combat=createGoddessFight(game,seed,calendar.weekStart);
         created={id,playerId:uid,name:cleanName(raw.questDisplayName),mode:"ranked",status:"active",
           day:calendar.day,weekStart:calendar.weekStart,startedAt:time,expiresAt:time+ATTEMPT_MS,
           revision:0,finishedAt:null,score:0,combat};

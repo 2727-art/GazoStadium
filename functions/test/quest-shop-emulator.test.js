@@ -528,7 +528,7 @@ test("a victory offer survives reload, recruits once, unlocks colors and keeps i
   const accept=order("recruitCompanion",{offerId:offer.id,accept:true});
   await assert.rejects(act({...accept,expectedUid:uid+"-other"}),rejected);
   const [a,b]=await Promise.all([act(accept),act(accept)]);
-  assert.deepEqual(a.activeCompanion,{kind:"gel",variant:0,level:1,wins:0});
+  assert.deepEqual(a.activeCompanion,{kind:"gel",variant:0,level:1,wins:0,colors:[0]});
   assert.deepEqual(a.activeCompanion,b.activeCompanion);
   assert.ok(!a.companionOffer);
   await assert.rejects(act({...accept,requestId:randomUUID(),accept:false}),rejected);
@@ -542,13 +542,39 @@ test("a victory offer survives reload, recruits once, unlocks colors and keeps i
   view=await act(turn("guard"));
   assert.equal(view.lastOutcome.kind,"lost");
   assert.ok(view.event.enemyStrike);
-  assert.deepEqual(view.activeCompanion,{kind:"gel",variant:0,level:1,wins:1});
+  assert.deepEqual(view.activeCompanion,{kind:"gel",variant:0,level:1,wins:1,colors:[0,1]});
   const guild=await act({action:"guild",expectedUid:uid});
   assert.deepEqual(guild.companionBook.members,{gel:{colors:[0,1],wins:1}});
   await assert.rejects(act(order("selectCompanion",{kind:"gel",variant:2})),rejected);
   assert.equal((await act(order("selectCompanion",{kind:"gel",variant:1}))).activeCompanion.variant,1);
   assert.ok(!(await act(order("selectCompanion",{kind:null}))).activeCompanion);
   assert.deepEqual((await act({action:"guild",expectedUid:uid})).companionBook,guild.companionBook);
+});
+
+test("existing colors power one skill per encounter even across concurrent retries and reloads",emulatorOnly,async t=>{
+  const {act,uid,inventory}=await createGuest(t,0);
+  const {createEncounter}=await import("../quest-engine/dungeon-battle.mjs");
+  const order=(action,fields={})=>({action,expectedUid:uid,requestId:randomUUID(),...fields});
+  await act({action:"state"});
+  const seed=await fetch(inventory+"?updateMask.fieldPaths=companions",{method:"PATCH",
+    headers:{...adminHeaders,"Content-Type":"application/json"},body:JSON.stringify({fields:{
+      companions:firestoreValue({firstWins:10,pending:null,active:{kind:"spider",variant:0},
+        members:{spider:{wins:0,colors:[0,1,2,3]}}})}})});
+  assert.ok(seed.ok);
+  const {run}=await act(order("startRun"));
+  const turn=revision=>order("runTurn",{runId:run.id,revision,command:{type:"battle",action:"guard"}});
+  await seedRunSnapshot(inventory,{...run.snapshot,encounterSerial:1,battle:{...createEncounter(1,()=>0),intent:"heavy"}});
+  const command=turn(run.revision);
+  const [first,retry]=await Promise.all([act(command),act(command)]);
+  assert.deepEqual(retry.event,first.event);
+  assert.match(first.event.messages.join(" "),/20\.7%軽減/);
+  const resumed=(await act({action:"state"})).run;
+  assert.equal(resumed.snapshot.battle.allyUsed,true);
+  assert.equal(resumed.snapshot.battle.turn,1);
+  await seedRunSnapshot(inventory,{...resumed.snapshot,battle:{...resumed.snapshot.battle,intent:"heavy"}});
+  const second=await act(turn(resumed.revision));
+  assert.doesNotMatch(second.event.messages.join(" "),/絡め糸/);
+  assert.equal(second.run.snapshot.battle.turn,2);
 });
 
 test("rare cave recruitment survives a defeat and promotion, and concurrent turns settle a single kill and offer",emulatorOnly,async t=>{
@@ -617,7 +643,7 @@ test("rare cave recruitment survives a defeat and promotion, and concurrent turn
   assert.equal(view.lastOutcome.kind,"lost");
   const guild=await act({action:"guild",expectedUid:uid});
   assert.deepEqual(guild.companionBook.members["bell-crab"],{wins:0,colors:[0]});
-  assert.deepEqual(guild.activeCompanion,{kind:"gel",variant:0,level:2,wins:3});
+  assert.deepEqual(guild.activeCompanion,{kind:"gel",variant:0,level:2,wins:3,colors:[0]});
   assert.equal((await act(order("selectCompanion",{kind:"bell-crab",variant:0}))).activeCompanion.kind,"bell-crab");
 });
 

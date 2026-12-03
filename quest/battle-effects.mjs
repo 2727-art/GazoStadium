@@ -272,6 +272,7 @@ export function createBattleEffects(canvas){
     const bladeMs=strikes.length?(still?150:strikeMs+repeatMs*(strikes.length-1)):0;
     const monsterMs=still?165:410;
     const monsters=[{strike:assist,ally:true},{strike:enemyStrike,ally:false}].filter(part=>part.strike);
+    if(assist?.counter)monsters.reverse();
     const start=performance.now(),duration=bladeMs+monsterMs*monsters.length;
     function frame(now){
       const elapsed=now-start;

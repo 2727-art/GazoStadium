@@ -34,7 +34,7 @@ function fixture(t) {
   const initial={gear,equipmentVersion:1,equipped:{weapon:"sword",shield:"shield"},adventure:{grade:5,xp:0,hp:9},
     sequence:10,questDisplayName:"森を歩く人",inventory:{herb:3},run:null,recovery:null,lastOutcome:null,blessings:{vitality:2,attack:2},
     accessories:{"leviathan-pearl":1},equippedAccessories:["leviathan-pearl"],
-    companions:{members:{gel:{wins:30,variants:[0]}},active:{kind:"gel",variant:0},pending:null,firstWins:10}};
+    companions:{members:{gel:{wins:30,colors:[0]}},active:{kind:"gel",variant:0},pending:null,firstWins:10}};
   return {db,uid,ref,call,initial,setTime:value=>{time=value;},start:(data={})=>call("goddessStart",{expectedDay:goddessCalendar(time).day,...data}),
     act:(active,command)=>call("goddessTurn",{encounterId:active.id,revision:active.revision,command})};
 }
@@ -75,6 +75,33 @@ test("authoritative loadout and RNG stay private, two devices share one fight/tu
   const final=(await f.ref.get()).data();
   for(const field of ["gear","adventure","equipped","inventory","blessings","accessories","companions"])assert.deepEqual(final[field],f.initial[field]);
 });
+test("skills start with Monday's ranking week and use only the book frozen by the server",emulated,async t=>{
+  const f=fixture(t);
+  const monday=Date.parse("2026-12-07T00:00:00+09:00");
+  const book=f.initial.companions;
+  book.members.rat={wins:2400,colors:[0,1,2]};
+  book.active={kind:"rat",variant:0};
+  await f.ref.set(f.initial);
+  f.setTime(monday-1);
+  const before=(await f.start({weekStart:monday})).goddess.active;
+  const companion=async()=>(await f.ref.get()).get("goddess.active.combat.loadout.companion");
+  assert.equal((await companion()).colors,undefined);
+  f.setTime(monday);
+  const old=(await f.act(before,"attack")).goddess.active;
+  assert.doesNotMatch(old.combat.messages.join(""),/先駆け/);
+  await f.act(old,"retreat");
+  const active=(await f.start({weekStart:0,colors:[0,1,2,3]})).goddess.active;
+  assert.equal(active.weekStart,monday);
+  assert.equal(active.combat.loadout,undefined);
+  await f.ref.update({"companions.members.rat.colors":[0,1,2,3]});
+  assert.deepEqual(await companion(),{kind:"rat",level:99,variant:0,colors:[0,1,2]});
+  const turn=(await f.act(active,"attack")).goddess.active;
+  assert.match(turn.combat.messages.join(""),/先駆け/);
+  assert.deepEqual((await f.act(active,"attack")).goddess.active,turn);
+  const result=(await f.act(turn,"retreat")).goddess;
+  assert.equal(result.community.damage,turn.score);
+});
+
 test("midnight retry, previous week expiry and visitor settlement retain start date and one charge",emulated,async t=>{
   const f=fixture(t);await f.ref.set(f.initial);
   const monday=Date.parse("2027-03-08T00:00:00+09:00");

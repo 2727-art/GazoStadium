@@ -1,6 +1,7 @@
 import {canUseQuestItem,maxHp,MONSTERS,RARE_MONSTERS,LEVIATHAN} from './game-core.mjs?v=rare-cave-v1';
 import {GEAR_CATALOG,abilityText} from './gear-catalog.mjs?v=doll-relic-v1';
 import {COMPANIONS,COMPANION_COLORS} from './companions.mjs?v=rare-cave-v1';
+import {companionSkill} from './companion-skills.mjs?v=companion-skills-v1';
 import {createBattleEffects} from './battle-effects.mjs?v=rare-cave-v1';
 
 const $=id=>document.getElementById(id);
@@ -50,6 +51,21 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
   function clearImpact() {
     effects.clear();sfx.stopAttack();
   }
+  function showAlly(fight,waterside=false) {
+    const ally=game.activeCompanion, skill=fight && companionSkill(ally);
+    const panel=$('battle-ally');
+    panel.hidden=!skill;
+    if(!skill){panel.open=false;return;}
+    const kind=ally.kind;
+    let status='';
+    if(fight.allyUsed)status='使用済み';
+    else if(fight.allyPrimed || fight.allyMisses===3)status=kind==='bell-crab'?'次の一撃を軽減':'次の剣攻撃で発動';
+    else if(kind==='star-stag')status='援護なし '+(fight.allyMisses || 0)+' / 3';
+    else if(waterside && kind==='bat' || RARE_MONSTERS[fight.kind] && ['mage','toadstool'].includes(kind))status='この戦闘では発動しません';
+    else if(kind==='rat' && fight.turn>0)status='発動機会終了';
+    $('battle-ally-name').textContent=COMPANIONS[kind].name+'「'+skill.name+'」'+(status?'　'+status:'');
+    $('battle-ally-skill').textContent='1戦に1回。'+skill.condition+'と、'+skill.effect;
+  }
   function receiveSeaDragon(view,event) {
     const encounter=view.leviathan?.encounter;
     const live=encounter?.phase==='battle'?encounter:null;
@@ -61,6 +77,7 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
       return false;
     }
     const firstTurn=live && live.id!==previous?.id;
+    showAlly(live?.battle,true);
     if(firstTurn || !dialog.open)clearImpact();
     pendingOffer=null;recruit.hidden=true;
     combatant={kind:'leviathan',finished:!live};
@@ -109,6 +126,7 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
     if(receiveSeaDragon(view,event))return;
     delete scene.dataset.waterside;flee.textContent='逃げる';
     const battle=game.battle;
+    showAlly(battle);
     if(!battle && dialog.open && combatant && event?.type==='return' && event.enemyStrike){
       const defeated=combatant;
       defeated.finished=true;
@@ -120,6 +138,12 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
     }
     const previousOffer=pendingOffer;
     pendingOffer=!battle && !view.leviathan?.encounter && view.companionOffer || null;
+    let resolution='';
+    if(previousOffer && command?.action==='recruitCompanion' && command.offerId===previousOffer.id) {
+      const name=COMPANIONS[previousOffer.kind].name;
+      const notice=command.accept?name+'がなかまになった！':name+'を見送った。';
+      resolution=[notice,...(view.event?.messages ?? [])].join('\n');
+    }
     recruit.hidden=!pendingOffer;
     if(pendingOffer) {
       const {kind,variant,id}=pendingOffer;
@@ -131,19 +155,19 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
         $('battle-name').textContent=name+'（'+COMPANION_COLORS[variant]+'）';
         $('battle-location').textContent=view.run?'鉱石の洞窟　地下'+game.floor+'階':'こもれびの街';
         $('battle-turn').textContent='なかまとの出会い';
-        $('battle-log').textContent='';
+        $('battle-log').textContent=resolution;
         $('battle-intent').hidden=true;
         commands.hidden=true;mealPanel.hidden=true;health.hidden=true;
       }
       scene.dataset.finished='recruit';resume.hidden=true;
       $('companion-recruit-title').textContent=name+'が起き上がった！';
-      $('companion-recruit-hint').textContent='こちらを見ている。なかまにしますか？';
+      const skill=companionSkill({kind,variant,level:1});
+      $('companion-recruit-hint').textContent='「'+skill.name+'」'+skill.condition+'と、'+skill.effect
+        +'\nこちらを見ている。なかまにしますか？';
       if(!dialog.open)open(dialog);
       if(previousOffer?.id!==id)queueMicrotask(()=>{if(pendingOffer?.id===id)$('companion-accept').focus();});
     } else if(previousOffer && !battle && dialog.open && event?.type!=='battle') {
-      const name=COMPANIONS[previousOffer.kind].name;
-      const resolved=command?.action==='recruitCompanion' && command.offerId===previousOffer.id;
-      const text=!resolved?'なかまの記録を更新しました。':command.accept?name+'がなかまになった！':name+'を見送った。';
+      const text=resolution || 'なかまの記録を更新しました。';
       const log=$('battle-log');
       log.textContent=[log.textContent,text].filter(Boolean).join('\n');
       resume.hidden=false;resume.textContent=view.run?'探索に戻る':'街に戻る';

@@ -1,3 +1,5 @@
+import {GODDESS_SKILLS_START} from './companion-skills.mjs?v=companion-skills-v1';
+
 const GODDESS_TURNS=10;
 
 const source=new URL('./assets/goddess/goddess.png',import.meta.url).href;
@@ -146,6 +148,11 @@ export function installGoddessUI({store,getPlayer,knownActive=()=>false,onScene=
     notes.append(element('summary','','挑戦と記録のルール'));
     notes.append(element('p','','日本時間の毎日0時に挑戦が1回回復します。異空間では専用のHPで戦い、帰還後の体力・装備は挑戦前のままです。'));
     notes.append(element('p','','週間順位には1戦の自己ベスト、街の封印には毎日の合計ダメージが反映されます。中断した戦いは開始後10分まで再開できます。'));
+    if(view.weekStart<GODDESS_SKILLS_START) {
+      const start=new Date(GODDESS_SKILLS_START).toLocaleDateString('ja-JP',{timeZone:'Asia/Tokyo',month:'long',day:'numeric',weekday:'short'});
+      body.append(element('p','gd-note','なかまの固有特技は'+start+'午前0時（日本時間）以降の挑戦で使えます。今週は通常の援護のみです。'));
+    }
+    notes.append(element('p','','女神戦では道具と「逃げる」が使えないため、「癒しのしずく」と「目くらまし」は発動しません。'));
     body.append(notes);
     const actions=element('div','gd-actions');
     if(!view.unlocked)body.append(element('p','gd-note','正規冒険者に初昇級すると、挑戦が解放されます。'));
