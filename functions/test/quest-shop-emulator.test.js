@@ -1414,8 +1414,11 @@ test("battle victories persist once, safe returns unlock departure floors and de
   const current=()=>({runId:view.run.id,revision:view.run.revision});
   const turn=command=>request("runTurn",{...current(),command});
   const {before,command}=encounterApproach(core,view);
+  before.stepsToEncounter=23;
   await seedRunSnapshot(inventory,before);
-  const encounterWalk=turn({type:"walk",directions:[command.direction,"right","left"]});
+  const back=command.direction==="left"?"right":"left";
+  const directions=Array.from({length:23},(_,i)=>i%2?back:command.direction);
+  const encounterWalk=turn({type:"walk",directions});
   const walks=await Promise.all([act(encounterWalk),act(encounterWalk)]);
   assert.deepEqual(walks.map(result=>result.replayed).sort(),[false,true]);
   assert.deepEqual(walks[0].run,walks[1].run);

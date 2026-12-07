@@ -16,6 +16,8 @@ const materials = ["wood", "iron"];
 const items = ["herb", "scroll"];
 const relicGear={sword:"doll-liberator-sword",shield:"doll-liberator-shield"};
 const directions = ["up", "down", "left", "right"];
+// An encounter takes at most 23 traversable steps. Allow a final turn into a wall.
+const maxWalkDirections = 24;
 const herbPrice = 5;
 const dayMs = 24 * 60 * 60 * 1000;
 const japanOffsetMs = 9 * 60 * 60 * 1000;
@@ -56,12 +58,12 @@ function createQuestRules(core, catalog, HttpsError) {
     if (value?.type === "step" && directions.includes(value.direction)) {
       return {type:"step", direction:value.direction};
     }
-    if (value?.type === "walk" && Array.isArray(value.directions) && value.directions.length >= 1 && value.directions.length <= 5) {
+    if (value?.type === "walk" && Array.isArray(value.directions) && value.directions.length >= 1 && value.directions.length <= maxWalkDirections) {
       const steps = [...value.directions];
       // One bit per step keeps manually interrupted stair routes in the same walk packet.
       const guidedSteps=value.guidedSteps===undefined?0:value.guidedSteps;
       if (steps.every(direction => directions.includes(direction)) && Number.isInteger(guidedSteps)
-          && guidedSteps>=0 && guidedSteps<(1<<steps.length)) {
+          && guidedSteps>=0 && guidedSteps<2**steps.length) {
         return {type:"walk",directions:steps,...(guidedSteps?{guidedSteps}:{})};
       }
     }
@@ -432,7 +434,7 @@ function createQuestRules(core, catalog, HttpsError) {
         } else if (order.command.type === "walk") {
           for (const [i,direction] of order.command.directions.entries()) {
             event=core.replayCommand(game,{type:"step",direction,guided:Boolean(order.command.guidedSteps & (1<<i))});
-            if (event?.type !== "move") break;
+            if (event?.type !== "move" || event.discoveredChest) break;
           }
         } else {
           event=core.replayCommand(game,order.command);

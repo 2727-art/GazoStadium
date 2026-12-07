@@ -9,8 +9,8 @@ import {createBgmLibrary} from './bgm-cache.mjs';
 import {createDungeonMusic} from './dungeon-music.mjs?v=goddess-v1';
 import {QUEST_MUSIC_TRACKS} from './quest-music-tracks.mjs?v=goddess-v1';
 import {createTownLobby} from './town-lobby.mjs?v=quest-facilities-v1';
-import {createQuestShop} from './quest-shop.mjs?v=quest-facilities-v1';
-import {createDungeonWalk} from './dungeon-walk.mjs?v=rare-cave-v1';
+import {createQuestShop} from './quest-shop.mjs?v=dungeon-walk-events-v1';
+import {createDungeonWalk} from './dungeon-walk.mjs?v=dungeon-walk-events-v1';
 import {displayGear,visualGear} from './forge.mjs?v=leviathan-v1';
 import {installTownNotices} from './noticeboard.mjs?v=quest-facilities-v1';
 import {createGoddessRift} from './goddess-rift.mjs?v=goddess-v1';
@@ -94,6 +94,7 @@ let queuedDirection=null;
 const battle=createBattle({game,trade:command=>commerce.send(command),open:openDialog,sfx:dungeonSfx,onSelect:selectDungeonCommand});
 const dungeonWalk=createDungeonWalk(game,{
   showStep(event,before,time){act(event,before,time);finishStep(event,time);},
+  stage:command=>commerce?.stageWalk(command),
   flush:()=>commerce.flushWalk(),
 });
 
@@ -324,6 +325,7 @@ function syncTownOffer() {
 function openDialog(dialog) {
   stopWalking();
   if(dialog.open)return;
+  if(game.zone==='dungeon')commerce?.flushWalk();
   openDialogs=openDialogs.filter(other=>other.open);
   dialog.showModal();
   openDialogs.push(dialog);
