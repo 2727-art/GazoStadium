@@ -2,7 +2,7 @@
 
 const {randomInt} = require("node:crypto");
 const {activeShrinePrayer}=require("./quest-shrine");
-const {rollAccessory}=require("./quest-engine/accessories.mjs");
+const {rollAccessory,campfireBatchLimit,GRILL_CHARM_BATCH_LIMIT}=require("./quest-engine/accessories.mjs");
 const {addAccessory}=require("./quest-accessory-inventory");
 const FISHING_ACTIONS = new Set(["buyBait","castLine","reelLine","sellFish","sellFishBatch","setFishReserved","cookFish","cookFishBatch","eatMeal","eatFish"]);
 const baitUnit=1, baitPack=5, baitBulkPack=50;
@@ -133,7 +133,7 @@ function parseFishing(order,data,invalid,getFishingWater) {
     case "sellFishBatch": {
       const ids=data.fishIds;
       const cooking=order.action==="cookFishBatch";
-      if (!Array.isArray(ids) || ids.length<(cooking?2:1) || ids.length>(cooking?3:BASKET_CAPACITY) ||
+      if (!Array.isArray(ids) || ids.length<(cooking?2:1) || ids.length>(cooking?GRILL_CHARM_BATCH_LIMIT:BASKET_CAPACITY) ||
           ids.some(id=>typeof id!=="string" || !requestPattern.test(id)) || new Set(ids).size!==ids.length)invalid();
       order.fishIds=[...ids].sort();
       if(!cooking) {
@@ -274,7 +274,8 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,bossT
   }
   if(order.action==="cookFish")return cookCatches(f,[order.fishId],requireState);
   if(order.action==="cookFishBatch") {
-    requireState(state.equippedAccessories?.includes("grill-charm"),"炭火の串飾りを装備してください。");
+    const limit=campfireBatchLimit(state.equippedAccessories);
+    requireState(order.fishIds.length<=limit,"現在の装備で一度に焼けるのは"+limit+"匹までです。");
     return cookCatches(f,order.fishIds,requireState);
   }
   if (["sellFish","setFishReserved"].includes(order.action)) {

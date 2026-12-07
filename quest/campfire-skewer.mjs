@@ -6,23 +6,30 @@ const $=id=>document.getElementById(id);
 export function createSkewerCooking(trade) {
   const panel=$('campfire-batch'),species=$('cook-species'),choices=$('cook-choices');
   const list=choices.querySelector('div'),hint=$('cook-batch-hint'),submit=$('cook-batch-submit');
-  let groups=new Map(),selected=new Set(),locked=true;
+  const limitText=$('cook-batch-limit');
+  let groups=new Map(),selected=new Set(),locked=true,limit=2;
 
   function updateChecks() {
-    for(const box of list.querySelectorAll('input'))box.disabled=locked || !box.checked && selected.size===3;
-    submit.disabled=locked || selected.size<2;
+    for(const box of list.querySelectorAll('input'))box.disabled=locked || !box.checked && selected.size>=limit;
+    submit.disabled=locked || selected.size<2 || selected.size>limit;
     submit.textContent=selected.size?'選んだ'+selected.size+'匹を焼く':'まとめて焼く';
+    if(selected.size) {
+      const value=groups.get(species.value).reduce((sum,fish)=>sum+(selected.has(fish.id)?fish.price:0),0);
+      hint.textContent='選んだ魚の買取額は合計'+formatAnjuPay(value)+'です。';
+    } else {
+      hint.textContent=species.value?'取り置き中の魚は候補から外れます。':'取り置きをしていない同じ魚種が2匹以上必要です。';
+    }
   }
   function drawFish() {
     const fish=groups.get(species.value) || [];
     selected=new Set(fish.filter(item=>selected.has(item.id)).map(item=>item.id));
-    hint.textContent=fish.length?'取り置き中の魚は候補から外れます。':'取り置きをしていない同じ魚種が2匹以上必要です。';
+    if(selected.size>limit)selected.clear();
     choices.hidden=!fish.length;
     list.replaceChildren();
     for(const item of fish) {
       const label=document.createElement('label'),input=document.createElement('input');
       input.type='checkbox';input.value=item.id;input.checked=selected.has(item.id);
-      label.append(input,document.createTextNode(lengthText(item.lengthMm)+' ・ '+item.cookRank+' ・ 買取 '+formatAnjuPay(item.price)));
+      label.append(input,document.createTextNode(lengthText(item.lengthMm)+' ・ '+item.cookRank+'（HP＋'+item.cookHp+'） ・ 買取 '+formatAnjuPay(item.price)));
       list.append(label);
     }
     updateChecks();
@@ -38,9 +45,9 @@ export function createSkewerCooking(trade) {
     if(!submit.disabled)trade({action:'cookFishBatch',fishIds:[...selected]});
   });
   $('campfire-dialog').addEventListener('close',()=>{selected.clear();panel.open=false;});
-  return function render(fish,worn,disabled) {
-    panel.hidden=!worn;
-    if(!worn){selected.clear();panel.open=false;return;}
+  return function render(fish,batchLimit,disabled) {
+    limit=batchLimit;
+    limitText.textContent='最大'+limit+'匹';
     locked=disabled;
     const previous=species.value;
     groups=new Map();

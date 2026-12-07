@@ -324,14 +324,14 @@
   </dialog>
   <dialog id="campfire-dialog" aria-labelledby="campfire-title">
     <div class="dialog-head"><div><span class="small-label">広場の南西・川辺</span><h2 id="campfire-title">川辺の焚き火</h2></div><button type="button" class="close" aria-label="焚き火を閉じる">×</button></div>
-    <div class="campfire-hearth"><img src="./assets/town/campfire.png" width="72" height="72" alt=""><p>魚籠から一匹選んで、炭火で焼こう。焼き魚は道具袋に入れて持ち歩けます。</p></div>
+    <div class="campfire-hearth"><img src="./assets/town/campfire.png" width="72" height="72" alt=""><p>魚籠から魚を選んで、炭火で焼こう。焼き魚は道具袋に入れて持ち歩けます。</p></div>
     <div class="bag-vitals"><span>冒険者のHP</span><strong data-hp>—</strong></div>
     <p data-trade-status role="status" class="trade-status"></p><button type="button" data-trade-retry class="trade-retry" hidden>再確認する</button>
     <section id="campfire-meal-section" hidden><h3 class="bag-gear-title">ここで食べる</h3><div id="campfire-meals"></div></section>
-    <details id="campfire-batch" hidden><summary>炭火の串飾りでまとめて焼く</summary>
+    <details id="campfire-batch"><summary>まとめて焼く（<span id="cook-batch-limit">最大2匹</span>）</summary>
       <label>魚種 <select id="cook-species"></select></label>
-      <fieldset id="cook-choices"><legend>同じ魚種を2～3匹選ぶ</legend><div></div></fieldset>
-      <p id="cook-batch-hint" class="quest-rule"></p>
+      <fieldset id="cook-choices"><legend>焼く魚を2匹以上選ぶ</legend><div></div></fieldset>
+      <p id="cook-batch-hint" class="quest-rule" aria-live="polite"></p>
       <button type="button" id="cook-batch-submit" class="item-button" disabled>まとめて焼く</button>
     </details>
     <h3 class="bag-gear-title">焼く魚を選ぶ</h3>
@@ -498,7 +498,7 @@
       <dt>装備を拾って持ち帰る</dt><dd>宝箱と魔物からR・SR・SSR・LRの剣や盾が手に入ります。道具袋で持ち替えられ、街に生還すると戦利品が確定します。鍛冶屋では所持している剣・盾を個別に+3まで強化できます。装備中の剣や盾の縁は、+1で銀色、+2で金色、+3で紫色に輝きます。</dd>
       <dt>戦利品を売る</dt><dd>洞窟から持ち帰った剣や盾は初日から鍛冶屋で売れます。通常査定は1点1〜3 Pay、日本時間の1日につき合計15 Payまでです。冒険者Lv.、生還済みの階、拾った階がすべて50・70・90の各段階に届くと、通常枠を使わず深層価格で売れます。複数のランクを選んでまとめて売ることも、不要な1点を捨てることもできます。残したい品は取り置きしてください。</dd>
       <dt>街でHPを回復する</dt><dd>階段や巻物で街に戻ると、残ったHPを引き継ぎます。薬草は1個5 PayでHPを最大10回復。広場北の宿屋は一泊15 Pay（薬草3個分）で全回復し、薬草の通常時はHPが31以上、挑戦・双冠の加護中は37以上減っていれば宿の方が割安です。所持金が足りなければ手持ちの分で泊まれます。</dd>
-      <dt>焚き火で魚を焼く</dt><dd>広場の南西、橋の北東にある焚き火では、一日中、釣った魚を焼けます。魚を選ぶと焼き上がりのランクと回復量がわかります。焼き魚はその場か道具袋から食べられ、洞窟でも戦闘の合間にHPを回復できます。日が暮れると川辺に火の明かりが広がります。</dd>
+      <dt>焚き火で魚を焼く</dt><dd>広場の南西、橋の北東にある焚き火では、一日中、釣った魚を焼けます。同じ魚種は2匹まで、炭火の串飾りを装備すると5匹まで一緒に焼けます。魚を選ぶと焼き上がりのランクと回復量がわかります。焼き魚はその場か道具袋から食べられ、洞窟でも戦闘の合間にHPを回復できます。日が暮れると川辺に火の明かりが広がります。</dd>
       <dt>川辺で釣る</dt><dd>街の川岸で水面に向かって歩くと、釣りを選べます。どの岸でも魚の種類や釣れる確率は同じです。最初の餌は3個。浮きが沈んだら、魚が走る方向と逆のボタンか矢印キーを一度だけ押します。早合わせや時間切れでは餌を失います。道具屋で餌を買い、魚を売れます。釣りレベルが上がると、大物や釣り限定の剣・盾に出会えます。累計54,000匹で最高Lv.99になります。</dd>
       <dt>牧場の銅像</dt><dd>牧場入口のそばの銘板には、前月の殿堂で首位になった管理人の名が刻まれます。日本時間で1日1回、好きな像に参拝できます。二冠なら1体の像から挑戦と豊穣の両方の効果を受けられます。</dd>
       <dt>街の掲示板</dt><dd>広場の掲示板を調べると、大物釣りとダンジョン到達階の上位10人が分かります。通常1on1の申し込みは街にいる人同士でできます。</dd>
@@ -519,7 +519,7 @@
   </dialog>
   <noscript>遊ぶにはJavaScriptを有効にしてください。</noscript>
   <!-- Older feature modules share the current field engine and quest network client. -->
-  <script type="importmap">{"imports":{"./game-core.mjs?v=rare-cave-v1":"./game-core.mjs?v=goddess-v1","./shop-network.mjs?v=rare-cave-v1":"./shop-network.mjs?v=quest-facilities-v1","./dungeon-battle.mjs?v=rare-cave-v1":"./dungeon-battle.mjs?v=companion-skills-v1","./companion-journal.mjs?v=rare-cave-v1":"./companion-journal.mjs?v=companion-skills-v1","./battle-effects.mjs?v=rare-cave-v1":"./battle-effects.mjs?v=companion-skills-v1"}}</script>
+  <script type="importmap">{"imports":{"./game-core.mjs?v=rare-cave-v1":"./game-core.mjs?v=goddess-v1","./shop-network.mjs?v=rare-cave-v1":"./shop-network.mjs?v=quest-facilities-v1","./dungeon-battle.mjs?v=rare-cave-v1":"./dungeon-battle.mjs?v=companion-skills-v1","./companion-journal.mjs?v=rare-cave-v1":"./companion-journal.mjs?v=companion-skills-v1","./battle-effects.mjs?v=rare-cave-v1":"./battle-effects.mjs?v=companion-skills-v1","./fishing.mjs?v=wallet-reads-v1":"./fishing.mjs?v=campfire-batch-v2","./accessories.mjs?v=leviathan-v1":"./accessories.mjs?v=campfire-batch-v2"}}</script>
   <script type="module" src="./game.mjs?v=dungeon-walk-events-v1"></script>
 </body>
 </html>
