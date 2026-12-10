@@ -1,7 +1,7 @@
 import {abilityValues,gearPower} from './gear-catalog.mjs?v=doll-relic-v1';
 import {isHpInPeril} from './health-state.mjs';
 import {companionAssist,companionCounter,companionGuard,companionHeal,poisonBonus,swordSkill}
-  from './companion-skills.mjs?v=companion-skills-v1';
+  from './companion-skills.mjs?v=companion-skills-v2';
 import {GRADES,MAX_GRADE,baseStats,gradeAt} from './grades.mjs?v=grades-v1';
 import {RARE_MONSTERS,rareEncounterKind} from './rare-monsters.mjs?v=rare-cave-v1';
 

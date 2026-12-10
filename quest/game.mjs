@@ -1,5 +1,5 @@
 import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest,activeStatueTargets} from './game-core.mjs?v=goddess-v1';
-import {createBattle,lootText} from './battle.mjs?v=companion-skills-v1';
+import {createBattle,lootText} from './battle.mjs?v=companion-skills-v2';
 import {createDungeonSfx} from './dungeon-sfx.mjs?v=rare-cave-v1';
 import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=quest-facilities-v1';
 import {drawStair} from './dungeon-scenery.mjs?v=rare-cave-v1';
@@ -14,7 +14,7 @@ import {createDungeonWalk} from './dungeon-walk.mjs?v=dungeon-walk-events-v1';
 import {displayGear,visualGear} from './forge.mjs?v=leviathan-v1';
 import {installTownNotices} from './noticeboard.mjs?v=quest-facilities-v1';
 import {createGoddessRift} from './goddess-rift.mjs?v=goddess-v1';
-import {installGoddessUI} from './goddess-ui.mjs?v=companion-skills-v1';
+import {installGoddessUI} from './goddess-ui.mjs?v=companion-skills-v2';
 import {createGoddessStore} from './goddess-network.mjs?v=goddess-v1';
 
 const $ = id => document.getElementById(id);

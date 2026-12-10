@@ -551,7 +551,7 @@ test("a victory offer survives reload, recruits once, unlocks colors and keeps i
   assert.deepEqual((await act({action:"guild",expectedUid:uid})).companionBook,guild.companionBook);
 });
 
-test("existing colors power one skill per encounter even across concurrent retries and reloads",emulatorOnly,async t=>{
+test("an existing companion protects again on later turns after reload and applies once on a retried turn",emulatorOnly,async t=>{
   const {act,uid,inventory}=await createGuest(t,0);
   const {createEncounter}=await import("../quest-engine/dungeon-battle.mjs");
   const order=(action,fields={})=>({action,expectedUid:uid,requestId:randomUUID(),...fields});
@@ -563,18 +563,24 @@ test("existing colors power one skill per encounter even across concurrent retri
   assert.ok(seed.ok);
   const {run}=await act(order("startRun"));
   const turn=revision=>order("runTurn",{runId:run.id,revision,command:{type:"battle",action:"guard"}});
-  await seedRunSnapshot(inventory,{...run.snapshot,encounterSerial:1,battle:{...createEncounter(1,()=>0),intent:"heavy"}});
+  // Resume an encounter saved before repeatable skills, after this companion already acted.
+  await seedRunSnapshot(inventory,{...run.snapshot,encounterSerial:1,battle:{...createEncounter(1,()=>0),turn:1,intent:"heavy",allyUsed:true}});
   const command=turn(run.revision);
   const [first,retry]=await Promise.all([act(command),act(command)]);
   assert.deepEqual(retry.event,first.event);
   assert.match(first.event.messages.join(" "),/20\.7%軽減/);
   const resumed=(await act({action:"state"})).run;
-  assert.equal(resumed.snapshot.battle.allyUsed,true);
-  assert.equal(resumed.snapshot.battle.turn,1);
+  assert.equal(resumed.snapshot.battle.turn,2);
+  assert.equal(resumed.revision,run.revision+1);
   await seedRunSnapshot(inventory,{...resumed.snapshot,battle:{...resumed.snapshot.battle,intent:"heavy"}});
-  const second=await act(turn(resumed.revision));
-  assert.doesNotMatch(second.event.messages.join(" "),/絡め糸/);
-  assert.equal(second.run.snapshot.battle.turn,2);
+  const again=turn(resumed.revision);
+  const [second,duplicate]=await Promise.all([act(again),act(again)]);
+  assert.deepEqual(duplicate.event,second.event);
+  assert.equal(second.event.messages.filter(text=>text.includes("20.7%軽減")).length,1);
+  assert.equal(second.run.snapshot.battle.turn,3);
+  const final=(await act({action:"state"})).run;
+  assert.equal(final.revision,run.revision+2);
+  assert.equal(final.snapshot.hp,second.run.snapshot.hp);
 });
 
 test("rare cave recruitment survives a defeat and promotion, and concurrent turns settle a single kill and offer",emulatorOnly,async t=>{

@@ -102,6 +102,26 @@ test("skills start with Monday's ranking week and use only the book frozen by th
   assert.equal(result.community.damage,turn.score);
 });
 
+test("repeated companion effects are fixed at admission across the December 14 ranking reset",emulated,async t=>{
+  const f=fixture(t),monday=Date.parse("2026-12-14T00:00:00+09:00");
+  f.initial.companions.members.beetle={wins:2400,colors:[0,1]};
+  f.initial.companions.active={kind:"beetle",variant:0};
+  await f.ref.set(f.initial);
+  f.setTime(monday-1000);
+  const previousWeek=(await f.start({weekStart:monday,singleUseCompanion:false})).goddess.active;
+  const before=(await f.act(previousWeek,"guard")).goddess.active;
+  assert.match(before.combat.messages.join(""),/鉄殻の構え/);
+  f.setTime(monday);
+  const after=(await f.act(before,"guard")).goddess.active;
+  assert.doesNotMatch(after.combat.messages.join(""),/鉄殻の構え/);
+  await f.act(after,"retreat");
+  const currentWeek=(await f.start({weekStart:0,singleUseCompanion:true})).goddess.active;
+  const first=(await f.act(currentWeek,"guard")).goddess.active;
+  const second=(await f.act(first,"guard")).goddess.active;
+  for(const turn of [first,second])assert.match(turn.combat.messages.join(""),/鉄殻の構え/);
+  assert.deepEqual((await f.act(first,"guard")).goddess.active,second);
+});
+
 test("midnight retry, previous week expiry and visitor settlement retain start date and one charge",emulated,async t=>{
   const f=fixture(t);await f.ref.set(f.initial);
   const monday=Date.parse("2027-03-08T00:00:00+09:00");

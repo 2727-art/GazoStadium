@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const {createGoddessFight:start,playGoddessTurn:act,GODDESS_TURNS} = require('../../quest/goddess-combat.mjs');
 const {combatStats} = require('../../quest/dungeon-battle.mjs');
-const {GODDESS_SKILLS_START,companionSkill} = require('../../quest/companion-skills.mjs');
+const {GODDESS_SKILLS_START,GODDESS_REPEATING_SKILLS_START,companionSkill} = require('../../quest/companion-skills.mjs');
 
 function hero(weaponAbilities=[],shieldAbilities=[]) {
   return {
@@ -72,6 +72,23 @@ test('the first eligible week enables skills, preserves legacy turns and snapsho
   assert.deepEqual(act(JSON.parse(JSON.stringify(fight)),'attack'),next);
   assert.equal(fight.allyUsed,undefined);
   assert.equal(next.allyUsed,true);
+});
+
+test('both judgments can be restrained in the new week while old saved fights retain the first use only',()=>{
+  const game=hero();
+  game.activeCompanion={kind:'spider',level:99,variant:0,colors:[0,1,2,3]};
+  for(const [week,expected] of [[GODDESS_SKILLS_START,[4]],[GODDESS_REPEATING_SKILLS_START,[4,8]]]) {
+    let fight=start(game,0,week);
+    if(week===GODDESS_SKILLS_START)delete fight.singleUseCompanion; // An already-admitted attempt.
+    const triggered=[];
+    while(fight.status==='active') {
+      const previous=JSON.parse(JSON.stringify(fight));
+      fight=act(previous,'guard');
+      assert.deepEqual(act(previous,'guard'),fight);
+      if(fight.messages.some(message=>message.includes('絡め糸')))triggered.push(previous.turn);
+    }
+    assert.deepEqual(triggered,expected);
+  }
 });
 
 test('a shield counter replaces the pearl assist without extra score or life steal',()=>{
