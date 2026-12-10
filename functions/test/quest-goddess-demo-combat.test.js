@@ -98,12 +98,36 @@ test('a shield counter replaces the pearl assist without extra score or life ste
   fight.hp = 100;
   const next = act(fight,'tideCall');
   const {attack,assist,taken} = next.last;
-  const counter = Math.round((fight.loadout.attack-48)*companionSkill(game.activeCompanion).percent/100);
+  // Lv.99 with three registered colors had an 80% × 1.15 counter in the December 7 week.
+  const counter = Math.round((fight.loadout.attack-48)*.92);
   assert.equal(assist.counter,true);
   assert.equal(assist.damage,counter);
   assert.equal(next.score,attack[0].damage+counter);
   assert.equal(next.hp,100+Math.floor(attack[0].damage*.12)-taken);
   assert.equal(next.pearlReady,false);
+});
+
+test('the new-week skeleton counters with the defense frozen on admission; judgment is not a physical heavy attack',()=>{
+  const game=hero();
+  game.activeCompanion={kind:'skeleton',level:99,variant:0,colors:[0,1,2,3]};
+  // This seed makes the shield block the first hit on a guard action.
+  const first=start(game,1972,GODDESS_REPEATING_SKILLS_START);
+  const baseline=act(first,'guard').last.assist;
+  assert.ok(baseline?.counter);
+  game.blessings.attack=100;
+  assert.deepEqual(act(start(game,1972,GODDESS_REPEATING_SKILLS_START),'guard').last.assist,baseline);
+  game.blessings.defense=100;
+  const doubled=act(start(game,1972,GODDESS_REPEATING_SKILLS_START),'guard').last.assist;
+  assert.ok(Math.abs(doubled.damage-2*baseline.damage)<=1);
+  assert.deepEqual(act(JSON.parse(JSON.stringify(first)),'guard').last.assist,baseline);
+  const opening=act({...first,opening:true},'guard').last.assist;
+  assert.ok(Math.abs(opening.damage-baseline.damage*1.5)<=1);
+  const judgment={...first,turn:4,intent:'judgment',nextIntent:'light',seed:0};
+  const guarded=act(judgment,'guard');
+  assert.ok(guarded.opening);
+  assert.equal(guarded.last.assist,null);
+  game.gearLoadout.shield=null;
+  assert.equal(act(start(game,1972,GODDESS_REPEATING_SKILLS_START),'guard').last.assist,null);
 });
 
 test('magic reflection requires actual HP loss and a surviving player',()=>{

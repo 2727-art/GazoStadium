@@ -583,6 +583,31 @@ test("an existing companion protects again on later turns after reload and appli
   assert.equal(final.snapshot.hp,second.run.snapshot.hp);
 });
 
+test("a timed shield counter settles one victory and one companion win across concurrent retries",emulatorOnly,async t=>{
+  const {act,uid,inventory}=await createGuest(t,0);
+  const {createEncounter}=await import("../quest-engine/dungeon-battle.mjs");
+  const order=(action,fields={})=>({action,expectedUid:uid,requestId:randomUUID(),...fields});
+  await act({action:"state"});
+  const entry=await act(order("startRun"));
+  const battle={...createEncounter(1,()=>0),hp:1,intent:"heavy"};
+  await seedRunSnapshot(inventory,{...entry.run.snapshot,encounterSerial:1,battle});
+  const seed=await fetch(inventory+"?updateMask.fieldPaths=companions",{method:"PATCH",
+    headers:{...adminHeaders,"Content-Type":"application/json"},body:JSON.stringify({fields:{
+      companions:firestoreValue({members:{skeleton:{wins:0,colors:[0]}},active:{kind:"skeleton",variant:0},firstWins:0,pending:null})}})});
+  assert.ok(seed.ok);
+  const guard=order("runTurn",{runId:entry.run.id,revision:entry.run.revision,command:{type:"battle",action:"guard"}});
+  const [first,retry]=await Promise.all([act(guard),act(guard)]);
+  assert.deepEqual(first.event,retry.event);
+  assert.equal(first.event.outcome,"victory");
+  assert.equal(first.event.enemyStrike.intent,"heavy");
+  assert.deepEqual(first.event.assist,{kind:"skeleton",variant:0,damage:1,counter:true});
+  const resumed=await act({action:"state"});
+  assert.equal(resumed.run.revision,entry.run.revision+1);
+  assert.equal(resumed.run.snapshot.battle,null);
+  assert.equal(resumed.activeCompanion.wins,1);
+  assert.equal(resumed.adventure.xp,entry.adventure.xp+first.event.xpGain);
+});
+
 test("rare cave recruitment survives a defeat and promotion, and concurrent turns settle a single kill and offer",emulatorOnly,async t=>{
   const {act,uid,inventory}=await createGuest(t,0);
   const {createEncounter,maxAdventureXp}=await import("../quest-engine/dungeon-battle.mjs");

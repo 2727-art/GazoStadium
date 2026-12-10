@@ -512,6 +512,7 @@
       <dt>なかまを連れ歩く</dt><dd>勝利後、起き上がった魔物をなかまにできます。最初の1匹はその場から同行します。街のギルドの「なかま図鑑」で、連れ歩く1匹とその姿を選べます。登録済みの種族の色違いを倒すと、その姿も図鑑に加わります。なかまは剣で攻撃したときに加勢することがあり、一緒に戦闘に勝つとLv.99まで育ちます。冒険者が倒れても登録と成長は残ります。</dd>
       <dt>なかまの固有特技</dt><dd>戦闘が終わるまで、なかまは種族ごとの条件を満たすたびに特技を使います。大ネズミの「先駆け」は1ターン目の剣攻撃、古竜の「灼熱の息」は4ターン目に発動します。なかまのLv.30・60・99で特技が強くなります。蒼紋・紅蓮・宵闇を図鑑に登録すると、1色につき特技の効果が5%ずつ上がり、3色で1.15倍になります。最初に迎えた姿や、これまでに集めた色違いも数えます。同じ種族なら、どの姿で連れ歩いても効果は同じです。姿が1種類のなかまは初めから1.15倍です。</dd>
       <dt>援護と追撃</dt><dd>同じターンに通常の援護と特技の追撃・反撃が重なると、大きい方のダメージが適用されます。なかまが希少な魔物に与えられるのは1ターンに1ダメージまでです。毒胞子と鎧砕きの呪文は希少な魔物には効きません。</dd>
+      <dt>盾と骸骨兵の連携反撃</dt><dd>骸骨兵を連れて盾受けに成功すると、冒険者の守備力に応じて反撃します。「次は強打」の予告に合わせて「防御」を選ぶと、盾受けが確定し、冒険者がその一撃をしのぐと、骸骨兵の強い反撃が必ず発動します。</dd>
       <dt>希少な魔物を探す</dt><dd>鈴殻ヤドカリは地下5〜29階、鏡羽の蛾は30〜79階、星環ジカは80階以降に現れます。遭遇1回あたりの出現率は順に1%・0.75%・0.5%です。通常打は1ダメージ、会心は3〜4ダメージ。2ターン目から逃げることがあるので、連撃やなかまの援護が役立ちます。倒すと同じ階の通常経験値の6倍・10倍・16倍を獲得します。各種25%で起き上がり、同じ種族の5回目の討伐からは加入するまで毎回申し出ます。</dd>
       <dt>深層への再入場</dt><dd>10階ごとの節目に到達して生還すると、次回はその階からも出発できます。</dd>
       <dt>ダンジョンを探索する</dt><dd>洞窟を歩くと魔物に遭遇します。宝箱は隣に立って調べると開きます。探索中は出発階の上り階段か、道具袋の帰還の巻物で街に戻れます。戦闘から退くときは「逃げる」を選んでください。</dd>
@@ -519,7 +520,7 @@
   </dialog>
   <noscript>遊ぶにはJavaScriptを有効にしてください。</noscript>
   <!-- Older feature modules share the current field engine and quest network client. -->
-  <script type="importmap">{"imports":{"./game-core.mjs?v=rare-cave-v1":"./game-core.mjs?v=goddess-v1","./shop-network.mjs?v=rare-cave-v1":"./shop-network.mjs?v=quest-facilities-v1","./dungeon-battle.mjs?v=rare-cave-v1":"./dungeon-battle.mjs?v=companion-skills-v2","./companion-journal.mjs?v=rare-cave-v1":"./companion-journal.mjs?v=companion-skills-v1","./battle-effects.mjs?v=rare-cave-v1":"./battle-effects.mjs?v=companion-skills-v1","./companion-skills.mjs?v=companion-skills-v1":"./companion-skills.mjs?v=companion-skills-v2","./fishing.mjs?v=wallet-reads-v1":"./fishing.mjs?v=campfire-batch-v2","./accessories.mjs?v=leviathan-v1":"./accessories.mjs?v=campfire-batch-v2"}}</script>
-  <script type="module" src="./game.mjs?v=companion-skills-v2"></script>
+  <script type="importmap">{"imports":{"./game-core.mjs?v=rare-cave-v1":"./game-core.mjs?v=goddess-v1","./shop-network.mjs?v=rare-cave-v1":"./shop-network.mjs?v=quest-facilities-v1","./dungeon-battle.mjs?v=rare-cave-v1":"./dungeon-battle.mjs?v=shield-counter-v1","./companion-journal.mjs?v=rare-cave-v1":"./companion-journal.mjs?v=companion-skills-v1","./battle-effects.mjs?v=rare-cave-v1":"./battle-effects.mjs?v=companion-skills-v1","./companion-skills.mjs?v=companion-skills-v1":"./companion-skills.mjs?v=shield-counter-v1","./companion-skills.mjs?v=companion-skills-v2":"./companion-skills.mjs?v=shield-counter-v1","./fishing.mjs?v=wallet-reads-v1":"./fishing.mjs?v=campfire-batch-v2","./accessories.mjs?v=leviathan-v1":"./accessories.mjs?v=campfire-batch-v2"}}</script>
+  <script type="module" src="./game.mjs?v=shield-counter-v1"></script>
 </body>
 </html>

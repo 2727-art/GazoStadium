@@ -1,5 +1,5 @@
 import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest,activeStatueTargets} from './game-core.mjs?v=goddess-v1';
-import {createBattle,lootText} from './battle.mjs?v=companion-skills-v2';
+import {createBattle,lootText} from './battle.mjs?v=shield-counter-v1';
 import {createDungeonSfx} from './dungeon-sfx.mjs?v=rare-cave-v1';
 import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=quest-facilities-v1';
 import {drawStair} from './dungeon-scenery.mjs?v=rare-cave-v1';

@@ -1,7 +1,7 @@
 import {abilityValues,gearPower} from './gear-catalog.mjs?v=doll-relic-v1';
 import {isHpInPeril} from './health-state.mjs';
 import {companionAssist,companionCounter,companionGuard,companionHeal,poisonBonus,swordSkill}
-  from './companion-skills.mjs?v=companion-skills-v2';
+  from './companion-skills.mjs?v=shield-counter-v1';
 import {GRADES,MAX_GRADE,baseStats,gradeAt} from './grades.mjs?v=grades-v1';
 import {RARE_MONSTERS,rareEncounterKind} from './rare-monsters.mjs?v=rare-cave-v1';
 
@@ -188,7 +188,7 @@ function enemyAttack(game,battle,action,roll,messages) {
   messages.push((blocked?'盾受け！ ':'')+battle.name+'の'+attackName+'。'+damage+'ダメージ。');
   const beforeHit=game.hp;
   const endured=surviveHit(game,damage);
-  const hit={damage,blocked,taken:beforeHit-game.hp};
+  const hit={damage,blocked,taken:beforeHit-game.hp,defense,timedGuard:protection.timedGuard};
   if(endured) {
     if(battle.kind==='leviathan') {
       messages.push('HP1で耐えた！ 今なら安全にリリースできる。');
@@ -278,10 +278,10 @@ function resolveTurn(game,action,roll,mealHp,assistRoll,boss) {
     return event;
   }
   event.enemyStrike={kind:battle.kind,variant:battle.variant,intent:battle.intent};
-  const {damage,blocked,taken}=enemyAttack(game,battle,action,roll,messages);
+  const {damage,blocked,taken,defense,timedGuard}=enemyAttack(game,battle,action,roll,messages);
   if(game.hp && ally) {
     const dealt=event.assist?.damage ?? 0;
-    const counter=companionCounter(battle,ally,{base,blocked,taken,assist:event.assist,limit:rare?1:battle.hp+dealt},messages);
+    const counter=companionCounter(battle,ally,{base,defense,timedGuard,blocked,taken,assist:event.assist,limit:rare?1:battle.hp+dealt},messages);
     if(counter) {
       battle.hp-=counter.damage-dealt;
       event.assist=counter;

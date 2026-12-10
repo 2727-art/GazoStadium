@@ -4,7 +4,7 @@ import {gradeAt} from './grades.mjs?v=grades-v1';
 import {isHpInPeril} from './health-state.mjs';
 import {COMPANIONS} from './companions.mjs?v=rare-cave-v1';
 import {GODDESS_SKILLS_START,GODDESS_REPEATING_SKILLS_START,companionAssist,companionCounter,companionGuard,poisonBonus,swordSkill}
-  from './companion-skills.mjs?v=companion-skills-v2';
+  from './companion-skills.mjs?v=shield-counter-v1';
 
 // The goddess does not have a killable HP pool. Every player's challenge uses the
 // same ten attacks; the town's weekly seal counts the damage after the fight.
@@ -168,7 +168,9 @@ export function playGoddessTurn(previous,command) {
   // A counter can replace an ordinary assist. Add their combined hit to
   // the weekly score once, after sword absorption and any shield recovery.
   if(ally && fight.hp) {
-    const counter = companionCounter(fight,ally,{base:base*multiplier,blocked,taken,assist:last.assist},messages);
+    // Attempts from earlier ranking weeks retain their original sword-based counter.
+    const defense = loadout.hasShield && !fight.singleUseCompanion ? loadout.defense*multiplier : undefined;
+    const counter = companionCounter(fight,ally,{base:base*multiplier,defense,blocked,taken,assist:last.assist},messages);
     if(counter)last.assist=counter;
   }
   if(last.assist)last.damage+=last.assist.damage;

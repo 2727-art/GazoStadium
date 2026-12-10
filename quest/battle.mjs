@@ -1,7 +1,7 @@
 import {canUseQuestItem,maxHp,MONSTERS,RARE_MONSTERS,LEVIATHAN} from './game-core.mjs?v=rare-cave-v1';
 import {GEAR_CATALOG,abilityText} from './gear-catalog.mjs?v=doll-relic-v1';
 import {COMPANIONS,COMPANION_COLORS} from './companions.mjs?v=rare-cave-v1';
-import {companionSkill} from './companion-skills.mjs?v=companion-skills-v2';
+import {companionSkill} from './companion-skills.mjs?v=shield-counter-v1';
 import {createBattleEffects} from './battle-effects.mjs?v=rare-cave-v1';
 
 const $=id=>document.getElementById(id);
@@ -195,6 +195,9 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
       $('battle-enemy-meter').max=battle.maxHp;$('battle-enemy-meter').value=battle.hp;
       const rare=RARE_MONSTERS[battle.kind];
       $('battle-intent').textContent=rare ? (battle.turn===0?'まだ逃げる様子はない。':'逃走の気配。敵が行動すると'+rare.escapePercent+'%で逃げる。') : intentText[battle.intent] || '';
+      if(battle.intent==='heavy' && game.activeCompanion?.kind==='skeleton' && (game.gearLoadout?.shield || game.shield)) {
+        $('battle-intent').textContent='次は強打！ 「防御」で盾受けし、骸骨兵が連携反撃する。';
+      }
       if(game.equippedAccessories.includes('scale-monocle')) {
         const pattern=(rare ?? MONSTERS[battle.kind]).pattern;
         const next=intentNames[pattern[(battle.turn+1)%pattern.length]];

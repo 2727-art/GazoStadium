@@ -167,7 +167,7 @@ test("four defensive species distinguish block, low health, heavy attacks and th
 
 test("counters resolve after the enemy, override assistance by the difference, and can end a battle once",()=>{
   const guard=fight("skeleton",1);
-  const expected=Math.round(combatStats(guard).attack*percent(guard)/100);
+  const expected=Math.round(combatStats(guard).defense*percent(guard)/100);
   const result=turn(guard,"attack",low,low);
   assert.ok(result.assist.counter);
   assert.equal(result.assist.damage,expected);
@@ -192,6 +192,60 @@ test("counters resolve after the enemy, override assistance by the difference, a
     dual.battle.intent="magic";
     assert.equal(turn(dual,"guard").assist.counter,true);
   }
+});
+
+test("skeleton's shield counter scales with equipped defense and its training; heavy guard guarantees it",()=>{
+  const game=fight("skeleton");
+  game.battle.attack=1;
+  const shield={gearId:"sun-disc",level:3,abilities:[{id:"defense",value:7}]};
+  core.setGearLoadout(game,{shield});
+  assert.equal(game.weapon,null);
+  const counter=(action,roll)=>{
+    game.battle.intent="heavy";
+    return turn(game,action,roll);
+  };
+  const ordinary=()=>Math.round(combatStats(game).defense*percent(game)/100);
+  const timed=()=>Math.round(combatStats(game).defense*percent(game)/100*2);
+  assert.equal(counter("attack",high).assist,undefined);
+  assert.equal(counter("attack",low).assist.damage,ordinary());
+  const heavy=counter("guard",high);
+  assert.equal(heavy.assist.damage,timed());
+  assert.ok(heavy.assist.counter && game.battle.riposte);
+  assert.match(heavy.messages.join(" "),/盾受け！.*強打.*連携反撃/u);
+  // A stronger sword affects its own attacks, not the companion's strike.
+  core.setGearLoadout(game,{shield,weapon:{gearId:"dawn-brand",level:3,abilities:[{id:"attack",value:7}]}});
+  assert.equal(counter("guard",high).assist.damage,heavy.assist.damage);
+  game.blessings={defense:30};
+  const blessed=counter("guard",high);
+  assert.equal(blessed.assist.damage,timed());
+  assert.ok(blessed.assist.damage>heavy.assist.damage);
+  game.activeCompanion={kind:"skeleton",level:1,colors:[0],variant:0};
+  assert.equal(counter("guard",high).assist.damage,timed());
+  assert.ok(timed()<blessed.assist.damage);
+  core.setGearLoadout(game,{});
+  assert.equal(counter("guard",low).assist,undefined);
+});
+
+test("only heavy attacks trigger the skeleton's guaranteed block, and a counter cannot avert a fatal hit",()=>{
+  for(const intent of ["attack","magic","poison"]) {
+    const game=fight("skeleton");
+    game.battle.attack=1;game.battle.intent=intent;
+    assert.equal(turn(game,"guard",high).assist,undefined,intent);
+  }
+  const river=fight("skeleton");
+  river.battle=createLeviathanBattle();
+  river.battle.intent="wave";
+  assert.equal(leviathanTurn(river,"guard",high,high).assist,undefined);
+  assert.equal(river.battle.opening,true);
+  const without=fight("rat");
+  without.battle.intent="heavy";
+  assert.doesNotMatch(turn(without,"guard",high).messages.join(" "),/盾受け！/u);
+  const dying=fight("skeleton");
+  dying.battle.intent="heavy";dying.hp=1;
+  const lost=turn(dying,"guard",high);
+  assert.equal(lost.reason,"exhausted");
+  assert.equal(lost.assist,undefined);
+  assert.equal(lost.xpGain,undefined);
 });
 
 test("shells limit ally damage to one per turn, including counters, and cannot be primed with spores",()=>{
