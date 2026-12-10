@@ -57,41 +57,47 @@ test("healing and failed retreat protection do not change healing caps or escape
   gel.hp=cap-4;
   turn(gel,"herb");
   assert.equal(gel.hp,cap-1);
-  assert.ok(!gel.battle.allyUsed);
+  assert.equal(gel.battle.allySkillTurn,undefined);
   gel.hp=cap-100;
   turn(gel,"meal");
   assert.equal(gel.hp,cap-100+30+Math.round(30*percent(gel)/100)-1);
   const damaged=gel.hp;
   turn(gel,"herb");
-  assert.equal(gel.hp,damaged+10-1);
+  assert.equal(gel.hp,damaged+10+Math.round(10*percent(gel)/100)-1);
   const bat=fight("bat");
   bat.battle.playerPoison=2;
   turn(bat,"flee");
   const first=cap-bat.hp;
   turn(bat,"flee");
-  assert.ok(first>0 && cap-bat.hp>2*first);
+  assert.ok(first>0);
+  assert.equal(cap-bat.hp,2*first);
   assert.equal(turn(bat,"flee",low).outcome,"escaped");
 });
 
-test("opening, critical, combo and fourth-turn strikes each replace a weaker assist only once",()=>{
+test("opening and fourth-turn strikes keep their timing; each new critical or combo can trigger one follow-up",()=>{
   const rat=fight("rat");
   rat.activeCompanion.colors=[0];
   assert.equal(turn(rat,"attack",high,low).assist.damage,Math.round(combatStats(rat).attack*Math.max(.4,percent(rat)/100)));
   assert.equal(turn(rat).assist,undefined);
+  turn(rat,"guard");
+  assert.equal(turn(rat).assist,undefined);
   const wolf=fight("wolf");
   assert.equal(turn(wolf).assist,undefined);
-  assert.equal(turn(wolf,"attack",low,low).assist.damage,Math.round(combatStats(wolf).attack*percent(wolf)/100));
-  assert.equal(turn(wolf,"attack",low).assist,undefined);
+  const bite=Math.round(combatStats(wolf).attack*percent(wolf)/100);
+  assert.equal(turn(wolf,"attack",low,low).assist.damage,bite);
+  assert.equal(turn(wolf,"attack",low).assist.damage,bite);
   const wyvern=fight("wyvern");
   blade(wyvern,"multiHit","multiHit");
   assert.equal(turn(wyvern).assist,undefined);
   const combo=turn(wyvern,"attack",low);
   assert.equal(combo.attack.hits.length,3);
   assert.equal(combo.assist.damage,Math.round(combatStats(wyvern).attack*percent(wyvern)/100*1.25));
+  assert.equal(turn(wyvern,"attack",low,low).assist.damage,combo.assist.damage);
   const dragon=fight("dragon");
+  dragon.battle.attack=1;
   for(let i=0;i<3;i++)assert.equal(turn(dragon,"guard").assist,undefined);
   assert.ok(turn(dragon,"guard").assist.damage>0);
-  assert.equal(turn(dragon,"guard").assist,undefined);
+  for(let turnNumber=5;turnNumber<=8;turnNumber++)assert.equal(turn(dragon,"guard").assist,undefined);
 });
 
 test("miss streaks, charged spells and consumed skills survive save/reload",()=>{
@@ -103,7 +109,8 @@ test("miss streaks, charged spells and consumed skills survive save/reload",()=>
   core.restoreExpedition(stag,core.serializeExpedition(stag));
   assert.equal(stag.battle.allyMisses,3);
   assert.ok(turn(stag).assist.damage>0);
-  assert.ok(stag.battle.allyUsed);
+  for(let i=0;i<3;i++)assert.equal(turn(stag).assist,undefined);
+  assert.ok(turn(stag).assist.damage>0);
   for(const [kind,affix] of [["mage","pierce"],["toadstool","poisonBane"],["toadstool",null]]) {
     const game=fight(kind);
     if(affix)blade(game,affix);
@@ -118,8 +125,11 @@ test("miss streaks, charged spells and consumed skills survive save/reload",()=>
     assert.equal(second.attack.hits[0].damage,Math.round(damage+added*percent(game)/100));
     assert.equal(second.assist.damage,first.assist.damage);
     assert.equal(game.battle.enemyPoison,0);
-    assert.ok(game.battle.allyUsed && !game.battle.allyPrimed);
+    assert.equal(game.battle.allySkillTurn,game.battle.turn);
+    assert.equal(game.battle.allyPrimed,true);
     core.restoreExpedition(game,core.serializeExpedition(game));
+    assert.equal(turn(game).attack.hits[0].damage,second.attack.hits[0].damage);
+    assert.ok(!game.battle.allyPrimed);
     assert.equal(turn(game).attack.hits[0].damage,damage);
   }
 });
@@ -128,7 +138,7 @@ test("four defensive species distinguish block, low health, heavy attacks and th
   for(const kind of ["beetle","golem","spider","bell-crab"]) {
     const game=fight(kind);
     turn(game,kind==="bell-crab"?"guard":"attack");
-    assert.ok(!game.battle.allyUsed);
+    assert.equal(game.battle.allySkillTurn,undefined);
     if(kind==="spider")game.battle.intent="heavy";
     if(kind==="golem")game.hp=Math.floor(combatStats(game).hp*.3);
     const action=kind==="beetle"?"guard":"attack";
@@ -136,22 +146,33 @@ test("four defensive species distinguish block, low health, heavy attacks and th
     reference.activeCompanion=null;
     turn(reference,action);
     turn(game,action);
-    assert.ok(game.battle.allyUsed && game.hp>reference.hp,kind);
+    assert.equal(game.battle.allySkillTurn,game.battle.turn,kind);
+    assert.ok(game.hp>reference.hp,kind);
     assert.equal(game.battle.riposte,kind==="beetle");
+    if(kind==="spider")game.battle.intent="heavy";
+    if(kind==="bell-crab") {
+      turn(game,"guard");
+      turn(game,"guard");
+      assert.equal(game.battle.allyPrimed,true);
+    }
+    turn(game,action);
+    assert.equal(game.battle.allySkillTurn,game.battle.turn,kind);
+    if(kind==="bell-crab")assert.ok(!game.battle.allyPrimed);
   }
   const beetle=fight("beetle");
   beetle.shield=null;
   turn(beetle,"guard");
-  assert.ok(!beetle.battle.allyUsed);
+  assert.equal(beetle.battle.allySkillTurn,undefined);
 });
 
 test("counters resolve after the enemy, override assistance by the difference, and can end a battle once",()=>{
   const guard=fight("skeleton",1);
-  const expected=Math.round(combatStats(guard).attack*percent(guard)/100);
+  const expected=Math.round(combatStats(guard).defense*percent(guard)/100);
   const result=turn(guard,"attack",low,low);
   assert.ok(result.assist.counter);
   assert.equal(result.assist.damage,expected);
   assert.equal(guard.battle.hp,4000-result.attack.hits[0].damage-expected);
+  assert.equal(turn(guard,"attack",low,low).assist.damage,expected);
   const moth=fight("mirror-moth",1);
   moth.battle.intent="magic";
   moth.battle.hp=1;
@@ -166,6 +187,65 @@ test("counters resolve after the enemy, override assistance by the difference, a
   lost.battle.intent="magic";
   assert.equal(turn(lost,"guard").assist,undefined);
   assert.equal(lost.hp,0);
+  const dual=fight("mirror-moth");
+  for(let i=0;i<2;i++) {
+    dual.battle.intent="magic";
+    assert.equal(turn(dual,"guard").assist.counter,true);
+  }
+});
+
+test("skeleton's shield counter scales with equipped defense and its training; heavy guard guarantees it",()=>{
+  const game=fight("skeleton");
+  game.battle.attack=1;
+  const shield={gearId:"sun-disc",level:3,abilities:[{id:"defense",value:7}]};
+  core.setGearLoadout(game,{shield});
+  assert.equal(game.weapon,null);
+  const counter=(action,roll)=>{
+    game.battle.intent="heavy";
+    return turn(game,action,roll);
+  };
+  const ordinary=()=>Math.round(combatStats(game).defense*percent(game)/100);
+  const timed=()=>Math.round(combatStats(game).defense*percent(game)/100*2);
+  assert.equal(counter("attack",high).assist,undefined);
+  assert.equal(counter("attack",low).assist.damage,ordinary());
+  const heavy=counter("guard",high);
+  assert.equal(heavy.assist.damage,timed());
+  assert.ok(heavy.assist.counter && game.battle.riposte);
+  assert.match(heavy.messages.join(" "),/盾受け！.*強打.*連携反撃/u);
+  // A stronger sword affects its own attacks, not the companion's strike.
+  core.setGearLoadout(game,{shield,weapon:{gearId:"dawn-brand",level:3,abilities:[{id:"attack",value:7}]}});
+  assert.equal(counter("guard",high).assist.damage,heavy.assist.damage);
+  game.blessings={defense:30};
+  const blessed=counter("guard",high);
+  assert.equal(blessed.assist.damage,timed());
+  assert.ok(blessed.assist.damage>heavy.assist.damage);
+  game.activeCompanion={kind:"skeleton",level:1,colors:[0],variant:0};
+  assert.equal(counter("guard",high).assist.damage,timed());
+  assert.ok(timed()<blessed.assist.damage);
+  core.setGearLoadout(game,{});
+  assert.equal(counter("guard",low).assist,undefined);
+});
+
+test("only heavy attacks trigger the skeleton's guaranteed block, and a counter cannot avert a fatal hit",()=>{
+  for(const intent of ["attack","magic","poison"]) {
+    const game=fight("skeleton");
+    game.battle.attack=1;game.battle.intent=intent;
+    assert.equal(turn(game,"guard",high).assist,undefined,intent);
+  }
+  const river=fight("skeleton");
+  river.battle=createLeviathanBattle();
+  river.battle.intent="wave";
+  assert.equal(leviathanTurn(river,"guard",high,high).assist,undefined);
+  assert.equal(river.battle.opening,true);
+  const without=fight("rat");
+  without.battle.intent="heavy";
+  assert.doesNotMatch(turn(without,"guard",high).messages.join(" "),/盾受け！/u);
+  const dying=fight("skeleton");
+  dying.battle.intent="heavy";dying.hp=1;
+  const lost=turn(dying,"guard",high);
+  assert.equal(lost.reason,"exhausted");
+  assert.equal(lost.assist,undefined);
+  assert.equal(lost.xpGain,undefined);
 });
 
 test("shells limit ally damage to one per turn, including counters, and cannot be primed with spores",()=>{
@@ -180,14 +260,31 @@ test("shells limit ally damage to one per turn, including counters, and cannot b
   }
 });
 
-test("guarding a boss wave charges a single surge using the exposed scales",()=>{
+test("guarding a boss wave charges a surge; another guard can prime the next sword again",()=>{
   const game=fight("leviathan");
   game.battle=createLeviathanBattle();
+  game.battle.attack=1;
   game.battle.intent="wave";
   leviathanTurn(game,"guard",high,high);
   assert.ok(game.battle.allyPrimed && game.battle.opening);
   const result=leviathanTurn(game,"attack",high,low);
   assert.equal(result.assist.damage,Math.round(combatStats(game).attack*percent(game)/100));
-  assert.ok(game.battle.allyUsed);
+  assert.equal(game.battle.allySkillTurn,game.battle.turn);
   assert.equal(leviathanTurn(game,"attack",high,high).assist,undefined);
+  leviathanTurn(game,"guard",high,high);
+  assert.ok(leviathanTurn(game,"attack",high,high).assist.damage>0);
+});
+
+test("an existing dungeon fight with its prior charge spent resumes repeating skills",()=>{
+  const game=fight("spider");
+  game.battle.allyUsed=true;
+  game.battle.turn=1;
+  game.battle.intent="heavy";
+  core.restoreExpedition(game,core.serializeExpedition(game));
+  turn(game,"guard");
+  assert.equal(game.battle.allySkillTurn,2);
+  assert.equal(game.battle.allyUsed,undefined);
+  game.battle=createEncounter(1,low);
+  assert.equal(game.battle.allySkillTurn,undefined);
+  assert.equal(game.battle.allyPrimed,undefined);
 });

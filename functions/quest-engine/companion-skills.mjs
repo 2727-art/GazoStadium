@@ -2,7 +2,9 @@ import {COMPANIONS} from './companions.mjs?v=rare-cave-v1';
 
 // Start with a new ranking week. Earlier raids keep their original combat rules.
 export const GODDESS_SKILLS_START=Date.parse('2026-12-07T00:00:00+09:00');
+export const GODDESS_REPEATING_SKILLS_START=Date.parse('2026-12-14T00:00:00+09:00');
 const levels=[1,30,60,99];
+const timedCounterMultiplier=2;
 const strike=percent=>'剣の基礎ダメージの'+percent+'%で追撃。';
 const reduce=percent=>'その一撃のダメージを'+percent+'%軽減。';
 const skills={
@@ -11,16 +13,16 @@ const skills={
   bat:{name:'目くらまし',condition:'「逃げる」に失敗する',values:[50,54,58,62],
     effect:p=>'そのターンに受けるダメージを'+p+'%軽減。'},
   rat:{name:'先駆け',condition:'1ターン目に剣で攻撃する',values:[18,24,30,36],effect:strike},
-  toadstool:{name:'毒胞子',condition:'初めて援護する',values:[100,110,120,130],
+  toadstool:{name:'毒胞子',condition:'剣攻撃を援護する',values:[100,110,120,130],
     effect:p=>'次の剣攻撃に毒特効が効く。特効の追加ダメージは通常の'+p+'%（特効のない剣は8%を基準に計算）。'},
   spider:{name:'絡め糸',condition:'敵が強打・大波・審判を放つ',values:[18,22,26,30],effect:reduce},
   beetle:{name:'鉄殻の構え',condition:'盾を装備して「防御」する',values:[6,10,14,18],
     effect:p=>'盾受けが確定し、受けるダメージをさらに'+p+'%軽減。'},
   wolf:{name:'狩りの牙',condition:'主人公が会心を出す',values:[42,50,58,66],effect:strike},
   skeleton:{name:'連携反撃',condition:'主人公が盾受けに成功する',values:[50,60,70,80],
-    effect:p=>'剣の基礎ダメージの'+p+'%で反撃。'},
+    effect:p=>'冒険者の守備力の'+p+'%で反撃。強打に「防御」を合わせると盾受けが必ず成功し、反撃の威力が'+timedCounterMultiplier+'倍。'},
   golem:{name:'身代わり',condition:'HPが30%以下で敵の一撃を受ける',values:[24,32,40,48],effect:reduce},
-  mage:{name:'鎧砕きの呪文',condition:'初めて援護する',values:[14,16,18,20],
+  mage:{name:'鎧砕きの呪文',condition:'剣攻撃を援護する',values:[14,16,18,20],
     effect:p=>'次の剣攻撃で、敵の守備力をさらに'+p+'%無視。'},
   wyvern:{name:'急降下',condition:'主人公が連撃を出す',values:[36,44,52,60],
     effect:p=>strike(p)+'3連撃なら追撃の威力がさらに1.25倍。'},
@@ -49,16 +51,24 @@ function announce(ally,messages,action) {
   messages.push(COMPANIONS[ally.kind].name+'の「'+skills[ally.kind].name+'」！ '+action);
 }
 
-// These flags are per encounter and survive reloads in the battle snapshot.
+// Earlier goddess challenges retain their once-per-battle limit.
+function skillSpent(battle) {
+  return battle.singleUseCompanion ? battle.allyUsed : battle.allySkillTurn===battle.turn;
+}
+
 function useSkill(battle) {
-  battle.allyUsed=true;
+  if(battle.singleUseCompanion)battle.allyUsed=true;
+  else {
+    battle.allySkillTurn=battle.turn;
+    delete battle.allyUsed;
+  }
   delete battle.allyPrimed;
   delete battle.allyMisses;
 }
 
 export function swordSkill(battle,ally,messages) {
   const bonus={armorBreak:0,spore:0};
-  if(!battle.allyPrimed || !ally)return bonus;
+  if(!battle.allyPrimed || !ally || skillSpent(battle))return bonus;
   if(ally.kind==='mage') {
     bonus.armorBreak=companionSkill(ally).percent;
     messages.push('鎧砕きの呪文で、剣が守りの隙間を突いた！');
@@ -76,7 +86,7 @@ export function poisonBonus(poisoned,bane,spore) {
 }
 
 export function companionHeal(battle,ally,amount,missing,messages) {
-  if(ally?.kind!=='gel' || battle.allyUsed || missing<=amount)return Math.min(missing,amount);
+  if(ally?.kind!=='gel' || skillSpent(battle) || missing<=amount)return Math.min(missing,amount);
   const extra=Math.min(missing-amount,Math.round(amount*companionSkill(ally).percent/100));
   if(extra) {
     useSkill(battle);
@@ -99,11 +109,12 @@ function strikeTrigger(battle,kind,hits) {
 export function companionAssist(battle,ally,{hits,regular,base,guard,limit=Infinity,rare=false},messages) {
   if(!ally)return null;
   const {kind,variant,level}=ally;
-  const trigger=!battle.allyUsed && strikeTrigger(battle,kind,hits);
-  if(!battle.allyUsed && kind==='star-stag' && hits.length && !trigger) {
+  const available=!skillSpent(battle);
+  const trigger=available && strikeTrigger(battle,kind,hits);
+  if(available && kind==='star-stag' && hits.length && !trigger) {
     battle.allyMisses=regular?0:(battle.allyMisses || 0)+1;
   }
-  if(kind==='leviathan' && guard && !battle.allyUsed && !battle.allyPrimed) {
+  if(kind==='leviathan' && guard && available && !battle.allyPrimed) {
     battle.allyPrimed=true;
     announce(ally,messages,'防御に合わせて潮をためた。');
   }
@@ -117,7 +128,8 @@ export function companionAssist(battle,ally,{hits,regular,base,guard,limit=Infin
     announce(ally,messages,trigger+'！ '+damage+'ダメージ。');
   } else {
     messages.push(COMPANIONS[kind].name+'の援護！ '+damage+'ダメージ。');
-    if(!battle.allyUsed && !battle.allyPrimed && !rare && damage<limit) {
+    // A fresh assist can prepare the next sword, even if this swing spent a charge.
+    if((!battle.singleUseCompanion || available) && !battle.allyPrimed && !rare && damage<limit) {
       if(kind==='mage' || kind==='toadstool') {
         battle.allyPrimed=true;
         announce(ally,messages,kind==='mage'?'次の剣攻撃で敵の守りを崩す。':'次の剣攻撃に毒特効が効く。');
@@ -129,9 +141,13 @@ export function companionAssist(battle,ally,{hits,regular,base,guard,limit=Infin
 
 export function companionGuard(battle,ally,{guard,failedFlee,inPeril,hasShield},messages) {
   const protection={block:false,resist:0};
-  if(!ally || battle.allyUsed)return protection;
+  if(!ally || skillSpent(battle))return protection;
   const {kind}=ally;
   let reason;
+  if(kind==='skeleton' && hasShield && guard && battle.intent==='heavy') {
+    // Reserve the turn's skill for the counter after the enemy's strike.
+    return {block:true,resist:0,timedGuard:true};
+  }
   if(kind==='bat' && failedFlee)reason='逃げ道をふさいだ敵を惑わせた';
   if(kind==='spider' && ['heavy','wave','judgment'].includes(battle.intent))reason='大技を糸で押さえた';
   if(kind==='beetle' && hasShield && guard) {
@@ -149,6 +165,7 @@ export function companionGuard(battle,ally,{guard,failedFlee,inPeril,hasShield},
   if(reason) {
     protection.resist=companionSkill(ally).percent;
     useSkill(battle);
+    if(kind==='bell-crab' && guard && !battle.singleUseCompanion)battle.allyPrimed=true;
     announce(ally,messages,reason+'！ '+protection.resist+'%軽減。');
   }
   return protection;
@@ -156,15 +173,21 @@ export function companionGuard(battle,ally,{guard,failedFlee,inPeril,hasShield},
 
 // Ordinary assistance may already have landed before the enemy action. Only
 // the additional damage of the stronger counter is applied to HP and score.
-export function companionCounter(battle,ally,{base,blocked,taken,assist,limit=Infinity},messages) {
-  if(!ally || battle.allyUsed)return null;
+export function companionCounter(battle,ally,{base,defense,timedGuard=false,blocked,taken,assist,limit=Infinity},messages) {
+  if(!ally || skillSpent(battle))return null;
   const {kind,variant}=ally;
   const reflect=kind==='mirror-moth' && battle.intent==='magic' && taken>0;
   if(!reflect && !(kind==='skeleton' && blocked))return null;
-  const damage=Math.min(limit,Math.max(1,Math.round((reflect?taken:base)*companionSkill(ally).percent/100)));
-  if(assist && damage<=assist.damage)return null;
+  // Older ranked attempts omit defense and keep their original sword-based counter.
+  const power=reflect?taken:(defense ?? base);
+  const multiplier=timedGuard?timedCounterMultiplier:1;
+  const damage=Math.min(limit,Math.max(1,Math.round(power*companionSkill(ally).percent/100*multiplier)));
+  if(assist && damage<=assist.damage && !timedGuard)return null;
+  const combined=Math.max(damage,assist?.damage ?? 0);
   useSkill(battle);
-  const action=reflect?'魔法を返した':'盾受けに合わせて反撃した';
-  announce(ally,messages,action+'！ '+(assist?'援護を含めて':'')+damage+'ダメージ。');
-  return {kind,variant,damage,counter:true};
+  let action='盾受けに合わせて反撃した';
+  if(reflect)action='魔法を返した';
+  if(timedGuard)action='強打を受け止めて反撃した';
+  announce(ally,messages,action+'！ '+(assist?'援護を含めて':'')+combined+'ダメージ。');
+  return {kind,variant,damage:combined,counter:true};
 }

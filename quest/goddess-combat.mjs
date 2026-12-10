@@ -3,8 +3,8 @@ import {abilityValues,gearAbilities} from './gear-catalog.mjs?v=doll-relic-v1';
 import {gradeAt} from './grades.mjs?v=grades-v1';
 import {isHpInPeril} from './health-state.mjs';
 import {COMPANIONS} from './companions.mjs?v=rare-cave-v1';
-import {GODDESS_SKILLS_START,companionAssist,companionCounter,companionGuard,poisonBonus,swordSkill}
-  from './companion-skills.mjs?v=companion-skills-v1';
+import {GODDESS_SKILLS_START,GODDESS_REPEATING_SKILLS_START,companionAssist,companionCounter,companionGuard,poisonBonus,swordSkill}
+  from './companion-skills.mjs?v=shield-counter-v1';
 
 // The goddess does not have a killable HP pool. Every player's challenge uses the
 // same ten attacks; the town's weekly seal counts the damage after the fight.
@@ -38,6 +38,7 @@ export function createGoddessFight(game,seed,weekStart=0) {
   };
   return {
     turn:1,hp:stats.hp,maxHp:stats.hp,score:0,status:'active',seed:seed >>> 0,loadout,
+    singleUseCompanion:weekStart<GODDESS_REPEATING_SKILLS_START,
     intent:pattern[0][0],nextIntent:pattern[1][0],opening:false,
     canForecast:equipped.includes('scale-monocle'),
     pearlReady:Boolean(companion && (weapon || game.weapon) && equipped.includes('leviathan-pearl')),
@@ -144,6 +145,8 @@ export function playGoddessTurn(previous,command) {
   const fight = {...previous,last,messages:[]};
   const {loadout,messages} = fight;
   const ally = loadout.companion?.colors ? loadout.companion : null;
+  // Stored attempts created before this rule change have no mode flag.
+  if(ally && fight.singleUseCompanion===undefined)fight.singleUseCompanion=true;
   const guard = command==='guard';
   const enemyArmor = armor*(1-loadout.weapon.pierce/100);
   const base = Math.max(1,loadout.attack-enemyArmor);
@@ -165,7 +168,9 @@ export function playGoddessTurn(previous,command) {
   // A counter can replace an ordinary assist. Add their combined hit to
   // the weekly score once, after sword absorption and any shield recovery.
   if(ally && fight.hp) {
-    const counter = companionCounter(fight,ally,{base:base*multiplier,blocked,taken,assist:last.assist},messages);
+    // Attempts from earlier ranking weeks retain their original sword-based counter.
+    const defense = loadout.hasShield && !fight.singleUseCompanion ? loadout.defense*multiplier : undefined;
+    const counter = companionCounter(fight,ally,{base:base*multiplier,defense,blocked,taken,assist:last.assist},messages);
     if(counter)last.assist=counter;
   }
   if(last.assist)last.damage+=last.assist.damage;

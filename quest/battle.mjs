@@ -1,7 +1,7 @@
 import {canUseQuestItem,maxHp,MONSTERS,RARE_MONSTERS,LEVIATHAN} from './game-core.mjs?v=rare-cave-v1';
 import {GEAR_CATALOG,abilityText} from './gear-catalog.mjs?v=doll-relic-v1';
 import {COMPANIONS,COMPANION_COLORS} from './companions.mjs?v=rare-cave-v1';
-import {companionSkill} from './companion-skills.mjs?v=companion-skills-v1';
+import {companionSkill} from './companion-skills.mjs?v=shield-counter-v1';
 import {createBattleEffects} from './battle-effects.mjs?v=rare-cave-v1';
 
 const $=id=>document.getElementById(id);
@@ -58,13 +58,14 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
     if(!skill){panel.open=false;return;}
     const kind=ally.kind;
     let status='';
-    if(fight.allyUsed)status='使用済み';
-    else if(fight.allyPrimed || fight.allyMisses===3)status=kind==='bell-crab'?'次の一撃を軽減':'次の剣攻撃で発動';
+    if(fight.allyPrimed || fight.allyMisses===3)status=kind==='bell-crab'?'次の一撃を軽減':'次の剣攻撃で発動';
     else if(kind==='star-stag')status='援護なし '+(fight.allyMisses || 0)+' / 3';
     else if(waterside && kind==='bat' || RARE_MONSTERS[fight.kind] && ['mage','toadstool'].includes(kind))status='この戦闘では発動しません';
-    else if(kind==='rat' && fight.turn>0)status='発動機会終了';
+    else if(kind==='rat' && fight.turn>=1)status='1ターン目終了';
+    else if(kind==='dragon' && fight.turn>=4)status='4ターン目終了';
+    else if(fight.allySkillTurn===fight.turn && fight.turn>0)status='直前のターンに発動';
     $('battle-ally-name').textContent=COMPANIONS[kind].name+'「'+skill.name+'」'+(status?'　'+status:'');
-    $('battle-ally-skill').textContent='1戦に1回。'+skill.condition+'と、'+skill.effect;
+    $('battle-ally-skill').textContent=skill.condition+'と、'+skill.effect;
   }
   function receiveSeaDragon(view,event) {
     const encounter=view.leviathan?.encounter;
@@ -194,6 +195,9 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
       $('battle-enemy-meter').max=battle.maxHp;$('battle-enemy-meter').value=battle.hp;
       const rare=RARE_MONSTERS[battle.kind];
       $('battle-intent').textContent=rare ? (battle.turn===0?'まだ逃げる様子はない。':'逃走の気配。敵が行動すると'+rare.escapePercent+'%で逃げる。') : intentText[battle.intent] || '';
+      if(battle.intent==='heavy' && game.activeCompanion?.kind==='skeleton' && (game.gearLoadout?.shield || game.shield)) {
+        $('battle-intent').textContent='次は強打！ 「防御」で盾受けし、骸骨兵が連携反撃する。';
+      }
       if(game.equippedAccessories.includes('scale-monocle')) {
         const pattern=(rare ?? MONSTERS[battle.kind]).pattern;
         const next=intentNames[pattern[(battle.turn+1)%pattern.length]];
