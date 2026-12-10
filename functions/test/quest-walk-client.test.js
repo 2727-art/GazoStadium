@@ -10,27 +10,41 @@ async function walkingAt(x,y) {
   core.beginExpedition(game,1);
   game.player={x,y,facing:"down"};
   game.stepsToEncounter=20;
-  const sent=[],shown=[];
+  const sent=[],shown=[],staged=[];
   const walk=createDungeonWalk(game,{
     showStep(event){shown.push(event);},
+    stage(command){staged.push(command);},
     flush(){sent.push(walk.take().command.directions);},
   });
-  return {game,walk,sent,shown};
+  return {game,walk,sent,shown,staged};
 }
 
-test("walking renders immediately, sends on the fifth step and flushes a short walk after idle",async()=>{
-  const {game,walk,sent,shown}=await walkingAt(10,10);
-  for(let index=0;index<4;index++)walk.add("right",index);
-  assert.equal(game.player.x,14);
-  assert.equal(sent.length,0);
-  assert.equal(shown.length,4);
-  walk.add("right",4);
-  assert.deepEqual(sent,[Array(5).fill("right")]);
-  walk.add("left",5);
-  assert.equal(game.player.x,14);
+test("walking renders and stages locally; neither the fifth step nor a pause sends the route",async()=>{
+  const {game,walk,sent,shown,staged}=await walkingAt(10,10);
+  for(let index=0;index<5;index++)walk.add("right",index);
+  assert.equal(game.player.x,15);
+  assert.equal(shown.length,5);
+  assert.deepEqual(staged[0].directions,["right"]);
   await new Promise(resolve=>setTimeout(resolve,500));
-  assert.deepEqual(sent,[Array(5).fill("right"),["left"]]);
+  walk.add("left",500);
+  assert.equal(game.player.x,14);
+  assert.deepEqual(sent,[]);
+  const expected={type:"walk",directions:[...Array(5).fill("right"),"left"]};
+  assert.deepEqual(staged.at(-1),expected);
+  assert.deepEqual(walk.take(),{action:"runTurn",command:expected});
   assert.equal(walk.take(),null);
+});
+
+test("all encounter distances from seven to twenty-three steps use one walk request",async()=>{
+  for(let distance=7;distance<=23;distance++) {
+    const {game,walk,sent,shown,staged}=await walkingAt(13,10);
+    game.stepsToEncounter=distance;
+    const directions=Array.from({length:distance},(_,i)=>i%2?"left":"right");
+    for(const [i,direction] of directions.entries())walk.add(direction,i,i===distance-1);
+    assert.deepEqual(sent,[directions]);
+    assert.equal(shown.length,distance-1);
+    assert.deepEqual(staged.at(-1),{type:"walk",directions,guidedSteps:1<<(distance-1)});
+  }
 });
 
 test("a boundary sends all directions without previewing an encounter or staircase",async()=>{
@@ -51,13 +65,34 @@ test("a boundary sends all directions without previewing an encounter or stairca
   }
 });
 
-test("turning into a wall saves the new facing once, including any preceding steps",async()=>{
-  const {game,walk,sent}=await walkingAt(12,10);
+test("turning into a wall stages the new facing without sending, including any preceding steps",async()=>{
+  const {game,walk,sent,staged}=await walkingAt(12,10);
   walk.add("right",0);
-  walk.add("up",150);
-  assert.deepEqual(sent,[["right","up"]]);
+  walk.add("up",150,true);
+  assert.deepEqual(sent,[]);
   assert.deepEqual(game.player,{x:13,y:10,facing:"up"});
   walk.add("up",300);
+  assert.equal(staged.length,2);
+  assert.deepEqual(walk.take().command,{type:"walk",directions:["right","up"],guidedSteps:2});
+  assert.equal(walk.take(),null);
+});
+
+test("a successful move supersedes a wall turn without shifting the guided bits",async()=>{
+  const {walk,sent}=await walkingAt(12,10);
+  walk.add("right",0,true);
+  walk.add("up",150,true);
+  walk.add("right",300);
+  assert.deepEqual(sent,[]);
+  assert.deepEqual(walk.take().command,{type:"walk",directions:["right","right"],guidedSteps:1});
+});
+
+test("returning to the initial facing clears a canceled wall turn from the local draft",async()=>{
+  const {game,walk,sent,staged}=await walkingAt(8,3);
+  game.player.facing="left";
+  walk.add("up",0);
+  walk.add("left",150);
+  assert.deepEqual(staged,[{type:"walk",directions:["up"]},null]);
+  assert.deepEqual(sent,[]);
   assert.equal(walk.take(),null);
 });
 

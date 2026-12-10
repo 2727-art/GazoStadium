@@ -653,29 +653,36 @@ test("fishing accessories share three slots and warehouse space, cook in batches
   const wear=accessoryId=>act(command("equipAccessory",{accessoryId}));
   const rejected={code:"FAILED_PRECONDITION"};
   await act({action:"state"});
-  const fish=Array.from({length:4},(_,i)=>({id:randomUUID(),speciesId:"minnow",name:"メダカ",lengthMm:30+i,price:1,
-    ...(i===2?{healingRank:"SSR"}:i===3?{reserved:true}:{})}));
+  const fish=Array.from({length:9},(_,i)=>({id:randomUUID(),speciesId:"minnow",name:"メダカ",lengthMm:30+i,price:1,
+    ...(i===2?{healingRank:"SSR"}:i===8?{reserved:true}:{})}));
   const owned={"grill-charm":1,"ebb-bracelet":2,"skewer-brooch":1,"tide-earring":1};
-  const journal={minnow:{count:4,maxLengthMm:33}};
+  const journal={minnow:{count:9,maxLengthMm:38}};
   const url=new URL(inventory);
   for(const path of ["accessories","fishing.fish","fishing.journal"])url.searchParams.append("updateMask.fieldPaths",path);
   const seeded=await fetch(url,{method:"PATCH",headers:{...adminHeaders,"Content-Type":"application/json"},
     body:JSON.stringify({fields:{accessories:firestoreValue(owned),fishing:firestoreValue({fish,journal})}})});
   assert.ok(seeded.ok,await seeded.text());
-  const cook=command("cookFishBatch",{fishIds:fish.slice(0,3).map(f=>f.id)});
-  await assert.rejects(act(cook),rejected);
+  const cook=selected=>command("cookFishBatch",{fishIds:selected.map(f=>f.id)});
+  await assert.rejects(act(cook(fish.slice(0,3))),rejected);
+  const two=await act(cook(fish.slice(0,2)));
+  assert.deepEqual(two.fishing.meals,{R:2,SR:0,SSR:0,LR:0});
+  assert.deepEqual(two.fishing.fish.map(f=>f.id),fish.slice(2).map(f=>f.id));
   await wear("grill-charm");await wear("ebb-bracelet");
   const contenders=await Promise.allSettled(["skewer-brooch","tide-earring"].map(wear));
   assert.equal(contenders.filter(v=>v.status==="fulfilled").length,1);
   assert.ok(contenders.some(v=>v.reason?.code===rejected.code));
   const worn=(await act({action:"state"})).equippedAccessories;
   assert.equal(new Set(worn).size,3);
-  await assert.rejects(act(command("cookFishBatch",{fishIds:[fish[0].id,fish[3].id]})),rejected);
-  const pair=await Promise.all([act(cook),act(cook)]);
+  await assert.rejects(act(cook([fish[2],fish[8]])),rejected);
+  await assert.rejects(act(cook(fish.slice(2,8))),{code:"INVALID_ARGUMENT"});
+  const five=cook(fish.slice(2,7));
+  const pair=await Promise.all([act(five),act(five)]);
   assert.deepEqual(pair.map(v=>v.replayed).sort(),[false,true]);
   for(const view of pair) {
-    assert.equal(view.fishing.meals.R,2);assert.equal(view.fishing.meals.SSR,1);
-    assert.deepEqual(view.fishing.fish.map(f=>f.id),[fish[3].id]);assert.deepEqual(view.fishing.journal,journal);
+    assert.deepEqual(view.fishing.meals,{R:6,SR:0,SSR:1,LR:0});
+    assert.deepEqual(view.fishing.fish.map(f=>f.id),[fish[7].id,fish[8].id]);
+    assert.equal(view.fishing.fish[1].reserved,true);
+    assert.deepEqual(view.fishing.journal,journal);
   }
   const deposit=command("depositAccessory",{accessoryId:"ebb-bracelet"});
   const copies=await Promise.all([act(deposit),act(deposit)]);
@@ -1414,8 +1421,11 @@ test("battle victories persist once, safe returns unlock departure floors and de
   const current=()=>({runId:view.run.id,revision:view.run.revision});
   const turn=command=>request("runTurn",{...current(),command});
   const {before,command}=encounterApproach(core,view);
+  before.stepsToEncounter=23;
   await seedRunSnapshot(inventory,before);
-  const encounterWalk=turn({type:"walk",directions:[command.direction,"right","left"]});
+  const back=command.direction==="left"?"right":"left";
+  const directions=Array.from({length:23},(_,i)=>i%2?back:command.direction);
+  const encounterWalk=turn({type:"walk",directions});
   const walks=await Promise.all([act(encounterWalk),act(encounterWalk)]);
   assert.deepEqual(walks.map(result=>result.replayed).sort(),[false,true]);
   assert.deepEqual(walks[0].run,walks[1].run);

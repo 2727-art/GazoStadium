@@ -54,19 +54,24 @@ test("the public and Firebase packaged expedition engines are identical",()=>{
     assert.equal(source("../quest-engine"),source("../../quest"),"Synchronize "+file+" into functions/quest-engine before shipping");
   }
 });
-test("walk batches replay at most five directions and save through the first field event",async()=>{
+test("walk batches cover a whole encounter interval and stop at the first field event",async()=>{
   const [q,c]=await Promise.all([engine,catalogue]);
   const rules=require("../quest-expedition").createQuestRules(q,c,Error);
   const runId="known-batched-run", requestId="known-walk-request";
   function command(revision,input) {
     return rules.parse({action:"runTurn",runId,revision,requestId,command:input});
   }
-  for(const directions of [[],Array(6).fill("right"),["right","invalid"],[null],"right"]) {
+  for(const directions of [[],Array(25).fill("right"),["right","invalid"],[null],"right"]) {
     assert.throws(()=>command(0,{type:"walk",directions}),/invalid-argument/);
   }
+  const longRoute={type:"walk",directions:Array(24).fill("right")};
+  assert.equal(command(0,{...longRoute,guidedSteps:2**23}).command.guidedSteps,2**23);
+  assert.throws(()=>command(0,{...longRoute,guidedSteps:2**24}),/invalid-argument/);
   assert.throws(()=>command(0,{type:"strike",x:10,y:8}),/invalid-argument/);
   const scenarios=[
     {start:[10,10],directions:Array(5).fill("right"),count:5,event:"move"},
+    {start:[14,10],directions:Array.from({length:24},(_,i)=>i%2?"left":"right"),count:23,event:"encounter",stepsToEncounter:23},
+    {start:[11,8],directions:["down","up"],seed:6,count:1,event:"move",discoveredChest:true},
     {start:[10,10],directions:["right","right","right"],count:2,event:"encounter",stepsToEncounter:2},
     {start:[12,10],directions:["right","up","right"],count:2,event:null},
     {start:[7,10],directions:["right","right","left"],count:3,event:"move",hp:1},
@@ -75,8 +80,9 @@ test("walk batches replay at most five directions and save through the first fie
   ];
   for(const scenario of scenarios) {
     const state=rules.load({},false,{});
-    rules.apply(state,{action:"startRun"},{requestId:runId,seed:1});
-    const game=enter(q,1);
+    const seed=scenario.seed ?? 1;
+    rules.apply(state,{action:"startRun"},{requestId:runId,seed});
+    const game=enter(q,seed);
     const [x,y]=scenario.start;
     game.player={x,y,facing:"down"};
     game.stepsToEncounter=scenario.stepsToEncounter??20;
@@ -89,6 +95,7 @@ test("walk batches replay at most five directions and save through the first fie
       last=rules.apply(legacy,command(legacy.run.revision,{type:"step",direction}),{}).event;
     }
     assert.equal(event?.type??null,scenario.event);
+    if(scenario.discoveredChest)assert.equal(event.discoveredChest,true);
     assert.deepEqual(event,last);
     if(scenario.hp===1)assert.equal(state.run.snapshot.hp,1);
     if(state.run) {

@@ -58,21 +58,30 @@ test("a level-one catch can award an SSR; the trophy pin reserves only trophy fi
   assert.equal(catchWith((bound,i)=>draw(bound,i,true)).fish.reserved,undefined);
 });
 
-test("batch cooking is atomic for up to three selected fish of one species, retaining legacy grades and reservations",async()=>{
-  const {state,act}=await traveler(),ids=Array.from({length:4},()=>randomUUID());
+test("batch cooking uses the equipped limit and preserves individual grades, reservations and journal records",async()=>{
+  const {state,act}=await traveler(),ids=Array.from({length:8},()=>randomUUID());
   const fish=ids.map(id=>({id,speciesId:"minnow",name:"メダカ",lengthMm:30}));
-  fish[1].healingRank="SSR";fish[2].reserved=true;fish[3].speciesId="goby";
+  fish[1].healingRank="SR";fish[2].healingRank="SSR";fish[6].reserved=true;fish[7].speciesId="goby";
   state.fishing.fish=fish;
+  const journal={minnow:{count:7,maxLengthMm:30},goby:{count:1,maxLengthMm:30}};
+  state.fishing.journal=structuredClone(journal);
   const cook=(...fishIds)=>act("cookFishBatch",{fishIds});
-  assert.throws(()=>cook(ids[0],ids[1]),/failed-precondition/);
-  state.accessories["grill-charm"]=1;act("equipAccessory",{accessoryId:"grill-charm"});
-  for(const group of [[ids[0]],[ids[0],ids[0]],ids])assert.throws(()=>cook(...group),/invalid-argument/);
-  for(const group of [[ids[0],ids[2]],[ids[0],ids[3]],[ids[0],randomUUID()]])assert.throws(()=>cook(...group),/failed-precondition/);
-  assert.equal(state.fishing.fish.length,4);assert.equal(state.fishing.meals,undefined);
-  act("setFishReserved",{fishId:ids[2],reserved:false});
-  assert.deepEqual(cook(...ids.slice(0,3)).event,{type:"cookFishBatch",count:3,meals:{R:2,SSR:1}});
-  assert.deepEqual(state.fishing.meals,{R:2,SSR:1});assert.deepEqual(state.fishing.fish.map(f=>f.id),[ids[3]]);
-  assert.throws(()=>cook(ids[0],ids[1]),/failed-precondition/);
+  state.accessories["grill-charm"]=1;
+  assert.throws(()=>cook(...ids.slice(0,3)),/failed-precondition/);
+  assert.deepEqual(cook(ids[0],ids[1]).event,{type:"cookFishBatch",count:2,meals:{R:1,SR:1}});
+  act("equipAccessory",{accessoryId:"grill-charm"});
+  for(const group of [[ids[2]],[ids[2],ids[2]],ids.slice(2,8)])assert.throws(()=>cook(...group),/invalid-argument/);
+  for(const group of [ids.slice(2,7),[ids[2],ids[7]],[ids[2],randomUUID()]])assert.throws(()=>cook(...group),/failed-precondition/);
+  act("setFishReserved",{fishId:ids[6],reserved:false});
+  act("unequipAccessory",{accessoryId:"grill-charm"});
+  assert.throws(()=>cook(...ids.slice(2,7)),/failed-precondition/);
+  assert.deepEqual(state.fishing.fish.map(f=>f.id),ids.slice(2));
+  assert.deepEqual(state.fishing.meals,{R:1,SR:1});
+  act("equipAccessory",{accessoryId:"grill-charm"});
+  assert.deepEqual(cook(...ids.slice(2,7)).event,{type:"cookFishBatch",count:5,meals:{R:4,SSR:1}});
+  assert.throws(()=>cook(...ids.slice(2,7)),/failed-precondition/);
+  assert.deepEqual(state.fishing.meals,{R:5,SR:1,SSR:1});assert.deepEqual(state.fishing.fish.map(f=>f.id),[ids[7]]);
+  assert.deepEqual(state.fishing.journal,journal);
 });
 
 test("three unique designs can be worn; spare copies share guild capacity with gear and survive a wipe",async()=>{

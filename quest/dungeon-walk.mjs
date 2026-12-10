@@ -1,10 +1,18 @@
 import {step} from './game-core.mjs?v=rare-cave-v1';
 
-const maxSteps=5;
-const idleMs=450;
+export function createDungeonWalk(game,{showStep,flush,stage}) {
+  let directions=[],guidedSteps=0,wallTurn=null;
 
-export function createDungeonWalk(game,{showStep,flush}) {
-  let directions=[],guidedSteps=0,timer;
+  function command() {
+    if(!directions.length && !wallTurn)return null;
+    const steps=[...directions];
+    let guided=guidedSteps;
+    if(wallTurn) {
+      if(wallTurn.guided)guided|=1<<steps.length;
+      steps.push(wallTurn.direction);
+    }
+    return {type:'walk',directions:steps,...(guided?{guidedSteps:guided}:{})};
+  }
 
   function add(direction,time,guided=false) {
     // Stepping onto the return staircase can clear a run. Only
@@ -25,19 +33,24 @@ export function createDungeonWalk(game,{showStep,flush}) {
       game.discoveredChests=preview.discoveredChests;
       showStep(event,before,time);
     }
-    if(guided)guidedSteps|=1<<directions.length;
-    directions.push(direction);
-    clearTimeout(timer);
-    if(!ordinary || event.discoveredChest || directions.length>=maxSteps)flush();
-    else timer=setTimeout(flush,idleMs);
+    if(!event) {
+      // A blocked turn changes only the facing. The next input sets it again,
+      // so only the final turn matters when saving before an interaction.
+      const originalFacing=wallTurn?.originalFacing ?? before.facing;
+      wallTurn=direction===originalFacing?null:{originalFacing,direction,guided};
+    } else {
+      wallTurn=null;
+      if(guided)guidedSteps|=1<<directions.length;
+      directions.push(direction);
+    }
+    stage?.(command());
+    if(event && (!ordinary || event.discoveredChest))flush();
   }
 
   function take() {
-    clearTimeout(timer);
-    if(!directions.length)return null;
-    const command={type:'walk',directions,...(guidedSteps?{guidedSteps}:{})};
-    directions=[];guidedSteps=0;
-    return {action:'runTurn',command};
+    const saved=command();
+    directions=[];guidedSteps=0;wallTurn=null;
+    return saved?{action:'runTurn',command:saved}:null;
   }
   return {add,take};
 }

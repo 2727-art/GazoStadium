@@ -8,6 +8,7 @@ import {createFishing} from './fishing.mjs?v=wallet-reads-v1';
 import {createGuild} from './guild.mjs?v=rare-cave-v1';
 import {createTownShrines} from './town-shrines.mjs?v=ranch-shrines-v1';
 import {requestActionView} from './action-reply.mjs?v=facility-refresh-v1';
+import {createShopOrders} from './shop-orders.mjs?v=dungeon-walk-events-v1';
 import {createFacilityCache,confirmedFacilityView} from './facility-cache.mjs?v=facility-refresh-v1';
 import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
 
@@ -18,13 +19,6 @@ const items={
   scroll:{name:'帰還の巻物',description:'装備を持ち帰り、街へ帰還。'},
 };
 const definitive=new Set(['invalid-argument','failed-precondition','already-exists','out-of-range']);
-const orderKey=uid=>'hariai.quest.shop.pending.'+uid;
-function storedOrder(uid) {
-  try {
-    const entry=JSON.parse(sessionStorage.getItem(orderKey(uid)));
-    return entry?.uid===uid && entry.data?.requestId?entry:null;
-  } catch {return null;}
-}
 function itemRow(id,mode) {
   const row=document.createElement('div');
   row.className='item-row';
@@ -40,6 +34,7 @@ function itemRow(id,mode) {
 export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBattle,takeWalk,onBagChoice,fishingAudio,updateShrines}) {
   let view=null,busy=false,failed=false,note='',pending=null;
   let activeWalk=null;
+  const orders=createShopOrders();
   const facilityCache=createFacilityCache();
   const changes=typeof BroadcastChannel==='function'?new BroadcastChannel('hariai-quest-inventory'):null;
   changes?.addEventListener('message',({data})=>{
@@ -49,7 +44,8 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
   const ordinaryFacility=()=>document.querySelector('#shop-dialog[open], #forge-dialog[open], #inn-dialog[open], #fishing-dialog[open], #campfire-dialog[open], #bag-dialog[open]');
   function resumeFacility() {
     facilityCache.invalidate();
-    if(!document.hidden && ordinaryFacility())void refresh();
+    const needsRecovery=failed && (!view || pending?.data.command?.type==='walk');
+    if(!document.hidden && (ordinaryFacility() || needsRecovery))void refresh();
   }
   window.addEventListener('offline',facilityCache.invalidate);
   window.addEventListener('online',resumeFacility);
@@ -194,12 +190,11 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     shrines.receive(snapshot);
   }
   function clearPending(uid) {
+    if(pending?.uid===uid)orders.clearOrder(pending);
     pending=null;
-    try {sessionStorage.removeItem(orderKey(uid));}catch{}
   }
   function remember(uid,data) {
-    pending={uid,data:{...data,requestId:crypto.randomUUID().replaceAll('-','')}};
-    try {sessionStorage.setItem(orderKey(uid),JSON.stringify(pending));}catch{}
+    pending=orders.saveOrder(uid,data);
     return pending;
   }
   function finish(command,snapshot) {
@@ -265,7 +260,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
       network=await import('./shop-network.mjs?v=rare-cave-v1');
       uid=await network.shopOwner();
       if(view && view.ownerUid!==uid){view=null;pending=null;command=null;}
-      entry=pending?.uid===uid?pending:storedOrder(uid);
+      entry=pending?.uid===uid?pending:orders.pendingOrder(uid,!view && !command && !pageRequest);
       if(!entry && command && view)entry=remember(uid,command);
       pending=entry;
       const request=entry?.data || query();
@@ -361,6 +356,9 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     });
     return true;
   }
+  function stageWalk(command) {
+    orders.stageWalk(view?.ownerUid,view?.run,command);
+  }
   function send(command) {
     if(activeWalk || flushWalk()) {
       if(activeWalk.next)return false;
@@ -398,6 +396,6 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     }
   }
   for(const button of retryButtons)button.addEventListener('click',()=>void synchronize());
-  return {refresh,refreshFacility:()=>refresh(true),send,flushWalk,locked,current:()=>view,openForge:forge.open,openGuild(){guild.open();return refreshDetails();},openRelics:refreshDetails,
+  return {refresh,refreshFacility:()=>refresh(true),send,flushWalk,stageWalk,locked,current:()=>view,openForge:forge.open,openGuild(){guild.open();return refreshDetails();},openRelics:refreshDetails,
     openShrine(kind){if(!failed && !pending)note='';shrines.open(kind);render();},refreshShrines:shrines.invalidate,render,renderHealth};
 }

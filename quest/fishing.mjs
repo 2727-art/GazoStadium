@@ -1,9 +1,9 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
 import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
 import {createFishJournal,fishImage,lengthText} from './fish-journal.mjs?v=wallet-reads-v1';
-import {ACCESSORIES} from './accessories.mjs?v=leviathan-v1';
+import {ACCESSORIES,campfireBatchLimit} from './accessories.mjs?v=campfire-batch-v2';
 import {accessoryCard} from './accessory-ui.mjs?v=leviathan-v1';
-import {createSkewerCooking} from './campfire-skewer.mjs?v=rare-cave-v1';
+import {createSkewerCooking} from './campfire-skewer.mjs?v=campfire-batch-v2';
 export {lengthText};
 
 const $=id=>document.getElementById(id);
@@ -200,7 +200,7 @@ export function createFishing({trade,locked,audio}) {
     return owned.length>0;
   }
   function campfire(disabled,missingHp) {
-    renderSkewer(state?.fish ?? [],equippedAccessories.includes('grill-charm'),disabled);
+    renderSkewer(state?.fish ?? [],campfireBatchLimit(equippedAccessories),disabled);
     $('campfire-meal-section').hidden=!meals($('campfire-meals'),disabled,missingHp);
     const list=$('campfire-fish');list.replaceChildren();
     if(!state?.fish.length)list.textContent=state?'魚籠は空です。すぐそばの川で魚を釣ってみよう。':'魚籠を確認中…';
