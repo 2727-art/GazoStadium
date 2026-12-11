@@ -62,3 +62,32 @@ test("every monster and encounter color has four map-facing atlas frames",async(
     assert.equal(companionFrame({kind,variant:1},{facing:"down"}),null);
   }
 });
+
+test("both followers round a corner from the same batched owner path, including a late arrival",async()=>{
+  const {localCompanionTrail}=await core;
+  const {receivePeerWalk,samplePeerCompanion}=await motion;
+  const origin={x:5,y:5,facing:'right'};
+  let trail=localCompanionTrail(null,origin,'town',open);
+  const walk=receivePeerWalk(receivePeerWalk(null,origin,0),{x:7,y:6,facing:'down',walk:'1:rrd'},20);
+  for(const [i,owner] of [[6,5],[7,5],[7,6]].entries()) {
+    trail=localCompanionTrail(trail,{x:owner[0],y:owner[1],facing:i===2?'down':'right'},'town',open);
+    const segment=walk.segments[i];
+    const pose=samplePeerCompanion(walk,(segment.start+segment.end)/2,open,1);
+    assert.equal(pose.x,(trail.supportFrom.x+trail.supportTo.x)/2);
+    assert.equal(pose.y,(trail.supportFrom.y+trail.supportTo.y)/2);
+  }
+  const stopped=samplePeerCompanion(walk,3000,open,1);
+  assert.deepEqual([stopped.x,stopped.y],[6,5]);
+  const join=receivePeerWalk(null,origin,0);
+  const late=samplePeerCompanion(join,0,open,1);
+  assert.deepEqual([late.x,late.y],[3,5]);
+});
+
+test("the pair uses the existing protected appearance field and preserves the legacy lead prefix",async()=>{
+  const {companionAppearance}=await import('../../quest/companions.mjs');
+  const a={kind:'skeleton',variant:1}, b={kind:'dragon',variant:3};
+  assert.equal(companionAppearance(), '');
+  assert.equal(companionAppearance(a), 'skeleton:1');
+  assert.equal(companionAppearance(a,a), 'skeleton:1');
+  assert.equal(companionAppearance(a,b),'skeleton:1:dragon:3');
+});

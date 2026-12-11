@@ -288,3 +288,103 @@ test("an existing dungeon fight with its prior charge spent resumes repeating sk
   assert.equal(game.battle.allySkillTurn,undefined);
   assert.equal(game.battle.allyPrimed,undefined);
 });
+
+function withSupport(game,kind,level=99) {
+  game.supportCompanion={kind,level,variant:0,colors:[0,1,2,3]};
+  return game;
+}
+
+test("a team gets one assist roll; a shared critical combo triggers only the primary or the eligible support",()=>{
+  for(const [primary,support] of [["wolf","wyvern"],["wyvern","wolf"]]) {
+    const game=withSupport(fight(primary),support);
+    blade(game,"multiHit");
+    let calls=0;
+    const result=turn(game,"attack",low,()=>{calls++;return 0;});
+    assert.equal(calls,1);
+    assert.equal(result.assist.kind,primary);
+    assert.equal(game.battle.allySkillKind,primary);
+    assert.equal(result.messages.filter(m=>m.includes("狩りの牙") || m.includes("急降下")).length,1);
+  }
+  const game=withSupport(fight("wyvern"),"wolf");
+  let calls=0;
+  const result=turn(game,"attack",low,()=>{calls++;return 99;});
+  assert.equal(result.assist.kind,"wolf");
+  assert.equal(calls,1);
+  assert.equal(game.battle.allySkillKind,"wolf");
+  assert.equal(result.assist.damage,Math.round(combatStats(game).attack*companionSkill(game.supportCompanion).percent/100));
+  const lowLevel=withSupport(fight("wyvern"),"wolf",1);
+  const ordinary=turn(lowLevel,"attack",high,low).assist;
+  assert.deepEqual(ordinary,{kind:"wyvern",variant:0,damage:Math.round(combatStats(lowLevel).attack*.4)});
+});
+
+test("the primary's timed shield counter reserves its whole turn against a fourth-turn attack or a guaranteed block",()=>{
+  for(const support of ["beetle","dragon"]) {
+    const game=withSupport(fight("skeleton"),support);
+    game.battle.turn=3;
+    game.battle.intent="heavy";
+    const guarded=turn(game,"guard");
+    assert.equal(guarded.assist.kind,"skeleton");
+    assert.equal(guarded.assist.counter,true);
+    assert.equal(guarded.assist.damage,Math.round(combatStats(game).defense*percent(game)/100*2));
+    assert.doesNotMatch(guarded.messages.join(""),/灼熱の息|鉄殻の構え/);
+  }
+  const reversed=withSupport(fight("beetle"),"skeleton");
+  reversed.battle.intent="heavy";
+  const result=turn(reversed,"guard");
+  assert.match(result.messages.join(""),/鉄殻の構え/);
+  assert.equal(result.assist,undefined);
+  const normal=withSupport(fight("skeleton"),"beetle");
+  normal.battle.intent="attack";
+  const aided=turn(normal,"guard");
+  assert.match(aided.messages.join(""),/鉄殻の構え/);
+  assert.equal(aided.assist,undefined);
+  const replacement=withSupport(fight("gel"),"skeleton");
+  replacement.battle.intent="heavy";
+  assert.ok(turn(replacement,"guard").assist.counter);
+});
+
+test("support charging, its missed aid streak, and a primed main are independent across save/reload",()=>{
+  const game=withSupport(fight("mage"),"leviathan");
+  game.battle.attack=1;
+  turn(game,"guard");
+  assert.equal(game.battle.supportPrimed,true);
+  assert.equal(game.battle.allyPrimed,undefined);
+  // Shared regular aid primes the mage; the support spends its earlier guard.
+  const next=turn(game,"attack",high,low);
+  assert.equal(next.assist.kind,"leviathan");
+  assert.equal(game.battle.supportPrimed,undefined);
+  assert.equal(game.battle.allyPrimed,true);
+  const restored=withSupport(fight("mage"),"leviathan");
+  core.restoreExpedition(restored,JSON.parse(JSON.stringify(core.serializeExpedition(game))));
+  assert.deepEqual(turn(game),turn(restored));
+  assert.equal(game.battle.allySkillKind,"mage");
+  assert.equal(game.battle.allyPrimed,undefined);
+  const stag=withSupport(fight("spider"),"star-stag");
+  stag.battle.attack=1;
+  for(let i=0;i<3;i++) {
+    turn(stag);
+    assert.equal(stag.battle.supportMisses,i+1);
+    assert.equal(stag.battle.allyMisses,undefined);
+  }
+  assert.equal(turn(stag).assist.kind,"star-stag");
+  assert.equal(stag.battle.supportMisses,undefined);
+});
+
+test("early sword aid cannot steal a later primary counter; support heal and fishing-boss turns use the same budget",()=>{
+  const game=withSupport(fight("skeleton"),"rat");
+  const first=turn(game,"attack",low);
+  assert.ok(first.assist.counter);
+  assert.doesNotMatch(first.messages.join(""),/先駆け/);
+  game.supportCompanion={kind:"gel",level:99,variant:0,colors:[0]};
+  game.hp-=150;
+  const heal=turn(game,"herb",high);
+  assert.match(heal.messages.join(""),/癒しのしずく/);
+  game.battle=createLeviathanBattle();
+  game.activeCompanion.kind="spider";
+  game.supportCompanion.kind="dragon";
+  game.battle.turn=3;game.battle.intent="wave";
+  const river=leviathanTurn(game,"guard",high);
+  assert.match(river.messages.join(""),/絡め糸/);
+  assert.doesNotMatch(river.messages.join(""),/灼熱の息/);
+  assert.equal(river.assist,undefined);
+});

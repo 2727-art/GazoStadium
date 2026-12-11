@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#131b28">
   <title>貼り合いクエスト｜貼り合いスタジアム</title>
-  <link rel="stylesheet" href="./quest.css?v=companion-skills-v1">
+  <link rel="stylesheet" href="./quest.css?v=companion-duo-v1">
 </head>
 <body>
   <div class="shell">
@@ -422,22 +422,28 @@
     </section>
     <section id="guild-companions" aria-label="なかま図鑑" hidden>
       <div class="guild-storage-head"><h3>なかま図鑑</h3><strong id="companion-count">—</strong></div>
-      <p id="companion-following" class="quest-rule"></p>
+      <p id="companion-following" class="quest-rule" aria-live="polite"></p>
       <p id="companion-journal-hint" class="quest-rule"></p>
       <button type="button" id="claim-leviathan" class="item-button" hidden>海竜リヴァイアサンを迎える</button>
       <div id="companion-species" role="group" aria-label="特技を調べる種族を選ぶ"></div>
       <section id="companion-detail" aria-labelledby="companion-detail-name" hidden>
         <div class="companion-detail-head"><img id="companion-preview" class="companion-portrait" width="64" height="64" alt=""><div><h4 id="companion-detail-name"></h4><p id="companion-training"></p></div></div>
         <div class="companion-skill" aria-live="polite" aria-atomic="true">
-          <div><strong id="companion-skill-name"></strong><small>条件を満たすたびに自動発動</small></div>
+          <div><strong id="companion-skill-name"></strong><small>固有特技</small></div>
           <p id="companion-skill-info"></p>
           <p id="companion-skill-next"></p>
           <p id="companion-skill-bonus"></p>
         </div>
         <div id="companion-colors" role="group" aria-label="連れ歩く姿を選ぶ"></div>
-        <button type="button" id="companion-select" class="item-button">この姿で連れ歩く</button>
+        <div class="companion-actions">
+          <button type="button" id="companion-select" class="item-button">主力にする</button>
+          <button type="button" id="companion-select-support" class="item-button">相棒にする</button>
+        </div>
       </section>
-      <button type="button" id="companion-rest" class="item-button" hidden>同行中のなかまを休ませる</button>
+      <div class="companion-actions">
+        <button type="button" id="companion-rest" class="item-button" hidden>主力を休ませる</button>
+        <button type="button" id="companion-rest-support" class="item-button" hidden>相棒を休ませる</button>
+      </div>
     </section>
     <section id="guild-storage" aria-label="装備倉庫" hidden>
       <div class="guild-storage-head"><h3>倉庫の保管数</h3><strong id="guild-capacity">—</strong></div>
@@ -509,7 +515,7 @@
       <dt>モンスターと戦う</dt><dd>洞窟を歩くと魔物に遭遇します。相手の構えを見て、剣で攻撃・防御・薬草・逃げるから選んでください。深い階の魔物ほど勝利時の経験値が多く、冒険者レベルに比べて浅い階では少なくなります。死亡しても経験値とレベルは残ります。</dd>
       <dt>冒険者の昇級</dt><dd>Lv.99に達したら街のギルドで昇級できます。新しい称号・衣装・専用能力を得て、正規冒険者から勇者候補までは育てた基礎能力を引き継いだLv.1で次の修練を始めます。5回目の昇級で勇者Lv.99に到達します。</dd>
       <dt>剣の連撃とダメージ吸収</dt><dd>SSR・LRの剣には、攻撃で削った敵HPの一部を回復する「ダメージ吸収」が付きます。連撃が2枠あると、両方の発動で最大3回攻撃。それぞれの一撃に会心判定があります。吸収が2枠なら、両方の割合を足して全ヒット分をまとめて回復します。</dd>
-      <dt>なかまを連れ歩く</dt><dd>勝利後、起き上がった魔物をなかまにできます。最初の1匹はその場から同行します。街のギルドの「なかま図鑑」で、連れ歩く1匹とその姿を選べます。登録済みの種族の色違いを倒すと、その姿も図鑑に加わります。なかまは剣で攻撃したときに加勢することがあり、一緒に戦闘に勝つとLv.99まで育ちます。冒険者が倒れても登録と成長は残ります。</dd>
+      <dt>なかまを連れ歩く</dt><dd>勝利後、起き上がった魔物をなかまにできます。最初の1匹はその場から同行します。街のギルドの「なかま図鑑」で、異なる種族から主力1匹と相棒1匹、それぞれの姿を選べます。固有特技はチームで1ターンに1回。条件が重なると主力が優先されます。登録済みの種族の色違いを倒すと、その姿も図鑑に加わります。なかまは剣で攻撃したときに加勢することがあり、主力は毎勝、相棒は2勝ごとに育成が1勝分進み、Lv.99まで育ちます。冒険者が倒れても登録と成長は残ります。</dd>
       <dt>なかまの固有特技</dt><dd>戦闘が終わるまで、なかまは種族ごとの条件を満たすたびに特技を使います。大ネズミの「先駆け」は1ターン目の剣攻撃、古竜の「灼熱の息」は4ターン目に発動します。なかまのLv.30・60・99で特技が強くなります。蒼紋・紅蓮・宵闇を図鑑に登録すると、1色につき特技の効果が5%ずつ上がり、3色で1.15倍になります。最初に迎えた姿や、これまでに集めた色違いも数えます。同じ種族なら、どの姿で連れ歩いても効果は同じです。姿が1種類のなかまは初めから1.15倍です。</dd>
       <dt>援護と追撃</dt><dd>同じターンに通常の援護と特技の追撃・反撃が重なると、大きい方のダメージが適用されます。なかまが希少な魔物に与えられるのは1ターンに1ダメージまでです。毒胞子と鎧砕きの呪文は希少な魔物には効きません。</dd>
       <dt>盾と骸骨兵の連携反撃</dt><dd>骸骨兵を連れて盾受けに成功すると、冒険者の守備力に応じて反撃します。「次は強打」の予告に合わせて「防御」を選ぶと、盾受けが確定し、冒険者がその一撃をしのぐと、骸骨兵の強い反撃が必ず発動します。</dd>
@@ -520,7 +526,34 @@
   </dialog>
   <noscript>遊ぶにはJavaScriptを有効にしてください。</noscript>
   <!-- Older feature modules share the current field engine and quest network client. -->
-  <script type="importmap">{"imports":{"./game-core.mjs?v=rare-cave-v1":"./game-core.mjs?v=goddess-v1","./shop-network.mjs?v=rare-cave-v1":"./shop-network.mjs?v=quest-facilities-v1","./dungeon-battle.mjs?v=rare-cave-v1":"./dungeon-battle.mjs?v=shield-counter-v1","./companion-journal.mjs?v=rare-cave-v1":"./companion-journal.mjs?v=companion-skills-v1","./battle-effects.mjs?v=rare-cave-v1":"./battle-effects.mjs?v=companion-skills-v1","./companion-skills.mjs?v=companion-skills-v1":"./companion-skills.mjs?v=shield-counter-v1","./companion-skills.mjs?v=companion-skills-v2":"./companion-skills.mjs?v=shield-counter-v1","./fishing.mjs?v=wallet-reads-v1":"./fishing.mjs?v=campfire-batch-v2","./accessories.mjs?v=leviathan-v1":"./accessories.mjs?v=campfire-batch-v2"}}</script>
-  <script type="module" src="./game.mjs?v=shield-counter-v1"></script>
+  <script type="importmap">
+  {
+    "imports": {
+      "./game-core.mjs?v=rare-cave-v1": "./game-core.mjs?v=companion-duo-v1",
+      "./game-core.mjs?v=goddess-v1": "./game-core.mjs?v=companion-duo-v1",
+      "./battle.mjs?v=shield-counter-v1": "./battle.mjs?v=companion-duo-v1",
+      "./companion-journal.mjs?v=rare-cave-v1": "./companion-journal.mjs?v=companion-duo-v1",
+      "./companion-skills.mjs?v=companion-skills-v1": "./companion-skills.mjs?v=companion-duo-v1",
+      "./companion-skills.mjs?v=companion-skills-v2": "./companion-skills.mjs?v=companion-duo-v1",
+      "./companion-skills.mjs?v=shield-counter-v1": "./companion-skills.mjs?v=companion-duo-v1",
+      "./companion-trail.mjs?v=rare-cave-v1": "./companion-trail.mjs?v=companion-duo-v1",
+      "./companions.mjs?v=rare-cave-v1": "./companions.mjs?v=companion-duo-v1",
+      "./companions.mjs?v=duo-v1": "./companions.mjs?v=companion-duo-v1",
+      "./dungeon-battle.mjs?v=rare-cave-v1": "./dungeon-battle.mjs?v=companion-duo-v1",
+      "./dungeon-battle.mjs?v=shield-counter-v1": "./dungeon-battle.mjs?v=companion-duo-v1",
+      "./field.mjs?v=quest-facilities-v1": "./field.mjs?v=companion-duo-v1",
+      "./goddess-combat.mjs": "./goddess-combat.mjs?v=companion-duo-v1",
+      "./goddess-ui.mjs?v=companion-skills-v2": "./goddess-ui.mjs?v=companion-duo-v1",
+      "./peer-walk.mjs?v=rare-cave-v1": "./peer-walk.mjs?v=companion-duo-v1",
+      "./quest-shop.mjs?v=dungeon-walk-events-v1": "./quest-shop.mjs?v=companion-duo-v1",
+      "./town-lobby.mjs?v=quest-facilities-v1": "./town-lobby.mjs?v=companion-duo-v1",
+      "./shop-network.mjs?v=rare-cave-v1": "./shop-network.mjs?v=quest-facilities-v1",
+      "./battle-effects.mjs?v=rare-cave-v1": "./battle-effects.mjs?v=companion-skills-v1",
+      "./fishing.mjs?v=wallet-reads-v1": "./fishing.mjs?v=campfire-batch-v2",
+      "./accessories.mjs?v=leviathan-v1": "./accessories.mjs?v=campfire-batch-v2"
+    }
+  }
+  </script>
+  <script type="module" src="./game.mjs?v=companion-duo-v1"></script>
 </body>
 </html>

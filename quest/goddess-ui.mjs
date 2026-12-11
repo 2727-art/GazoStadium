@@ -153,9 +153,9 @@ export function installGoddessUI({store,getPlayer,knownActive=()=>false,onScene=
       body.append(element('p','gd-note','なかまの固有特技は'+start+'午前0時（日本時間）以降の挑戦で使えます。今週は通常の援護のみです。'));
     } else if(view.weekStart<GODDESS_REPEATING_SKILLS_START) {
       const start=new Date(GODDESS_REPEATING_SKILLS_START).toLocaleDateString('ja-JP',{timeZone:'Asia/Tokyo',month:'long',day:'numeric',weekday:'short'});
-      body.append(element('p','gd-note','今週の女神戦では、なかまの固有特技は1戦に1回です。'+start+'午前0時（日本時間）以降に始めた挑戦では、条件を満たすたびに発動します。'));
+      body.append(element('p','gd-note','今週の女神戦は主力のみ同行し、固有特技は1戦に1回です。'+start+'午前0時（日本時間）から相棒も参加でき、チームで毎ターン1回まで発動します。'));
     } else {
-      notes.append(element('p','','戦闘終了まで、なかまの特技は条件を満たすたびに発動します。「先駆け」は1ターン目の剣攻撃、「灼熱の息」は4ターン目に発動します。'));
+      notes.append(element('p','','主力と相棒の固有特技は、戦闘終了までチームで毎ターン1回まで発動します。条件が重なると主力を優先します。「先駆け」は1ターン目の剣攻撃、「灼熱の息」は4ターン目に発動します。'));
     }
     notes.append(element('p','','女神戦では道具と「逃げる」が使えないため、「癒しのしずく」と「目くらまし」は発動しません。'));
     body.append(notes);

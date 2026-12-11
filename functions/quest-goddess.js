@@ -3,7 +3,6 @@
 const {randomBytes} = require("node:crypto");
 const {FieldValue} = require("firebase-admin/firestore");
 const {createGoddessFight,playGoddessTurn} = require("./quest-engine/goddess-combat.mjs");
-const {activeCompanion} = require("./quest-companions");
 const {expireCast} = require("./quest-fishing");
 const {cleanName,updateQuestZone} = require("./quest-civic");
 const {goddessCalendar,stageGoddessStart,stageGoddessResult,readGoddessRanking} = require("./quest-goddess-ranking");
@@ -89,7 +88,6 @@ function createGoddessService({firestore,realtime,HttpsError,getRules,now=Date.n
         await assertNoDuel(uid,raw.goddessDuel,time);
         const state=rules.load(raw,false,undefined,time);
         const game=rules.townGame(state,seed);
-        game.activeCompanion=activeCompanion(state.companions);
         const combat=createGoddessFight(game,seed,calendar.weekStart);
         created={id,playerId:uid,name:cleanName(raw.questDisplayName),mode:"ranked",status:"active",
           day:calendar.day,weekStart:calendar.weekStart,startedAt:time,expiresAt:time+ATTEMPT_MS,

@@ -18,6 +18,12 @@ export const COMPANIONS={
     [kind,{name,source:'rareCave',chance:25,guaranteedKills:5}])),
 };
 export const COMPANION_COLORS=['通常','蒼紋','紅蓮','宵闇'];
+// The first pair also renders correctly in clients that know only the lead.
+export function companionAppearance(lead,support) {
+  if(!lead)return '';
+  const first=lead.kind+':'+lead.variant;
+  return support && support.kind!==lead.kind ? first+':'+support.kind+':'+support.variant : first;
+}
 const milestones=[[1,0],[10,30],[30,220],[50,650],[75,1400],[99,2400]];
 const thresholds=[0];
 for(let i=1;i<milestones.length;i++) {

@@ -1,7 +1,7 @@
 // The wire pose remains the authority for talking and duels. These segments
 // are only the path the map has yet to draw.
 import {COLS,ROWS} from './game-core.mjs?v=rare-cave-v1';
-import {arrivalTile,companionStep} from './companion-trail.mjs?v=rare-cave-v1';
+import {arrivalTile,companionStep,secondArrival} from './companion-trail.mjs?v=rare-cave-v1';
 
 const directions = {
   u: {dx:0,dy:-1,facing:'up'},
@@ -36,14 +36,21 @@ export function samplePeerWalk(walk,time) {
   return {x,y,facing,moving:false};
 }
 
-export function samplePeerCompanion(walk,time,canStand) {
+function trailTiles(owner,history,canStand) {
+  const first=history.behind || arrivalTile({...owner,facing:history.initialFacing},canStand);
+  const second=history.secondBehind || (history.behind
+    ? arrivalTile({...first,facing:history.initialFacing},canStand)
+    : secondArrival({...owner,facing:history.initialFacing},first,canStand));
+  return [first,second];
+}
+export function samplePeerCompanion(walk,time,canStand,slot=0) {
   for(const seg of walk.segments) {
     if(time>=seg.end)continue;
-    const from=seg.behind || arrivalTile({...seg,facing:seg.initialFacing},canStand);
+    const tiles=trailTiles(seg,seg,canStand);
     const progress=Math.max(0,(time-seg.start)/(seg.end-seg.start));
-    return companionStep(from,seg,progress,seg.direction.facing,time>=seg.start);
+    return companionStep(tiles[slot],slot===1?tiles[0]:seg,progress,seg.direction.facing,time>=seg.start);
   }
-  const tile=walk.behind || arrivalTile({...walk.peer,facing:walk.initialFacing},canStand);
+  const tile=trailTiles(walk.peer,walk,canStand)[slot];
   return {...tile,facing:walk.peer.facing,moving:false};
 }
 
@@ -89,14 +96,16 @@ export function receivePeerWalk(old,peer,now,reduceMotion=false) {
   const nextBatch=first ? 2 : warmPair ? 3 : route.length;
   const budget=packet ? nextBatch*stepMs+32-(cursor-now) : TILE_MS;
   const duration=Math.max(85,Math.min(first?315:warmPair?250:195,budget/route.length));
-  let x=old.peer.x,y=old.peer.y,behind=old.behind;
+  let x=old.peer.x,y=old.peer.y,behind=old.behind,secondBehind=old.secondBehind;
+  const initialFacing=old.initialFacing || old.peer.facing;
   for(const code of route) {
     const direction=directions[code];
-    segments.push({x,y,direction,behind,initialFacing:old.initialFacing || old.peer.facing,start:cursor,end:cursor+duration});
+    segments.push({x,y,direction,behind,secondBehind,initialFacing,start:cursor,end:cursor+duration});
+    secondBehind=behind;
     behind={x,y};
     x+=direction.dx;y+=direction.dy;cursor+=duration;
     if(x<0 || x>=COLS || y<0 || y>=ROWS)return standing(peer,seq);
   }
   if(x!==peer.x || y!==peer.y)return standing(peer,seq);
-  return {peer,sequence:seq,segments:reduceMotion?[]:segments,lastPacketAt:now,stepMs,warmPair:first,behind};
+  return {peer,sequence:seq,segments:reduceMotion?[]:segments,lastPacketAt:now,stepMs,warmPair:first,behind,secondBehind,initialFacing};
 }

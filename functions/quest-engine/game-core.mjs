@@ -1,9 +1,9 @@
 import {GEAR_CATALOG,LOOT_GEARS,gearPower,rollGearAbilities} from './gear-catalog.mjs?v=doll-relic-v1';
-import {MAX_HP,MONSTERS,adventureProgress,baseMaxHp,battleTurn,combatStats,createEncounter,herbRecovery,maxAdventureXp,maxHp} from './dungeon-battle.mjs?v=rare-cave-v1';
+import {MAX_HP,MONSTERS,adventureProgress,baseMaxHp,battleTurn,combatStats,createEncounter,herbRecovery,maxAdventureXp,maxHp} from './dungeon-battle.mjs?v=companion-duo-v1';
 import {RARE_MONSTERS} from './rare-monsters.mjs?v=rare-cave-v1';
 import {gradeAt} from './grades.mjs?v=grades-v1';
 export {MAX_HP,MONSTERS,RARE_MONSTERS,adventureProgress,combatStats,herbRecovery,maxAdventureXp,maxHp};
-export {LEVIATHAN,createLeviathanBattle,leviathanTurn} from './dungeon-battle.mjs?v=rare-cave-v1';
+export {LEVIATHAN,createLeviathanBattle,leviathanTurn} from './dungeon-battle.mjs?v=companion-duo-v1';
 
 export const COLS = 24;
 export const ROWS = 16;
@@ -117,14 +117,19 @@ function solidTownObject(x, y) {
     || (x === 11 && (y === 7 || y === 8));
 }
 
-function numberGenerator(seed, floor) {
+function numberGenerator(seed, floor, rewindable=false) {
   let state = (seed ^ Math.imul(floor, 0x9e3779b1)) >>> 0;
-  return (limit) => {
+  const roll = (limit) => {
     state = (state + 0x6d2b79f5) >>> 0;
     let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
     mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed);
     return Math.floor(((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296 * limit);
   };
+  if(rewindable) {
+    roll.checkpoint=()=>state;
+    roll.restore=cursor=>{state=cursor;};
+  }
+  return roll;
 }
 
 function carveCorridor(grid, a, b, horizontalFirst) {
@@ -544,15 +549,15 @@ function openChest(game,x,y) {
   return {type:'loot',x,y,loot:collectGear(game,'chest')};
 }
 
-function encounterRandom(game,salt) {
-  return numberGenerator(game.seed^Math.imul(game.encounterSerial,0x85ebca6b)^salt,game.floor);
+function encounterRandom(game,salt,rewindable=false) {
+  return numberGenerator(game.seed^Math.imul(game.encounterSerial,0x85ebca6b)^salt,game.floor,rewindable);
 }
 function resetDistance(game) {
   game.stepsToEncounter=7+encounterRandom(game,0x165667b1)(17);
 }
 function playBattleTurn(game,action,mealHp=0) {
   const salt=Math.imul(game.battle.turn+1,0x27d4eb2d);
-  const roll=encounterRandom(game,salt);
+  const roll=encounterRandom(game,salt,Boolean(game.supportCompanion));
   const assistRoll=game.activeCompanion?encounterRandom(game,salt^0x4cf5ad43):null;
   const event=battleTurn(game,action,roll,mealHp,assistRoll);
   if(event?.type==='return')returnToTown(game,true);

@@ -18,14 +18,20 @@ export function companionStep(from,to,progress,facing,moving) {
   return {x:from.x+(to.x-from.x)*progress,y:from.y+(to.y-from.y)*progress,
     facing:toward(from,to,facing),moving};
 }
+export function secondArrival(owner,first,canStand) {
+  const facing=toward(first,owner,owner.facing);
+  return arrivalTile({...first,facing},(x,y)=>(x!==owner.x || y!==owner.y) && canStand(x,y));
+}
 export function localCompanionTrail(old,owner,scene,canStand) {
   if(old?.scene===scene) {
     const distance=Math.abs(owner.x-old.x)+Math.abs(owner.y-old.y);
     if(!distance)return old;
-    if(distance===1)return {scene,x:owner.x,y:owner.y,from:old.to,to:{x:old.x,y:old.y}};
+    if(distance===1)return {scene,x:owner.x,y:owner.y,from:old.to,to:{x:old.x,y:old.y},
+      supportFrom:old.supportTo,supportTo:old.to};
   }
   const place=arrivalTile(owner,canStand);
-  return {scene,x:owner.x,y:owner.y,from:place,to:place};
+  const second=secondArrival(owner,place,canStand);
+  return {scene,x:owner.x,y:owner.y,from:place,to:place,supportFrom:second,supportTo:second};
 }
 
 // The row order is also used by art/companions_source.py.

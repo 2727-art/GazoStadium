@@ -63,6 +63,18 @@ test("a first clear awards one pearl and a guild right independent of another pe
   assert.throws(()=>rules.apply(state,{action:"claimLeviathanCompanion"},{}));
 });
 
+test("the fishing boss uses the guild support slot and settles its banked training point",()=>{
+  const state=player();
+  state.companions.members={gel:{wins:0,colors:[0]},rat:{wins:0,colors:[0],supportHalf:true}};
+  state.companions.active={kind:"gel",variant:0};state.companions.support={kind:"rat",variant:0};
+  catchFish(state,0);command(state,"challenge");
+  const first=command(state,"attack");
+  assert.match(first.messages.join(""),/先駆け/);
+  assert.throws(()=>rules.apply(state,{action:"selectCompanion",kind:"rat",variant:0,support:null},{}));
+  state.leviathan.encounter.battle.hp=1;
+  assert.equal(command(state,"attack").outcome,"victory");
+  assert.deepEqual(state.companions.members,{gel:{wins:1,colors:[0]},rat:{wins:1,colors:[0]}});
+});
 test("repeat victories select one of four LR designs and allow only ordinary appraisal",()=>{
   const ids=catalog.LOOT_GEARS.filter(item=>item.rank==="LR").map(d=>d.id);
   assert.equal(ids.length,4);

@@ -201,7 +201,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     if(!command)return;
     switch(command.action) {
       case 'promote':note=gradeAt(snapshot.adventure.grade).name+'に昇級しました。';break;
-      case 'selectCompanion':note=command.kind?'同行するなかまと姿を変更しました。':'なかまを休ませました。';break;
+      case 'selectCompanion':note=command.kind?'なかまの編成を保存しました。':'なかまを休ませました。';break;
       case 'claimLeviathanCompanion':note='リヴァイアサンをなかま図鑑に登録しました。';break;
       case 'leviathanAction':
         if(snapshot.event?.outcome==='released')note='リヴァイアサンを安全にリリースしました。';

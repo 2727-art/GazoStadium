@@ -1,5 +1,6 @@
 import {approachPlayer, isWalkable, TOWN_TARGETS} from './game-core.mjs?v=rare-cave-v1';
 import {createTownStamps} from './town-stamps.mjs?v=town-stamps-v1';
+import {companionAppearance} from './companions.mjs?v=duo-v1';
 import {createTownMatchList} from './town-match-list.mjs?v=town-channels-v1';
 import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
 
@@ -91,7 +92,7 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
   function self() {
     const active=game.activeCompanion;
     return {name,x:game.player.x,y:game.player.y,facing:game.player.facing,...equipment(),avatar:game.avatar,
-      companion:active ? active.kind+':'+active.variant : active===null?'':undefined};
+      companion:active===undefined ? undefined : companionAppearance(active,game.supportCompanion)};
   }
   function rememberReturn() {
     returning=true;

@@ -7,11 +7,11 @@ const isKind=kind=>typeof kind==="string" && Object.hasOwn(COMPANIONS,kind);
 const isVariant=variant=>Number.isInteger(variant) && variant>=0 && variant<COMPANION_COLORS.length;
 
 function initialCompanions() {
-  return {members:{},active:null,pending:null,firstWins:0};
+  return {members:{},active:null,support:null,pending:null,firstWins:0};
 }
-function activeCompanion(book) {
-  if(!book.active)return null;
-  const {kind,variant}=book.active;
+function activeCompanion(book,slot="active") {
+  if(!book[slot])return null;
+  const {kind,variant}=book[slot];
   const {level,wins}=companionProgress(book.members[kind].wins);
   return {kind,variant,level,wins,colors:[...book.members[kind].colors]};
 }
@@ -34,15 +34,26 @@ function announceColor(event,kind,variant,member) {
     missing.length ? "あと"+missing.length+"色（"+missing.join("・")+"）で最大強化" : "3色そろって最大強化！",
   );
 }
+function parseSelection(value,invalid) {
+  if(!isKind(value?.kind) || !isVariant(value.variant) || (COMPANIONS[value.kind].source && value.variant!==0))invalid();
+  return {kind:value.kind,variant:value.variant};
+}
 function parseCompanionOrder(data,invalid) {
   if(data.action==="claimLeviathanCompanion")return {action:data.action};
   if(data.action==="recruitCompanion") {
     if(typeof data.offerId!=="string" || !/^[0-9a-f]{32}$/.test(data.offerId) || typeof data.accept!=="boolean")invalid();
     return {action:data.action,offerId:data.offerId,accept:data.accept};
   }
-  if(data.kind===null)return {action:data.action,kind:null};
-  if(!isKind(data.kind) || !isVariant(data.variant) || (COMPANIONS[data.kind].source && data.variant!==0))invalid();
-  return {action:data.action,kind:data.kind,variant:data.variant};
+  const order={action:data.action,...(data.kind===null?{kind:null}:parseSelection(data,invalid))};
+  if(data.expectedSequence!==undefined) {
+    if(!Number.isSafeInteger(data.expectedSequence) || data.expectedSequence<0)invalid();
+    order.expectedSequence=data.expectedSequence;
+  }
+  if(Object.hasOwn(data,"support")) {
+    order.support=data.support===null?null:parseSelection(data.support,invalid);
+    if(order.support && (!order.kind || order.kind===order.support.kind))invalid();
+  }
+  return order;
 }
 function applyCompanionOrder(state,order,requireState) {
   const book=state.companions;
@@ -56,10 +67,18 @@ function applyCompanionOrder(state,order,requireState) {
   }
   if(order.action==="selectCompanion") {
     requireState(!state.run,"なかまの同行と姿は街のギルドで選んでください。");
+    requireState(order.expectedSequence===undefined || state.sequence===order.expectedSequence,
+      "編成が更新されています。ギルドで現在のなかまを確認してください。");
     const {kind,variant}=order;
     requireState(kind===null || book.members[kind]?.colors.includes(variant),"このなかまの姿はまだ図鑑に登録されていません。");
+    // Older clients only submit the primary. Keep a compatible support slot.
+    const support=Object.hasOwn(order,"support")?order.support:
+      kind && kind!==book.support?.kind?book.support ?? null:null;
+    requireState(!support || (kind && support.kind!==kind && book.members[support.kind]?.colors.includes(support.variant)),
+      "相棒は主力と異なる種の、図鑑に登録した姿から選んでください。");
     book.active=kind===null?null:{kind,variant};
-    return {event:{type:order.action,active:book.active}};
+    book.support=support;
+    return {event:{type:order.action,active:book.active,support}};
   }
   const offer=book.pending;
   requireState(offer && order.offerId===offer.id,"このなかまの申し出は解決済みです。");
@@ -67,6 +86,7 @@ function applyCompanionOrder(state,order,requireState) {
   const event={type:order.action,accepted:order.accept,kind,variant};
   if(order.accept) {
     const first=Object.keys(book.members).length===0;
+    requireState(!first || !state.run?.snapshot?.battle,"戦闘を終えてから最初のなかまを迎えてください。");
     book.members[kind]={wins:0,colors:[variant]};
     if(variant!==0)announceColor(event,kind,variant,book.members[kind]);
     if(first) {
@@ -79,13 +99,20 @@ function applyCompanionOrder(state,order,requireState) {
   return {event};
 }
 function trainActiveCompanion(book,event) {
-  if(book.active) {
-    const activeKind=book.active.kind, member=book.members[activeKind];
+  for(const [slot,key] of [["active","companionLevel"],["support","supportCompanionLevel"]]) {
+    if(!book[slot])continue;
+    const activeKind=book[slot].kind, member=book.members[activeKind];
     const before=companionProgress(member.wins);
-    member.wins=Math.min(MAX_COMPANION_WINS,before.wins+1);
+    if(before.wins>=MAX_COMPANION_WINS)continue;
+    if(slot==="support" && !member.supportHalf) {
+      member.supportHalf=true;
+      continue;
+    }
+    if(slot==="support" || before.wins+1===MAX_COMPANION_WINS)delete member.supportHalf;
+    member.wins=before.wins+1;
     const {level}=companionProgress(member.wins);
     if(level>before.level) {
-      event.companionLevel={kind:activeKind,level};
+      event[key]={kind:activeKind,level};
       event.messages.push(COMPANIONS[activeKind].name+"がなかまLv."+level+"に上がった！");
       const skill=companionSkill({kind:activeKind,level:before.level,colors:member.colors});
       if(level===skill.nextLevel)event.messages.push("固有特技「"+skill.name+"」が強くなった！");

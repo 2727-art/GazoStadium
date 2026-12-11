@@ -48,12 +48,13 @@ function stopWalking(){
 }
 function applyPlayer(){
   player=createGoddessDemoPlayer(preset);
-  Object.assign(game,{grade:player.grade,gearLoadout:player.gearLoadout,equippedAccessories:player.equippedAccessories,activeCompanion:player.activeCompanion,avatar:preset==='hero'?'heroine':'hero'});
+  Object.assign(game,{grade:player.grade,gearLoadout:player.gearLoadout,equippedAccessories:player.equippedAccessories,
+    activeCompanion:player.activeCompanion,supportCompanion:player.supportCompanion,avatar:preset==='hero'?'heroine':'hero'});
   const gear=player.gearLoadout;
   const gearText=piece=>GEAR_CATALOG[piece.gearId].name+' +'+piece.level;
   $('preset').value=preset;
   $('equipment').textContent=gearText(gear.weapon)+' ／ '+gearText(gear.shield);
-  $('companion').textContent='同行　'+COMPANIONS[player.activeCompanion.kind].name;
+  $('companion').textContent='主力　'+COMPANIONS[player.activeCompanion.kind].name+' ／ 相棒　'+COMPANIONS[player.supportCompanion.kind].name;
   // A wounded traveler makes the separation between town and raid HP visible in the demo.
   game.hp=Math.ceil(maxHp(game)*.75);
   $('town-health').textContent='街のHP　'+game.hp+' / '+maxHp(game);

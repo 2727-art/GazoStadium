@@ -329,11 +329,14 @@ function createQuestRules(core, catalog, HttpsError) {
     game.equippedAccessories=state.equippedAccessories ?? [];
     core.restoreExpedition(game,{...state.run.snapshot,xp:state.adventure.xp,xpRemainder:state.adventure.xpRemainder});
     game.activeCompanion=activeCompanion(state.companions);
+    game.supportCompanion=activeCompanion(state.companions,"support");
     core.setGearLoadout(game,loadout(state));
     return game;
   }
   function townGame(state,seed) {
     const game=core.createGame({seed,grade:state.adventure.grade,xp:state.adventure.xp,xpRemainder:state.adventure.xpRemainder,blessings:state.blessings});
+    game.activeCompanion=activeCompanion(state.companions);
+    game.supportCompanion=activeCompanion(state.companions,"support");
     game.equippedAccessories=state.equippedAccessories ?? [];
     core.setGearLoadout(game,loadout(state));
     game.hp=state.adventure.hp;

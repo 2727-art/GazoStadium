@@ -330,7 +330,9 @@ dialog::backdrop { background: #101823ae; }
 #companion-colors { display:flex; gap:4px; flex-wrap:wrap; margin:5px 0 9px; }
 #companion-colors button { min-height:36px; padding:4px 7px; font-size:12px; }
 #companion-colors button:disabled { color:var(--muted); background:#27343b; }
-#companion-rest { margin-top:8px; }
+.companion-actions { display:flex; flex-wrap:wrap; gap:6px; }
+#companion-detail + .companion-actions { margin-top:8px; }
+#companion-following, #battle-ally-name, #battle-ally-skill { white-space:pre-line; }
 #companion-recruit { margin:8px 0; }
 #companion-recruit .trade-status:empty { display:none; }
 #companion-accept { color:var(--gold); border-color:#bc9a5f; }

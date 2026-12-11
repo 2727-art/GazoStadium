@@ -1,6 +1,7 @@
 "use strict";
 
 const crypto = require("node:crypto");
+const {companionAppearance}=require("./quest-engine/companions.mjs");
 const PRODUCTS = require("./product-catalog");
 const {cleanName,renameQuestRecords,readQuestBoard,registerAttendance,syncSessionGrade,syncSessionLeviathan}=require("./quest-civic");
 const {readGoddessRanking}=require("./quest-goddess-ranking");
@@ -31,8 +32,8 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
       if(forDuel && leviathan)fail("failed-precondition","リヴァイアサンとの交戦が終わると対戦を申し込めます。");
       const sequence=snapshot.get("sequence") || 0;
       if(!withAppearance)return sequence;
-      const active=snapshot.get("companions.active");
-      return {sequence,leviathan,grade:snapshot.get("adventure.grade") ?? 0,companion:active ? active.kind+":"+active.variant : null,
+      const companion=companionAppearance(snapshot.get("companions.active"),snapshot.get("companions.support")) || null;
+      return {sequence,leviathan,grade:snapshot.get("adventure.grade") ?? 0,companion,
         companionAt:snapshot.updateTime?.toMillis() || 0};
     };
     if(name===undefined)return check(await inventory.get());

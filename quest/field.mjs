@@ -515,6 +515,8 @@ export function makeField(canvas, images, {landmark}={}) {
       trail=localCompanionTrail(trail,game.player,game.zone+'/'+game.floor+'/'+game.seed,canStand);
       const progress=1-Math.min(1,Math.abs(trail.x-view.x)+Math.abs(trail.y-view.y));
       addCompanion(game.activeCompanion,companionStep(trail.from,trail.to,progress,game.player.facing,view.walking));
+      if(game.supportCompanion)
+        addCompanion(game.supportCompanion,companionStep(trail.supportFrom,trail.supportTo,progress,game.player.facing,view.walking));
     } else trail=null;
     hitAreas=[];
     chestHit=null;
@@ -532,8 +534,9 @@ export function makeField(canvas, images, {landmark}={}) {
         const p=samplePeerWalk(visitor,time);
         const peer=visitor.peer;
         if(peer.companion) {
-          const [kind,variant]=peer.companion.split(':');
+          const [kind,variant,support,color]=peer.companion.split(':');
           addCompanion({kind,variant:Number(variant)},samplePeerCompanion(visitor,time,canStand));
+          if(support)addCompanion({kind:support,variant:Number(color)},samplePeerCompanion(visitor,time,canStand,1));
         }
         const tileX=Math.round(p.x),tileY=Math.round(p.y);
         const key=tileX+','+tileY;

@@ -28,7 +28,7 @@ async function run() {
   const browser=await chromium.launch({channel:"chrome",headless:true});
   try {
     async function traveler(name,book) {
-      const context=await browser.newContext({viewport:{width:1280,height:900}});
+      const context=await browser.newContext({viewport:book?{width:390,height:844}:{width:1280,height:900}});
       await context.route("**/*",route=>{
         const {hostname,protocol}=new URL(route.request().url());
         return hostname==="127.0.0.1" || ["blob:","data:"].includes(protocol)?route.continue():route.abort();
@@ -68,11 +68,12 @@ async function run() {
       await page.waitForFunction(n=>document.querySelector("[data-town-channel]")?.textContent.includes("Ch."+n),channel,{timeout:60000});
       return {context,uid,page,poses,changes};
     }
-    const owner=await traveler("同行者の旅人",{members:{gel:{wins:0,colors:[0]},dragon:{wins:0,colors:[0,2]}},
-      active:{kind:"gel",variant:0},pending:null,firstWins:10});
+    const owner=await traveler("同行者の旅人",{members:{gel:{wins:0,colors:[0]},dragon:{wins:0,colors:[0,2]},bat:{wins:0,colors:[0]}},
+      active:{kind:"gel",variant:0},support:{kind:"bat",variant:0},pending:null,firstWins:10});
     const observed=(p,row,variant)=>p.waitForFunction(([row,variant])=>window.companionPaints.some(sample=>
       performance.now()-sample.at<300 && sample.sy===row*32 && Math.floor(sample.sx/128)===variant),[row,variant]);
     await observed(owner.page,0,0);
+    await observed(owner.page,1,0);
     const entry=Object.entries((await town.child("sessions").get()).val()).find(([,s])=>s.uid===owner.uid);
     const presence=town.child("sessions/"+entry[0]+"/presence");
     const before=(await presence.get()).val();
@@ -90,12 +91,13 @@ async function run() {
     console.log("Solo: 4 steps, 0 position writes, 0 companion movement writes.");
     const guest=await traveler("同行者を見る旅人");
     await observed(guest.page,0,0);
+    await observed(guest.page,1,0);
     const admission=await until(async()=>{
       const p=(await presence.get()).val();
       return p.sharing && p.x===before.x+1 && p.y===before.y+1 && p;
     },"fresh position on first neighbor");
     await until(()=>owner.poses.length>seen,"wake packet observation");
-    assert.equal(admission.companion,"gel:0");
+    assert.equal(admission.companion,"gel:0:bat:0");
     assert.ok(owner.poses.slice(seen).every(p=>!("companion" in p)));
     await step("ArrowRight");
     await step("ArrowUp");
@@ -113,11 +115,23 @@ async function run() {
         (await presence.get()).val(),owner.changes,await Promise.all([owner,guest].map(t=>t.page.evaluate(()=>window.companionPaints.at(-1)))));
       throw error;
     }
-    assert.equal((await presence.get()).val().companion,"dragon:2");
+    assert.equal((await presence.get()).val().companion,"dragon:2:bat:0");
+    await owner.page.locator('#companion-species button').filter({hasText:"しずくスライム"}).click();
+    await owner.page.locator('#companion-select-support').click();
+    await until(async()=>(await presence.get()).val().companion==="dragon:2:gel:0","replace support");
+    await observed(guest.page,0,0);
+    await owner.page.reload();
+    await observed(owner.page,11,2);
+    await observed(owner.page,0,0);
+    await owner.page.locator('[data-place="guild"]').click();
+    await owner.page.locator('[data-guild-tab="companions"]').click();
+    await owner.page.locator('#companion-rest-support').click();
+    const refreshed=await until(async()=>Object.entries((await town.child("sessions").get()).val() || {})
+      .find(([,s])=>s.uid===owner.uid && s.presence?.companion==="dragon:2"),"rest only support");
     await owner.page.locator('#companion-rest').click();
-    await until(async()=>!(await presence.get()).val().companion,"retire companion in town");
+    await until(async()=>!(await town.child("sessions/"+refreshed[0]+"/presence/companion").get()).exists(),"retire companion in town");
     await guest.page.waitForFunction(()=>performance.now()-(window.companionPaints.at(-1)?.at || 0)>600);
-    console.log("Two browsers: late arrival saw the current owner position and gel, followed a corner, then saw the guild change to a crimson dragon and retire it.");
+    console.log("Two browsers: both followers visible on late join; both slots updated and restored after reload, retired separately. No follower movement writes.");
   } finally {
     await browser.close();
     await deleteApp(admin);

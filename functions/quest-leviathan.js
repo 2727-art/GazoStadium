@@ -1,7 +1,7 @@
 "use strict";
 
 const {randomInt}=require("node:crypto");
-const {activeCompanion,trainActiveCompanion}=require("./quest-companions");
+const {trainActiveCompanion}=require("./quest-companions");
 const {addAccessory}=require("./quest-accessory-inventory");
 const {activeShrinePrayer}=require("./quest-shrine");
 
@@ -42,7 +42,6 @@ function applyLeviathan(state,order,context,{core,catalog,townGame,wipe,requireS
   }
   requireState(encounter.phase==="battle","挑戦してから戦闘の行動を選んでください。");
   const game=townGame(state);
-  game.activeCompanion=activeCompanion(state.companions);
   game.battle=encounter.battle;game.endureUsed=encounter.endureUsed;
   const prayer=activeShrinePrayer(state.shrinePrayer,context.receivedAt);
   game.challengeGrace=prayer?.kind==="challenge" || prayer?.kind==="dual";
