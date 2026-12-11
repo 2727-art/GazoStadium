@@ -19,6 +19,7 @@ export function createGoddessDemoPlayer(preset = 'adventurer') {
       },
       blessings: {}, equippedAccessories: ['leviathan-pearl'],
       activeCompanion: {kind:'star-stag',variant:0,level:60},
+      supportCompanion: {kind:'wyvern',variant:0,level:60},
     };
   }
   if (preset !== 'adventurer') throw new Error('デモ冒険者を選んでください。');
@@ -32,6 +33,7 @@ export function createGoddessDemoPlayer(preset = 'adventurer') {
     },
     blessings: {}, equippedAccessories: [],
     activeCompanion: {kind:'bell-crab',variant:0,level:15},
+    supportCompanion: {kind:'rat',variant:0,level:15},
   };
 }
 

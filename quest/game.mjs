@@ -600,6 +600,7 @@ function adoptJourney(view,prior,command) {
   game.relicClaims=view.relicClaims;
   game.equippedAccessories=view.equippedAccessories ?? [];
   game.activeCompanion=view.activeCompanion ?? null;
+  game.supportCompanion=view.supportCompanion ?? null;
   game.blessings=view.blessings ?? {};
   game.xpRemainder=view.adventure?.xpRemainder ?? 0;
   setGearLoadout(game,loadout);

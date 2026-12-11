@@ -551,6 +551,42 @@ test("a victory offer survives reload, recruits once, unlocks colors and keeps i
   assert.deepEqual((await act({action:"guild",expectedUid:uid})).companionBook,guild.companionBook);
 });
 
+test("a guild duo survives reload, concurrent victories train both slots once, and stale edits cannot replace the pair",emulatorOnly,async t=>{
+  const {act,uid,inventory}=await createGuest(t,0);
+  const {createEncounter}=await import("../quest-engine/dungeon-battle.mjs");
+  const order=(action,fields={})=>({action,expectedUid:uid,requestId:randomUUID(),...fields});
+  let view=await act({action:"state"});
+  const members=Object.fromEntries(["skeleton","rat","gel"].map(kind=>[kind,{wins:0,colors:[0]}]));
+  const seeded=await fetch(inventory+"?updateMask.fieldPaths=companions",{method:"PATCH",
+    headers:{...adminHeaders,"Content-Type":"application/json"},body:JSON.stringify({fields:{
+      companions:firestoreValue({active:{kind:"skeleton",variant:0},members,firstWins:10,pending:null})}})});
+  assert.ok(seeded.ok);
+  const select=order("selectCompanion",{kind:"skeleton",variant:0,support:{kind:"rat",variant:0},expectedSequence:view.sequence});
+  view=await act(select);
+  assert.equal(view.activeCompanion.kind,"skeleton");
+  assert.equal(view.supportCompanion.kind,"rat");
+  assert.deepEqual((await act(select)).supportCompanion,view.supportCompanion);
+  await assert.rejects(act({...select,requestId:randomUUID(),support:{kind:"gel",variant:0}}),{code:"FAILED_PRECONDITION"});
+  view=await act(order("startRun"));
+  await assert.rejects(act(order("selectCompanion",{kind:"skeleton",variant:0,support:null})),{code:"FAILED_PRECONDITION"});
+  const enemy=createEncounter(1,()=>0);
+  for(let win=1;win<=2;win++) {
+    await seedRunSnapshot(inventory,{...view.run.snapshot,battle:{...enemy,hp:1},encounterSerial:view.run.snapshot.encounterSerial+1});
+    const kill=order("runTurn",{runId:view.run.id,revision:view.run.revision,command:{type:"battle",action:"attack"},
+      replyVersion:1,baseSequence:view.sequence});
+    const replies=await Promise.all([act(kill),act(kill)]);
+    const compact=replies.find(result=>result.replyVersion===1);
+    assert.ok(compact);assert.equal(compact.activeCompanion.wins,win);
+    if(win===2)assert.equal(compact.supportCompanion.wins,1);
+    else assert.equal(compact.supportCompanion,undefined);
+    view=await act({action:"state"});
+    assert.equal(view.activeCompanion.wins,win);
+    assert.equal(view.supportCompanion.wins,Math.floor(win/2));
+    const persisted=await (await fetch(inventory,{headers:adminHeaders})).json();
+    const member=persisted.fields.companions.mapValue.fields.members.mapValue.fields.rat.mapValue.fields;
+    assert.equal(member.supportHalf?.booleanValue,win===1?true:undefined);
+  }
+});
 test("an existing companion protects again on later turns after reload and applies once on a retried turn",emulatorOnly,async t=>{
   const {act,uid,inventory}=await createGuest(t,0);
   const {createEncounter}=await import("../quest-engine/dungeon-battle.mjs");

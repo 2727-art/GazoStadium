@@ -249,3 +249,29 @@ test('an early knockout still awards that turn and an endurance shield can preve
   assert.equal(game.hp,11);
   assert.equal(game.gearLoadout.shield.gearId,'sun-disc');
 });
+
+test('duo skills are frozen on admission from the new week and never double count weekly points',()=>{
+  const game=hero();
+  game.activeCompanion={kind:'spider',level:99,variant:0,colors:[0,1,2]};
+  game.supportCompanion={kind:'dragon',level:60,variant:1,colors:[0,1]};
+  const old=start(game,123,GODDESS_REPEATING_SKILLS_START-1);
+  const initial=start(game,123,GODDESS_REPEATING_SKILLS_START);
+  assert.equal(old.loadout.supportCompanion,undefined);
+  game.supportCompanion.colors.push(2);
+  assert.deepEqual(initial.loadout.supportCompanion.colors,[0,1]);
+  const fourth={...initial,turn:4,intent:'judgment'};
+  const blocked=act(fourth,'guard');
+  assert.equal(blocked.allySkillKind,'spider');
+  assert.match(blocked.messages.join(''),/絡め糸/);
+  assert.doesNotMatch(blocked.messages.join(''),/灼熱の息/);
+  assert.equal(blocked.last.assist,null);
+  const opening={...fourth,loadout:{...fourth.loadout,companion:fourth.loadout.supportCompanion,
+    supportCompanion:fourth.loadout.companion}};
+  const saved=JSON.stringify(opening);
+  const flame=act(opening,'guard');
+  assert.equal(flame.last.assist.kind,'dragon');
+  assert.equal(flame.score,opening.score+flame.last.assist.damage);
+  assert.doesNotMatch(flame.messages.join(''),/絡め糸/);
+  assert.deepEqual(act(JSON.parse(saved),'guard'),flame);
+  assert.equal(JSON.stringify(opening),saved);
+});

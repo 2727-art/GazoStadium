@@ -1,7 +1,7 @@
 import {abilityValues,gearPower} from './gear-catalog.mjs?v=doll-relic-v1';
 import {isHpInPeril} from './health-state.mjs';
-import {companionAssist,companionCounter,companionGuard,companionHeal,poisonBonus,swordSkill}
-  from './companion-skills.mjs?v=shield-counter-v1';
+import {companionAssist,companionCounter,companionGuard,companionHeal,hasCompanionPair,poisonBonus,resolveCompanionPair,swordSkill}
+  from './companion-skills.mjs?v=companion-duo-v1';
 import {GRADES,MAX_GRADE,baseStats,gradeAt} from './grades.mjs?v=grades-v1';
 import {RARE_MONSTERS,rareEncounterKind} from './rare-monsters.mjs?v=rare-cave-v1';
 
@@ -225,13 +225,51 @@ export function battleTurn(game,action,roll,mealHp=0,assistRoll) {
   if(!battle || battle.kind==='leviathan' || !['attack','guard','herb','flee','meal','tideCall'].includes(action))return null;
   if(action==='tideCall' && (game.zone!=='dungeon' || game.tideCallUsed || !game.activeCompanion ||
       !game.equippedAccessories?.includes('leviathan-pearl') || !(game.gearLoadout?.weapon || game.weapon)))return null;
-  return resolveTurn(game,action,roll,mealHp,assistRoll,false);
+  return resolvePartyTurn(game,action,roll,mealHp,assistRoll,false);
 }
 export function leviathanTurn(game,action,roll,assistRoll=roll) {
   if(game.battle?.kind!=='leviathan' || !['attack','guard','herb','release'].includes(action))return null;
-  return resolveTurn(game,action,roll,0,assistRoll,true);
+  return resolvePartyTurn(game,action,roll,0,assistRoll,true);
 }
-function resolveTurn(game,action,roll,mealHp,assistRoll,boss) {
+// The fishing boss supplies a transaction-local die and the dungeon supplies
+// seeded dice. Replay an identical draw if a lower-priority skill is tested.
+function replayTurnDie(source) {
+  if(!source)return ()=>undefined;
+  if(source.checkpoint) {
+    const start=source.checkpoint();
+    return ()=>{source.restore(start);return source;};
+  }
+  const draws=[];
+  return ()=>{
+    let index=0;
+    return limit=>{
+      if(index===draws.length)draws.push(source(limit));
+      return draws[index++];
+    };
+  };
+}
+
+function resolvePartyTurn(game,action,roll,mealHp,assistRoll,boss) {
+  const primary=game.activeCompanion, support=game.supportCompanion;
+  if(!hasCompanionPair(primary,support))return resolveTurn(game,action,roll,mealHp,assistRoll,boss,primary);
+  const initial=game.battle, mainDie=replayTurnDie(roll);
+  const assistDie=assistRoll===roll?null:replayTurnDie(assistRoll);
+  const chosen=resolveCompanionPair(initial,initial.turn+1,primary,support,(battle,ally)=>{
+    const random=mainDie(), aid=assistDie?assistDie():random;
+    const candidate={...game,battle,activeCompanion:ally};
+    const event=resolveTurn(candidate,action,random,mealHp,aid,boss,primary);
+    return {battle,game:candidate,event,messages:event.messages,diceEnd:random.checkpoint?.()};
+  });
+  if(roll.restore)roll.restore(chosen.diceEnd);
+  // Keep the original enemy object for callers retaining the encounter. A
+  // consumed charge must disappear from it, including on victory or escape.
+  for(const key of Object.keys(initial))if(!(key in chosen.battle))delete initial[key];
+  Object.assign(initial,chosen.battle);
+  Object.assign(game,chosen.game,{activeCompanion:primary,battle:chosen.game.battle?initial:null});
+  return chosen.event;
+}
+
+function resolveTurn(game,action,roll,mealHp,assistRoll,boss,regularAlly) {
   const battle=game.battle;
   const rare=RARE_MONSTERS[battle.kind];
   const ally=game.activeCompanion;
@@ -259,7 +297,7 @@ function resolveTurn(game,action,roll,mealHp,assistRoll,boss) {
     }
     const assist=companionAssist(battle,ally,{
       hits:event.attack?.hits ?? [],regular:call || (event.attack && assistRoll?.(100)<25),
-      base,guard:action==='guard',limit:rare?1:battle.hp,rare,
+      base,guard:action==='guard',limit:rare?1:battle.hp,rare,regularAlly,
     },messages);
     if(assist) {
       battle.hp-=assist.damage;

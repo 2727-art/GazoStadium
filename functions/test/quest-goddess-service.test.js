@@ -122,6 +122,26 @@ test("repeated companion effects are fixed at admission across the December 14 r
   assert.deepEqual((await f.act(first,"guard")).goddess.active,second);
 });
 
+test("a ranked duo unlocks at the weekly boundary and both entry slots stay frozen on reload",emulated,async t=>{
+  const f=fixture(t),monday=Date.parse("2026-12-14T00:00:00+09:00");
+  f.initial.companions.members.rat={wins:2400,colors:[0,1]};
+  f.initial.companions.support={kind:"rat",variant:1};
+  await f.ref.set(f.initial);
+  f.setTime(monday-1000);
+  const previous=(await f.start({supportCompanion:{kind:"rat",level:99}})).goddess.active;
+  f.setTime(monday);
+  const oldTurn=(await f.act(previous,"attack")).goddess.active;
+  assert.doesNotMatch(oldTurn.combat.messages.join(""),/先駆け/);
+  await f.act(oldTurn,"retreat");
+  const current=(await f.start({supportCompanion:null})).goddess.active;
+  assert.equal(current.combat.loadout,undefined);
+  await f.ref.update({"companions.support":null,"companions.members.rat.wins":0});
+  const frozen=(await f.ref.get()).get("goddess.active.combat.loadout.supportCompanion");
+  assert.deepEqual(frozen,{kind:"rat",level:99,variant:1,colors:[0,1]});
+  const newTurn=(await f.act(current,"attack")).goddess.active;
+  assert.match(newTurn.combat.messages.join(""),/先駆け/);
+  assert.deepEqual((await f.act(current,"attack")).goddess.active,newTurn);
+});
 test("midnight retry, previous week expiry and visitor settlement retain start date and one charge",emulated,async t=>{
   const f=fixture(t);await f.ref.set(f.initial);
   const monday=Date.parse("2027-03-08T00:00:00+09:00");

@@ -6,7 +6,7 @@ const portrait=kind=>'./assets/bestiary/'+kind+'.png';
 
 export function createCompanionJournal(trade) {
   const cards=new Map(), swatches=[];
-  let owner=null, members=null, active=null, chosen=null, color=0, locked=true;
+  let owner=null, members=null, active=null, support=null, chosen=null, color=0, locked=true, sequence=null;
   let canClaim=false;
   const claim=$('claim-leviathan');
   claim.addEventListener('click',()=>{if(!locked && canClaim)trade({action:'claimLeviathanCompanion'});});
@@ -21,7 +21,7 @@ export function createCompanionJournal(trade) {
     button.addEventListener('click',()=>{
       if(!members)return;
       chosen=kind;
-      color=active?.kind===kind?active.variant:members[kind]?.colors[0] ?? 0;
+      color=assigned(kind)?.variant ?? members[kind]?.colors[0] ?? 0;
       paint();
       $('companion-detail').scrollIntoView({block:'nearest'});
     });
@@ -34,12 +34,27 @@ export function createCompanionJournal(trade) {
     button.addEventListener('click',()=>{color=variant;paint();});
     $('companion-colors').append(button);swatches.push(button);
   }
-  $('companion-select').addEventListener('click',()=>{
-    if(!locked && members?.[chosen]?.colors.includes(color))trade({action:'selectCompanion',kind:chosen,variant:color});
+  const mainButton=$('companion-select'), supportButton=$('companion-select-support');
+  const restMain=$('companion-rest'), restSupport=$('companion-rest-support');
+  function assigned(kind) {
+    return [active,support].find(ally=>ally?.kind===kind);
+  }
+  function saveTeam(main,partner) {
+    if(locked || !members)return;
+    trade({action:'selectCompanion',expectedSequence:sequence,kind:main?.kind ?? null,...(main && {variant:main.variant}),
+      support:partner?{kind:partner.kind,variant:partner.variant}:null});
+  }
+  mainButton.addEventListener('click',()=>{
+    if(!members?.[chosen]?.colors.includes(color))return;
+    saveTeam({kind:chosen,variant:color},support?.kind===chosen?active:support);
   });
-  $('companion-rest').addEventListener('click',()=>{
-    if(!locked && active)trade({action:'selectCompanion',kind:null});
+  supportButton.addEventListener('click',()=>{
+    if(!active || !members?.[chosen]?.colors.includes(color))return;
+    const main=active.kind===chosen?support:active;
+    if(main)saveTeam(main,{kind:chosen,variant:color});
   });
+  restMain.addEventListener('click',()=>saveTeam(support,null));
+  restSupport.addEventListener('click',()=>saveTeam(active,null));
 
   function paint() {
     const owned=Object.keys(members || {});
@@ -51,24 +66,27 @@ export function createCompanionJournal(trade) {
     }
     if(members?.[chosen] && !members[chosen].colors.includes(color))color=members[chosen].colors[0];
     $('companion-count').textContent=members?'登録 '+owned.length+' / '+cards.size+' 種':'—';
-    $('companion-following').textContent=active?'同行中　'+COMPANIONS[active.kind].name+'（'+COMPANION_COLORS[active.variant]+'） Lv.'+active.level:'同行中のなかまはいません。';
-    $('companion-journal-hint').textContent=!members?'図鑑を読み込み中…':'種族を選ぶと、未登録でも特技を調べられます。';
+    const label=ally=>ally?COMPANIONS[ally.kind].name+'（'+COMPANION_COLORS[ally.variant]+'） Lv.'+ally.level:'空き';
+    $('companion-following').textContent='主力　'+label(active)+'\n相棒　'+label(support);
+    $('companion-journal-hint').textContent=!members?'図鑑を読み込み中…':'異なる2種を編成できます。固有特技は1ターンにどちらか1回。条件が重なれば主力が優先されます。主力は1勝で、相棒は2勝で育成記録が1勝分進みます。';
     for(const [kind,card] of cards) {
-      const member=members?.[kind], current=active?.kind===kind;
+      const member=members?.[kind], current=assigned(kind);
       card.button.disabled=!members;
       card.button.setAttribute('aria-pressed',String(chosen===kind));
       card.button.dataset.owned=String(Boolean(member));
-      card.image.dataset.variant=String(chosen===kind?color:current?active.variant:member?.colors[0] ?? 0);
+      card.image.dataset.variant=String(chosen===kind?color:current?.variant ?? member?.colors[0] ?? 0);
       card.name.textContent=card.species.name;
-      card.level.textContent=member?(current?'同行中 · ':'')+'Lv.'+companionProgress(member.wins).level:'未登録';
+      card.level.textContent=member?(current?(current===active?'主力 · ':'相棒 · '):'')+'Lv.'+companionProgress(member.wins).level:'未登録';
     }
     const detail=members?.[chosen];
     $('companion-detail').hidden=!chosen;
-    $('companion-rest').hidden=!active;
-    $('companion-rest').disabled=locked || !members;
+    restMain.hidden=!active;
+    restSupport.hidden=!support;
+    restMain.textContent=support?'主力を休ませて相棒を主力に':'主力を休ませる';
+    restMain.disabled=restSupport.disabled=locked || !members;
     if(!chosen)return;
     const species=COMPANIONS[chosen], progress=companionProgress(detail?.wins);
-    const following=active?.kind===chosen && active.variant===color;
+    const isMain=active?.kind===chosen, isSupport=support?.kind===chosen;
     const preview=$('companion-preview');
     if(preview.dataset.kind!==chosen){preview.src=portrait(chosen);preview.dataset.kind=chosen;}
     preview.dataset.variant=String(color);
@@ -83,12 +101,13 @@ export function createCompanionJournal(trade) {
       :'Lv.99　レベルによる強化は最大です。';
     $('companion-skill-bonus').textContent=species.source?'姿は1種類。初めから特技の効果が15%高くなっています。'
       :'色違い '+skill.colorBonus/5+' / 3　＋'+skill.colorBonus+'% 反映済み\n色違い1色につき特技の効果が5%上がります。どの姿でも同じ効果です。';
-    $('companion-select').hidden=$('companion-colors').hidden=!detail;
+    mainButton.hidden=supportButton.hidden=$('companion-colors').hidden=!detail;
     if(!detail) {
       $('companion-training').textContent='Lv.1の特技を表示中。'+(chosen==='leviathan'?'川辺で討伐すると、ギルドで迎えられます。':'洞窟で倒したあと、起き上がったら声をかけてみましょう。');
       return;
     }
-    $('companion-training').textContent='同行 '+detail.wins.toLocaleString('ja-JP')+' 勝\n'+(progress.nextWins==null?'最高レベル':'次のLv.まであと'+(progress.nextWins-detail.wins)+'勝');
+    $('companion-training').textContent='育成記録 '+detail.wins.toLocaleString('ja-JP')+' 勝分\n'+(progress.nextWins==null?'最高レベル':'次のLv.まであと'+(progress.nextWins-detail.wins)+'勝分')
+      +(progress.nextWins!=null && detail.supportHalf?'（相棒としてあと1勝で1勝分加算）':'');
     for(const [variant,button] of swatches.entries()) {
       button.hidden=Boolean(species.source) && variant!==0;
       const collected=detail.colors.includes(variant);
@@ -96,8 +115,11 @@ export function createCompanionJournal(trade) {
       button.textContent=COMPANION_COLORS[variant]+(collected?'':'・未登録');
       button.setAttribute('aria-pressed',String(collected && variant===color));
     }
-    $('companion-select').disabled=locked || following;
-    $('companion-select').textContent=following?'この姿で同行中':'この姿で連れ歩く';
+    const mainSet=isMain && active.variant===color, supportSet=isSupport && support.variant===color;
+    mainButton.disabled=locked || mainSet;
+    mainButton.textContent=mainSet?'主力に編成中':isSupport?'主力と交代する':isMain?'主力の姿を変更':'主力にする';
+    supportButton.disabled=locked || !active || (isMain && !support) || supportSet;
+    supportButton.textContent=supportSet?'相棒に編成中':isMain && support?'相棒と交代する':isSupport?'相棒の姿を変更':'相棒にする';
   }
   function receive(view) {
     if(view?.ownerUid!==owner){owner=view?.ownerUid;chosen=null;members=null;canClaim=false;}
@@ -105,7 +127,8 @@ export function createCompanionJournal(trade) {
   }
   function render(view,disabled) {
     receive(view);
-    active=view?.activeCompanion;locked=disabled || Boolean(view?.run);
+    active=view?.activeCompanion;support=view?.supportCompanion;sequence=view?.sequence;
+    locked=disabled || Boolean(view?.run || view?.goddessActive || view?.leviathan?.encounter);
     paint();
   }
   return {render,receive,open(){members=null;chosen=null;canClaim=false;}};

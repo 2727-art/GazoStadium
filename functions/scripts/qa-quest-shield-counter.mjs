@@ -1,9 +1,11 @@
 // node functions/scripts/qa-quest-shield-counter.mjs [trials per row, default 4096]
+// Add "duo" to compare the same lead, equipment and policy with/without a support.
 // One full-HP, unbuffed Hero Lv.99 and one Lv.99 companion with all colors.
 // Compare identical enemies and RNG seeds. No items, healing breaks, or rerolls.
 import assert from 'node:assert/strict';
 import {createGame,maxHp,replayCommand,setGearLoadout} from '../quest-engine/game-core.mjs';
 import {createEncounter,MONSTERS} from '../quest-engine/dungeon-battle.mjs';
+import {COMPANIONS} from '../quest-engine/companions.mjs';
 import {loadout} from './qa-quest-depth.mjs';
 
 const trials = Number(process.argv[2] ?? 4096);
@@ -47,7 +49,9 @@ function evaluate(scenario,build,guardHeavy) {
     const game=createGame({grade:5,seed});
     setGearLoadout(game,build.gear);
     game.hp=maxHp(game);
-    game.activeCompanion={kind:build.kind,level:99,variant:0,colors:[0,1,2,3]};
+    const companion=kind=>({kind,level:99,variant:0,colors:[0,1,2,3]});
+    game.activeCompanion=companion(build.kind);
+    if(build.support)game.supportCompanion=companion(build.support);
     game.zone='dungeon';
     game.floor=scenario.floor;
     game.encounterSerial=1;
@@ -71,7 +75,24 @@ function evaluate(scenario,build,guardHeavy) {
     turnsPerWin:wins?round(winTurns/wins):null,damagePerTurn:round(damage/turns)};
 }
 
-for(const scenario of scenarios)
-  for(const build of buildsFor(scenario))
-    for(const guardHeavy of [false,true])
-      console.log(JSON.stringify(evaluate(scenario,build,guardHeavy)));
+const comparison=process.argv[3];
+if(comparison==='duo' || comparison==='roster') {
+  const builds=[
+    {label:'shield',kind:'skeleton',support:'dragon',guardHeavy:true,
+      gear:loadout(['attack','pierce','riposte'],['defense','blockRate','blockPower'])},
+    {label:'sword',kind:'wyvern',support:'wolf',guardHeavy:false,
+      gear:loadout(['multiHit','multiHit','critRate'],['maxHpPercent','heavyResist','endure'])},
+  ];
+  for(const floor of [270,300,330])for(const families of [Object.keys(MONSTERS),physical]) {
+    for(const build of builds)for(const support of [null,...(comparison==='roster'
+      ? Object.keys(COMPANIONS).filter(kind=>kind!==build.kind) : [build.support])]) {
+      const row=evaluate({floor,families},{...build,support},build.guardHeavy);
+      console.log(JSON.stringify({...row,lead:build.kind,support}));
+    }
+  }
+} else {
+  for(const scenario of scenarios)
+    for(const build of buildsFor(scenario))
+      for(const guardHeavy of [false,true])
+        console.log(JSON.stringify(evaluate(scenario,build,guardHeavy)));
+}

@@ -63,7 +63,7 @@ function saveInventory(tx,ref,snapshot,fields) {
   if (Object.keys(updates).length)tx.update(ref,updates);
 }
 
-function activityReply(view,order,raw,gearChanged,previousRun) {
+function activityReply(view,order,raw,gearChanged,previousRun,previousSupport) {
   const {ownerUid,sequence,event,fishing}=view;
   const patch={replyVersion:1,baseSequence:raw.sequence,ownerUid,sequence,event,replayed:false,fishing};
   if(Object.hasOwn(view,"balance"))patch.balance=view.balance;
@@ -78,7 +78,10 @@ function activityReply(view,order,raw,gearChanged,previousRun) {
   if(lost || event?.accessoryId)patch.accessories=view.accessories ?? {};
   if(lost || order.action==="equipAccessory" || order.action==="unequipAccessory")patch.equippedAccessories=view.equippedAccessories ?? [];
   if(lost || event?.type==="return")Object.assign(patch,{lastOutcome:view.lastOutcome,recovery:view.recovery});
-  if(event?.outcome==="victory")Object.assign(patch,{activeCompanion:view.activeCompanion ?? null,companionOffer:view.companionOffer ?? null});
+  if(event?.outcome==="victory") {
+    Object.assign(patch,{activeCompanion:view.activeCompanion ?? null,companionOffer:view.companionOffer ?? null});
+    if(view.supportCompanion && !isDeepStrictEqual(previousSupport,view.supportCompanion))patch.supportCompanion=view.supportCompanion;
+  }
   if(order.action==="startRun" || event?.type==="return" || order.action==="leviathanAction" || (event?.type==="catch" && view.leviathan?.encounter)) {
     patch.leviathan=view.leviathan ?? null;
   }
@@ -272,6 +275,7 @@ function createQuestShopService({
       const previousGearCount=state.gear.length;
       // saveTurn updates the loaded run and appends finds in place.
       const previousRun=compact && order.runId && state.run?structuredClone(state.run):null;
+      const previousSupport=compact?activeCompanion(state.companions,"support"):null;
       if(!prior && realtime && order.action==="leviathanAction" && order.command==="challenge") {
         const duels=realtime.ref("questTown/duels");
         const id=(await duels.child("players/"+uid).get()).val();
@@ -368,7 +372,9 @@ function createQuestShopService({
         sequence,owned,levels,prices:engine.prices,event,replayed:Boolean(prior),
         fishing:compact?fishingActivityView(state.fishing,order,event):fishingView(state.fishing,Date.now(),includeFishingGuide)};
       const follower=activeCompanion(state.companions);
+      const support=activeCompanion(state.companions,"support");
       if(follower)view.activeCompanion=follower;
+      if(support)view.supportCompanion=support;
       const raid=activeGoddess(raw,Date.now());
       if(raid)view.goddessActive={id:raid.id,expiresAt:raid.expiresAt};
       if(!run && state.leviathan && (state.leviathan.wins || state.leviathan.encounter || bossAction)) {
@@ -394,7 +400,7 @@ function createQuestShopService({
       // A tab opened before the rare species release cannot render these records.
       // Abort the transaction so a reload resumes at the same step or offer.
       if(!(Number.isSafeInteger(data.bestiary) && data.bestiary>=2)) {
-        const visibleKinds=[run?.snapshot.battle?.kind,view.companionOffer?.kind,follower?.kind,event?.kind,
+        const visibleKinds=[run?.snapshot.battle?.kind,view.companionOffer?.kind,follower?.kind,support?.kind,event?.kind,
           ...Object.keys(view.companionBook?.members ?? {})];
         if(visibleKinds.some(kind=>Object.hasOwn(RARE_MONSTERS,kind)))
           throw new HttpsError("failed-precondition","希少な魔物に対応した画面が必要です。ページを再読み込みして冒険を続けてください。");
@@ -410,7 +416,7 @@ function createQuestShopService({
         !run && !view.goddessActive && !view.leviathan?.encounter && !view.fishing.cast && view.fishing.journalReady &&
         Number.isSafeInteger(data.stateAsOf) && data.stateAsOf>0 && data.stateAsOf<=receivedAt &&
         Boolean(view.facilityRevision) && view.facilityRevision===data.facilityRevision;
-      return {view:compact?activityReply(view,order,raw,gearChanged,previousRun):view,inDungeon:Boolean(run),balanceChanged,sameFacilityState,repairGoddess:Boolean(raw.goddess?.active && !raid) ||
+      return {view:compact?activityReply(view,order,raw,gearChanged,previousRun,previousSupport):view,inDungeon:Boolean(run),balanceChanged,sameFacilityState,repairGoddess:Boolean(raw.goddess?.active && !raid) ||
         (realtime && raw.goddess?.zoneSequence>(raw.goddessZonePublished || 0))};
     }
 

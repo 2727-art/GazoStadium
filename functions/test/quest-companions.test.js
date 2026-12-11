@@ -165,6 +165,51 @@ test("level anchors use cumulative wins, thresholds are strictly increasing and 
   }
   assert.deepEqual(companionProgress(9999),{level:99,wins:2400,nextWins:null});
 });
+test("guild edits both slots atomically, accepting legacy selections without losing a compatible support",()=>{
+  const members=Object.fromEntries(["skeleton","rat","gel"].map(kind=>[kind,{wins:0,colors:[0,2]}]));
+  const state={companions:{members,active:{kind:"skeleton",variant:2}},sequence:7};
+  const support={kind:"gel",variant:0};
+  const change=(kind,second,extra={})=>applyCompanionOrder(state,
+    rules.parse({action:"selectCompanion",requestId,kind,variant:2,support:second,...extra}),requireState);
+  assert.equal(activeCompanion(state.companions,"support"),null);
+  change("skeleton",support,{expectedSequence:7});
+  assert.deepEqual(activeCompanion(state.companions,"support"),{...support,level:1,wins:0,colors:[0,2]});
+  const baseline=structuredClone(state);
+  for(const args of [["skeleton",{kind:"skeleton",variant:0}],["rat",{kind:"gel",variant:1}],
+    ["rat",{kind:"dragon",variant:0}],["rat",support,{expectedSequence:6}],[null,support]]) {
+    assert.throws(()=>change(...args));
+    assert.deepEqual(state,baseline);
+  }
+  select(state,"rat",0);
+  assert.deepEqual(state.companions.support,support);
+  change("gel",{kind:"rat",variant:2});
+  assert.equal(state.companions.active.kind,"gel");assert.equal(state.companions.support.kind,"rat");
+  select(state,"rat",2);
+  assert.equal(state.companions.support,null);
+  change("rat",support);
+  select(state,null);
+  assert.equal(state.companions.active,null);assert.equal(state.companions.support,null);
+});
+test("support training banks half victories per species across swaps, level ups, and old saves",()=>{
+  const book={active:{kind:"rat",variant:0},support:{kind:"gel",variant:0},
+    members:{rat:{wins:1,colors:[0]},gel:{wins:2,colors:[0]},bat:{wins:0,colors:[0]}}};
+  const win=()=>victory(book,"rat");
+  win();assert.deepEqual(book.members.gel,{wins:2,colors:[0],supportHalf:true});
+  book.support={kind:"bat",variant:0};win();
+  assert.equal(book.members.gel.wins,2);assert.equal(book.members.bat.supportHalf,true);
+  book.support={kind:"gel",variant:0};
+  const event=win();
+  assert.deepEqual(event.supportCompanionLevel,{level:2,kind:"gel"});
+  assert.deepEqual(book.members.gel,{wins:3,colors:[0]});
+  assert.equal(book.members.rat.wins,4);
+  book.members.rat.wins=2;book.members.gel={wins:2,colors:[0],supportHalf:true};
+  const both=win();
+  assert.deepEqual([both.companionLevel,both.supportCompanionLevel],[{kind:"rat",level:2},{kind:"gel",level:2}]);
+  assert.match(both.messages.join(" "),/大ネズミ.*しずくスライム/);
+  book.members.gel.wins=2399;
+  win();win();win();
+  assert.deepEqual(book.members.gel,{wins:2400,colors:[0]});
+});
 test("recruitment orders accept only offer decisions or catalogued family and color",()=>{
   for(const invalid of [
     {action:"recruitCompanion",offerId:"f",accept:true},
@@ -172,6 +217,10 @@ test("recruitment orders accept only offer decisions or catalogued family and co
     {action:"selectCompanion",kind:"__proto__",variant:0},
     {action:"selectCompanion",kind:"gel",variant:4},
     {action:"selectCompanion",kind:"unknown-boss",variant:0},
+    {action:"selectCompanion",kind:"gel",variant:0,support:{kind:"rat",variant:4}},
+    {action:"selectCompanion",kind:"gel",variant:0,support:{kind:"bell-crab",variant:1}},
+    {action:"selectCompanion",kind:"gel",variant:0,support:"rat"},
+    {action:"selectCompanion",kind:"gel",variant:0,support:{kind:"__proto__",variant:0}},
   ])assert.throws(()=>rules.parse({...invalid,requestId}));
   assert.deepEqual(rules.parse({action:"selectCompanion",kind:"leviathan",variant:0,requestId}),
     {action:"selectCompanion",kind:"leviathan",variant:0});

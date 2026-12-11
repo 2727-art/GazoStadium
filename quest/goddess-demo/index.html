@@ -5,7 +5,7 @@
   <meta name="theme-color" content="#181824"><meta name="robots" content="noindex">
   <title>無名の女神｜貼り合いクエスト・ローカルデモ</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="../quest.css"><link rel="stylesheet" href="./town.css">
+  <link rel="stylesheet" href="../quest.css?v=companion-duo-v1"><link rel="stylesheet" href="./town.css">
 </head>
 <body>
   <main class="raid-town">
@@ -41,6 +41,22 @@
     </div>
   </main>
   <dialog id="raid-board" aria-labelledby="board-title"><div class="board-heading"><div><p>こもれびの街</p><h2 id="board-title">街の掲示板</h2></div><button class="menu-button" id="close-board">閉じる</button></div><div id="raid-board-content"></div></dialog>
-  <script type="module" src="./town.mjs"></script>
+  <script type="importmap">
+  {
+    "imports": {
+      "../game-core.mjs?v=rare-cave-v1": "../game-core.mjs?v=companion-duo-v1",
+      "../game-core.mjs?v=goddess-v1": "../game-core.mjs?v=companion-duo-v1",
+      "../field.mjs?v=rare-cave-v1": "../field.mjs?v=companion-duo-v1",
+      "../companion-trail.mjs?v=rare-cave-v1": "../companion-trail.mjs?v=companion-duo-v1",
+      "../companions.mjs?v=rare-cave-v1": "../companions.mjs?v=companion-duo-v1",
+      "../goddess-combat.mjs": "../goddess-combat.mjs?v=companion-duo-v1",
+      "../goddess-demo-state.mjs": "../goddess-demo-state.mjs?v=companion-duo-v1",
+      "../goddess-ui.mjs": "../goddess-ui.mjs?v=companion-duo-v1",
+      "../companion-skills.mjs?v=companion-skills-v2": "../companion-skills.mjs?v=companion-duo-v1",
+      "../peer-walk.mjs?v=rare-cave-v1": "../peer-walk.mjs?v=companion-duo-v1"
+    }
+  }
+  </script>
+  <script type="module" src="./town.mjs?v=companion-duo-v1"></script>
 </body>
 </html>

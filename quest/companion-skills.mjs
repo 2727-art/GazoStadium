@@ -66,6 +66,51 @@ function useSkill(battle) {
   delete battle.allyMisses;
 }
 
+// Charges belong to a particular companion. The main slot keeps the original
+// save fields so that existing expeditions can resume in the middle of a turn.
+function copyCharge(to, slot, from, source) {
+  for(const key of ['Primed','Misses']) {
+    if(from[source+key]===undefined)delete to[slot+key];
+    else to[slot+key]=from[source+key];
+  }
+}
+
+export function hasCompanionPair(primary,support) {
+  return Boolean(primary && support && primary.kind!==support.kind && Object.hasOwn(skills,support.kind));
+}
+
+// Evaluate the primary against the actual turn, including the enemy attack.
+// An early support attack must never pre-empt a later primary shield counter.
+// Each candidate uses an isolated fight and the same dice. Only the winning
+// branch commits HP, score, gear effects, logs and RNG position.
+export function resolveCompanionPair(initial,turn,primary,support,play) {
+  const main=play({...initial},primary);
+  if(main.battle.allySkillTurn===turn) {
+    main.battle.allySkillKind=primary.kind;
+    return main;
+  }
+
+  const initialSupport={...initial};
+  copyCharge(initialSupport,'ally',initial,'support');
+  const other=play(initialSupport,support);
+  const used=other.battle.allySkillTurn===turn;
+  const chosen=used?other:main;
+  copyCharge(chosen.battle,'support',other.battle,'ally');
+  if(used) {
+    copyCharge(chosen.battle,'ally',main.battle,'ally');
+    chosen.battle.allySkillKind=support.kind;
+  }
+  // Include newly prepared skills in the log even when the other companion
+  // took the visible action. A preparation never inflicts a second hit.
+  const waiting=used?main:other, waitingAlly=used?primary:support;
+  if(waiting.battle.allyPrimed && !(used?initial.allyPrimed:initial.supportPrimed)) {
+    const prefix=COMPANIONS[waitingAlly.kind].name+'の「';
+    const message=waiting.messages.find(line=>line.startsWith(prefix));
+    if(message && !chosen.messages.includes(message))chosen.messages.push(message);
+  }
+  return chosen;
+}
+
 export function swordSkill(battle,ally,messages) {
   const bonus={armorBreak:0,spore:0};
   if(!battle.allyPrimed || !ally || skillSpent(battle))return bonus;
@@ -106,9 +151,9 @@ function strikeTrigger(battle,kind,hits) {
   return '';
 }
 
-export function companionAssist(battle,ally,{hits,regular,base,guard,limit=Infinity,rare=false},messages) {
+export function companionAssist(battle,ally,{hits,regular,base,guard,limit=Infinity,rare=false,regularAlly=ally},messages) {
   if(!ally)return null;
-  const {kind,variant,level}=ally;
+  const {kind}=ally;
   const available=!skillSpent(battle);
   const trigger=available && strikeTrigger(battle,kind,hits);
   if(available && kind==='star-stag' && hits.length && !trigger) {
@@ -119,7 +164,7 @@ export function companionAssist(battle,ally,{hits,regular,base,guard,limit=Infin
     announce(ally,messages,'防御に合わせて潮をためた。');
   }
   if(!regular && !trigger)return null;
-  const normal=regular?base*(.25+.15*(level-1)/98):0;
+  const normal=regular?base*(.25+.15*(regularAlly.level-1)/98):0;
   const power=kind==='wyvern' && hits.length>=3?1.25:1;
   const special=trigger?base*companionSkill(ally).percent/100*power:0;
   const damage=Math.min(limit,Math.max(1,Math.round(Math.max(normal,special))));
@@ -127,7 +172,7 @@ export function companionAssist(battle,ally,{hits,regular,base,guard,limit=Infin
     useSkill(battle);
     announce(ally,messages,trigger+'！ '+damage+'ダメージ。');
   } else {
-    messages.push(COMPANIONS[kind].name+'の援護！ '+damage+'ダメージ。');
+    messages.push(COMPANIONS[regularAlly.kind].name+'の援護！ '+damage+'ダメージ。');
     // A fresh assist can prepare the next sword, even if this swing spent a charge.
     if((!battle.singleUseCompanion || available) && !battle.allyPrimed && !rare && damage<limit) {
       if(kind==='mage' || kind==='toadstool') {
@@ -136,7 +181,8 @@ export function companionAssist(battle,ally,{hits,regular,base,guard,limit=Infin
       }
     }
   }
-  return {kind,variant,damage};
+  const actor=trigger?ally:regularAlly;
+  return {kind:actor.kind,variant:actor.variant,damage};
 }
 
 export function companionGuard(battle,ally,{guard,failedFlee,inPeril,hasShield},messages) {

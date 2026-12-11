@@ -1,10 +1,10 @@
-import {combatStats} from './dungeon-battle.mjs?v=rare-cave-v1';
+import {combatStats} from './dungeon-battle.mjs?v=companion-duo-v1';
 import {abilityValues,gearAbilities} from './gear-catalog.mjs?v=doll-relic-v1';
 import {gradeAt} from './grades.mjs?v=grades-v1';
 import {isHpInPeril} from './health-state.mjs';
 import {COMPANIONS} from './companions.mjs?v=rare-cave-v1';
-import {GODDESS_SKILLS_START,GODDESS_REPEATING_SKILLS_START,companionAssist,companionCounter,companionGuard,poisonBonus,swordSkill}
-  from './companion-skills.mjs?v=shield-counter-v1';
+import {GODDESS_SKILLS_START,GODDESS_REPEATING_SKILLS_START,companionAssist,companionCounter,companionGuard,hasCompanionPair,poisonBonus,resolveCompanionPair,swordSkill}
+  from './companion-skills.mjs?v=companion-duo-v1';
 
 // The goddess does not have a killable HP pool. Every player's challenge uses the
 // same ten attacks; the town's weekly seal counts the damage after the fight.
@@ -16,25 +16,29 @@ const attackNames = {light:'金の光矢',magic:'紫炎',judgment:'黄昏の審�
 export const GODDESS_TURNS = pattern.length;
 const armor = 48;
 
+function freezeCompanion(ally,weekStart) {
+  if(!ally || !Object.hasOwn(COMPANIONS,ally.kind))return null;
+  const companion={kind:ally.kind,variant:ally.variant ?? 0,level:ally.level ?? 1};
+  if(weekStart>=GODDESS_SKILLS_START)companion.colors=[...(ally.colors ?? [companion.variant])];
+  return companion;
+}
+
 export function createGoddessFight(game,seed,weekStart=0) {
   const weapon = game.gearLoadout?.weapon;
   const shield = game.gearLoadout?.shield;
   const stats = combatStats(game);
   const grade = gradeAt(game.grade);
   const equipped = game.equippedAccessories ?? [];
-  const ally = game.activeCompanion;
-  const companion = ally && Object.hasOwn(COMPANIONS,ally.kind)
-    ? {kind:ally.kind,variant:ally.variant ?? 0,level:ally.level ?? 1} : null;
-  // Freeze the unlocked colors at admission. Earlier weeks and existing
-  // attempts have no color list and use their original assist rules.
-  if(companion && weekStart>=GODDESS_SKILLS_START)companion.colors=[...(ally.colors ?? [companion.variant])];
+  const companion=freezeCompanion(game.activeCompanion,weekStart);
+  const support=weekStart>=GODDESS_REPEATING_SKILLS_START && hasCompanionPair(companion,game.supportCompanion)
+    ? freezeCompanion(game.supportCompanion,weekStart) : null;
   // Snapshot just the combat values. Reloads and changes to the town character
   // cannot change an active attempt or transfer healing back to the town.
   const loadout = {
     attack:stats.attack,defense:stats.defense,weapon:abilityValues(weapon),shield:abilityValues(shield),
     multiHit:gearAbilities(weapon).filter(ability=>ability.id==='multiHit').map(ability=>ability.value),
     critical:grade.critical,block:grade.block,resist:grade.directResist,
-    hasShield:Boolean(shield || game.shield),companion,
+    hasShield:Boolean(shield || game.shield),companion,...(support?{supportCompanion:support}:{}),
   };
   return {
     turn:1,hp:stats.hp,maxHp:stats.hp,score:0,status:'active',seed:seed >>> 0,loadout,
@@ -86,7 +90,7 @@ function assist(fight,ally,guard,call,base,multiplier) {
   const {loadout:{companion},last,messages} = fight;
   const regular = !guard && companion && (call || chance(fight,25));
   if(ally) {
-    last.assist = companionAssist(fight,ally,{hits:last.attack,regular,base:base*multiplier,guard},messages);
+    last.assist = companionAssist(fight,ally,{hits:last.attack,regular,base:base*multiplier,guard,regularAlly:companion},messages);
   } else if(regular) {
     const {kind,variant,level} = companion;
     const damage = Math.max(1,Math.round(base*(.25+.15*(level-1)/98)*multiplier));
@@ -141,10 +145,20 @@ export function playGoddessTurn(previous,command) {
   if(command==='retreat') {
     return {...previous,status:'retreated',last:null,messages:['異空間から帰還した。ここまでのダメージを記録した。']};
   }
+  const primary=previous.loadout.companion?.colors ? previous.loadout.companion : null;
+  const support=previous.loadout.supportCompanion;
+  if(!hasCompanionPair(primary,support))return resolveGoddessTurn(previous,command,primary);
+  const result=resolveCompanionPair(previous,previous.turn,primary,support,(initial,ally)=>{
+    const battle=resolveGoddessTurn(initial,command,ally);
+    return {battle,messages:battle.messages};
+  });
+  return result.battle;
+}
+
+function resolveGoddessTurn(previous,command,ally) {
   const last = {turn:previous.turn,damage:0,taken:0,attack:[],assist:null,poison:0};
   const fight = {...previous,last,messages:[]};
   const {loadout,messages} = fight;
-  const ally = loadout.companion?.colors ? loadout.companion : null;
   // Stored attempts created before this rule change have no mode flag.
   if(ally && fight.singleUseCompanion===undefined)fight.singleUseCompanion=true;
   const guard = command==='guard';

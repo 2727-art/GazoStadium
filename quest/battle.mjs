@@ -52,20 +52,29 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
     effects.clear();sfx.stopAttack();
   }
   function showAlly(fight,waterside=false) {
-    const ally=game.activeCompanion, skill=fight && companionSkill(ally);
     const panel=$('battle-ally');
-    panel.hidden=!skill;
-    if(!skill){panel.open=false;return;}
-    const kind=ally.kind;
-    let status='';
-    if(fight.allyPrimed || fight.allyMisses===3)status=kind==='bell-crab'?'次の一撃を軽減':'次の剣攻撃で発動';
-    else if(kind==='star-stag')status='援護なし '+(fight.allyMisses || 0)+' / 3';
-    else if(waterside && kind==='bat' || RARE_MONSTERS[fight.kind] && ['mage','toadstool'].includes(kind))status='この戦闘では発動しません';
-    else if(kind==='rat' && fight.turn>=1)status='1ターン目終了';
-    else if(kind==='dragon' && fight.turn>=4)status='4ターン目終了';
-    else if(fight.allySkillTurn===fight.turn && fight.turn>0)status='直前のターンに発動';
-    $('battle-ally-name').textContent=COMPANIONS[kind].name+'「'+skill.name+'」'+(status?'　'+status:'');
-    $('battle-ally-skill').textContent=skill.condition+'と、'+skill.effect;
+    panel.hidden=!fight || !game.activeCompanion;
+    if(panel.hidden){panel.open=false;return;}
+    const names=[],details=[];
+    for(const [slot,ally] of [game.activeCompanion,game.supportCompanion].entries()) {
+      const skill=companionSkill(ally);
+      if(!skill)continue;
+      const {kind}=ally;
+      const primed=slot?fight.supportPrimed:fight.allyPrimed;
+      const misses=slot?fight.supportMisses:fight.allyMisses;
+      const role=game.supportCompanion?(slot?'相棒　':'主力　'):'';
+      let status='';
+      if(primed || misses===3)status=kind==='bell-crab'?'次の一撃を軽減':'次の剣攻撃で発動';
+      else if(kind==='star-stag')status='援護なし '+(misses || 0)+' / 3';
+      else if(waterside && kind==='bat' || RARE_MONSTERS[fight.kind] && ['mage','toadstool'].includes(kind))status='この戦闘では発動しません';
+      else if(kind==='rat' && fight.turn>=1)status='1ターン目終了';
+      else if(kind==='dragon' && fight.turn>=4)status='4ターン目終了';
+      else if(fight.allySkillTurn===fight.turn && fight.turn>0 && (!game.supportCompanion || fight.allySkillKind===kind))status='直前のターンに発動';
+      names.push(role+COMPANIONS[kind].name+'「'+skill.name+'」'+(status?'　'+status:''));
+      details.push(role+skill.condition+'と、'+skill.effect);
+    }
+    $('battle-ally-name').textContent=names.join('\n');
+    $('battle-ally-skill').textContent=details.join('\n');
   }
   function receiveSeaDragon(view,event) {
     const encounter=view.leviathan?.encounter;
@@ -197,6 +206,8 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
       $('battle-intent').textContent=rare ? (battle.turn===0?'まだ逃げる様子はない。':'逃走の気配。敵が行動すると'+rare.escapePercent+'%で逃げる。') : intentText[battle.intent] || '';
       if(battle.intent==='heavy' && game.activeCompanion?.kind==='skeleton' && (game.gearLoadout?.shield || game.shield)) {
         $('battle-intent').textContent='次は強打！ 「防御」で盾受けし、骸骨兵が連携反撃する。';
+      } else if(battle.intent==='heavy' && game.supportCompanion?.kind==='skeleton' && (game.gearLoadout?.shield || game.shield)) {
+        $('battle-intent').textContent='次は強打！ 「防御」で、主力の特技が発動しなければ相棒の骸骨兵が盾受けと連携反撃を狙う。';
       }
       if(game.equippedAccessories.includes('scale-monocle')) {
         const pattern=(rare ?? MONSTERS[battle.kind]).pattern;
