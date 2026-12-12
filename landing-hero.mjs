@@ -1,6 +1,7 @@
 // トップの見本（なりきりDM）：口調スイッチ、見えた時に1回だけ流す演出、入口の人数の言い方。
 // 見本は app.js の renderLanding が描き、この部品は描かれた後に動きだけを付ける。通信は行わない。
 import { ROLEPLAY_VOICE_SETS } from "./finish-roleplay.mjs?v=finish-reply-v2-girl-voice-v1";
+import { getRiverEvent } from "./quest/river-event.mjs?v=quest-golden-events-v1";
 
 export const HERO_SCORE = 90;
 export const HERO_DEFAULT_PERSONA = "tsuyotsuyo";
@@ -121,6 +122,22 @@ export function applyHeroLive(root = document) {
   live.dataset.heroLive = heroLiveState(getLobbyStats()?.solo);
 }
 
+export function updateQuestRiverNotice(root, now) {
+  const tile = root.querySelector(".vl-tile-quest");
+  const label = tile?.querySelector("small");
+  if (!label) return false;
+  const event = getRiverEvent(now);
+  if (event) {
+    tile.dataset.ordinaryLabel ??= label.textContent;
+    const minutes = Math.ceil((event.endsAt - now) / 60_000);
+    label.textContent = `金色の釣り場で高経験値の魚を狙おう！ あと${minutes}分`;
+  } else if (tile.dataset.ordinaryLabel !== undefined) {
+    label.textContent = tile.dataset.ordinaryLabel;
+    delete tile.dataset.ordinaryLabel;
+  }
+  return true;
+}
+
 export function bindLandingHero(root = document) {
   const stage = root.querySelector?.("[data-landing-hero]");
   if (!stage || stage.dataset.heroBound === "1") return;
@@ -134,6 +151,20 @@ export function bindLandingHero(root = document) {
 }
 
 if (typeof window !== "undefined" && typeof document !== "undefined") {
+  let riverTimer;
+  const refreshRiverNotice = () => {
+    window.clearTimeout(riverTimer);
+    if (document.hidden) return;
+    const now = window.HariaiLobby?.serverNow?.() ?? Date.now();
+    if (updateQuestRiverNotice(document, now)) {
+      riverTimer = window.setTimeout(refreshRiverNotice, 60_000 - now % 60_000);
+    }
+  };
+  window.addEventListener("hariai-landing-rendered", refreshRiverNotice);
+  window.addEventListener("hariai-lobby-stats-updated", refreshRiverNotice);
+  window.addEventListener("pageshow", refreshRiverNotice);
+  document.addEventListener("visibilitychange", refreshRiverNotice);
+  refreshRiverNotice();
   window.addEventListener("hariai-landing-rendered", () => bindLandingHero());
   window.addEventListener("hariai-lobby-stats-updated", () => applyHeroLive());
   // app.js が先にトップを描いていた場合に備えて、読み込んだ時点でも結び付ける。

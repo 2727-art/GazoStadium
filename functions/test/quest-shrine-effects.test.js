@@ -42,7 +42,7 @@ test("challenge and the double crown heal in town, in the dungeon and in battle 
 const cast=(state,now,id)=>applyFishing(state,{action:"castLine"},
   {requestId:id,receivedAt:now,now,roll:()=>0},assert.ok);
 const reel=(state,now)=>applyFishing(state,{action:"reelLine",direction:"right",castId:state.fishing.cast.id},
-  {receivedAt:now,now,roll:()=>0},assert.ok).event;
+  {receivedAt:now,now,roll:limit=>limit===100?99:0},assert.ok).event;
 
 test("harvest gives the same casting cadence as normal with a longer response window and additive mastery",()=>{
   for(const kind of ["challenge","harvest","dual"]) {

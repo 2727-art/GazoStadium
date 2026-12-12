@@ -47,6 +47,17 @@ test("all encounter distances from seven to twenty-three steps use one walk requ
   }
 });
 
+test("an emptied golden floor saves uninterrupted walking in valid 24-step packets",async()=>{
+  const {game,walk,sent,staged}=await walkingAt(13,10);
+  game.dungeon.goldenRemaining=0;
+  const directions=Array.from({length:55},(_,i)=>i%2?"left":"right");
+  for(const [i,direction] of directions.entries())walk.add(direction,i,true);
+  assert.deepEqual(sent,[directions.slice(0,24),directions.slice(24,48)]);
+  assert.equal(staged[23].guidedSteps,(1<<24)-1);
+  assert.deepEqual(walk.take().command.directions,directions.slice(48));
+  assert.equal(game.battle,null);
+});
+
 test("a boundary sends all directions without previewing an encounter or staircase",async()=>{
   for(const {x,y,direction,encounter} of [
     {x:10,y:10,direction:"right",encounter:2},

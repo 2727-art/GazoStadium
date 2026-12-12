@@ -1,10 +1,10 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
 import {gradeAt,MAX_GRADE} from './grades.mjs?v=grades-v1';
 import {isHpInPeril} from './health-state.mjs';
-import {adventureProgress,maxHp,canUseQuestItem,herbRecovery,canRecall} from './game-core.mjs?v=rare-cave-v1';
+import {adventureProgress,maxHp,canUseQuestItem,herbRecovery,canRecall,getFishingWater} from './game-core.mjs?v=rare-cave-v1';
 import {renderBagAccessories} from './accessory-ui.mjs?v=leviathan-v1';
 import {createForge,displayGear,renderBagGear} from './forge.mjs?v=leviathan-v1';
-import {createFishing} from './fishing.mjs?v=wallet-reads-v1';
+import {createFishing,fishLabel} from './fishing.mjs?v=wallet-reads-v1';
 import {createGuild} from './guild.mjs?v=rare-cave-v1';
 import {createTownShrines} from './town-shrines.mjs?v=ranch-shrines-v1';
 import {requestActionView} from './action-reply.mjs?v=facility-refresh-v1';
@@ -71,7 +71,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     const {requestShop}=await import('./shop-network.mjs?v=rare-cave-v1');
     return requestShop(uid,{action:'shrines'});
   }});
-  const fishing=createFishing({trade:send,locked,audio:fishingAudio});
+  const fishing=createFishing({trade:send,locked,audio:fishingAudio,waterAtShore:()=>getFishingWater(game.player)});
   const guildDialog=$('guild-dialog');
   const relicDialog=$('relic-dialog');
   const relicRows=[...relicDialog.querySelectorAll('[data-relic-item]')];
@@ -220,7 +220,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
       case 'use': if(!snapshot.run && snapshot.event?.type==='heal')note='薬草でHPが'+snapshot.event.amount+'回復しました。';break;
       case 'buy': note=items[command.item].name+'を1個買いました。';break;
       case 'buyBait': note='基本の餌を'+(command.quantity || 5)+'個買いました。';break;
-      case 'sellFish': note=(snapshot.event?.fish?.name || '魚')+'を売却し、'+formatAnjuPay(command.expectedPrice)+'を受け取りました。';break;
+      case 'sellFish': note=(snapshot.event?.fish?fishLabel(snapshot.event.fish):'魚')+'を売却し、'+formatAnjuPay(command.expectedPrice)+'を受け取りました。';break;
       case 'sellFishBatch':note='魚を'+command.fishIds.length+'匹売却し、'+formatAnjuPay(command.expectedPrice)+'を受け取りました。';break;
       case 'setFishReserved':note=command.reserved?'魚を取り置きしました。':'魚の取り置きを解除しました。';break;
       case 'cookFish':note=snapshot.event?.type==='cookFish'?snapshot.event.fish.name+'を焼いて、'+snapshot.event.rank+'の焼き魚を道具袋に入れました。':'焼き魚の所持数を確認しました。';break;
@@ -396,6 +396,6 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     }
   }
   for(const button of retryButtons)button.addEventListener('click',()=>void synchronize());
-  return {refresh,refreshFacility:()=>refresh(true),send,flushWalk,stageWalk,locked,current:()=>view,openForge:forge.open,openGuild(){guild.open();return refreshDetails();},openRelics:refreshDetails,
+  return {refresh,refreshFacility:()=>refresh(true),send,flushWalk,stageWalk,locked,current:()=>view,fishingNow:fishing.serverTime,openForge:forge.open,openGuild(){guild.open();return refreshDetails();},openRelics:refreshDetails,
     openShrine(kind){if(!failed && !pending)note='';shrines.open(kind);render();},refreshShrines:shrines.invalidate,render,renderHealth};
 }

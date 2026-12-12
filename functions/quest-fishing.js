@@ -1,6 +1,7 @@
 "use strict";
 
 const {randomInt} = require("node:crypto");
+const {isGoldenWater}=require("./quest-engine/river-event.mjs");
 const {activeShrinePrayer}=require("./quest-shrine");
 const {rollAccessory,campfireBatchLimit,GRILL_CHARM_BATCH_LIMIT}=require("./quest-engine/accessories.mjs");
 const {addAccessory}=require("./quest-accessory-inventory");
@@ -9,13 +10,12 @@ const baitUnit=1, baitPack=5, baitBulkPack=50;
 const baitPrices={baitUnit,baitPack,bait:baitUnit*baitPack,baitBulkPack,baitBulk:baitUnit*baitBulkPack};
 const STARTING_THRESHOLDS = [0,5,20,60,150,350,800];
 const MAX_LEVEL = 99;
-// One catch is one point. The target pace is 600 successful catches a day for 90 days.
-const MASTERY_CATCHES = 600 * 90;
+const MASTERY_XP = 600 * 90;
 function buildLevelThresholds() {
   const thresholds=[...STARTING_THRESHOLDS];
   const start=thresholds.at(-1), steps=MAX_LEVEL-thresholds.length;
   const initialGap=start-thresholds.at(-2);
-  const extra=MASTERY_CATCHES-start-initialGap*steps;
+  const extra=MASTERY_XP-start-initialGap*steps;
   // Continue with the old Lv.6 → 7 cost, then increase the cost of each level linearly.
   for(let step=1;step<=steps;step++) {
     const increase=Math.round(extra*step*(step-1)/(steps*(steps-1)));
@@ -169,7 +169,8 @@ function fishingProgress(fishing) {
   return {xp:fishing.xp,level,levelStartXp:XP_THRESHOLDS[level-1],nextLevelXp:XP_THRESHOLDS[level]??null};
 }
 function publicCast(cast) {
-  return cast?{id:cast.id,biteAt:cast.biteAt,endsAt:cast.endsAt,direction:cast.direction,...(cast.shore?{shore:cast.shore}:{})}:null;
+  return cast?{id:cast.id,biteAt:cast.biteAt,endsAt:cast.endsAt,direction:cast.direction,
+    ...(cast.goldenWater?{goldenWater:true}:{}),...(cast.shore?{shore:cast.shore}:{})}:null;
 }
 function mealCounts(fishing) {
   return Object.fromEntries(cookingTiers.map(({rank})=>[rank,fishing.meals?.[rank] ?? 0]));
@@ -241,7 +242,7 @@ function cookCatches(fishing,fishIds,requireState) {
   return {event:{type:"cookFishBatch",count:selected.length,meals}};
 }
 
-function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,bossTicket,healForMeal},requireState) {
+function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,bossTicket,healForMeal,getFishingWater},requireState) {
   const f=state.fishing;
   if (order.action==="eatMeal") {
     const tier=byRank.get(order.rank);
@@ -305,7 +306,10 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,bossT
     const extra=harvest?Math.max(0,Math.min(HARVEST_WINDOW_BONUS,prayer.expiresAt-ordinaryEnd)):0;
     f.cast={id:requestId,startedAt:now,biteAt,endsAt:ordinaryEnd+extra,direction:roll(2)?"right":"left"};
     if(extra)f.cast.harvestExpiresAt=prayer.expiresAt;
-    if (order.shore)f.cast.shore=order.shore;
+    if (order.shore) {
+      f.cast.shore=order.shore;
+      if(isGoldenWater(getFishingWater(order.shore),receivedAt))f.cast.goldenWater=true;
+    }
     f.bait--;f.nextCastAt=ordinaryEnd;
     return {event:{type:"cast"}};
   }
@@ -333,9 +337,13 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,bossT
   if(accessoryId)addAccessory(state.accessories ??= {},accessoryId,1,requireState);
   const prayer=activeShrinePrayer(state.shrinePrayer,receivedAt);
   const harvest=prayer?.kind==="harvest" || prayer?.kind==="dual";
-  const bonus=2*(state.blessings?.fishing ?? 0)+(harvest?5:0)+(f.xpRemainder ?? 0);
-  f.xp+=1+Math.floor(bonus/100);
-  f.xpRemainder=bonus%100;
+  const golden=roll(100)<(cast.goldenWater?25:1);
+  if(golden)fish.golden=true;
+  const baseXp=golden?5:1;
+  const earnedHundredths=baseXp*(100+2*(state.blessings?.fishing ?? 0)+(harvest?5:0));
+  const credited=earnedHundredths+(f.xpRemainder ?? 0);
+  f.xp+=Math.floor(credited/100);
+  f.xpRemainder=credited%100;
   f.fish.push(fish);
   recordJournalFish(f.journal,fish);
   if (!f.best || fish.lengthMm>f.best.lengthMm)f.best=fish;
@@ -345,7 +353,7 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,bossT
       id:cast.id,phase:"offer",revision:0,startedAt:now,...(cast.shore?{shore:cast.shore}:{})
     }};
   }
-  return {event:{type:"catch",fish,gearId,...(accessoryId?{accessoryId}:{}),journalMilestone}};
+  return {event:{type:"catch",fish,xpGained:earnedHundredths/100,gearId,...(accessoryId?{accessoryId}:{}),journalMilestone}};
 }
 
 // Invoked only from the verified town duel acceptance, for both participants.

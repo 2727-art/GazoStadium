@@ -153,7 +153,7 @@ async function riverBanks(browser) {
   await page.locator('[data-dir="'+upstream.facing+'"]').tap();
   await page.locator("#fishing-dialog[open]").waitFor();
   const caught=await fish(page,"catch");
-  assert.equal(caught.fishing.xp,1);
+  assert.equal(caught.fishing.xp,caught.event.fish.golden?5:1);
   assert.equal(caught.fishing.bait,bait-1);
   await close(page,"fishing-dialog");
   await go(page,"shop","shop-dialog");
@@ -337,7 +337,6 @@ async function fishJournal(browser,files) {
   }
   await fish(page,"wrong");await checkJournal(page,[]);
   const catches=[];
-  // Three catches from the two beginner species guarantee at least one repeat.
   for(let i=0;i<3;i++) {
     catches.push((await fish(page,"catch")).event.fish);
     await checkJournal(page,catches);
@@ -360,7 +359,7 @@ async function fishJournal(browser,files) {
   await page.reload();await touchRiver(page);
   await checkJournal(page,catches);
   const saved=await questView(page);
-  assert.equal(saved.fishing.fish.length,0);assert.equal(saved.fishing.xp,3);assert.equal(saved.balance,paid);
+  assert.equal(saved.fishing.fish.length,0);assert.equal(saved.fishing.xp,catches.reduce((xp,fish)=>xp+(fish.golden?5:1),0));assert.equal(saved.balance,paid);
   // Restore the pre-journal shape on this guest. All fish are already sold,
   // so at most one of the three catches can be recovered from fishing.best.
   await seedFishingFields(guest.uid,{},["journal"]);
@@ -407,9 +406,9 @@ async function checkFishGuideAndSale(guest,cap,files) {
   // Guarantee a trophy exactly at the 9 m threshold on this fresh emulator UID.
   // A stale saved price must be reappraised by the real shop before being credited.
   const trophy={id:"qa-star-fish-"+uid,speciesId:"star-sovereign",name:"星冠のヌシ",lengthMm:9000,price:1};
-  const values=[...cap.fishing.fish,trophy].map(({id,speciesId,name,lengthMm,price})=>({mapValue:{fields:{
+  const values=[...cap.fishing.fish,trophy].map(({id,speciesId,name,lengthMm,price,golden})=>({mapValue:{fields:{
     id:{stringValue:id},speciesId:{stringValue:speciesId},name:{stringValue:name},
-    lengthMm:{integerValue:String(lengthMm)},price:{integerValue:String(price)},
+    lengthMm:{integerValue:String(lengthMm)},price:{integerValue:String(price)},...(golden?{golden:{booleanValue:true}}:{}),
   }}}));
   await seedFishingFields(uid,{fish:{arrayValue:{values}}});
   await close(page,"fishing-dialog");await go(page,"shop","shop-dialog");await balance(page,0);
@@ -439,7 +438,7 @@ async function levelCap(browser,files,checkSpecies=false) {
     assert.match(await page.locator("#fish-unlocks-count").innerText(),/0\s*\/\s*16/);
   }
   const first=await fish(page,"catch");
-  assert.equal(first.fishing.xp,1);
+  assert.equal(first.fishing.xp,first.event.fish.golden?5:1);
   // A legacy save stores cumulative successful catches. Edit only that field on
   // this fresh local guest, preserving its real catch, record, bait and wallet.
   await seedFishingFields(uid,{xp:{integerValue:"53999"}});
@@ -448,7 +447,7 @@ async function levelCap(browser,files,checkSpecies=false) {
   assert.equal(prior.fishing.level,98);assert.equal(prior.fishing.nextLevelXp,54000);
   assert.deepEqual(prior.fishing.fish,first.fishing.fish);assert.deepEqual(prior.fishing.best,first.fishing.best);
   assert.equal(prior.fishing.bait,first.fishing.bait);assert.equal(prior.balance,0);
-  await page.waitForFunction(()=>document.getElementById("angler-level").textContent==="98" && /1\s*匹/.test(document.getElementById("angler-progress-text").textContent));
+  await page.waitForFunction(()=>document.getElementById("angler-level").textContent==="98" && /1\s*釣りEXP/.test(document.getElementById("angler-progress-text").textContent));
   const almostFull=await page.locator("#angler-meter").evaluate(el=>[el.value,el.max]);
   assert.deepEqual(almostFull,[53999-prior.fishing.levelStartXp,54000-prior.fishing.levelStartXp]);
   if(checkSpecies) {
@@ -456,29 +455,29 @@ async function levelCap(browser,files,checkSpecies=false) {
     assert.match(await page.locator("#fish-unlocks-count").innerText(),/1\s*\/\s*16/);
   }
   const cap=await fish(page,"catch");
-  assert.equal(cap.fishing.xp,54000);assert.equal(cap.fishing.level,99);assert.equal(cap.fishing.nextLevelXp,null);
+  assert.equal(cap.fishing.xp,53999+cap.event.xpGained);assert.equal(cap.fishing.level,99);assert.equal(cap.fishing.nextLevelXp,null);
   const waitForCap=count=>page.waitForFunction(count=>{
     const meter=document.getElementById("angler-meter");
     const summary=document.getElementById("angler-progress-text").textContent;
     return document.getElementById("angler-level").textContent==="99" && meter.value===meter.max && summary.includes("最高レベル") && summary.includes(count.toLocaleString("ja-JP"));
   },count);
-  await waitForCap(54000);
+  await waitForCap(cap.fishing.xp);
   if(checkSpecies) {
     await page.locator("#catch-unlock").filter({hasText:"星冠のヌシ"}).waitFor();
     const discoveries=new Set(cap.fishing.fish.map(fish=>fish.speciesId)).size;
     assert.match(await page.locator("#fish-unlocks-count").innerText(),new RegExp(discoveries+"\\s*/\\s*16"));
   }
   if(files)await page.screenshot({path:path.join(files,"fishing-lv99-mobile.png")});
-  await page.reload();await touchRiver(page);await waitForCap(54000);
-  const extra=await fish(page,"catch");await waitForCap(54001);
-  assert.equal(extra.fishing.xp,54001);assert.equal(extra.fishing.level,99);assert.equal(extra.fishing.fish.length,3);
+  await page.reload();await touchRiver(page);await waitForCap(cap.fishing.xp);
+  const extra=await fish(page,"catch");await waitForCap(extra.fishing.xp);
+  assert.equal(extra.fishing.xp,cap.fishing.xp+extra.event.xpGained);assert.equal(extra.fishing.level,99);assert.equal(extra.fishing.fish.length,3);
   assert.equal(extra.fishing.bait,0);assert.equal(extra.balance,0);
   if(checkSpecies){
     await checkFishGuideAndSale(guest,extra,files);
     console.log("PASS: next unlock at Lv.1 and Lv.98, all 16 fish at Lv.99, distinct served sprites, 9 m trophy sold for 400 Pay in one wallet entry.");
   }
   assert.deepEqual(guest.errors,[]);
-  console.log("PASS: saved catches 53,999 → 54,000 → 54,001, Lv.98 → Lv.99, full meter after reload and another catch.",files || "");
+  console.log("PASS: Lv.98 → Lv.99, earned mastery retained after reload and another catch.",files || "");
 }
 async function run() {
   const browser=await chromium.launch({channel:"chrome",headless:true});
@@ -507,8 +506,8 @@ async function run() {
     await fish(page,"early");await fish(page,"wrong");await fish(page,"late");
     let caught;
     for(let i=0;i<5;i++)caught=await fish(page,"catch");
-    assert.equal(caught.fishing.level,2);assert.equal(caught.fishing.bait,0);assert.equal(caught.fishing.fish.length,5);
-    await page.locator("#angler-level").filter({hasText:"2"}).waitFor();
+    assert.equal(caught.fishing.level,caught.fishing.xp>=20?3:2);assert.equal(caught.fishing.bait,0);assert.equal(caught.fishing.fish.length,5);
+    await page.locator("#angler-level").filter({hasText:String(caught.fishing.level)}).waitFor();
     if(files)await page.screenshot({path:path.join(files,"fishing-mobile.png")});
     await close(page,"fishing-dialog");assert.equal(boardCalls,0);
     await go(page,"shop","shop-dialog");await balance(page,7);

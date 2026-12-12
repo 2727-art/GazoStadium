@@ -4,6 +4,7 @@ import {createDungeonSfx} from './dungeon-sfx.mjs?v=rare-cave-v1';
 import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=quest-facilities-v1';
 import {drawStair} from './dungeon-scenery.mjs?v=rare-cave-v1';
 import {townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
+import {getRiverEvent} from './river-event.mjs';
 import {paintGlyph} from './glyphs.mjs?v=quest-music-v1';
 import {createBgmLibrary} from './bgm-cache.mjs';
 import {createDungeonMusic} from './dungeon-music.mjs?v=goddess-v1';
@@ -234,6 +235,9 @@ function paintTownPeriod() {
   periodLabel.hidden=displayedTownPeriod===null;
   periodLabel.textContent=displayedTownPeriod ? seasonNames[displayedTownSeason]+'・'+periodNames[displayedTownPeriod] : '';
 }
+function visibleRiverEvent() {
+  return game.zone==='town' ? getRiverEvent(commerce?.fishingNow() ?? Date.now()) : null;
+}
 function syncTownPeriod() {
   const now=Date.now();
   const minute=game.zone==='town' ? Math.floor(now/60000) : -1;
@@ -256,10 +260,23 @@ function syncTownPeriod() {
   }
   return displayedTownPeriod;
 }
+function renderGoldenSwarm() {
+  const remaining=game.dungeon?.goldenRemaining;
+  const status=$('golden-swarm-status');
+  status.hidden=remaining==null;
+  status.textContent=remaining==null?'':remaining?'金色の群れ 残り'+remaining+'体':'群れは去った';
+}
+function floorNotice(fallback) {
+  const remaining=game.dungeon?.goldenRemaining;
+  if(remaining==null)return fallback;
+  if(!remaining)return '地下'+game.floor+'階に着いた。金色の群れは去り、辺りは静かだ。';
+  return '金色の魔物の群れだ！　残り'+remaining+'体。倒すと冒険者経験値が通常の3倍になる。';
+}
 function renderPlaces() {
   const town=game.zone==='town';
   syncTownPeriod();
   $('location').textContent=town?'こもれびの街':'鉱石の洞窟　地下'+game.floor+'階';
+  renderGoldenSwarm();
   canvas.setAttribute('aria-label',$('location').textContent+'のフィールド。矢印キーで移動、Enterで調べる。案内板からも移動できます。');
   $('waypoint-title').textContent=town?'街の案内板':'洞窟の案内板';
   const places=town?[
@@ -356,6 +373,7 @@ function act(event,previous,time) {
     message('剣と盾が並んでいる。気になる装備を選んでみよう。','鍛冶屋');
   } else if(event.type==='encounter' || event.type==='battle') {
     motion=null;stopWalking();
+    renderGoldenSwarm();
     const report=event.type==='encounter'?event.name+'が現れた！':event.messages.join(' ');
     message(report+(event.loot?' '+lootText(event.loot):''),'戦闘');
     if(event.outcome==='victory')chime([330,440,660]);
@@ -423,7 +441,7 @@ function act(event,previous,time) {
       message(text);
     } else {
       if(!record.cave) {record.cave=true;persist();}
-      message(event.type==='enter'?'宝箱と魔物から装備が手に入る。持ち帰るなら上り階段か帰還の巻物だ。':'地下'+game.floor+'階にたどり着いた。');
+      message(floorNotice(event.type==='enter'?'宝箱と魔物から装備が手に入る。持ち帰るなら上り階段か帰還の巻物だ。':'地下'+game.floor+'階にたどり着いた。'));
     }
     chime(event.type==='return'?[392,494,587]:[392,330,262]);
     renderPlaces();updateJournal();commerce.renderHealth();lobby?.syncZone();
@@ -517,7 +535,7 @@ function drawLoop(time) {
   const p=motion?Math.min(1,(time-motion.start)/duration):1;
   const view={
     townPeriod:syncTownPeriod(),townSeason:displayedTownSeason,
-    fishing:fishingDialog.open,
+    fishing:fishingDialog.open,riverEvent:visibleRiverEvent(),
     x:motion?motion.x+(game.player.x-motion.x)*p:game.player.x,
     y:motion?motion.y+(game.player.y-motion.y)*p:game.player.y,
     frame:motion&&p<.87?leg:0, walking:Boolean(motion&&p<1),
@@ -642,7 +660,7 @@ function adoptJourney(view,prior,command) {
     before.x===game.player.x && before.y===game.player.y && before.facing===game.player.facing;
   if(event && !alreadyShown){act(event,before,time);finishStep(event,time);}
   else if(run && (!sameRun || floor!==game.floor)) {
-    renderPlaces();message('地下'+game.floor+'階で中断した探索を再開した。');lobby?.syncZone();
+    renderPlaces();message(floorNotice('地下'+game.floor+'階で中断した探索を再開した。'));lobby?.syncZone();
   } else if(!run && (zone==='dungeon' || !prior && view.recovery)) {
     renderPlaces();message(view.lastOutcome?.kind==='lost'?'HP1で街に戻った。道具袋で残った装備を確認しよう。':'街へ生還した。');lobby?.syncZone();
   } else if(sameRun && !nextTurn && prior.run.revision!==run.revision)renderPlaces();
@@ -753,7 +771,7 @@ try {
   else if(record.forge) message('北東の道具屋で旅支度ができる。洞窟の入口は東だ。');
   void commerce.refresh().finally(()=>{syncMusicScene();lobby.syncZone();void notices.connectCounts();});
   new ResizeObserver(()=>field.resize()).observe(canvas);
-  field.draw(game,{...game.player,townPeriod:syncTownPeriod(),townSeason:displayedTownSeason,frame:0,goal:null,flash:0},performance.now());
+  field.draw(game,{...game.player,townPeriod:syncTownPeriod(),townSeason:displayedTownSeason,riverEvent:visibleRiverEvent(),frame:0,goal:null,flash:0},performance.now());
   $('loading').hidden=true;
   if(!document.hidden) loopId=requestAnimationFrame(drawLoop);
 } catch(error) {

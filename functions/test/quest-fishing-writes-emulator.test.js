@@ -59,7 +59,7 @@ test("fishing writes omit unchanged baskets and preserve catches, refunds and jo
   const caught=await act("reelLine",{castId:success.fishing.cast.id,direction:success.fishing.cast.direction==="left"?"right":"left"});
   assert.equal(caught.event.type,"catch");
   assert.deepEqual(writes.at(-1)["fishing.fish"],[...basket,caught.event.fish]);
-  assert.equal((await ref.get()).get("fishing.xp"),1);
+  assert.equal((await ref.get()).get("fishing.xp"),caught.event.fish.golden?5:1);
   await ref.update({"fishing.journal":FieldValue.delete()});
   await act("state");
   assert.ok(writes.at(-1)["fishing.journalMigration"]);

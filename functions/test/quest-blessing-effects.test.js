@@ -85,7 +85,7 @@ test("five catches with fishing rank ten give six mastery but only five fish and
     const castId="blessed-fishing-cast-"+i;
     state.fishing.cast={id:castId,biteAt:now-100,endsAt:now+100,direction:"left"};
     const order={action:"reelLine",direction:"right",castId};
-    const result=applyFishing(state,order,{now,receivedAt:now,roll:()=>0},assert.ok);
+    const result=applyFishing(state,order,{now,receivedAt:now,roll:limit=>limit===100?99:0},assert.ok);
     recordDailyActivity(state,order,result,now);
     assert.equal(result.event.type,"catch");
     if(i===0)assert.equal(fishingView(state.fishing,now).xpRemainder,20);

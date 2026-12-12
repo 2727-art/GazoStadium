@@ -69,6 +69,7 @@ canvas[data-glyph] { flex: none; }
 .location { position: absolute; left: 14px; top: 14px; gap: 8px; padding: 7px 13px 8px 10px; background: #1e2d2aee; border: 1px solid #c6b485; box-shadow: 2px 2px #28393370; color: #fff5d7; font-size: clamp(13px,1.06vw,16px); font-weight: 700; letter-spacing: .06em; pointer-events: none; }
 .location canvas { width: 17px; height: 17px; }
 #town-period { border-inline-start: 1px solid #a89974; padding-inline-start: 8px; color: #efd69f; font-size: .88em; }
+#golden-swarm-status { color:#ffe08a; font-size:.88em; }
 .compass { position: absolute; top: 13px; right: 13px; display: grid; place-items: center; gap: 1px; pointer-events: none; filter: drop-shadow(1px 2px 0 #182e26); }
 .compass b { font: bold 12px/1 Georgia, serif; color: #fff3c5; }
 .compass canvas { width: 25px; height: 25px; }
@@ -395,6 +396,9 @@ dialog::backdrop { background: #101823ae; }
 .river-scene { position:relative; overflow:hidden; margin:10px 0 0; aspect-ratio:320/104; border:1px solid #71908e; background:#295760 url('./assets/fishing/river.png') center / cover; image-rendering:pixelated; }
 .river-scene[data-period="morning"] { background-image:url('./assets/fishing/river-morning.png'); }
 .river-scene[data-period="night"] { background-image:url('./assets/fishing/river-night.png'); }
+.river-scene[data-golden="true"] { border-color:#ffe08a; }
+.river-scene[data-golden="true"]::before { content:"✦"; position:absolute; left:42%; top:57%; color:#fff4b8; line-height:1; text-shadow:11px 3px 0 #ffcf54, -9px 6px 0 #dca341; }
+#golden-fishing-spot { margin:.35em 0; color:#ffe08a; font-weight:bold; }
 .river-scene i { display:none; position:absolute; left:50%; top:66%; }
 .river-scene[data-phase="leviathan"]::after { content:""; position:absolute; left:49%; top:66%; width:38%; height:32%; background:url('./assets/bestiary/leviathan.png') center / 100% 160% no-repeat; filter:brightness(.25); opacity:.62; border-radius:50%; }
 .river-scene[data-phase="waiting"] i,.river-scene[data-phase="bite"] i { display:block; }
@@ -466,6 +470,7 @@ dialog::backdrop { background: #101823ae; }
 :is(#battle-monster,.companion-portrait)[data-variant="2"] { --tint:sepia(.85) saturate(3) hue-rotate(322deg); }
 :is(#battle-monster,.companion-portrait)[data-variant="3"] { --tint:sepia(.9) saturate(2.9) hue-rotate(242deg) brightness(1.2); }
 .battle-scene[data-finished="victory"] #battle-monster { opacity:.48; }
+#battle-monster[data-golden="true"] { filter:sepia(1) saturate(3.2) brightness(1.3) drop-shadow(0 0 3px #f4cf66); }
 .battle-scene[data-finished="enemyFled"] .battle-subject { visibility:hidden; }
 .battle-health { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:10px; }
 .battle-health>div { display:grid; grid-template-columns:1fr auto; gap:2px; font-size:12px; color:var(--cream); }

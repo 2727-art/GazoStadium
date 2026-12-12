@@ -4,16 +4,18 @@ import {createFishJournal,fishImage,lengthText} from './fish-journal.mjs?v=walle
 import {ACCESSORIES,campfireBatchLimit} from './accessories.mjs?v=campfire-batch-v2';
 import {accessoryCard} from './accessory-ui.mjs?v=leviathan-v1';
 import {createSkewerCooking} from './campfire-skewer.mjs?v=campfire-batch-v2';
+import {isGoldenWater} from './river-event.mjs';
 export {lengthText};
 
 const $=id=>document.getElementById(id);
+export const fishLabel=fish=>(fish.golden?'金鱗の':'')+fish.name;
 const missed={early:'まだ浮きが沈んでいなかった。',wrong:'魚が走る方向に引いてしまった。',late:'魚に逃げられた。'};
 
-export function createFishing({trade,locked,audio}) {
+export function createFishing({trade,locked,audio,waterAtShore}) {
   const dialog=$('fishing-dialog'), scene=$('river-scene'), buttons=[...dialog.querySelectorAll('[data-reel]')];
   const result=$('catch-result'), milestonePanel=$('catch-journal'), comparison=$('catch-sizes');
   let state=null, prices=null, balance=0, receivedAt=0, timer, attempted='', owner=null;
-  let audibleCastId=null, fishingRank=0, harvestUntil=0;
+  let audibleCastId=null;
   let seaDragon=null, challengeReady=false;
   const encounterPanel=$('leviathan-offer');
   for(const [id,command] of [['leviathan-release','release'],['leviathan-challenge','challenge']]) {
@@ -33,14 +35,15 @@ export function createFishing({trade,locked,audio}) {
       list.replaceChildren(...Object.values(ACCESSORIES).filter(design=>design.id!=='leviathan-pearl').map(design=>accessoryCard(design)));
   });
   let guide=[],cookingTiers=[];
-  const serverTime=()=>state.serverNow+performance.now()-receivedAt;
+  const serverTime=()=>Number.isFinite(state?.serverNow)?state.serverNow+performance.now()-receivedAt:Date.now();
   function showResult(event,previousLevel) {
     const {fish,journalMilestone}=event, image=$('catch-image');
     image.hidden=!fish;
     if(fish)image.src=fishImage(fish.speciesId);
-    $('catch-title').textContent=fish?fish.name+'　'+lengthText(fish.lengthMm):missed[event.reason] || '魚に逃げられた。';
+    $('catch-title').textContent=fish?fishLabel(fish)+'　'+lengthText(fish.lengthMm):missed[event.reason] || '魚に逃げられた。';
     const gear=GEAR_CATALOG[event.gearId];
     $('catch-reward').textContent=gear?'釣り限定装備「'+gear.name+'」も入手！':fish?'魚籠に入れた。道具屋の買取額 '+formatAnjuPay(fish.price):'この一投の餌を1個使いました。';
+    if(event.xpGained!=null)$('catch-reward').textContent+='　釣りEXP ＋'+event.xpGained.toLocaleString('ja-JP');
     const caught=fish && state.fish.find(item=>item.id===fish.id);
     if(fish?.reserved)$('catch-reward').textContent+='　魚拓の留め針で大物を取り置きしました。';
     const accessory=ACCESSORIES[event.accessoryId];
@@ -88,9 +91,6 @@ export function createFishing({trade,locked,audio}) {
       $('cooking-fish-guide').hidden=false;
     }
     state=next;prices=view.prices;balance=view.balance;receivedAt=performance.now();
-    fishingRank=view.blessings?.fishing ?? 0;
-    const prayer=view.shrinePrayer;
-    harvestUntil=prayer?.kind==='harvest' || prayer?.kind==='dual'?prayer.expiresAt:0;
     if(!command || attempted!==next.cast?.id)attempted='';
     if(command?.action==='reelLine' && !next.cast && ['catch','miss'].includes(view.event?.type)) {
       showResult(view.event,previousLevel);
@@ -121,7 +121,7 @@ export function createFishing({trade,locked,audio}) {
     clearTimeout(timer);
     if(!dialog.open)return;
     journal.whenVisible();
-    const cast=state?.cast, now=state?serverTime():0;
+    const cast=state?.cast, now=serverTime();
     const phase=!cast?'idle':now<cast.biteAt?'waiting':now<cast.endsAt?'bite':'ended';
     const cool=state && !cast && state.nextCastAt>now;
     const correct=cast?.direction==='left'?'right':'left';
@@ -131,19 +131,20 @@ export function createFishing({trade,locked,audio}) {
     $('leviathan-release').disabled=locked() || !hasOffer;
     $('leviathan-challenge').disabled=locked() || !hasOffer || !challengeReady;
     scene.dataset.phase=hasOffer?'leviathan':phase;scene.dataset.run=cast?.direction || '';
+    const golden=Boolean(state && !hasOffer && (cast?cast.goldenWater:isGoldenWater(waterAtShore(),now)));
+    scene.dataset.golden=String(golden);
+    $('golden-fishing-spot').hidden=!golden;
     $('angler-level').textContent=state?.level ?? '—';
     $('angler-cap').textContent=state?.maxLevel ? ' / '+state.maxLevel : '';
     const startXp=state?.levelStartXp ?? 0;
     const meter=$('angler-meter'), progress=$('angler-progress-text');
+    const mastery=state?state.xp+(state.xpRemainder ?? 0)/100:0;
     if(state?.nextLevelXp!=null) {
-      const mastery=state.xp+(state.xpRemainder ?? 0)/100;
       meter.max=state.nextLevelXp-startXp;meter.value=mastery-startXp;
-      const needed=(state.nextLevelXp-state.xp)*100-(state.xpRemainder ?? 0);
-      const catches=Math.ceil(needed/(100+2*fishingRank+(now<harvestUntil?5:0)));
-      progress.textContent='次のレベルまで '+catches.toLocaleString('ja-JP')+'匹';
+      progress.textContent='次のレベルまで '+(state.nextLevelXp-mastery).toLocaleString('ja-JP')+' 釣りEXP';
     } else {
       meter.max=1;meter.value=state?1:0;
-      progress.textContent=state?'最高レベル・累計熟練度 '+state.xp.toLocaleString('ja-JP'):'';
+      progress.textContent=state?'最高レベル・累計 '+mastery.toLocaleString('ja-JP')+' 釣りEXP':'';
     }
     meter.setAttribute('aria-valuetext',progress.textContent);
     $('cast-line').hidden=Boolean(cast || hasOffer);
@@ -164,7 +165,7 @@ export function createFishing({trade,locked,audio}) {
     if($('rod-prompt').textContent!==prompt)$('rod-prompt').textContent=prompt;
     $('rod-prompt').hidden=hasOffer;
     $('fish-basket-note').textContent=state?'魚籠 '+state.fish.length+'匹'+(state.best?'　自己記録 '+lengthText(state.best.lengthMm):''):'';
-    let nextPaint=now<harvestUntil?harvestUntil:Infinity;
+    let nextPaint=state && !cast && !hasOffer?(Math.floor(now/60000)+1)*60000:Infinity;
     if(cast && attempted!==cast.id && !locked()) {
       if(now>=cast.endsAt+250){reel('timeout');return;}
       const next=phase==='waiting'?cast.biteAt:phase==='bite'?cast.endsAt:cast.endsAt+250;
@@ -175,10 +176,10 @@ export function createFishing({trade,locked,audio}) {
   function basketRow(fish,description,buttonText,disabled,action) {
     const row=document.createElement('div');row.className='fish-sale';
     const img=document.createElement('img');img.src=fishImage(fish.speciesId);img.alt='';
-    const label=document.createElement('span');label.textContent=fish.name;
+    const label=document.createElement('span');label.textContent=fishLabel(fish);
     const detail=document.createElement('small');detail.textContent=description;label.append(detail);
     const button=document.createElement('button');button.type='button';button.className='item-button';button.disabled=disabled;
-    button.textContent=buttonText;button.setAttribute('aria-label',fish.name+' '+lengthText(fish.lengthMm)+' '+buttonText);
+    button.textContent=buttonText;button.setAttribute('aria-label',fishLabel(fish)+' '+lengthText(fish.lengthMm)+' '+buttonText);
     button.addEventListener('click',action);
     row.append(img,label,button);return row;
   }
@@ -270,7 +271,7 @@ export function createFishing({trade,locked,audio}) {
         ()=>trade({action:'sellFish',fishId:fish.id,expectedPrice:fish.price}));
       const label=document.createElement('label'),keep=document.createElement('input');
       label.className='fish-reserve';keep.type='checkbox';keep.checked=Boolean(fish.reserved);keep.disabled=disabled;
-      keep.setAttribute('aria-label',fish.name+' '+lengthText(fish.lengthMm)+'を取り置き');
+      keep.setAttribute('aria-label',fishLabel(fish)+' '+lengthText(fish.lengthMm)+'を取り置き');
       keep.addEventListener('change',()=>trade({action:'setFishReserved',fishId:fish.id,reserved:keep.checked}));
       label.append(keep,'取り置き');row.querySelector('span').append(label);
       row.dataset.fish=fish.id;list.append(row);
@@ -289,5 +290,5 @@ export function createFishing({trade,locked,audio}) {
   function cancelCatchSound(){audibleCastId=null;audio.stop();}
   dialog.addEventListener('close',()=>{clearTimeout(timer);cancelCatchSound();});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelCatchSound();});
-  return {receive,paint,market,meals,campfire};
+  return {receive,paint,market,meals,campfire,serverTime};
 }

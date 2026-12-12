@@ -1,5 +1,7 @@
 import {step} from './game-core.mjs?v=rare-cave-v1';
 
+// A cleared golden floor has no encounter to bound the walk packet.
+const maxWalkDirections=24;
 export function createDungeonWalk(game,{showStep,flush,stage}) {
   let directions=[],guidedSteps=0,wallTurn=null;
 
@@ -43,8 +45,9 @@ export function createDungeonWalk(game,{showStep,flush,stage}) {
       if(guided)guidedSteps|=1<<directions.length;
       directions.push(direction);
     }
-    stage?.(command());
-    if(event && (!ordinary || event.discoveredChest))flush();
+    const pending=command();
+    stage?.(pending);
+    if(pending?.directions.length===maxWalkDirections || event && (!ordinary || event.discoveredChest))flush();
   }
 
   function take() {
