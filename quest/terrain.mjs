@@ -340,6 +340,22 @@ export function buildGround(game, images = {}, season = 'summer') {
 
 const GLINTS = [[0, 9], [1, 10], [3, 11], [4, 12], [6, 12], [7, 13], [8, 14], [9, 15]];
 
+// Use a shoal of gold stars and a ripple confined to the target water tile.
+export function drawGoldenWater(ctx, water, timeMs) {
+  const x = water.x * TILE, y = water.y * TILE;
+  fill(ctx, '#e7ad54', x+4, y+20, 6, 2);
+  fill(ctx, '#e7ad54', x+10, y+22, 13, 2);
+  fill(ctx, '#ffe394', x+23, y+19, 5, 2);
+  const beat = Math.floor(timeMs / 360) % 3;
+  for (const [i, [dx,dy]] of [[9,13], [20,10], [23,17]].entries()) {
+    const size = i === beat ? 5 : 3;
+    fill(ctx, '#9a661e', x+dx-size, y+dy, size*2+1, 3);
+    fill(ctx, '#ffd064', x+dx-size, y+dy-1, size*2+1, 2);
+    fill(ctx, '#ffd064', x+dx-1, y+dy-size, 2, size*2+1);
+    fill(ctx, '#fff9d2', x+dx-1, y+dy-1, 3, 3);
+  }
+}
+
 export function drawWaterGlints(ctx, game, timeSeconds) {
   if (game.zone !== 'town') return;
   for (let i = 0; i < GLINTS.length; i++) {

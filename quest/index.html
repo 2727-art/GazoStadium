@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#131b28">
   <title>貼り合いクエスト｜貼り合いスタジアム</title>
-  <link rel="stylesheet" href="./quest.css?v=companion-duo-v1">
+  <link rel="stylesheet" href="./quest.css?v=quest-golden-events-v1">
 </head>
 <body>
   <div class="shell">
@@ -28,7 +28,7 @@
           <div class="map-window" id="map-window">
             <canvas id="field" tabindex="0" width="768" height="512" aria-label="街のフィールド。矢印キーで移動、Enterで調べる。案内板からも目的地へ移動できます。"></canvas>
             <div id="town-stamp-layer" aria-live="polite" aria-relevant="additions"></div>
-            <div class="location"><canvas data-glyph="pin" aria-hidden="true"></canvas><span id="location">こもれびの街</span><span id="town-period" title="日本時間" hidden></span></div>
+            <div class="location"><canvas data-glyph="pin" aria-hidden="true"></canvas><span id="location">こもれびの街</span><span id="town-period" title="日本時間" hidden></span><span id="golden-swarm-status" hidden></span></div>
             <div class="compass" aria-hidden="true"><b>N</b><canvas data-glyph="compass"></canvas></div>
             <div id="field-hp" class="field-hp" hidden>HP <strong data-hp>20 / 20</strong><span class="hp-peril-label">瀕死</span></div>
             <button id="town-stamps" type="button" aria-haspopup="dialog" aria-controls="town-stamp-dialog" hidden disabled><span aria-hidden="true" class="stamp-chat-icon">···</span>スタンプ</button>
@@ -262,6 +262,7 @@
   <dialog id="fishing-dialog" aria-labelledby="fishing-title">
     <div class="dialog-head"><div><span class="small-label">こもれびの街</span><h2 id="fishing-title">川釣り</h2></div><button type="button" class="close" aria-label="川釣りを閉じる">×</button></div>
     <div class="river-scene" id="river-scene" aria-hidden="true"><i class="float-line"></i><i class="river-float"></i><i class="river-ripple"></i></div>
+    <p id="golden-fishing-spot" hidden>✦ 金色の魚影！　ここでは金鱗の魚が釣れやすくなります。</p>
     <div class="angling-stats"><span>釣り Lv.<b id="angler-level">—</b><small id="angler-cap"></small></span><span>餌 <b data-bait>—</b> 個</span></div>
     <div class="angler-progress"><meter id="angler-meter" min="0" max="1" value="0" aria-label="釣り経験値"></meter><small id="angler-progress-text"></small></div>
     <p id="next-fish" class="quest-rule" hidden></p>
@@ -505,7 +506,8 @@
       <dt>戦利品を売る</dt><dd>洞窟から持ち帰った剣や盾は初日から鍛冶屋で売れます。通常査定は1点1〜3 Pay、日本時間の1日につき合計15 Payまでです。冒険者Lv.、生還済みの階、拾った階がすべて50・70・90の各段階に届くと、通常枠を使わず深層価格で売れます。複数のランクを選んでまとめて売ることも、不要な1点を捨てることもできます。残したい品は取り置きしてください。</dd>
       <dt>街でHPを回復する</dt><dd>階段や巻物で街に戻ると、残ったHPを引き継ぎます。薬草は1個5 PayでHPを最大10回復。広場北の宿屋は一泊15 Pay（薬草3個分）で全回復し、薬草の通常時はHPが31以上、挑戦・双冠の加護中は37以上減っていれば宿の方が割安です。所持金が足りなければ手持ちの分で泊まれます。</dd>
       <dt>焚き火で魚を焼く</dt><dd>広場の南西、橋の北東にある焚き火では、一日中、釣った魚を焼けます。同じ魚種は2匹まで、炭火の串飾りを装備すると5匹まで一緒に焼けます。魚を選ぶと焼き上がりのランクと回復量がわかります。焼き魚はその場か道具袋から食べられ、洞窟でも戦闘の合間にHPを回復できます。日が暮れると川辺に火の明かりが広がります。</dd>
-      <dt>川辺で釣る</dt><dd>街の川岸で水面に向かって歩くと、釣りを選べます。どの岸でも魚の種類や釣れる確率は同じです。最初の餌は3個。浮きが沈んだら、魚が走る方向と逆のボタンか矢印キーを一度だけ押します。早合わせや時間切れでは餌を失います。道具屋で餌を買い、魚を売れます。釣りレベルが上がると、大物や釣り限定の剣・盾に出会えます。累計54,000匹で最高Lv.99になります。</dd>
+      <dt>川辺で釣る</dt><dd>街の川岸で水面に向かって歩くと、釣りを選べます。最初の餌は3個。浮きが沈んだら、魚が走る方向と逆のボタンか矢印キーを一度だけ押します。早合わせや時間切れでは餌を失います。道具屋で餌を買い、魚を売れます。釣りレベルが上がると、大物や釣り限定の剣・盾に出会えます。累計54,000釣りEXPで最高Lv.99になります。</dd>
+      <dt>金色の魚影を狙う</dt><dd>朝・昼・夜に各20分間、街の川の一か所が金色に光ります。光る水面に向かって餌を投げると、釣り成功時に25%で金鱗の魚が釣れます。ほかの水面や時間帯では1%です。どの魚種にも金鱗があり、基本の釣りEXPは普通の魚が1、金鱗が5です。</dd>
       <dt>牧場の銅像</dt><dd>牧場入口のそばの銘板には、前月の殿堂で首位になった管理人の名が刻まれます。日本時間で1日1回、好きな像に参拝できます。二冠なら1体の像から挑戦と豊穣の両方の効果を受けられます。</dd>
       <dt>街の掲示板</dt><dd>広場の掲示板を調べると、大物釣りとダンジョン到達階の上位10人が分かります。通常1on1の申し込みは街にいる人同士でできます。</dd>
       <dt>冒険者ギルド</dt><dd>掲示板の北にあるギルドで、その日の釣りと探索の依頼を確認し、達成報酬を受け取れます。スタジアムで三戦証明を達成した日は、薬草2個・釣り餌10個・帰還の巻物1枚も受け取れます。受け取りは日本時間の翌0時までです。装備倉庫は最初に2点を保管でき、AnjuPayで1枠ずつ増やせます。</dd>
@@ -521,6 +523,7 @@
       <dt>盾と骸骨兵の連携反撃</dt><dd>骸骨兵を連れて盾受けに成功すると、冒険者の守備力に応じて反撃します。「次は強打」の予告に合わせて「防御」を選ぶと、盾受けが確定し、冒険者がその一撃をしのぐと、骸骨兵の強い反撃が必ず発動します。</dd>
       <dt>希少な魔物を探す</dt><dd>鈴殻ヤドカリは地下5〜29階、鏡羽の蛾は30〜79階、星環ジカは80階以降に現れます。遭遇1回あたりの出現率は順に1%・0.75%・0.5%です。通常打は1ダメージ、会心は3〜4ダメージ。2ターン目から逃げることがあるので、連撃やなかまの援護が役立ちます。倒すと同じ階の通常経験値の6倍・10倍・16倍を獲得します。各種25%で起き上がり、同じ種族の5回目の討伐からは加入するまで毎回申し出ます。</dd>
       <dt>深層への再入場</dt><dd>10階ごとの節目に到達して生還すると、次回はその階からも出発できます。</dd>
+      <dt>金色の魔物の群れ</dt><dd>まれに、金色の魔物が3体だけ出る階があります。1体倒すごとにその階の通常の3倍の冒険者経験値を獲得します。深層、とくに地下59階・69階など末尾が9の階で見つかりやすく、同じ探索中に戻ると残った群れに出会えます。</dd>
       <dt>ダンジョンを探索する</dt><dd>洞窟を歩くと魔物に遭遇します。宝箱は隣に立って調べると開きます。探索中は出発階の上り階段か、道具袋の帰還の巻物で街に戻れます。戦闘から退くときは「逃げる」を選んでください。</dd>
     </dl>
   </dialog>
@@ -529,9 +532,10 @@
   <script type="importmap">
   {
     "imports": {
-      "./game-core.mjs?v=rare-cave-v1": "./game-core.mjs?v=companion-duo-v1",
-      "./game-core.mjs?v=goddess-v1": "./game-core.mjs?v=companion-duo-v1",
-      "./battle.mjs?v=shield-counter-v1": "./battle.mjs?v=companion-duo-v1",
+      "./river-event.mjs": "./river-event.mjs?v=quest-golden-events-v1",
+      "./game-core.mjs?v=rare-cave-v1": "./game-core.mjs?v=quest-golden-events-v1",
+      "./game-core.mjs?v=goddess-v1": "./game-core.mjs?v=quest-golden-events-v1",
+      "./battle.mjs?v=shield-counter-v1": "./battle.mjs?v=quest-golden-events-v1",
       "./companion-journal.mjs?v=rare-cave-v1": "./companion-journal.mjs?v=companion-duo-v1",
       "./companion-skills.mjs?v=companion-skills-v1": "./companion-skills.mjs?v=companion-duo-v1",
       "./companion-skills.mjs?v=companion-skills-v2": "./companion-skills.mjs?v=companion-duo-v1",
@@ -539,21 +543,24 @@
       "./companion-trail.mjs?v=rare-cave-v1": "./companion-trail.mjs?v=companion-duo-v1",
       "./companions.mjs?v=rare-cave-v1": "./companions.mjs?v=companion-duo-v1",
       "./companions.mjs?v=duo-v1": "./companions.mjs?v=companion-duo-v1",
-      "./dungeon-battle.mjs?v=rare-cave-v1": "./dungeon-battle.mjs?v=companion-duo-v1",
-      "./dungeon-battle.mjs?v=shield-counter-v1": "./dungeon-battle.mjs?v=companion-duo-v1",
-      "./field.mjs?v=quest-facilities-v1": "./field.mjs?v=companion-duo-v1",
+      "./dungeon-battle.mjs?v=rare-cave-v1": "./dungeon-battle.mjs?v=quest-golden-events-v1",
+      "./dungeon-battle.mjs?v=shield-counter-v1": "./dungeon-battle.mjs?v=quest-golden-events-v1",
+      "./dungeon-battle.mjs?v=companion-duo-v1": "./dungeon-battle.mjs?v=quest-golden-events-v1",
+      "./dungeon-walk.mjs?v=dungeon-walk-events-v1": "./dungeon-walk.mjs?v=quest-golden-events-v1",
+      "./field.mjs?v=quest-facilities-v1": "./field.mjs?v=quest-golden-events-v1",
+      "./terrain.mjs?v=rare-cave-v1": "./terrain.mjs?v=quest-golden-events-v1",
       "./goddess-combat.mjs": "./goddess-combat.mjs?v=companion-duo-v1",
       "./goddess-ui.mjs?v=companion-skills-v2": "./goddess-ui.mjs?v=companion-duo-v1",
       "./peer-walk.mjs?v=rare-cave-v1": "./peer-walk.mjs?v=companion-duo-v1",
-      "./quest-shop.mjs?v=dungeon-walk-events-v1": "./quest-shop.mjs?v=companion-duo-v1",
+      "./quest-shop.mjs?v=dungeon-walk-events-v1": "./quest-shop.mjs?v=quest-golden-events-v1",
       "./town-lobby.mjs?v=quest-facilities-v1": "./town-lobby.mjs?v=companion-duo-v1",
       "./shop-network.mjs?v=rare-cave-v1": "./shop-network.mjs?v=quest-facilities-v1",
       "./battle-effects.mjs?v=rare-cave-v1": "./battle-effects.mjs?v=companion-skills-v1",
-      "./fishing.mjs?v=wallet-reads-v1": "./fishing.mjs?v=campfire-batch-v2",
+      "./fishing.mjs?v=wallet-reads-v1": "./fishing.mjs?v=quest-golden-events-v1",
       "./accessories.mjs?v=leviathan-v1": "./accessories.mjs?v=campfire-batch-v2"
     }
   }
   </script>
-  <script type="module" src="./game.mjs?v=companion-duo-v1"></script>
+  <script type="module" src="./game.mjs?v=quest-golden-events-v1"></script>
 </body>
 </html>

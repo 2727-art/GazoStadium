@@ -333,6 +333,59 @@ function restoreGame(core,view) {
   return core.restoreExpedition(game,view.run.snapshot);
 }
 
+test("golden cave swarm rewards and its exhausted floor survive authenticated retries and state reloads",emulatorOnly,async t=>{
+  const {act,uid,inventory}=await createGuest(t,0);
+  const core=await import("../quest-engine/game-core.mjs");
+  const order=(action,fields={})=>({action,expectedUid:uid,requestId:randomUUID(),...fields});
+  const read=()=>act({action:"state",expectedUid:uid});
+  let view=await act(order("startRun"));
+  const seeded=core.createGame();
+  core.beginExpedition(seeded,11); // An ordinary B1 layout with the three-member golden swarm.
+  assert.deepEqual(view.run.snapshot.goldenVictories,{});
+  await seedRunSnapshot(inventory,core.serializeExpedition(seeded));
+  view=await read();
+  const turn=command=>order("runTurn",{runId:view.run.id,revision:view.run.revision,command});
+  function walk(steps) {
+    const game=restoreGame(core,view),directions=[];
+    const deltas={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
+    while(directions.length<steps && !game.battle) {
+      const direction=Object.keys(deltas).find(dir=>{
+        const [dx,dy]=deltas[dir];
+        return core.tileAt(game,game.player.x+dx,game.player.y+dy)==="floor";
+      });
+      core.step(game,direction,true);directions.push(direction);
+    }
+    return turn({type:"walk",directions,guidedSteps:(1<<directions.length)-1});
+  }
+  for(const [index,reward] of [24,84,84].entries()) {
+    view=await act(walk(24));
+    assert.equal(view.event.type,"encounter");
+    assert.equal(view.run.snapshot.battle.golden,true);
+    const resumed=await read();
+    assert.deepEqual(resumed.run.snapshot,view.run.snapshot);
+    const before=view.adventure.xp;
+    while(view.run.snapshot.battle) {
+      const attack=turn({type:"battle",action:"attack"});
+      view=await act(attack);
+      if(view.event.outcome==="victory") {
+        const retry=await act(attack);
+        assert.equal(retry.replayed,true);
+        assert.deepEqual(retry.event,view.event);
+        assert.equal(retry.run.revision,view.run.revision);
+      }
+    }
+    view=await read();
+    assert.equal(view.adventure.xp,before+reward);
+    assert.deepEqual(view.run.snapshot.goldenVictories,{"1":index+1});
+  }
+  for(let i=0;i<2;i++) {
+    view=await act(walk(24));
+    assert.equal(view.event.type,"move");
+    assert.equal(view.run.snapshot.battle,null);
+  }
+  assert.equal((await read()).adventure.xp,192);
+});
+
 test("a river encounter resumes across tablets; its turns, pearl and guild right settle exactly once",emulatorOnly,async t=>{
   const {uid,inventory,act}=await createGuest(t,0);
   const order=(action,extra={})=>({action,expectedUid:uid,requestId:randomUUID(),...extra});
@@ -890,7 +943,7 @@ test("bait, timed fishing, durable records and one fish sale share the real acco
   await new Promise(resolve=>setTimeout(resolve,Math.max(0,cast.biteAt-Date.now()+80)));
   const pull=order("reelLine",{direction:opposite,castId:cast.id});
   const catches=await Promise.all([act(pull),act(pull)]);
-  assert.ok(catches.every(v=>v.fishing.xp===1 && v.fishing.fish.length===1 && !v.fishing.cast));
+  assert.ok(catches.every(v=>v.fishing.xp===(v.event.fish.golden?5:1) && v.fishing.fish.length===1 && !v.fishing.cast));
   const fish=catches[0].event.fish;
   const {guildDaily}=await act({action:"guild"});
   assert.equal(guildDaily.quests.fishing.progress,1);
@@ -1149,7 +1202,7 @@ test("the fishing journal restores sold and held fish once per cast across recei
   const completed=await journal(currentSequence);
   assert.equal(completed.fishing.journalReady,true);
   assert.deepEqual(completed.fishing.journal,expected);
-  assert.equal(completed.fishing.xp,allCatches.length+7);
+  assert.equal(completed.fishing.xp,oldFishing.xp+caught.event.xpGained);
   const afterSale=await sell(held);
   assert.deepEqual(afterSale.fishing.journal,expected);
   assert.deepEqual((await state()).fishing.journal,expected);

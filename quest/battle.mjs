@@ -94,6 +94,7 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
     scene.dataset.waterside='true';scene.dataset.finished=event?.outcome==='victory'?'victory':'';
     $('battle-location').textContent='こもれびの街　川辺';
     $('battle-name').textContent='リヴァイアサン';
+    delete image.dataset.golden;
     targetY=placeBattleMonster(scene,image,'leviathan',0);
     flee.textContent='安全にリリース';
     health.hidden=!live;commands.hidden=!live;mealPanel.hidden=true;tideCall.hidden=true;
@@ -161,6 +162,7 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
       if(!dialog.open || event?.type!=='battle' && previousOffer?.id!==id) {
         clearImpact();
         combatant={kind,finished:true};
+        delete image.dataset.golden;
         placeBattleMonster(scene,image,kind,variant);
         $('battle-name').textContent=name+'（'+COMPANION_COLORS[variant]+'）';
         $('battle-location').textContent=view.run?'鉱石の洞窟　地下'+game.floor+'階':'こもれびの街';
@@ -196,9 +198,10 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
       encounterKey=key;
       combatant={...battle};
       $('battle-name').textContent=battle.name;
-      $('battle-location').textContent='鉱石の洞窟　地下'+game.floor+'階';
+      $('battle-location').textContent='鉱石の洞窟　地下'+game.floor+'階'+(battle.golden?'　冒険者経験値3倍':'');
       $('battle-turn').textContent='第'+(battle.turn+1)+'ターン';
       targetY=placeBattleMonster(scene,image,battle.kind,battle.variant);
+      image.dataset.golden=String(battle.golden===true);
       scene.dataset.finished='';
       $('battle-enemy-hp').textContent=battle.hp+' / '+battle.maxHp;
       $('battle-enemy-meter').max=battle.maxHp;$('battle-enemy-meter').value=battle.hp;

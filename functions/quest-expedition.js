@@ -411,7 +411,7 @@ function createQuestRules(core, catalog, HttpsError) {
     if (DAILY_ACTIONS.has(action))return applyDaily(state,order,context,requireState);
     if (STORAGE_ACTIONS.has(action))return applyStorage(state,order,{balance,requireState,catalog:GEAR_CATALOG,townMaxHp});
     if (FISHING_ACTIONS.has(action))return applyFishing(state,order,{
-      ...context,healForMeal:amount=>healForMeal(state,order,amount),
+      ...context,getFishingWater:core.getFishingWater,healForMeal:amount=>healForMeal(state,order,amount),
     },requireState);
     let event=null, payment=null;
     if (action==="runTurn" || action==="use") {

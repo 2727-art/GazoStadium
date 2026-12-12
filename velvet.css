@@ -1708,6 +1708,10 @@ a:focus-visible,
   mask: none;
 }
 
+.vl-tile-quest[data-ordinary-label] small {
+  color: #ffdb86;
+}
+
 .vl-tile-market {
   --tile-accent: 230, 193, 122;
   --tile-icon: var(--vs-icon-gem);

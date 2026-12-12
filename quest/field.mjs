@@ -1,5 +1,5 @@
 import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, activeStatueTargets, getFishingWater, isWalkable, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=goddess-v1';
-import {buildGround, drawWaterGlints} from './terrain.mjs?v=rare-cave-v1';
+import {buildGround, drawGoldenWater, drawWaterGlints} from './terrain.mjs?v=rare-cave-v1';
 import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=rare-cave-v1';
 import {makeTownLight} from './town-light.mjs?v=campfire-v1';
 import {makeTownShadowLayer,drawTownActorShadow} from './town-shadows.mjs?v=guild-v1';
@@ -499,6 +499,7 @@ export function makeField(canvas, images, {landmark}={}) {
       if(game.zone==='town') drawWaterGlints(c,game,time/1000);
       else drawCaveEmbers(c,ground,time);
     }
+    if(game.zone==='town' && view.riverEvent)drawGoldenWater(c,view.riverEvent.water,reduceMotion?0:time);
     const equipped=game.gearLoadout;
     const heroLook=adventurerAppearance(images,game.avatar,equipped?equipped.shield?.gearId:game.shield,
       actorRow[game.player.facing],game.grade);

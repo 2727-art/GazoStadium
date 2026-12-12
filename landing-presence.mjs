@@ -8,6 +8,8 @@ const params = new URLSearchParams(location.search);
 const local = ["localhost", "127.0.0.1"].includes(location.hostname);
 const preview = local && !params.has("firebaseEmulators") && ["marketPreview", "aiTextTrainingPreview", "rouletteTrainingPreview"].some(key => params.has(key));
 let request;
+let serverOffset = 0;
+const serverNow = () => Date.now() + serverOffset;
 let stats = { solo: { waiting: null, playing: null }, strategy: { waiting: null, playing: null } };
 const getStats = () => Object.fromEntries(Object.entries(stats).map(([mode, value]) => [mode, { ...value,
   ...(value.waitingByPreference ? { waitingByPreference: { ...value.waitingByPreference } } : {}),
@@ -35,11 +37,10 @@ export function loadInitialLobbyStats() {
   if (request) return request;
   request = Promise.resolve().then(async () => {
     if (preview) return;
-    let offset = 0;
-    try { offset = Number((await bounded(get(ref(database, ".info/serverTimeOffset")), 3000)).val()) || 0; } catch { /* Device clock fallback. */ }
+    try { serverOffset = Number((await bounded(get(ref(database, ".info/serverTimeOffset")), 3000)).val()) || 0; } catch { /* Device clock fallback. */ }
     const snapshot = await bounded(get(ref(database, "online/publicPresence")), 6000);
     stats = Object.fromEntries(["solo", "strategy"].map(mode => {
-      const value = summarizeBattlePresence(snapshot.val(), { mode, now: Date.now() + offset, freshMs: 45000 });
+      const value = summarizeBattlePresence(snapshot.val(), { mode, now: serverNow(), freshMs: 45000 });
       return [mode, { waiting: value.waiting, playing: value.playing,
         waitingByPreference: value.waitingByPreference,
       }];
@@ -51,7 +52,7 @@ export function loadInitialLobbyStats() {
   });
   return request;
 }
-window.HariaiLobby = Object.freeze({ getStats, load: loadInitialLobbyStats });
+window.HariaiLobby = Object.freeze({ getStats, serverNow, load: loadInitialLobbyStats });
 window.addEventListener("offline", render);
 window.addEventListener("online", render);
 window.addEventListener("hariai-landing-rendered", () => { render(); loadInitialLobbyStats(); });

@@ -64,8 +64,8 @@ export function createLeviathanBattle() {
   return {kind:'leviathan',variant:0,name,hp:maxHp,maxHp,attack,armor,intent:pattern[0],turn:0,
     enemyPoison:0,playerPoison:0,riposte:false,opening:false};
 }
-export function createEncounter(floor,roll,rareTicket) {
-  const rareKind=rareEncounterKind(floor,rareTicket);
+export function createEncounter(floor,roll,rareTicket,golden=false) {
+  const rareKind=!golden && rareEncounterKind(floor,rareTicket);
   if(rareKind) {
     const {name,maxHp,attack,pattern}=RARE_MONSTERS[rareKind];
     return {kind:rareKind,variant:0,name,hp:maxHp,maxHp,attack,armor:0,intent:pattern[0],turn:0,
@@ -77,7 +77,8 @@ export function createEncounter(floor,roll,rareTicket) {
   const top=Math.min(3,Math.floor((floor-firstFloor)/9));
   const variant=top>0 && roll(4)===0?top-1:top;
   const depth=floor-1, maxHp=Math.ceil((family.maxHp+2.3*depth)*(1+.09*variant));
-  return {kind,variant,name:colors[variant]+family.name,hp:maxHp,maxHp,
+  const name=(golden?'金色の':colors[variant])+family.name;
+  return {kind,variant,name,...(golden && {golden:true}),hp:maxHp,maxHp,
     attack:family.attack+Math.floor(.72*depth)+2*variant,armor:family.armor+Math.floor(.21*depth)+variant,
     intent:family.pattern[0],turn:0,enemyPoison:0,playerPoison:0,riposte:false};
 }
@@ -341,9 +342,10 @@ function resolveTurn(game,action,roll,mealHp,assistRoll,boss,regularAlly) {
 }
 
 function victory(game,event,boss) {
+  const golden=game.battle.golden;
   game.battle=null;event.outcome='victory';
   if(boss)event.messages.push(event.name+'を討伐した！');
-  else awardDungeonExperience(game,event,RARE_MONSTERS[event.kind]?.xpMultiplier ?? 1);
+  else awardDungeonExperience(game,event,golden?3:RARE_MONSTERS[event.kind]?.xpMultiplier ?? 1);
   const recovery=Math.min(maxHp(game)-game.hp,gradeAt(game.grade).victoryHeal);
   if(recovery>0) {
     game.hp+=recovery;

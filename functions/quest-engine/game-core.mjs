@@ -281,6 +281,12 @@ export function chestSpawnChance(floor) {
   return (((floor-1)%10)+1)*10;
 }
 
+const GOLDEN_SWARM_SIZE=3;
+export function goldenSwarmChance(floor) {
+  const percent=floor>=50?2:floor>=20?1:0.5;
+  return floor%10===9?4*percent:percent;
+}
+
 export function monsterDropChance(lootRank=0) {
   // Baseline odds of 8:92. Each rank adds 5% of the original winning weight.
   return (20+lootRank)/(250+lootRank);
@@ -364,7 +370,7 @@ export function createGame({ shield = 'wood', weapon = 'wood', avatar, seed, xp=
     battle:null,encounterSerial:0,stepsToEncounter:0,endureUsed:false,entryFloor:1,legacyChestFloor:0,
     equippedAccessories:[],footprints:[],arrivalStair:'up',recallUsed:false,battleMealUsed:false,tideCallUsed:false,
     shieldLevels: {wood:0,iron:0}, weapon:weapon === 'iron' ? 'iron' : 'wood',
-    lootedSources:new Set(), discoveredChests:new Set(), gearLoadout:null,
+    lootedSources:new Set(), discoveredChests:new Set(), goldenVictories:null,gearLoadout:null,
     seed: (Number.isFinite(seed) ? seed : Math.random() * 4294967296) >>> 0,
     player: { x: 11, y: 10, facing: 'down' }, path: [], dungeon: null,
   };
@@ -410,6 +416,7 @@ function returnToTown(game,exhausted=false) {
   game.dungeon = null;
   game.battle=null;
   game.lootedSources.clear();
+  game.goldenVictories=null;
   game.discoveredChests=new Set();
   if(exhausted && game.gearLoadout)setGearLoadout(game,{});
   game.path.length = 0;
@@ -559,12 +566,18 @@ function playBattleTurn(game,action,mealHp=0) {
   const salt=Math.imul(game.battle.turn+1,0x27d4eb2d);
   const roll=encounterRandom(game,salt,Boolean(game.supportCompanion));
   const assistRoll=game.activeCompanion?encounterRandom(game,salt^0x4cf5ad43):null;
+  const golden=game.battle.golden;
   const event=battleTurn(game,action,roll,mealHp,assistRoll);
   if(event?.type==='return')returnToTown(game,true);
   else if(event?.outcome==='victory' && !RARE_MONSTERS[event.kind] && roll(0x100000000)/0x100000000<monsterDropChance(game.blessings?.loot)) {
     // A new encounter always has a unique serial, even when walking back to a
     // previously cleared floor. Only chests need a persistent claimed set.
     event.loot=gearDrop(game.seed,game.floor,'battle-'+game.encounterSerial);
+  }
+  if(golden && event?.outcome==='victory') {
+    const remaining=--game.dungeon.goldenRemaining;
+    game.goldenVictories[game.floor]=GOLDEN_SWARM_SIZE-remaining;
+    event.messages.push(remaining?'金色の群れはあと'+remaining+'体。':'金色の群れは去った。この階の魔物の気配が消えた。');
   }
   return event;
 }
@@ -585,6 +598,10 @@ export function useBattleMeal(game,healHp) {
 function loadFloor(game) {
   const opened=game.lootedSources.has(game.floor+':chest');
   game.dungeon=generateDungeon(game.seed,game.floor,opened || game.legacyChestFloor===game.floor);
+  // An independent draw preserves the existing cave, chest and encounter rolls.
+  const roll=numberGenerator(game.seed^0x3c6ef372,game.floor)(1000);
+  game.dungeon.goldenRemaining=game.goldenVictories && roll<10*goldenSwarmChance(game.floor)
+    ? GOLDEN_SWARM_SIZE-(game.goldenVictories[game.floor] || 0) : null;
   if(game.dungeon.chest)game.dungeon.chest.opened=opened;
 }
 
@@ -595,6 +612,7 @@ export function serializeExpedition(game) {
     ...(game.xpRemainder?{xpRemainder:game.xpRemainder}:{}),
     entryFloor:game.entryFloor,legacyChestFloor:game.legacyChestFloor,battle:game.battle?{...game.battle}:null,encounterSerial:game.encounterSerial,
     stepsToEncounter:game.stepsToEncounter,endureUsed:game.endureUsed,looted:[...game.lootedSources],
+    ...(game.goldenVictories && {goldenVictories:{...game.goldenVictories}}),
     ...(game.footprints.length?{footprints:game.footprints.slice()}:{}),
     ...(game.arrivalStair==='down'?{arrivalStair:'down'}:{}),
     ...(game.recallUsed?{recallUsed:true}:{}),...(game.battleMealUsed?{battleMealUsed:true}:{}),
@@ -629,6 +647,8 @@ export function restoreExpedition(game,snapshot) {
   // Old snapshots may include mining progress. All those passages now start open.
   game.lootedSources=new Set(snapshot.looted || []);
   game.discoveredChests=new Set(snapshot.discoveredChests || []);
+  // Expeditions already in progress at launch keep their original encounters.
+  game.goldenVictories=snapshot.goldenVictories?{...snapshot.goldenVictories}:null;
   loadFloor(game);
   return game;
 }
@@ -672,6 +692,7 @@ function perform(game, id, startFloor=1) {
   game.floor = entering ? startFloor : game.floor + (ascending ? -1 : 1);
   if(entering) {
     game.entryFloor=startFloor;game.legacyChestFloor=0;game.encounterSerial=0;game.endureUsed=false;game.battle=null;
+    game.goldenVictories={};
     game.recallUsed=false;game.battleMealUsed=false;game.tideCallUsed=false;
     resetDistance(game);
   }
@@ -723,17 +744,18 @@ function advance(game, direction, guided=false) {
   if (door) return perform(game,door);
   const discovered=!guided && discoverNearbyChest(game);
   if(discovered)game.path.length=0;
-  if(game.zone==='dungeon' && --game.stepsToEncounter<=0) {
+  const canEncounter=game.zone==='dungeon' && game.dungeon.goldenRemaining!==0;
+  if(canEncounter && --game.stepsToEncounter<=0) {
     game.encounterSerial++;
     // A separate stream keeps the ordinary species and color for every non-rare encounter.
     const rareTicket=encounterRandom(game,0x315cb9d7)(10000);
-    game.battle=createEncounter(game.floor,encounterRandom(game,0x9e3779b9),rareTicket);
+    game.battle=createEncounter(game.floor,encounterRandom(game,0x9e3779b9),rareTicket,game.dungeon.goldenRemaining>0);
     game.path.length=0;resetDistance(game);
     return {type:'encounter',kind:game.battle.kind,name:game.battle.name};
   }
   const event={type:'move'};
   if(discovered)event.discoveredChest=true;
-  if(game.zone==='dungeon' && game.stepsToEncounter===3 && game.equippedAccessories.includes('tide-earring'))event.encounterWarning=true;
+  if(canEncounter && game.stepsToEncounter===3 && game.equippedAccessories.includes('tide-earring'))event.encounterWarning=true;
   return event;
 }
 

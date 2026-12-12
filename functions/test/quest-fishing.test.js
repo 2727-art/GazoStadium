@@ -92,7 +92,7 @@ test("each cast judges the first input once, including early, wrong and late att
   }
   const {cast,pull,state}=trip();cast();
   assert.throws(()=>pull(11000,"timeout"));
-  assert.equal(pull(12620,"right").event.type,"catch");
+  assert.equal(pull(12620,"right",limit=>limit-1).event.type,"catch");
   assert.equal(state.fishing.xp,1);
 });
 
@@ -160,6 +160,69 @@ function catchWith(xp,roll) {
   const {event}=work.pull(11200,"right",roll);
   return {event,view:fishingView(work.state.fishing,11300),gear:work.state.gear};
 }
+
+test("a golden water cast keeps its 25 tickets on reload and across the end of the event",()=>{
+  const core=require("../quest-engine/game-core.mjs");
+  const {getRiverEvent}=require("../quest-engine/river-event.mjs");
+  const {fishingActivityView}=require("../quest-fishing");
+  const {createQuestRules}=require("../quest-expedition");
+  const rules=createQuestRules(core,require("../quest-engine/gear-catalog.mjs"),Error);
+  const day=Date.parse("2026-12-12T00:00:00+09:00");
+  let visit;
+  for(let minute=0;minute<1440 && !visit;minute++)visit=getRiverEvent(day+minute*60000);
+  assert.ok(visit);
+  const shores=[];
+  for(let y=0;y<core.ROWS;y++)for(let x=0;x<core.COLS;x++)for(const facing of ["up","down","left","right"]) {
+    const shore={x,y,facing},water=core.getFishingWater(shore);
+    if(water)shores.push({shore,water});
+  }
+  const matches=({water})=>water.x===visit.water.x && water.y===visit.water.y;
+  const here=shores.find(matches).shore,elsewhere=shores.find(entry=>!matches(entry)).shore;
+  for(const [shore,receivedAt,count] of [
+    [here,visit.endsAt-1,25],[elsewhere,visit.endsAt-1,1],[here,visit.startsAt-1,1],
+    [here,visit.endsAt,1],[undefined,visit.startsAt,1],
+  ]) {
+    for(let ticket=0;ticket<100;ticket++) {
+      const state=rules.load({},false,{});
+      state.fishing=initialFishing();
+      const context={requestId:id,receivedAt,now:receivedAt+1000,roll:limit=>limit-1};
+      const castOrder=rules.parse({action:"castLine",requestId:id,shore,goldenWater:true});
+      rules.apply(state,castOrder,context);
+      state.fishing=structuredClone(state.fishing);
+      const {cast}=fishingView(state.fishing,context.now);
+      assert.equal(Boolean(cast.goldenWater),count===25);
+      assert.deepEqual(fishingActivityView(state.fishing,castOrder).cast,cast);
+      const order={action:"reelLine",castId:id,direction:"left"};
+      const {event}=rules.apply(state,order,{...context,receivedAt:cast.biteAt,now:cast.biteAt,roll:limit=>limit===100?ticket:limit-1});
+      const golden=ticket<count;
+      assert.equal(Boolean(event.fish.golden),golden);
+      assert.equal(event.fish.name,"ハゼ");
+      assert.equal(event.xpGained,golden?5:1);
+      assert.equal(state.fishing.xp,event.xpGained);
+      assert.equal(state.fishing.journal.goby.count,1);
+      assert.equal(state.fishing.fish.length,1);
+      assert.equal(event.fish.price,1);
+      assert.throws(()=>rules.apply(state,order,context));
+    }
+  }
+});
+
+test("a golden fish keeps its species, recipe and appraisal and stacks both mastery bonuses",()=>{
+  const work=trip(),f=work.state.fishing;
+  f.xp=54000;f.xpRemainder=95;
+  work.state.blessings={fishing:1};
+  work.state.shrinePrayer={kind:"harvest",day:"1970-01-01"};
+  work.cast();
+  const {event}=work.pull(11200,"right",limit=>limit===100?0:limit-1);
+  assert.equal(event.fish.speciesId,"star-sovereign");
+  assert.equal(event.fish.golden,true);
+  assert.equal(event.fish.price,400);
+  assert.equal(event.xpGained,5.35);
+  assert.equal(f.xp,54006);
+  assert.equal(f.xpRemainder,30);
+  assert.equal(f.journal["star-sovereign"].count,1);
+  assert.equal(work.apply("cookFish",12000,{fishId:id}).event.rank,"LR");
+});
 
 test("catches are raw and recipes use species rarity or the better healing rank on a legacy fish",()=>{
   const {event,view}=catchWith(54000,limit=>{
