@@ -1,8 +1,8 @@
 import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest,activeStatueTargets} from './game-core.mjs?v=goddess-v1';
 import {createBattle,lootText} from './battle.mjs?v=shield-counter-v1';
 import {createDungeonSfx} from './dungeon-sfx.mjs?v=rare-cave-v1';
-import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=quest-facilities-v1';
-import {drawStair} from './dungeon-scenery.mjs?v=rare-cave-v1';
+import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=quest-diorama-v1';
+import {drawStair} from './dungeon-scenery.mjs?v=limestone-v1';
 import {townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
 import {getRiverEvent} from './river-event.mjs';
 import {paintGlyph} from './glyphs.mjs?v=quest-music-v1';
@@ -14,7 +14,7 @@ import {createQuestShop} from './quest-shop.mjs?v=dungeon-walk-events-v1';
 import {createDungeonWalk} from './dungeon-walk.mjs?v=dungeon-walk-events-v1';
 import {displayGear,visualGear} from './forge.mjs?v=leviathan-v1';
 import {installTownNotices} from './noticeboard.mjs?v=quest-facilities-v1';
-import {createGoddessRift} from './goddess-rift.mjs?v=goddess-v1';
+import {createGoddessRift} from './goddess-rift.mjs?v=komorebi-v1';
 import {installGoddessUI} from './goddess-ui.mjs?v=companion-skills-v2';
 import {createGoddessStore} from './goddess-network.mjs?v=goddess-v1';
 
@@ -253,7 +253,10 @@ function syncTownPeriod() {
       // Switch ground, trees and HUD together after the seasonal sprites decode.
       // A failed download leaves the previous scenery in place until the next check.
       loadingSeason=true;
-      void loadTownSeasonImages(assets,season).then(()=>{
+      void Promise.all([
+        loadTownSeasonImages(assets,season),
+        assets.village?.request(displayedTownPeriod,season),
+      ]).then(()=>{
         if(townSeasonAt()===season){displayedTownSeason=season;paintTownPeriod();}
       }).catch(()=>{}).finally(()=>{loadingSeason=false;});
     }
@@ -272,6 +275,15 @@ function floorNotice(fallback) {
   if(!remaining)return '地下'+game.floor+'階に着いた。金色の群れは去り、辺りは静かだ。';
   return '金色の魔物の群れだ！　残り'+remaining+'体。倒すと冒険者経験値が通常の3倍になる。';
 }
+// The first square of the fire animation also serves as its still icon.
+function placeIcon(image) {
+  const icon=document.createElement('canvas');
+  icon.height=image.height;
+  icon.width=Math.min(image.width,image.height);
+  icon.style.imageRendering='auto';
+  icon.getContext('2d').drawImage(image,0,0);
+  return icon;
+}
 function renderPlaces() {
   const town=game.zone==='town';
   syncTownPeriod();
@@ -283,14 +295,14 @@ function renderPlaces() {
     {id:'forge',name:'鍛冶屋',detail:'装備の強化・売買',icon:'town/smithy'},
     {id:'inn',name:'広場の宿屋',detail:'泊まってHPを全回復',icon:'town/cottage'},
     {id:'shop',name:'道具屋',detail:'旅の道具・釣り餌・魚の買取',icon:'town/item-shop'},
-    {id:'campfire',name:'川辺の焚き火',detail:'広場の南西で魚を焼く',icon:'town/campfire'},
+    {id:'campfire',name:'川辺の焚き火',detail:'広場の南西で魚を焼く',icon:'town/campfire',model:'hearth'},
     {id:'board',name:'街の掲示板',detail:'大物釣り・到達階・女神戦の週間順位',icon:'town/noticeboard'},
-    {id:'goddess',name:'奥の森の異空間',detail:'道具屋の北東 · 無名の女神',glyph:'compass'},
+    {id:'goddess',name:'奥の森の異空間',detail:'道具屋の北東 · 無名の女神',glyph:'compass',model:'sanctuary'},
     {id:'guild',name:'冒険者ギルド',detail:'依頼・昇級・加護・倉庫・なかま',icon:'town/guild'},
     {id:'relics',name:'川辺の遺物',detail:'橋の南西にある剣と盾を調べる',icon:'gear/doll-liberator-sword'},
     {id:'stadium',name:'貼り合いスタジアム',detail:'橋を南に渡って対戦へ',glyph:'sign'},
     {id:'ranch',name:'お貢ぎ牧場',detail:'街の南東にある牧場へ（18歳以上）',icon:'town/ranch-gate'},
-    ...activeStatueTargets(game).map(s=>({id:s.id,name:s.kind==='dual'?'二冠の銅像':s.kind==='challenge'?'番付加算の銅像':'貢がれ総額の銅像',detail:s.name,icon:'town/statue-'+s.kind,x:s.x,y:s.y})),
+    ...activeStatueTargets(game).map(s=>({id:s.id,name:s.kind==='dual'?'二冠の銅像':s.kind==='challenge'?'番付加算の銅像':'貢がれ総額の銅像',detail:s.name,icon:'town/statue-'+s.kind,model:'statue-'+s.kind,x:s.x,y:s.y})),
     {id:'gate',name:'洞窟の入口',detail:'地下へ降りる',icon:'town/gate'},
   ]:[
     {id:'down',name:'下り階段',detail:'地下'+(game.floor+1)+'階へ'},
@@ -304,7 +316,10 @@ function renderPlaces() {
     button.disabled=!field || (place.id==='gate' && !commerce?.current());
     button.innerHTML='<span class="dest-icon" aria-hidden="true"></span><span class="dest-text"><strong></strong><small></small></span><span class="chevron" aria-hidden="true">›</span>';
     const icon=button.querySelector('.dest-icon');
-    if(place.glyph) {
+    const miniature=town && assets?.village?.[place.model];
+    if(miniature) {
+      icon.append(placeIcon(miniature));
+    } else if(place.glyph) {
       const symbol=document.createElement('canvas');
       paintGlyph(symbol,place.glyph);icon.append(symbol);
     } else if(town) {
@@ -745,13 +760,19 @@ document.addEventListener('visibilitychange',()=>{
   else if(field && !loopId) loopId=requestAnimationFrame(drawLoop);
 });
 try {
-  assets=await loadImages();
   const arrivalSeason=townSeasonAt();
+  const classic=new URLSearchParams(location.search).get('graphics')==='pixel';
+  assets=await loadImages('summer',{classic,initialPeriod:townPeriodAt(),initialSeason:arrivalSeason});
   try {
     await loadTownSeasonImages(assets,arrivalSeason);
     displayedTownSeason=arrivalSeason;
     paintTownPeriod();
   } catch { /* The base town is playable while a seasonal download retries. */ }
+  if(assets.village?.hearth) {
+    const icon=placeIcon(assets.village.hearth);
+    icon.style.width=icon.style.height='64px';
+    campfireDialog.querySelector('.campfire-hearth img').replaceWith(icon);
+  }
   field=makeField(canvas,assets,{landmark:rift});updateJournal();
   lobby=createTownLobby({game,message,openDialog,stopWalking,onChange:updateAction,
     onSafetyChange:()=>commerce?.refreshShrines(),
@@ -759,6 +780,7 @@ try {
     equipment:()=>({...equippedAppearance(),fishing:fishingDialog.open}),showPeers:peers=>field.setPeers(peers),
     portrait:(canvas,peer)=>paintPortrait(canvas,assets,peer.shield,peer.avatar,peer.weapon,peer)});
   commerce=createQuestShop({game,legacyInfo:uid=>({legacyIron:localIron(uid),legacyLoadout:!armoryOwner || armoryOwner===uid?{shield:saved.shield==='iron'?'iron':'wood',weapon:saved.weapon==='iron'?'iron':'wood'}:{} }),
+    statueArt:kind=>assets.village?.['statue-'+kind]?.src,
     updateShrines:()=>{renderPlaces();updateAction();},
     fishingAudio:{prepare:prepareFishingSound,play:dungeonSfx.catchFish,stop:dungeonSfx.stopCatch},
     takeWalk:dungeonWalk.take,onSnapshot:adoptJourney,renderBattle:battle.paint,onBagChoice:selectDungeonCommand,onProblem:text=>{stopWalking();message(text);}});

@@ -1,4 +1,5 @@
 import {COLS, ROWS, TILE} from './game-core.mjs?v=rare-cave-v1';
+import {paintLimestone} from './cave-light.mjs?v=limestone-v1';
 
 const WIDTH = COLS * TILE, HEIGHT = ROWS * TILE;
 // The silhouette and lighting are sampled on the same two-pixel grid as the town.
@@ -271,11 +272,7 @@ export function drawStair(ctx, point, up) {
   }
 }
 
-export function buildDungeonGround(game, atlas) {
-  const seed=(game.seed ^ Math.imul(game.floor,65737))>>>0;
-  const ground=canvasOf(WIDTH,HEIGHT), ctx=ground.getContext('2d',{alpha:false});
-  ctx.imageSmoothingEnabled=false;
-  const profile=rockProfile(game.dungeon.grid,seed);
+function paintPixelCave(ctx, game, atlas, profile, seed) {
   const decorations=wallDecorations(game,profile,seed);
   const heat=firelight(game.dungeon.grid,profile,decorations);
   rockAndFloor(ctx,atlas,profile,seed);
@@ -294,6 +291,23 @@ export function buildDungeonGround(game, atlas) {
     const [sx,sy,w,h]=ornaments.sconce;
     // Preserve the flame and glowing coals; the iron bracket shares the wall light.
     ctx.drawImage(atlas,sx,sy,w,17,cx-w/2,base-h,w,17);
+  }
+  return {lamps,heat};
+}
+
+export function buildDungeonGround(game, atlas, limestone) {
+  const seed=(game.seed ^ Math.imul(game.floor,65737))>>>0;
+  const ground=canvasOf(WIDTH,HEIGHT), ctx=ground.getContext('2d',{alpha:false});
+  const profile=rockProfile(game.dungeon.grid,seed);
+  let lamps,heat;
+  if (limestone) {
+    lamps=paintLimestone(ctx,game,limestone,seed);
+    heat=firelight(game.dungeon.grid,profile,lamps);
+    // The skylight and blue crystals keep travellers visible between sconces.
+    for(let i=0;i<heat.length;i++)heat[i]=.56+.44*heat[i];
+  } else {
+    ctx.imageSmoothingEnabled=false;
+    ({lamps,heat}=paintPixelCave(ctx,game,atlas,profile,seed));
   }
   // Reapply only the back lip of foreground walls to the toes of an actor
   // walking just behind one. The rest of a narrow corridor stays visible.

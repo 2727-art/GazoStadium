@@ -1,10 +1,12 @@
 import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, activeStatueTargets, getFishingWater, isWalkable, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=goddess-v1';
-import {buildGround, drawGoldenWater, drawWaterGlints} from './terrain.mjs?v=rare-cave-v1';
-import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=rare-cave-v1';
+import {buildGround, drawGoldenWater, drawWaterGlints} from './terrain.mjs?v=limestone-v1';
+import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=limestone-v1';
 import {makeTownLight} from './town-light.mjs?v=campfire-v1';
 import {makeTownShadowLayer,drawTownActorShadow} from './town-shadows.mjs?v=guild-v1';
 import {receivePeerWalk,samplePeerWalk,samplePeerCompanion} from './peer-walk.mjs?v=rare-cave-v1';
 import {companionFrame,companionStep,localCompanionTrail} from './companion-trail.mjs?v=rare-cave-v1';
+import {loadScenery,townGround,occlude,footShadow,townAtmosphere} from './komorebi.mjs?v=landmarks-v1';
+import {goldenRipple,drawHearth,drawBronze,stadiumExit,drawStadiumExit} from './town-landmarks.mjs?v=landmarks-v1';
 import {getStamp} from '../stamps.js';
 
 const mapWidth = COLS * TILE;
@@ -29,7 +31,7 @@ const relicShields=['oak-round','rim-buckler','silver-wing','ore-kite','drake-sc
 
 async function loadSprite(images,directory,name) {
   const version={weapons:'?v=fishing-v1',shields:'?v=fishing-v1',cavern:'?v=cavern-ruins-v2','town-shadows':'?v=guild-v1'}[name] || '';
-  const url=new URL('./assets/'+directory+'/'+name+'.png'+version,import.meta.url);
+  const url=(images.resolveAsset ?? assetURL)(directory+'/'+name+'.png'+version);
   const img = new Image();
   img.src=url;
   try {await img.decode();}
@@ -45,14 +47,16 @@ export function loadTownSeasonImages(images,season) {
   return Promise.all(missing.map(name=>loadSprite(images,'town',name)));
 }
 
-export async function loadImages(season='summer') {
-  const images = {};
+const assetURL=file=>new URL('./assets/'+file,import.meta.url);
+export async function loadImages(season='summer',{classic=false,initialPeriod='day',initialSeason=season,resolveAsset=assetURL}={}) {
+  const images={resolveAsset};
+  const scenery=classic?null:loadScenery(initialPeriod,resolveAsset,initialSeason);
   const sprites=Object.entries(assetGroups).flatMap(([directory,names])=>names.map(name=>({directory,name})));
   for(let i=0;i<sprites.length;i+=4) {
     await Promise.all(sprites.slice(i,i+4).map(({directory,name})=>loadSprite(images,directory,name)));
   }
   await loadTownSeasonImages(images,season);
-  return images;
+  return Object.assign(images,await scenery);
 }
 
 // All canvases using the same atlas share a request. A failed optional layer
@@ -228,6 +232,29 @@ function marker(c,x,y,width,text) {
   c.textAlign='center'; c.textBaseline='middle'; c.fillText(text,x,y+9);
 }
 
+function plaque(c,sign) {
+  const {x,y,text,width}=sign;
+  const left=Math.round(x-width/2);
+  c.save();
+  c.translate(left,y);
+  c.fillStyle='#100e0a68';
+  c.fillRect(1,3,width,17);
+  c.fillStyle='#211b15ef';
+  c.fillRect(0,0,width,18);
+  c.strokeStyle='#eac27f';
+  c.lineWidth=1;
+  c.strokeRect(1.5,1.5,width-3,15);
+  c.fillStyle='#f6d487';
+  for(const i of [5,width-5]) {
+    c.beginPath();
+    c.moveTo(i,7);c.lineTo(i+1.5,9);c.lineTo(i,11);c.lineTo(i-1.5,9);c.fill();
+  }
+  c.fillStyle='#fff4d6';
+  c.font='bold 11px "BIZ UDGothic","Yu Gothic",sans-serif';
+  c.textAlign='center';c.textBaseline='middle';c.fillText(text,width/2,9.5);
+  c.restore();
+}
+
 const signs = [
   {id:'inn',x:307,y:25,width:43,text:'宿屋'},
   {id:'guild',x:432,y:20,width:57,text:'ギルド'},
@@ -239,7 +266,12 @@ const signs = [
   {id:'stadium',x:222,y:485,width:87,text:'↓ スタジアム'},
 ];
 
-function statuePlaque(site) {
+const plaqueTop={inn:8,guild:8,forge:65,shop:24,gate:170,board:140,ranch:316,stadium:486};
+const villageSigns=signs.map(s=>s.id==='stadium'
+  ? {...s,x:278,width:142,y:plaqueTop.stadium,text:'↙ 貼り合いスタジアム'}
+  : {...s,y:plaqueTop[s.id]});
+
+function statuePlaque(site,resolution) {
   const plate=document.createElement('canvas'),ctx=plate.getContext('2d');
   const type={challenge:'番付加算 首位',harvest:'貢がれ総額 首位',dual:'牧場の二冠'}[site.kind];
   const font='bold 10px "BIZ UDGothic","Yu Gothic",sans-serif';
@@ -251,18 +283,20 @@ function statuePlaque(site) {
     line+=glyph;
   }
   lines.push(line);
-  plate.width=Math.ceil(Math.max(73,...lines.map(s=>ctx.measureText(s).width+14)));
-  plate.height=14+lines.length*11;
-  const {width:w,height:h}=plate;
-  ctx.fillStyle='#514534';ctx.fillRect(1,1,w-2,h-1);ctx.fillRect(0,2,w,h-3);
+  const w=Math.ceil(Math.max(80,...lines.map(s=>ctx.measureText(s).width+14)));
+  const h=16+lines.length*11;
+  plate.width=w*resolution;
+  plate.height=h*resolution;
+  ctx.scale(resolution,resolution);
+  ctx.fillStyle='#171510';ctx.fillRect(1,1,w-2,h-1);ctx.fillRect(0,2,w,h-3);
   ctx.fillStyle=site.kind==='dual'?'#d9b46a':'#ac936b';ctx.fillRect(1,1,w-2,h-3);
-  ctx.fillStyle='#433f34';ctx.fillRect(2,2,w-4,h-5);
+  ctx.fillStyle='#30261e';ctx.fillRect(2,2,w-4,h-5);
   ctx.fillStyle='#bca174';ctx.fillRect(3,5,2,2);ctx.fillRect(w-5,5,2,2);
-  ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 8px "Yu Gothic",sans-serif';
-  ctx.fillStyle='#d8bd8e';ctx.fillText(type,w/2,7);
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 9px "Yu Gothic",sans-serif';
+  ctx.fillStyle='#f5d493';ctx.fillText(type,w/2,8);
   ctx.font=font;ctx.fillStyle='#fff0d9';
-  lines.forEach((s,i)=>ctx.fillText(s,w/2,17+11*i));
-  return plate;
+  lines.forEach((s,i)=>ctx.fillText(s,w/2,19+11*i));
+  return {canvas:plate,width:w,height:h};
 }
 
 function drawRod(c,x,y,angler,time,still) {
@@ -360,6 +394,7 @@ function fallingLeaf(c,tree,season,time) {
 export function makeField(canvas, images, {landmark}={}) {
   const c = canvas.getContext('2d', {alpha:false});
   const town = makeTownScenery().sort((a,b)=>a.y-b.y);
+  const residents=town.filter(o=>o.kind==='smith' || o.relic || o.kind==='campfire');
   const townLights=new Map();
   let statueSource=null, statues=[], statueShadowKey='';
   let shadowLayer, shadowKey='';
@@ -367,7 +402,8 @@ export function makeField(canvas, images, {landmark}={}) {
   const visitors = new Map();
   let trail=null;
   const stampLayer=document.getElementById('town-stamp-layer'),stamps=new Map();
-  let screenWidth=0,screenHeight=0;
+  let screenWidth=0,screenHeight=0,viewWidth=mapWidth,viewHeight=mapHeight,density=1;
+  let backdrop=null,period=null,season=null;
   function removeStamp(sender) {
     const entry=stamps.get(sender);
     if(!entry)return;
@@ -394,10 +430,10 @@ export function makeField(canvas, images, {landmark}={}) {
     if(!entry)return;
     const {bubble}=entry;
     const px=x-cameraX,py=y-cameraY;
-    bubble.hidden=px<0 || px>canvas.width || py<0 || py>canvas.height;
+    bubble.hidden=px<0 || px>viewWidth || py<0 || py>viewHeight;
     if(bubble.hidden)return;
     if(!entry.width){entry.width=bubble.offsetWidth;entry.height=bubble.offsetHeight;}
-    const {width,height}=entry,anchor=px*screenWidth/canvas.width,scale=screenHeight/canvas.height;
+    const {width,height}=entry,anchor=px*screenWidth/viewWidth,scale=screenHeight/viewHeight;
     const rows=[{top:(py-61)*scale-height,below:false},{top:(py+6)*scale,below:true}];
     const positions=[];
     for(const shift of [0,-width-4,width+4]) {
@@ -420,16 +456,22 @@ export function makeField(canvas, images, {landmark}={}) {
   function resize() {
     const rect = canvas.getBoundingClientRect();
     if(!rect.width || !rect.height) return;
-    const width = rect.width < 570 ? Math.min(540,Math.max(330,Math.round(rect.width*1.10))) : mapWidth;
-    const height = Math.min(mapHeight,Math.round(width*rect.height/rect.width));
+    viewWidth = rect.width < 570 ? Math.min(540,Math.max(330,Math.round(rect.width*1.10))) : mapWidth;
+    viewHeight = Math.min(mapHeight,Math.round(viewWidth*rect.height/rect.width));
+    const nextDensity=images.village && (window.devicePixelRatio>1 || rect.width>viewWidth) ? 2 : 1;
+    if(nextDensity!==density)statueSource=null;
+    density=nextDensity;
+    const width=viewWidth*density,height=viewHeight*density;
+    if(images.village)canvas.style.imageRendering='auto';
+    else canvas.style.removeProperty('image-rendering');
     if(canvas.width!==width || canvas.height!==height) {canvas.width=width;canvas.height=height;}
     screenWidth=rect.width;screenHeight=rect.height;
     c.imageSmoothingEnabled=false;
   }
   function worldPoint(clientX,clientY) {
     const bounds=canvas.getBoundingClientRect();
-    const x=(clientX-bounds.left)*canvas.width/bounds.width+cameraX;
-    const y=(clientY-bounds.top)*canvas.height/bounds.height+cameraY;
+    const x=(clientX-bounds.left)*viewWidth/bounds.width+cameraX;
+    const y=(clientY-bounds.top)*viewHeight/bounds.height+cameraY;
     return {x,y};
   }
   function toTile(clientX,clientY) {
@@ -440,15 +482,18 @@ export function makeField(canvas, images, {landmark}={}) {
       }
     }
     if(currentZone==='town') {
-      if(landmark?.contains(x,y))return landmark.target;
+      if(landmark?.contains(x,y,backdrop && images.village.sanctuary))return landmark.target;
+      if(backdrop && stadiumExit(x,y))return TOWN_TARGETS.stadium;
       for(const item of statues) {
         const sprite=images[item.kind],px=Math.abs(x-item.x);
         if((px<=item.plate.width/2 && y>=item.y-6 && y<item.y-6+item.plate.height) ||
-          (sprite && px<=sprite.width/2 && y>=item.y-sprite.height && y<=item.y))return item.site;
+          (backdrop && images.village[item.kind] ? px<=21 && y>=item.y-56 && y<=item.y
+            : sprite && px<=sprite.width/2 && y>=item.y-sprite.height && y<=item.y))return item.site;
       }
-      const sign=signs.find(s=>Math.abs(x-s.x)<=s.width/2 && y>=s.y && y<=s.y+18);
+      const sign=(backdrop?villageSigns:signs).find(s=>Math.abs(x-s.x)<=s.width/2 && y>=s.y && y<=s.y+18);
       if(sign) return TOWN_TARGETS[sign.id];
       for (const object of town) {
+        if(backdrop && object.kind==='campfire' && Math.abs(x-object.x)<=17 && y>=object.y-34 && y<=object.y)return TOWN_TARGETS.campfire;
         if(object.relic && Math.abs(x-object.x)<=14 && y>=object.y-40 && y<=object.y+2)return TOWN_TARGETS.relics;
         if(!['forge','shop','inn','guild','gate','board','ranch','campfire'].includes(object.id)) continue;
         const w=images[object.kind].width*object.scale, h=images[object.kind].height*object.scale;
@@ -474,37 +519,55 @@ export function makeField(canvas, images, {landmark}={}) {
     hitAreas=hitAreas.filter(area=>live.has(area.id));
   }
   function draw(game, view, time) {
-    const season=game.zone==='town' ? view.townSeason || 'summer' : '';
-    const key=game.zone+'/'+game.floor+'/'+game.seed+'/'+season;
+    const requested=game.zone==='town' && (view.townPeriod || 'day');
+    const requestedSeason=view.townSeason || 'summer';
+    const village=images.village;
+    const image=requested && village?.view(requested,requestedSeason);
+    const waiting=requested && village && image===undefined;
+    if(waiting)village.request(requested,requestedSeason);
+    // Keep the previous light and foliage in sync until the new bake decodes.
+    if(!waiting || !backdrop) {
+      period=requested;
+      season=requestedSeason;
+      backdrop=image;
+    }
+    const key=backdrop ? 'town/'+season+'/'+period+'/'+density
+      : game.zone+'/'+game.floor+'/'+game.seed+'/'+season;
     currentZone=game.zone;
     if(currentZone==='town' && statueSource!==game.statues) {
       statueSource=game.statues;
       statues=activeStatueTargets(game).map(site=>({site,kind:'statue-'+site.kind,
-        x:(site.x+.5)*TILE,y:Math.round((site.y-.14)*TILE),plate:statuePlaque(site)}));
+        x:(site.x+.5)*TILE,y:Math.round((site.y-.14)*TILE),plate:statuePlaque(site,density)}));
       statueShadowKey=statues.map(item=>item.kind).join(',');
     }
-    if(key!==groundKey) {ground=buildGround(game,images,season);groundKey=key;}
-    const period=game.zone==='town' && (view.townPeriod || 'day');
-    const hasLight=period==='morning' || period==='night';
+    if(key!==groundKey) {ground=backdrop?townGround(backdrop,density):buildGround(game,images,season);groundKey=key;}
+    const hasLight=!backdrop && (period==='morning' || period==='night');
     if(hasLight && !townLights.has(period))townLights.set(period,makeTownLight(period,mapWidth,mapHeight,town));
     // Keep names and interaction markers at their original contrast under either light.
     const indicators=[];
-    const indicator=paint=>{if(hasLight)indicators.push(paint);else paint();};
+    const indicator=paint=>{if(hasLight || backdrop)indicators.push(paint);else paint();};
     const x=(view.x+.5)*TILE, y=(view.y+.86)*TILE;
-    cameraX=Math.round(clamp(x-canvas.width*.5,mapWidth-canvas.width));
-    cameraY=Math.round(clamp(y-canvas.height*.53,mapHeight-canvas.height));
-    c.setTransform(1,0,0,1,-cameraX,-cameraY);
-    c.drawImage(ground,0,0);
-    if (!reduceMotion) {
+    cameraX=Math.round(clamp(x-viewWidth*.5,mapWidth-viewWidth));
+    cameraY=Math.round(clamp(y-viewHeight*.53,mapHeight-viewHeight));
+    c.setTransform(density,0,0,density,-cameraX*density,-cameraY*density);
+    if(backdrop)c.drawImage(ground,0,0,mapWidth,mapHeight);
+    else c.drawImage(ground,0,0);
+    if(backdrop) {
+      if(!reduceMotion)townAtmosphere(c,time,period,season);
+      drawStadiumExit(c,reduceMotion?0:time);
+    } else if (!reduceMotion) {
       if(game.zone==='town') drawWaterGlints(c,game,time/1000);
       else drawCaveEmbers(c,ground,time);
     }
-    if(game.zone==='town' && view.riverEvent)drawGoldenWater(c,view.riverEvent.water,reduceMotion?0:time);
+    if(game.zone==='town' && view.riverEvent) {
+      const paintWater=backdrop?goldenRipple:drawGoldenWater;
+      paintWater(c,view.riverEvent.water,reduceMotion?0:time);
+    }
     const equipped=game.gearLoadout;
     const heroLook=adventurerAppearance(images,game.avatar,equipped?equipped.shield?.gearId:game.shield,
       actorRow[game.player.facing],game.grade);
     const hero = {kind:'hero',x,y};
-    const ordered=game.zone==='town' ? [...town,...statues,hero] : [hero];
+    const ordered=game.zone==='town' ? [...(backdrop?residents:town),...statues,hero] : [hero];
     if(landmark && game.zone==='town')ordered.push(landmark);
     const canStand=(tx,ty)=>isWalkable(game,tx,ty);
     const addCompanion=(active,pose)=>{
@@ -522,14 +585,16 @@ export function makeField(canvas, images, {landmark}={}) {
     hitAreas=[];
     chestHit=null;
     if(game.zone==='town') {
-      const lighting=season+'/'+period+'/'+Number(Boolean(game.relicClaims?.sword))+Number(Boolean(game.relicClaims?.shield))+'/'+statueShadowKey;
-      if(lighting!==shadowKey) {
-        const standing=town.filter(item=>item.kind!=='campfire' && (!item.relic || !game.relicClaims?.[item.relic]));
-        shadowLayer=makeTownShadowLayer(mapWidth,mapHeight,period,[...standing,...statues],images,item=>scenerySpriteName(images,item,season));
-        shadowKey=lighting;
-      }
-      c.drawImage(shadowLayer,0,0);
-      drawTownActorShadow(c,period,x,y,heroLook.body,heroLook.bodyRow,view.frame);
+      if(!backdrop) {
+        const lighting=season+'/'+period+'/'+Number(Boolean(game.relicClaims?.sword))+Number(Boolean(game.relicClaims?.shield))+'/'+statueShadowKey;
+        if(lighting!==shadowKey) {
+          const standing=town.filter(item=>item.kind!=='campfire' && (!item.relic || !game.relicClaims?.[item.relic]));
+          shadowLayer=makeTownShadowLayer(mapWidth,mapHeight,period,[...standing,...statues],images,item=>scenerySpriteName(images,item,season));
+          shadowKey=lighting;
+        }
+        c.drawImage(shadowLayer,0,0);
+        drawTownActorShadow(c,period,x,y,heroLook.body,heroLook.bodyRow,view.frame);
+      } else footShadow(c,x,y,period);
       const perTile = new Map();
       for(const visitor of visitors.values()) {
         const p=samplePeerWalk(visitor,time);
@@ -554,7 +619,8 @@ export function makeField(canvas, images, {landmark}={}) {
           const peer=item.peer;
           item.look=adventurerAppearance(images,peer.avatar,peer.shield,actorRow[item.facing]??0,peer.grade);
           item.frame=item.walking ? (Math.floor(time/130)%2)+1 : 0;
-          drawTownActorShadow(c,period,item.x,item.y,item.look.body,item.look.bodyRow,item.frame,true);
+          if(backdrop)footShadow(c,item.x,item.y,period);
+          else drawTownActorShadow(c,period,item.x,item.y,item.look.body,item.look.bodyRow,item.frame,true);
           ordered.push(item);
         });
       }
@@ -585,9 +651,9 @@ export function makeField(canvas, images, {landmark}={}) {
     for(const item of ordered) {
       if(stamps.size && (item.kind==='hero' || item.kind==='visitor'))
         positionStamp(item.kind==='hero'?'self':item.peer.id,item.x,item.y,occupiedStamps);
-      if(item.x<cameraX-95 || item.x>cameraX+canvas.width+95 || item.y<cameraY || item.y>cameraY+canvas.height+140) continue;
+      if(item.x<cameraX-95 || item.x>cameraX+viewWidth+95 || item.y<cameraY || item.y>cameraY+viewHeight+140) continue;
       if(landmark && item===landmark) {
-        landmark.draw(c,time,reduceMotion,period);
+        landmark.draw(c,time,reduceMotion,period,backdrop && village.sanctuary);
         continue;
       }
       if(item.kind==='companion') {
@@ -604,7 +670,10 @@ export function makeField(canvas, images, {landmark}={}) {
         if(game.zone==='dungeon') {
           paintCaveSprite(c,ground,px,py,36,40,paint);
           drawCaveForeground(c,ground,px,py,32);
-        } else paint(c);
+        } else {
+          paint(c);
+          if(backdrop)occlude(c,ground,village.depths,item);
+        }
         continue;
       }
       if(item.kind==='chest') {
@@ -621,6 +690,7 @@ export function makeField(canvas, images, {landmark}={}) {
         const {peer,look,frame}=item;
         drawAdventurer(c,images,look,item.fishing?null:peer.weapon,frame,px-21,py-46,42,46,
           peer.shieldLevel,peer.weaponLevel);
+        if(backdrop)occlude(c,ground,village.depths,item);
         if(item.fishing)drawRod(c,px,py,peer,time,reduceMotion);
         const text=Array.from(peer.name);const label=text.length>8?text.slice(0,7).join('')+'…':peer.name;
         c.font='bold 10px "BIZ UDGothic","Yu Gothic",sans-serif';
@@ -637,7 +707,12 @@ export function makeField(canvas, images, {landmark}={}) {
       }
       if(item.kind!=='hero') {
         if(item.kind==='campfire') {
-          drawCampfire(c,images['campfire-flames'],item,time,reduceMotion);
+          if(backdrop && village.hearth)drawHearth(c,village.hearth,item,time,reduceMotion,period);
+          else drawCampfire(c,images['campfire-flames'],item,time,reduceMotion);
+          continue;
+        }
+        if(backdrop && item.site && village[item.kind]) {
+          drawBronze(c,village[item.kind],item,period);
           continue;
         }
         if(item.relic && game.relicClaims?.[item.relic]) {
@@ -657,7 +732,10 @@ export function makeField(canvas, images, {landmark}={}) {
       if(game.zone==='dungeon'){
         paintCaveSprite(c,ground,x,y,44,48,paintHero);
         drawCaveForeground(c,ground,x,y,44);
-      }else paintHero(c);
+      } else {
+        paintHero(c);
+        if(backdrop)occlude(c,ground,village.depths,item);
+      }
       if(game.zone==='town' && view.fishing)drawRod(c,x,y,game.player,time,reduceMotion);
       if(!view.walking) indicator(()=>{
         const top=Math.round(y-55+(reduceMotion?0:Math.floor(time/450)%2));
@@ -667,13 +745,23 @@ export function makeField(canvas, images, {landmark}={}) {
       });
     }
     if(game.zone==='town') {
-      if(!reduceMotion)townEffects(c,time);
-      if(hasLight) {
-        c.drawImage(townLights.get(period),0,0);
-        for(const paint of indicators)paint();
+      if(!backdrop && !reduceMotion)townEffects(c,time);
+      if(hasLight)c.drawImage(townLights.get(period),0,0);
+      if(backdrop) {
+        for(const sign of villageSigns) {
+          const overlaps=Math.abs(x-sign.x)<sign.width/2+13 && y>sign.y && y<sign.y+64;
+          if(overlaps)c.globalAlpha=.32;
+          plaque(c,sign);
+          c.globalAlpha=1;
+        }
+      } else for(const sign of signs)marker(c,sign.x,sign.y,sign.width,sign.text);
+      for(const item of statues) {
+        const overlaps=Math.abs(x-item.x)<item.plate.width/2+14 && y>item.y && y<item.y+item.plate.height+45;
+        if(backdrop && overlaps)c.globalAlpha=.32;
+        c.drawImage(item.plate.canvas,item.x-Math.floor(item.plate.width/2),item.y-6,item.plate.width,item.plate.height);
+        c.globalAlpha=1;
       }
-      for(const sign of signs) marker(c,sign.x,sign.y,sign.width,sign.text);
-      for(const item of statues)c.drawImage(item.plate,item.x-Math.floor(item.plate.width/2),item.y-6);
+      for(const paint of indicators)paint();
     }
     c.setTransform(1,0,0,1,0,0);
     if(view.flash>0) {c.fillStyle='rgba(15,23,34,'+view.flash+')';c.fillRect(0,0,canvas.width,canvas.height);}

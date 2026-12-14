@@ -6,7 +6,7 @@ import {renderBagAccessories} from './accessory-ui.mjs?v=leviathan-v1';
 import {createForge,displayGear,renderBagGear} from './forge.mjs?v=leviathan-v1';
 import {createFishing,fishLabel} from './fishing.mjs?v=wallet-reads-v1';
 import {createGuild} from './guild.mjs?v=rare-cave-v1';
-import {createTownShrines} from './town-shrines.mjs?v=ranch-shrines-v1';
+import {createTownShrines} from './town-shrines.mjs?v=komorebi-shrines-v1';
 import {requestActionView} from './action-reply.mjs?v=facility-refresh-v1';
 import {createShopOrders} from './shop-orders.mjs?v=dungeon-walk-events-v1';
 import {createFacilityCache,confirmedFacilityView} from './facility-cache.mjs?v=facility-refresh-v1';
@@ -31,7 +31,7 @@ function itemRow(id,mode) {
   return row;
 }
 
-export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBattle,takeWalk,onBagChoice,fishingAudio,updateShrines}) {
+export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBattle,takeWalk,onBagChoice,fishingAudio,updateShrines,statueArt}) {
   let view=null,busy=false,failed=false,note='',pending=null;
   let activeWalk=null;
   const orders=createShopOrders();
@@ -67,7 +67,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
   const retryButtons=document.querySelectorAll('[data-trade-retry]');
   const forge=createForge({redraw(){if(!failed)note='';render();},trade:send});
   const locked=()=>busy || !view || failed || Boolean(pending);
-  const shrines=createTownShrines({game,trade:send,locked,redraw:render,updateMap:updateShrines,async read(uid){
+  const shrines=createTownShrines({game,statueArt,trade:send,locked,redraw:render,updateMap:updateShrines,async read(uid){
     const {requestShop}=await import('./shop-network.mjs?v=rare-cave-v1');
     return requestShop(uid,{action:'shrines'});
   }});
