@@ -62,7 +62,7 @@ async function run() {
       await contains(page,"#battle-name",core.RARE_MONSTERS[kind].name);
       await page.waitForFunction(kind=>{
         const img=document.querySelector("#battle-monster");
-        return img?.currentSrc.includes("/bestiary/"+kind+".png") && img.naturalWidth>0;
+        return img?.currentSrc.includes("/illustrations/"+kind+".webp") && img.naturalWidth===512;
       },kind);
       assert.equal((await data()).run.snapshot.battle.kind,kind);
       assert.ok(await page.locator("#battle-dialog").evaluate(el=>el.scrollWidth<=el.clientWidth+1));

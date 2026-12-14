@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>魔物図鑑 ｜ 貼り合いクエスト</title>
+<style>/* style */</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" class="defs">
+  <symbol id="book" viewBox="0 0 60 60">
+    <path d="M30 2Q31 15 40 16Q31 17 30 30Q29 17 20 16Q29 15 30 2Z" fill="currentColor" stroke="none"/>
+    <path d="m16 6 1 4 3 1-3 1-1 4-1-4-3-1 3-1zm28 0 1 4 3 1-3 1-1 4-1-4-3-1 3-1z" fill="currentColor" stroke="none"/>
+    <path d="M30 33Q22 22 9 20v24q12 1 21 10 9-9 21-10V20Q38 22 30 33v21M6 26H3v23q12-1 22 5m29-28h3v23q-12-1-22 5"/>
+    <path d="M14 28q6 1 11 6m-11 0q6 1 11 6m-11 0q6 1 11 6m21-18q-6 1-11 6m11 0q-6 1-11 6m11 0q-6 1-11 6" stroke-width="1.1"/>
+  </symbol>
+  <symbol id="nib" viewBox="0 0 24 24"><path d="M3 21 6 9l8-4 5 5-4 8L3 21Zm0 0 6-6m5-10 3-3 5 5-3 3"/><circle cx="11" cy="13" r="2"/></symbol>
+  <symbol id="pixels" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M2 3h6v6H2zm7 0h6v6H9zm7 7h6v6h-6zM2 17h6v6H2zm7 0h6v6H9zm0-7h6v6H9z"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="m15.5 4-8 8 8 8"/></symbol>
+  <symbol id="lens" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6m-3-3v6"/></symbol>
+  <symbol id="cross" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+  <symbol id="pin" viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></symbol>
+  <symbol id="corner" viewBox="0 0 60 60"><path d="M2 55V2h53M8 41V25q17 0 17-17h16M10 19l9-9M10 10h4l-4 4Z"/><path fill="currentColor" stroke="none" d="m17 19 7-5-5 7-7 5Z"/></symbol>
+</svg>
+<main>
+  <header>
+    <div class="brand">
+      <svg aria-hidden="true"><use href="#book"/></svg>
+      <div><small>貼り合いクエスト</small><h1>魔物図鑑</h1></div>
+    </div>
+    <div class="rule" aria-hidden="true"></div>
+    <div class="switch" role="group" aria-label="絵柄">
+      <button data-style="art"><svg aria-hidden="true"><use href="#nib"/></svg>イラスト</button>
+      <button data-style="pixel"><svg aria-hidden="true"><use href="#pixels"/></svg>ドット絵</button>
+    </div>
+  </header>
+  <div class="spread">
+    <div id="page">
+      <article aria-labelledby="name">
+        <svg class="corner tl" aria-hidden="true"><use href="#corner"/></svg>
+        <svg class="corner tr" aria-hidden="true"><use href="#corner"/></svg>
+        <svg class="corner bl" aria-hidden="true"><use href="#corner"/></svg>
+        <svg class="corner br" aria-hidden="true"><use href="#corner"/></svg>
+        <div class="scene">
+          <span class="folio"><i>№</i> <span id="number"></span></span>
+          <button class="picture" aria-label="魔物を拡大" aria-haspopup="dialog">
+            <img id="monster" alt="" draggable="false">
+            <span class="zoom"><svg aria-hidden="true"><use href="#lens"/></svg></span>
+          </button>
+        </div>
+        <section class="details">
+          <div class="caption">
+            <button id="prev" aria-label="前の魔物"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+            <div aria-live="polite" aria-atomic="true">
+              <h2 id="name"></h2>
+              <p class="place"><svg aria-hidden="true"><use href="#pin"/></svg><span id="location"></span></p>
+            </div>
+            <button id="next" aria-label="次の魔物"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+          </div>
+          <div class="abilities">
+            <div><span>行動パターン</span><b id="moves"></b></div>
+            <div><span>なかまの特技</span><b id="skill"></b></div>
+          </div>
+          <div id="colors" role="group" aria-label="色違い"></div>
+          <div id="single" hidden></div>
+        </section>
+      </article>
+    </div>
+    <section class="catalog" aria-labelledby="catalog-title">
+      <div class="heading"><h2 id="catalog-title">魔物一覧</h2><div class="rule" aria-hidden="true"></div><span id="count"></span></div>
+      <div id="grid"></div>
+    </section>
+  </div>
+  <footer>
+    <span id="notice" role="status"></span>
+    <span class="shortcuts"><kbd>←</kbd><kbd>→</kbd> 魔物を選ぶ　<kbd>V</kbd> 絵柄を切り替える</span>
+  </footer>
+</main>
+<dialog aria-label="魔物の拡大表示">
+  <div class="toolbar"><button class="close" aria-label="閉じる"><svg aria-hidden="true"><use href="#cross"/></svg></button></div>
+</dialog>
+<script>
+'use strict';
+const data=/* data */;
+/* script */
+</script>
+</body>
+</html>

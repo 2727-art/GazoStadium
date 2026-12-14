@@ -1,8 +1,8 @@
+import {setMonsterArt} from './monster-art.mjs?v=ink-v1';
 import {COMPANIONS,COMPANION_COLORS,companionProgress} from './companions.mjs?v=rare-cave-v1';
 import {companionSkill} from './companion-skills.mjs?v=companion-skills-v1';
 
 const $=id=>document.getElementById(id);
-const portrait=kind=>'./assets/bestiary/'+kind+'.png';
 
 export function createCompanionJournal(trade) {
   const cards=new Map(), swatches=[];
@@ -17,7 +17,7 @@ export function createCompanionJournal(trade) {
     button.setAttribute('aria-controls','companion-detail');
     button.innerHTML='<img class="companion-portrait" width="44" height="44" alt="" loading="lazy"><span></span><small></small>';
     const image=button.querySelector('img'), name=button.querySelector('span'), level=button.querySelector('small');
-    image.src=portrait(kind);
+    setMonsterArt(image,kind);
     button.addEventListener('click',()=>{
       if(!members)return;
       chosen=kind;
@@ -88,7 +88,7 @@ export function createCompanionJournal(trade) {
     const species=COMPANIONS[chosen], progress=companionProgress(detail?.wins);
     const isMain=active?.kind===chosen, isSupport=support?.kind===chosen;
     const preview=$('companion-preview');
-    if(preview.dataset.kind!==chosen){preview.src=portrait(chosen);preview.dataset.kind=chosen;}
+    if(preview.dataset.kind!==chosen){setMonsterArt(preview,chosen);preview.dataset.kind=chosen;}
     preview.dataset.variant=String(color);
     $('companion-detail').dataset.owned=String(Boolean(detail));
     $('companion-detail-name').textContent=species.name+'　'+(detail?'Lv.'+progress.level:'未登録');

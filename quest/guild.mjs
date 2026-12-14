@@ -1,3 +1,4 @@
+import {setMonsterArt} from './monster-art.mjs?v=ink-v1';
 import {formatAnjuPay} from '../anju-pay-format.mjs';
 import {gearCard} from './forge.mjs?v=leviathan-v1';
 import {createGuildBlessings} from './guild-blessings.mjs?v=rare-cave-v1';
@@ -9,7 +10,7 @@ import {createGuildGrade} from './guild-grade.mjs?v=rare-cave-v1';
 const $=id=>document.getElementById(id);
 const quests={
   fishing:{name:'川の釣り依頼',image:'fishing/goby',goal:n=>'魚を'+n+'匹釣る',unit:'匹',supply:'餌'},
-  dungeon:{name:'洞窟の討伐依頼',image:'bestiary/gel',goal:n=>'魔物に'+n+'回勝利する',unit:'勝',supply:'薬草'},
+  dungeon:{name:'洞窟の討伐依頼',monster:'gel',goal:n=>'魔物に'+n+'回勝利する',unit:'勝',supply:'薬草'},
 };
 
 export function createGuild({game,trade,redraw,refresh,readRankPage}) {
@@ -25,7 +26,9 @@ export function createGuild({game,trade,redraw,refresh,readRankPage}) {
     const row=document.createElement('article');
     row.className='guild-quest';row.dataset.quest=id;
     row.innerHTML='<div class="guild-job-head"><img width="44" height="40" alt="" loading="lazy"><div><h3></h3><p data-goal></p></div></div><div class="guild-job-progress"><progress></progress><span data-progress></span></div><p data-budget></p><small data-terms></small><button type="button" class="item-button" data-claim disabled></button>';
-    row.querySelector('img').src='./assets/'+def.image+'.png';
+    const icon=row.querySelector('img');
+    if(def.monster)setMonsterArt(icon,def.monster);
+    else icon.src='./assets/'+def.image+'.png';
     row.querySelector('h3').textContent=def.name;
     row.querySelector('progress').setAttribute('aria-label',def.name+'の達成度');
     row.querySelector('[data-claim]').addEventListener('click',()=>{
