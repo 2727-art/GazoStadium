@@ -1,3 +1,4 @@
+import {setMonsterArt} from './monster-art.mjs?v=ink-v1';
 import {canUseQuestItem,maxHp,MONSTERS,RARE_MONSTERS,LEVIATHAN} from './game-core.mjs?v=rare-cave-v1';
 import {GEAR_CATALOG,abilityText} from './gear-catalog.mjs?v=doll-relic-v1';
 import {COMPANIONS,COMPANION_COLORS} from './companions.mjs?v=rare-cave-v1';
@@ -21,10 +22,10 @@ const poses={
   golem:[70,47,.55],mage:[67,25,.52],wyvern:[68,24,.56],dragon:[65,43,.59],leviathan:[74,52,.55],
   'bell-crab':[76,49,.60],'mirror-moth':[68,24,.51],'star-stag':[76,33,.54],
 };
-export function placeBattleMonster(scene,image,kind,variant,src='./assets/bestiary/'+encodeURIComponent(kind)+'.png') {
+export function placeBattleMonster(scene,image,kind,variant,src) {
   const [foot,shadow,impact]=poses[kind] || poses.gel;
   if(image.dataset.species!==kind) {
-    image.src=src;image.dataset.species=kind;
+    setMonsterArt(image,kind,src);image.dataset.species=kind;
     scene.style.setProperty('--sprite-bottom',(16-82*(1-foot/80))+'%');
     scene.style.setProperty('--shadow-width',shadow+'%');
   }

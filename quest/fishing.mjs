@@ -1,3 +1,4 @@
+import {setMonsterArt} from './monster-art.mjs?v=ink-v1';
 import {formatAnjuPay} from '../anju-pay-format.mjs';
 import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
 import {createFishJournal,fishImage,lengthText} from './fish-journal.mjs?v=wallet-reads-v1';
@@ -126,6 +127,12 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     const cool=state && !cast && state.nextCastAt>now;
     const correct=cast?.direction==='left'?'right':'left';
     const hasOffer=seaDragon?.phase==='offer';
+    if(hasOffer && !scene.querySelector('.river-dragon')){
+      const dragon=new Image();
+      dragon.alt='';dragon.className='river-dragon';
+      setMonsterArt(dragon,'leviathan');
+      scene.append(dragon);
+    }
     encounterPanel.hidden=!hasOffer;
     dialog.querySelector('.close').disabled=hasOffer;
     $('leviathan-release').disabled=locked() || !hasOffer;
