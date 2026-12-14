@@ -1,7 +1,7 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
 
 export const lengthText=mm=>(mm/10).toLocaleString('ja-JP',{maximumFractionDigits:1})+' cm';
-export const fishImage=id=>'./assets/fishing/'+encodeURIComponent(id)+'.png';
+export const fishImage=id=>'./assets/fishing/catches/'+encodeURIComponent(id)+'.webp';
 
 export function createFishJournal(dialog) {
   const panel=document.getElementById('fish-unlocks'), summary=document.getElementById('fish-unlocks-count');
