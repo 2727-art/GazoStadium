@@ -6,6 +6,7 @@ import {ACCESSORIES,campfireBatchLimit} from './accessories.mjs?v=campfire-batch
 import {accessoryCard} from './accessory-ui.mjs?v=leviathan-v1';
 import {createSkewerCooking} from './campfire-skewer.mjs?v=campfire-batch-v2';
 import {isGoldenWater} from './river-event.mjs';
+import {createRiverFishing} from './river-fishing.mjs?v=seasons-v1';
 export {lengthText};
 
 const $=id=>document.getElementById(id);
@@ -37,6 +38,16 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
   });
   let guide=[],cookingTiers=[];
   const serverTime=()=>Number.isFinite(state?.serverNow)?state.serverNow+performance.now()-receivedAt:Date.now();
+  const river=createRiverFishing({dialog,scene,fishLabel,refresh:paint,
+    castLine:()=>{
+      if(!dialog.open||locked()||state?.cast||!trade({action:'castLine'}))return false;
+      audio.prepare();return true;
+    },
+    hook:()=>{
+      const cast=state?.cast,now=serverTime();
+      if(cast&&now>=cast.biteAt&&now<cast.endsAt)reel(cast.direction==='left'?'right':'left');
+    }
+  });
   function showResult(event,previousLevel) {
     const {fish,journalMilestone}=event, image=$('catch-image');
     image.hidden=!fish;
@@ -80,6 +91,7 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     saleQuote=null;
     const previousLevel=view.ownerUid===owner?state?.level:undefined;
     const ownReel=audibleCastId!==null && command?.action==='reelLine' && command.castId===audibleCastId && view.ownerUid===owner;
+    if(view.ownerUid!==owner)river.reset();
     if(view.ownerUid!==owner || next.cast?.id!==audibleCastId)audibleCastId=null;
     if(view.ownerUid!==owner || next.cast || command?.action==='castLine')result.hidden=true;
     owner=view.ownerUid;
@@ -95,6 +107,7 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     if(!command || attempted!==next.cast?.id)attempted='';
     if(command?.action==='reelLine' && !next.cast && ['catch','miss'].includes(view.event?.type)) {
       showResult(view.event,previousLevel);
+      river.present(view.event,ownReel && !seaDragon);
       if(ownReel && view.event.type==='catch' && view.event.fish && dialog.open && !document.hidden)void audio.play();
     } else if(seaDragon?.phase==='offer' && result.hidden) {
       const fish=next.fish.find(item=>item.id===seaDragon.id);
@@ -169,7 +182,8 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     else if(cool)prompt='水面が静まるのを待とう。';
     else if(state.fish.length>=state.capacity)prompt='魚籠がいっぱい。焚き火で魚を焼くか、道具屋で売ろう。';
     else if(!state.bait)prompt='餌を使い切った。東の道具屋で買おう。';
-    if($('rod-prompt').textContent!==prompt)$('rod-prompt').textContent=prompt;
+    river.sync({state,now,phase,hasOffer,golden,promptText:prompt,
+      ready:Boolean(cast && !locked() && attempted!==cast.id && !hasOffer)});
     $('rod-prompt').hidden=hasOffer;
     $('fish-basket-note').textContent=state?'魚籠 '+state.fish.length+'匹'+(state.best?'　自己記録 '+lengthText(state.best.lengthMm):''):'';
     let nextPaint=state && !cast && !hasOffer?(Math.floor(now/60000)+1)*60000:Infinity;
@@ -284,9 +298,6 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
       row.dataset.fish=fish.id;list.append(row);
     }
   }
-  $('cast-line').addEventListener('click',()=>{
-    if(trade({action:'castLine'}))audio.prepare();
-  });
   for(const b of buttons)b.addEventListener('click',()=>reel(b.dataset.reel));
   window.addEventListener('keydown',e=>{
     if(!dialog.open || e.altKey || e.ctrlKey || e.metaKey)return;
