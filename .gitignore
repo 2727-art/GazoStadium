@@ -12,3 +12,8 @@ functions/.secret.local
 /account-transfer.html
 /functions-legacy-router/node_modules/
 .wrangler/
+
+# Intermediate Blender passes and local diorama captures.
+/tmp/diorama/
+/quest/art/preview/
+/quest/art/komorebi.blend

@@ -1,5 +1,5 @@
 import { COLS, ROWS, TILE, TOWN_OBJECTS, tileAt } from './game-core.mjs?v=rare-cave-v1';
-import {buildDungeonGround} from './dungeon-scenery.mjs?v=rare-cave-v1';
+import {buildDungeonGround} from './dungeon-scenery.mjs?v=limestone-v1';
 
 const WIDTH = COLS * TILE;
 const HEIGHT = ROWS * TILE;
@@ -322,7 +322,7 @@ function bridge(ctx, snowy) {
 }
 
 export function buildGround(game, images = {}, season = 'summer') {
-  if (game.zone === 'dungeon') return buildDungeonGround(game, images.cavern);
+  if (game.zone === 'dungeon') return buildDungeonGround(game, images.cavern, images.limestone);
   const low = canvasOf(WIDTH / 2, HEIGHT / 2), lowContext = low.getContext('2d');
   const masks = terrainMasks(game);
   if (!Object.hasOwn(GROUND_PALETTES, season)) season = 'summer';

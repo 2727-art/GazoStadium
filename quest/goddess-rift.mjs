@@ -1,3 +1,4 @@
+import {drawSanctuary,sanctuaryLift} from './sanctuary.mjs?v=komorebi-v1';
 import {TILE,TOWN_TARGETS} from './game-core.mjs?v=goddess-v1';
 
 // The opening hangs between the two northern trees. Visitors stand on its south bank.
@@ -49,8 +50,12 @@ export function createGoddessRift(getLitRings) {
       art.fillStyle=rise<13?'#f8c8ff':'#ba82d3';art.fillRect(sx,58-rise,2,2);
     }
   }
-  return {x,y,target,contains(px,py){return Math.abs(px-x)<=26 && py>=y-73 && py<=y+3;},
-    draw(ctx,time,still,period) {
+  return {x,y,target,contains(px,py,sanctuary){
+      const base=sanctuary?y-sanctuaryLift:y;
+      return Math.abs(px-x)<=26 && py>=base-73 && py<=base+3;
+    },
+    draw(ctx,time,still,period,sanctuary) {
+      if(sanctuary)return drawSanctuary(ctx,sanctuary,time,still,period,getLitRings());
       const frame=still?0:Math.floor(time/150)%16,rings=getLitRings();
       if(lastFrame!==frame+'/'+rings){paint(frame,rings);lastFrame=frame+'/'+rings;}
       ctx.save();

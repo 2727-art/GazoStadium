@@ -6,7 +6,7 @@ const titles={
 };
 const empty=[];
 
-export function createTownShrines({game,read,trade,locked,updateMap,redraw}) {
+export function createTownShrines({game,read,trade,locked,updateMap,redraw,statueArt}) {
   const dialog=$('shrine-dialog');
   let owner=null,hall=null,prayer=null,selected=null,sequence=-1;
   let generation=0,loading=false,retryAt=0,timer;
@@ -30,7 +30,9 @@ export function createTownShrines({game,read,trade,locked,updateMap,redraw}) {
     const [year,month]=hall?.month.split('-') ?? [];
     $('shrine-caption').textContent=year?year+'年'+Number(month)+'月　'+name.board:name.board;
     $('shrine-name').textContent=statue?.name ?? '銘板を確認中…';
-    const image=$('shrine-image'),src='./assets/town/statue-'+selected+'.png';
+    const image=$('shrine-image'),model=statueArt?.(selected);
+    const src=model || './assets/town/statue-'+selected+'.png';
+    image.style.imageRendering=model?'auto':'';
     if(image.getAttribute('src')!==src)image.src=src;
     $('shrine-title').textContent=selected==='dual'?'二冠の銅像':selected==='challenge'?'番付加算の銅像':'貢がれ総額の銅像';
     $('shrine-gift').textContent=name.blessing;
