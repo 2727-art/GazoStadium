@@ -10,6 +10,7 @@ const {initializeApp,deleteApp}=require("firebase-admin/app");
 const {getFirestore}=require("firebase-admin/firestore");
 const {getDatabase}=require("firebase-admin/database");
 const {openPlayer,probeSdk,origin}=require("./qa-quest-town.cjs");
+const {windToLand}=require("./qa-quest-river-seasons.cjs");
 const {createEncounter}=require("../quest-engine/dungeon-battle.mjs");
 
 async function run() {
@@ -51,10 +52,10 @@ async function run() {
     // supplied between attempts, with the same id as the genuine caught fish.
     await inventory.update({"fishing.xp":54000});
     await enter(observer);
-    await shop(page,uid,{action:"castLine",requestId:id(),shore});
+    await shop(page,uid,{action:"castLine",requestId:id(),shore,spot:0});
     await enter(owner);
     await page.locator("#river-hook.is-biting").click();
-    await page.locator("#catch-result:not([hidden])").waitFor();
+    await windToLand(page);
     const fish=(await data()).fishing.fish.at(-1);
     assert.ok(fish);
     const seedOffer=async(overrides={})=>{

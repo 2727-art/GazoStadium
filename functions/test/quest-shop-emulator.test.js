@@ -3,6 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {randomUUID} = require("node:crypto");
+const {afterWinding}=require("./quest-landing-fixture");
 
 // Run against the loopback demo only, with its existing AnjuPay ledger initialized.
 const project = "demo-gazostadium";
@@ -300,10 +301,12 @@ test("guild warehouse transfers and paid expansion commit once under concurrent 
 });
 
 async function catchOne(act) {
-  const {fishing:{cast}}=await act({action:"castLine",requestId:randomUUID()});
+  const {fishing:{cast}}=await act({action:"castLine",spot:0,requestId:randomUUID()});
   const pull={action:"reelLine",requestId:randomUUID(),castId:cast.id,direction:cast.direction==="left"?"right":"left"};
   await new Promise(resolve=>setTimeout(resolve,Math.max(0,cast.biteAt+80-Date.now())));
-  const caught=await act(pull);
+  const hooked=await act(pull);
+  assert.equal(hooked.event.type,"hook");
+  const caught=await act(await afterWinding(hooked.fishing.cast));
   assert.equal(caught.event?.type,"catch");
   return caught;
 }
@@ -931,7 +934,7 @@ test("bait, timed fishing, durable records and one fish sale share the real acco
   const bought=await Promise.all([act(purchase),act(purchase)]);
   assert.ok(bought.every(v=>v.fishing.bait===8 && v.balance===0));
   const shore={x:10,y:14,facing:"left"};
-  const castRequest=order("castLine",{shore});
+  const castRequest=order("castLine",{shore,spot:0});
   const {fishing:{cast}}=await act(castRequest);
   assert.deepEqual(cast.shore,shore);
   assert.deepEqual((await act(castRequest)).fishing.cast,cast);
@@ -942,7 +945,11 @@ test("bait, timed fishing, durable records and one fish sale share the real acco
   const opposite=cast.direction==="left"?"right":"left";
   await new Promise(resolve=>setTimeout(resolve,Math.max(0,cast.biteAt-Date.now()+80)));
   const pull=order("reelLine",{direction:opposite,castId:cast.id});
-  const catches=await Promise.all([act(pull),act(pull)]);
+  const hooks=await Promise.all([act(pull),act(pull)]);
+  assert.ok(hooks.every(v=>v.event.type==="hook" && !v.fishing.xp && !v.fishing.fish.length));
+  assert.equal(hooks.filter(v=>v.replayed).length,1);
+  const landing=await afterWinding(hooks[0].fishing.cast);
+  const catches=await Promise.all([act(landing),act(landing)]);
   assert.ok(catches.every(v=>v.fishing.xp===(v.event.fish.golden?5:1) && v.fishing.fish.length===1 && !v.fishing.cast));
   const fish=catches[0].event.fish;
   const {guildDaily}=await act({action:"guild"});
@@ -956,6 +963,7 @@ test("bait, timed fishing, durable records and one fish sale share the real acco
   }
   assert.equal(catches.filter(view=>view.replayed).length,1);
   await assert.rejects(act({...pull,requestId:randomUUID()}),{code:"FAILED_PRECONDITION"});
+  await assert.rejects(act({...landing,requestId:randomUUID()}),{code:"FAILED_PRECONDITION"});
   const board=await fetch(firestoreBase+"questFishRecords/"+uid,{headers:adminHeaders});
   assert.equal((await board.json()).fields.score.integerValue,String(fish.lengthMm));
   const sale=order("sellFish",{fishId:fish.id,expectedPrice:fish.price});
@@ -964,7 +972,7 @@ test("bait, timed fishing, durable records and one fish sale share the real acco
   assert.ok(sold.every(v=>v.balance===1 && v.fishing.fish.length===0 && v.fishing.best.id===fish.id));
   for(const view of sold) assert.deepEqual(view.fishing.journal,journal);
   assert.deepEqual((await state()).fishing.journal,journal);
-  const afterSaleReplay=await act(pull);
+  const afterSaleReplay=await act(landing);
   assert.equal(afterSaleReplay.replayed,true);
   assert.deepEqual(afterSaleReplay.event,catches[0].event);
   assert.deepEqual(afterSaleReplay.fishing.journal,journal);
@@ -975,7 +983,7 @@ test("bait, timed fishing, durable records and one fish sale share the real acco
   let view=await act(order("buyBait",{quantity:1,expectedCost:1}));
   assert.equal(view.balance,0);assert.equal(view.fishing.bait,8);
   await new Promise(resolve=>setTimeout(resolve,Math.max(0,view.fishing.nextCastAt+20-Date.now())));
-  const {fishing:{cast:secondCast}}=await act(order("castLine"));
+  const {fishing:{cast:secondCast}}=await act(order("castLine",{spot:1}));
   assert.ok(!Object.hasOwn(secondCast,"shore"));
   // Pulling toward the fish loses it even if the request arrives after the bite.
   const missed=await act(order("reelLine",{direction:secondCast.direction,castId:secondCast.id}));
@@ -983,7 +991,7 @@ test("bait, timed fishing, durable records and one fish sale share the real acco
   assert.deepEqual(missed.fishing.journal,journal);
   view=await act(order("startRun"));
   assert.equal(view.run.snapshot.floor,1);
-  await assert.rejects(act(order("castLine")),{code:"FAILED_PRECONDITION"});
+  await assert.rejects(act(order("castLine",{spot:1})),{code:"FAILED_PRECONDITION"});
   const depth=await fetch(firestoreBase+"questDungeonRecords/"+uid,{headers:adminHeaders});
   assert.equal((await depth.json()).fields.score.integerValue,"1");
   assert.ok((await fetch(inventory,{headers:adminHeaders})).ok);
@@ -1221,7 +1229,7 @@ test("only accepting a real town duel refunds unfinished fishing for its partici
     api(b,{action:"join",sid:sidB,name:"竿のテストB",x:12,y:6})]);
   await Promise.all([a.act({action:"state"}),b.act({action:"state"})]);
   await api(a,{action:"invite",sid:sidA,target:sidB,id:duel});
-  const [ca,cb]=await Promise.all([a.act({action:"castLine",requestId:key()}),b.act({action:"castLine",requestId:key()})]);
+  const [ca,cb]=await Promise.all([a.act({action:"castLine",spot:1,requestId:key()}),b.act({action:"castLine",spot:2,requestId:key()})]);
   assert.ok(ca.fishing.cast && cb.fishing.cast);
   await api(b,{action:"respond",sid:sidB,id:duel,accept:true});
   await api(b,{action:"respond",sid:sidB,id:duel,accept:true});
@@ -2150,11 +2158,14 @@ test("compact fishing appends once, keeps recipes and journals, and skips a full
     body:JSON.stringify({fields:{fishing:firestoreValue({fish,journal})}})});
   assert.ok(seeded.ok);
   view=await act({action:"state"});
-  view=await compactAction(t,act,view,{action:"castLine",requestId:randomUUID()},"199 fish - cast");
+  view=await compactAction(t,act,view,{action:"castLine",spot:0,requestId:randomUUID()},"199 fish - cast");
   const {cast}=view.fishing;
   await new Promise(resolve=>setTimeout(resolve,Math.max(0,cast.biteAt+60-Date.now())));
   const reel={action:"reelLine",requestId:randomUUID(),castId:cast.id,direction:cast.direction==="right"?"left":"right"};
-  view=await compactAction(t,act,view,reel,"200th fish - catch");
+  view=await compactAction(t,act,view,reel,"199 fish - hooked");
+  assert.equal(view.event.type,"hook");
+  assert.equal(view.fishing.fish.length,199);
+  view=await compactAction(t,act,view,await afterWinding(view.fishing.cast),"200th fish - catch");
   assert.equal(view.event.type,"catch");
   assert.equal(view.fishing.fish.length,200);
   assert.equal(view.fishing.fish.at(-1).id,view.event.fish.id);
@@ -2175,7 +2186,7 @@ test("compact negotiation falls back to a full result for a stale tab and an alr
   const {requestActionView}=await import("../../quest/action-reply.mjs");
   const stale=await act({action:"state"});
   const bought=await act({action:"buyBait",quantity:1,expectedCost:1,requestId:randomUUID()});
-  const cast={action:"castLine",requestId:randomUUID()};
+  const cast={action:"castLine",spot:0,requestId:randomUUID()};
   const replies=[];
   const capture=async request=>{const reply=await act(request);replies.push(reply);return reply;};
   const refreshed=await requestActionView(stale,cast,capture);
@@ -2238,12 +2249,14 @@ test("Pay-independent quest actions skip exactly the wallet read for a synchroni
       return data;
     }
     await measure("state",{},1);
-    const castOrder=await measure("castLine",{requestId:randomUUID()},2);
+    const castOrder=await measure("castLine",{spot:0,requestId:randomUUID()},2);
     const cast=view.fishing.cast;
     await measure("castLine",castOrder,2,true);
     assert.ok(view.replayed);assert.equal(view.fishing.bait,2);
     await new Promise(resolve=>setTimeout(resolve,Math.max(0,cast.biteAt+60-Date.now())));
     await measure("reelLine",{castId:cast.id,direction:cast.direction==="left"?"right":"left",requestId:randomUUID()},2);
+    assert.equal(view.event.type,"hook");
+    await measure("landFish",await afterWinding(view.fishing.cast),2);
     assert.equal(view.event.type,"catch");
     await measure("startRun",{requestId:randomUUID()},2);
     // A pending journal backfill is independent of Pay while this traveler explores.

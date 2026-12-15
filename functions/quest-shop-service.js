@@ -19,7 +19,7 @@ const {activeShrinePrayer,applyWorship}=require("./quest-shrine");
 const {DOLLMASTER_ACHIEVEMENT_ID}=require("./achievement-code");
 const ARMORY_CUTOVER = Date.parse("2026-11-29T12:40:00Z");
 const JOURNAL_PAGE_SIZE = 400;
-const ACTIVITY_ACTIONS=new Set(["startRun","runTurn","castLine","reelLine","leviathanAction"]);
+const ACTIVITY_ACTIONS=new Set(["startRun","runTurn","castLine","reelLine","landFish","leviathanAction"]);
 // These operations neither change Pay nor use its balance to decide eligibility.
 // Guild views include the zero-balance starter grant, even after a free guild action.
 const WALLET_INDEPENDENT_ACTIONS=new Set([...ACTIVITY_ACTIONS,"state","fishJournal","relics","pullRelic","worship","recruitCompanion",
@@ -206,7 +206,8 @@ function createQuestShopService({
     const signature=fingerprint(order);
     const seed=order.action==="startRun"?randomBytes(4).readUInt32LE():0;
     const recruitRoll=(order.command?.type==="battle" || order.action==="use")?randomInt(100):undefined;
-    const bossTicket=order.action==="reelLine"?randomInt(12000):undefined;
+    const canLand=order.action==="landFish" || order.action==="reelLine";
+    const bossTicket=canLand?randomInt(12000):undefined;
     // Re-use each draw when Firestore retries this turn's transaction.
     const bossDraws=[];
     const maySettlePayment=["buyGear","buyKit","upgradeGear","upgrade","buy","sellGear","sellGearBatch","sellFish","sellFishBatch","buyBait","restInn","expandStorage","claimDaily"].includes(order.action);
@@ -291,8 +292,11 @@ function createQuestShopService({
         if (prior.fingerprint ? prior.fingerprint!==signature : !engine.matchesLegacy(prior,order)) {
           throw new HttpsError("already-exists","この操作番号は別の取引に使用されています。");
         }
-        if (prior.sequence===state.sequence || (order.action==="reelLine" && prior.event?.type==="catch")) event=prior.event ?? null;
+        if (prior.sequence===state.sequence || (canLand && prior.event?.type==="catch")) event=prior.event ?? null;
       } else if (!readOnly) {
+        // Replays of old casts still resolve above, but never start a new one without a fight.
+        if(order.action==="castLine" && order.spot===undefined)
+          throw new HttpsError("failed-precondition","川釣りが新しくなりました。ページを再読み込みしてください。");
         if(activeGoddess(raw,Date.now()))throw new HttpsError("failed-precondition","女神戦を終えて街に戻ってから操作してください。");
         if(state.leviathan?.encounter && !bossAction)throw new HttpsError("failed-precondition","リヴァイアサンをリリースするか、戦闘を終えてください。");
         let result;

@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#131b28">
   <title>貼り合いクエスト｜貼り合いスタジアム</title>
   <link rel="stylesheet" href="./quest.css?v=single-rod-v1">
-  <link rel="stylesheet" href="./river.css?v=single-rod-v1">
+  <link rel="stylesheet" href="./river.css?v=river-fight-v1">
 </head>
 <body>
   <div class="shell">
@@ -274,11 +274,23 @@
       <canvas class="river-flow" aria-hidden="true"></canvas>
       <canvas class="river-effects" aria-hidden="true"></canvas>
       <div id="river-targets" hidden>
-        <button type="button" data-river-spot="0"><span>浅瀬</span></button>
-        <button type="button" data-river-spot="1"><span>深み</span></button>
-        <button type="button" data-river-spot="2"><span>波紋</span></button>
+        <button type="button" data-river-spot="0"><span><b>浅瀬</b><small>食材集め</small></span></button>
+        <button type="button" data-river-spot="1"><span><b>深み</b><small>大物狙い</small></span></button>
+        <button type="button" data-river-spot="2"><span><b>急流</b><small>希少種狙い</small></span></button>
       </div>
       <b id="river-cue" aria-hidden="true" hidden>!</b>
+      <section id="river-fight" aria-label="魚との駆け引き" hidden>
+        <div class="river-opponent">
+          <img alt="" draggable="false">
+          <b id="river-fish-name"></b><span id="river-fish-size"></span>
+          <span id="river-time-left"></span>
+        </div>
+        <div class="river-gauges">
+          <div id="river-hp" role="meter" aria-label="魚の体力" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span>魚の体力</span><b>100%</b><span class="river-track"></span></div>
+          <div id="river-stress" role="meter" aria-label="糸の張り" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span>糸の張り</span><b>0%</b><span class="river-track"></span></div>
+        </div>
+        <b id="river-callout" aria-hidden="true" hidden></b>
+      </section>
       <div id="river-trophy" aria-hidden="true" hidden><img alt=""><strong></strong></div>
       <section id="river-creel-list" aria-label="魚籠の中身" hidden></section>
     </div>
@@ -321,7 +333,7 @@
       <div class="angler-progress"><meter id="angler-meter" min="0" max="1" value="0" aria-label="釣り経験値"></meter><small id="angler-progress-text"></small></div>
       <p id="next-fish" class="quest-rule" hidden></p>
       <p id="fish-basket-note" class="quest-rule"></p>
-      <p class="quest-rule">浅瀬はひと引き、深みと急流では糸を巻いて魚を寄せます。川の景色は街と同じく、日本時間の季節と時間帯に合わせて自動で切り替わります。魚の種類や大きさ、金鱗の確率は景色や投げ方では変わりません。</p>
+      <p class="quest-rule">浅瀬は食材集め、深みは大物、急流は解禁済みの希少な魚を狙うのに向いています。魚が走る回数は順に1回、2回、3回。季節の目印がある魚影は巻く力が1.25倍になります。季節と時間帯は街と同じ日本時間で自動的に切り替わります。</p>
     </details>
     <details><summary>川辺の海竜</summary><p class="quest-rule">釣りLv.50から、魚を釣るとリヴァイアサンが現れることがあります。どの川岸・時間帯も初討伐まで1/3,000、討伐後は1/12,000です。初討伐で永久アクセサリー「海竜の真珠」となかま加入権、再討伐でLR装備が手に入ります。</p></details>
     <details id="fish-unlocks" hidden><summary>釣り図鑑 <small id="fish-unlocks-count"></small></summary>
@@ -535,7 +547,8 @@
       <dt>戦利品を売る</dt><dd>洞窟から持ち帰った剣や盾は初日から鍛冶屋で売れます。通常査定は1点1〜3 Pay、日本時間の1日につき合計15 Payまでです。冒険者Lv.、生還済みの階、拾った階がすべて50・70・90の各段階に届くと、通常枠を使わず深層価格で売れます。複数のランクを選んでまとめて売ることも、不要な1点を捨てることもできます。残したい品は取り置きしてください。</dd>
       <dt>街でHPを回復する</dt><dd>階段や巻物で街に戻ると、残ったHPを引き継ぎます。薬草は1個5 PayでHPを最大10回復。広場北の宿屋は一泊15 Pay（薬草3個分）で全回復し、薬草の通常時はHPが31以上、挑戦・双冠の加護中は37以上減っていれば宿の方が割安です。所持金が足りなければ手持ちの分で泊まれます。</dd>
       <dt>焚き火で魚を焼く</dt><dd>広場の南西、橋の北東にある焚き火では、一日中、釣った魚を焼けます。同じ魚種は2匹まで、炭火の串飾りを装備すると5匹まで一緒に焼けます。魚を選ぶと焼き上がりのランクと回復量がわかります。焼き魚はその場か道具袋から食べられ、洞窟でも戦闘の合間にHPを回復できます。日が暮れると川辺に火の明かりが広がります。</dd>
-      <dt>川辺で釣る</dt><dd>街の川岸で水面に向かって歩くと、釣りを選べます。最初の餌は3個。ウキが沈んで「！」が出たら、「竿を引く！」か水面を一度だけ押します。早押し・連打・時間切れでは魚が逃げ、投げた餌は戻りません。道具屋で餌を買い、魚を売れます。釣りレベルが上がると、大物や釣り限定の剣・盾に出会えます。累計54,000釣りEXPで最高Lv.99になります。</dd>
+      <dt>川辺で釣る</dt><dd>街の川岸で水面に向かって歩くと、釣りを選べます。最初の餌は3個。ウキが沈んで「！」が出たら、「竿を引く！」か水面を一度だけ押します。早押し・連打・時間切れでは魚が逃げ、投げた餌は戻りません。道具屋で餌を買い、魚を売れます。累計54,000釣りEXPで最高Lv.99になります。</dd>
+      <dt>魚との駆け引き</dt><dd>長押しで糸を巻き、制限時間内に魚の体力をゼロにすると釣り上げられます。魚が走ったら指を離し、糸が緩むまで待ちましょう。素早く離すと次の巻き始めは力が1.3倍。連打や押し続けで糸の張りが100%になると糸が切れます。途中で閉じると魚が逃げます。釣りレベルが上がるほど大物や高レベルの魚も巻きやすくなります。</dd>
       <dt>金色の魚影を狙う</dt><dd>朝・昼・夜に各20分間、街の川の一か所が金色に光ります。光る水面に向かって餌を投げると、釣り成功時に25%で金鱗の魚が釣れます。ほかの水面や時間帯では1%です。どの魚種にも金鱗があり、基本の釣りEXPは普通の魚が1、金鱗が5です。</dd>
       <dt>牧場の銅像</dt><dd>牧場入口のそばの銘板には、前月の殿堂で首位になった管理人の名が刻まれます。日本時間で1日1回、好きな像に参拝できます。二冠なら1体の像から挑戦と豊穣の両方の効果を受けられます。</dd>
       <dt>街の掲示板</dt><dd>広場の掲示板を調べると、大物釣りとダンジョン到達階の上位10人が分かります。通常1on1の申し込みは街にいる人同士でできます。</dd>
@@ -586,7 +599,8 @@
       "./town-lobby.mjs?v=quest-facilities-v1": "./town-lobby.mjs?v=companion-duo-v1",
       "./shop-network.mjs?v=rare-cave-v1": "./shop-network.mjs?v=quest-facilities-v1",
       "./battle-effects.mjs?v=rare-cave-v1": "./battle-effects.mjs?v=companion-skills-v1",
-      "./fishing.mjs?v=wallet-reads-v1": "./fishing.mjs?v=single-rod-v1",
+      "./action-reply.mjs?v=facility-refresh-v1": "./action-reply.mjs?v=river-fight-v1",
+      "./fishing.mjs?v=wallet-reads-v1": "./fishing.mjs?v=river-fight-v1",
       "./fish-journal.mjs?v=wallet-reads-v1": "./fish-journal.mjs?v=river-seasons-v1",
       "./accessories.mjs?v=leviathan-v1": "./accessories.mjs?v=campfire-batch-v2"
     }

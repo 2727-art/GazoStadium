@@ -6,7 +6,7 @@ import {ACCESSORIES,campfireBatchLimit} from './accessories.mjs?v=campfire-batch
 import {accessoryCard} from './accessory-ui.mjs?v=leviathan-v1';
 import {createSkewerCooking} from './campfire-skewer.mjs?v=campfire-batch-v2';
 import {isGoldenWater} from './river-event.mjs';
-import {createRiverFishing} from './river-fishing.mjs?v=one-pull-v1';
+import {createRiverFishing} from './river-fishing.mjs?v=river-fight-v1';
 export {lengthText};
 
 const $=id=>document.getElementById(id);
@@ -14,7 +14,11 @@ export const fishLabel=fish=>(fish.golden?'金鱗の':'')+fish.name;
 const missed={
   early:'早すぎた！ ウキが沈むまで待とう。',
   rapid:'連打で逃げた！ 一度だけ引こう。',
-  late:'魚に逃げられた。'
+  late:'魚に逃げられた。',
+  spam:'連打で糸が切れた。落ち着いて長押ししよう。',
+  snap:'糸が切れた！ 魚が走ったら指を離そう。',
+  timeout:'時間切れで魚に逃げられた。',
+  abandon:'巻き取りをやめたので魚が逃げた。'
 };
 const DOUBLE_PULL_MS=220;
 
@@ -43,10 +47,15 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
   });
   let guide=[],cookingTiers=[];
   const serverTime=()=>Number.isFinite(state?.serverNow)?state.serverNow+performance.now()-receivedAt:Date.now();
-  const river=createRiverFishing({dialog,scene,fishLabel,refresh:paint,
-    castLine:()=>{
-      if(!dialog.open||locked()||state?.cast||!trade({action:'castLine'}))return false;
+  const river=createRiverFishing({dialog,scene,fishLabel,refresh:paint,serverTime,
+    castLine:spot=>{
+      if(!dialog.open||locked()||state?.cast||!trade({action:'castLine',spot}))return false;
       audio.prepare();return true;
+    },
+    land:order=>{
+      if(locked()||!state?.cast?.fight||state.cast.id!==order.castId)return false;
+      if(!order.abandon)audibleCastId=order.castId;
+      return trade({action:'landFish',...order});
     },
     hook:pull
   });
@@ -92,7 +101,8 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     }
     saleQuote=null;
     const previousLevel=view.ownerUid===owner?state?.level:undefined;
-    const ownReel=audibleCastId!==null && command?.action==='reelLine' && command.castId===audibleCastId && view.ownerUid===owner;
+    const settled=command?.action==='reelLine' || command?.action==='landFish';
+    const ownReel=audibleCastId!==null && settled && command.castId===audibleCastId && view.ownerUid===owner;
     if(view.ownerUid!==owner || next.cast?.id!==state?.cast?.id)pendingPull=earlyPress=null;
     if(view.ownerUid!==owner)river.reset();
     if(view.ownerUid!==owner || next.cast?.id!==audibleCastId)audibleCastId=null;
@@ -108,10 +118,10 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     }
     state=next;prices=view.prices;balance=view.balance;receivedAt=performance.now();
     const reason=attempt && command?.castId===attempt.castId ? attempt.reason : undefined;
-    if(!command || attempt?.castId!==next.cast?.id)attempt=null;
-    if(command?.action==='reelLine' && !next.cast && ['catch','miss'].includes(view.event?.type)) {
+    if(!command || next.cast?.fight || attempt?.castId!==next.cast?.id)attempt=null;
+    if(settled && !next.cast && ['catch','miss'].includes(view.event?.type)) {
       showResult(view.event,previousLevel,reason);
-      river.present(view.event,ownReel && !seaDragon);
+      river.present(view.event);
       if(ownReel && view.event.type==='catch' && view.event.fish && dialog.open && !document.hidden)void audio.play();
     } else if(seaDragon?.phase==='offer' && result.hidden) {
       const fish=next.fish.find(item=>item.id===seaDragon.id);
@@ -127,7 +137,7 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
   }
   function pull(event) {
     const cast=state?.cast,now=serverTime();
-    if(!dialog.open || !cast || locked() || attempt?.castId===cast.id || now>=cast.endsAt)return;
+    if(!dialog.open || !cast || cast.fight || locked() || attempt?.castId===cast.id || now>=cast.endsAt)return;
     // Pulling with the fish always misses, even if an early tap reaches the server after the bite.
     if(now<cast.biteAt || scene.dataset.phase==='waiting' || (event?.detail && earlyPress===cast.id)){
       reel(cast.direction,'early');return;
@@ -143,7 +153,7 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     paint();
   }
   function reel(direction,reason) {
-    if(!dialog.open || !state?.cast || locked() || attempt?.castId===state.cast.id)return false;
+    if(!dialog.open || !state?.cast || state.cast.fight || locked() || attempt?.castId===state.cast.id)return false;
     const castId=state.cast.id;
     pendingPull=null;
     attempt={castId,reason};
@@ -156,7 +166,7 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     if(!dialog.open)return;
     journal.whenVisible();
     const cast=state?.cast, now=serverTime(), sceneNow=Date.now();
-    const phase=!cast?'idle':now<cast.biteAt?'waiting':now<cast.endsAt?'bite':'ended';
+    const phase=!cast?'idle':cast.fight?'fight':now<cast.biteAt?'waiting':now<cast.endsAt?'bite':'ended';
     const cool=state && !cast && state.nextCastAt>now;
     const correct=cast?.direction==='left'?'right':'left';
     if(pendingPull && now>=pendingPull.until && reel(correct))return;
@@ -191,7 +201,7 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     meter.setAttribute('aria-valuetext',progress.textContent);
     $('cast-line').hidden=Boolean(cast || hasOffer);
     $('cast-line').disabled=locked() || !state || state.bait<1 || cool || state.fish.length>=state.capacity;
-    $('rod-controls').hidden=!cast;
+    $('rod-controls').hidden=!cast || Boolean(cast.fight);
     let prompt='ウキが沈んだら、一度だけ竿を引こう。';
     if(!state)prompt='釣りの記録を読み込み中…';
     else if(phase==='waiting')prompt='「！」が出るまで待とう。早押し・連打は失敗！';
@@ -203,7 +213,7 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     $('rod-prompt').hidden=hasOffer;
     $('fish-basket-note').textContent=state?'魚籠 '+state.fish.length+'匹'+(state.best?'　自己記録 '+lengthText(state.best.lengthMm):''):'';
     let nextPaint=state && !cast && !hasOffer?(Math.floor(now/60000)+1)*60000:Infinity;
-    if(ready) {
+    if(ready && !cast.fight) {
       if(now>=cast.endsAt+250){reel('timeout');return;}
       const next=phase==='waiting'?cast.biteAt:phase==='bite'?cast.endsAt:cast.endsAt+250;
       nextPaint=Math.min(nextPaint,next,pendingPull?.until ?? Infinity);

@@ -111,7 +111,8 @@
   --tag-rim:var(--gather-rim);
 }
 [data-river-spot] span {
-  position:relative;
+  position:absolute;
+  bottom:calc(42% + clamp(13px,4.5cqw,31px));
   display:block;
   padding:3px clamp(3px,1.7cqw,12px);
   color:var(--tag-color);
@@ -132,6 +133,44 @@
   transform:translateX(-50%);
   border:5px solid transparent;
   border-top-color:var(--tag-rim);
+}
+[data-river-spot] span small { display:block; font-size:clamp(10px,1.95cqw,12px); font-weight:500; }
+#river-fight {
+  position:absolute;
+  inset:clamp(4px,1.5cqw,10px) clamp(4px,1.5cqw,10px) auto;
+  padding:clamp(5px,1.35cqw,10px) clamp(7px,2cqw,15px);
+  background:linear-gradient(115deg,#0a2234f5,#0b2c40e8);
+  color:#fff8e7;
+  font:600 clamp(12px,2.6cqw,16px)/1.3 system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;
+  border-radius:6px;
+  pointer-events:none;
+}
+.river-opponent { display:flex; align-items:center; gap:clamp(5px,1.3cqw,10px); }
+.river-opponent img { width:12%; height:clamp(22px,6cqw,42px); object-fit:contain; }
+#river-fish-size { color:#ffe0a5; white-space:nowrap; }
+#river-time-left { margin-left:auto; white-space:nowrap; }
+#river-time-left.urgent, #river-stress.high b { color:#ffa38f; }
+.river-gauges { margin-top:3px; display:grid; grid-template-columns:1fr 1fr; gap:5%; }
+.river-gauges [role="meter"] { display:grid; grid-template-columns:1fr auto; row-gap:4px; }
+.river-track { display:block; grid-column:1 / -1; border-radius:3px; background:#445c6c; height:clamp(6px,1.55cqw,10px); overflow:hidden; }
+.river-track::after { content:""; display:block; height:100%; transform-origin:left; transform:scaleX(var(--amount,1)); background:#65dfb4; }
+#river-stress .river-track::after { background:#ffcd77; }
+#river-stress.high .river-track::after { background:#ff795c; }
+#river-callout {
+  position:absolute; left:50%; top:calc(100% + 7px); transform:translateX(-50%);
+  pointer-events:none; color:#fff9ed; background:#9e3528; border-radius:5px;
+  padding:4px 10px; white-space:nowrap; font-size:clamp(13px,3.15cqw,21px);
+}
+#river-callout.good { background:#126451; }
+@container(max-width:380px){
+  #river-fish-name { font-size:11px; }
+  #river-fight { font-size:11px; }
+  #river-callout { padding:2px 6px; }
+}
+@container(max-width:300px){
+  .river-opponent img { display:none; }
+  #river-callout { top:calc(100% + 3px); }
 }
 #river-cue {
   position:absolute;
@@ -252,6 +291,8 @@
 #river-wind[data-state="reel"]:active { background:#ffe7a1; box-shadow:inset 0 3px #cc9f56; }
 #river-wind[data-state="dash"] { background:#aa4332; border-color:#ffbb9a; box-shadow:inset 0 -3px #852f24; color:#fff6eb; }
 #river-wind[data-state="rest"] { background:#296458; border-color:#76c4a6; color:#e7fff0; box-shadow:none; }
+#river-wind[data-state="reel"].boost { background:#8eebcc; border-color:#cefff0; box-shadow:inset 0 -3px #4e9a87; }
+#river-wind[data-state="landing"] { background:#345467; color:#e5f6ff; border-color:#6289a0; box-shadow:none; }
 #catch-image { object-fit:contain; flex:none; image-rendering:auto; }
 #catch-result { border-radius:5px; }
 #fishing-dialog > details { border-top:1px solid #445463; margin:0; }
