@@ -170,7 +170,7 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
     cancelAnimationFrame(raf);raf=0;
     held=null;tap=0;
   }
-  function sync({state,now,sceneNow,phase,hasOffer,golden,ready,promptText}) {
+  function sync({state,now,sceneNow,phase,hasOffer,golden,ready,pulling,promptText}) {
     views.update(sceneNow);
     const cast=state?.cast;
     bag=state?.fish||[];
@@ -199,9 +199,10 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
     creel.setAttribute('aria-expanded',String(!list.hidden));
     el('river-count').textContent=state?String(bag.length):'—';
     wind.hidden=!fighting();
-    cue.hidden=phase!=='bite'||!ready;
-    strike.disabled=cue.hidden;
-    strike.textContent=phase==='bite'?'竿を引く！':phase==='ended'?'引き上げ中…':'アタリを待つ…';
+    cue.hidden=phase!=='bite'||!ready||pulling;
+    strike.disabled=!ready||phase==='ended';
+    strike.classList.toggle('is-biting',!cue.hidden);
+    strike.textContent=strike.disabled?'引き上げ中…':pulling?'引いた！':phase==='bite'?'竿を引く！':'竿を引く';
     targets.hidden=busy||outcome||!list.hidden;
     trophy.hidden=busy||!fish||!list.hidden;
     again.hidden=busy||!outcome||!list.hidden;
@@ -221,7 +222,9 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
     else {
       let text=promptText;
       if(!list.hidden)text='魚籠 '+bag.length+'匹'+(state?.capacity?' ／ '+state.capacity+'匹':'');
-      else if(phase==='bite')text='ウキが沈んだ！ 今だ、竿を引こう！';
+      else if(pulling)text='竿を引いた！ そのまま待とう。';
+      else if(cast&&!ready)text='引き上げ中…';
+      else if(phase==='bite')text='ウキが沈んだ！ 今だ、一度だけ引こう！';
       else if(!busy&&!castButton.disabled)text=outcome?(fish?'釣り上げた！':'もう一度狙ってみよう。'):
         frame.blossom>0?label+'の近くは糸を早く巻ける。':frame.blossom===0?label+'が集まる浅瀬はひと引き。':'魚影をタップして投げよう（餌1個）';
       if(prompt.textContent!==text)prompt.textContent=text;
@@ -265,7 +268,7 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
   window.addEventListener('blur',()=>{if(held!==null)release(held)});
   strike.addEventListener('click',hook);
   scene.addEventListener('click',e=>{
-    if(!strike.disabled&&!cue.hidden){hook();return}
+    if(!strike.disabled){hook(e);return}
     const b=e.target.closest('[data-river-spot]');
     if(b&&!targets.hidden)choose(Number(b.dataset.riverSpot));
   });

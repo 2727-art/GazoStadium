@@ -242,13 +242,13 @@
   user-select:none;
 }
 #rod-controls [data-reel] { font-size:21px; line-height:1; }
-#river-hook:enabled, #cast-line:enabled, #river-wind {
+#river-hook.is-biting, #cast-line:enabled, #river-wind {
   border:1px solid #ffe3a7;
   box-shadow:inset 0 -3px #ba8a4a;
   color:#252c36;
   background:linear-gradient(#f8d58d,#ebbb6d);
 }
-#river-hook:disabled { color:#d3e7ea; background:#264357; border-color:#526b79; }
+#river-hook:not(.is-biting) { color:#d3e7ea; background:#264357; border-color:#526b79; }
 #river-again { flex:1 0 36%; white-space:nowrap; }
 #river-again:not([hidden]) ~ .primary { flex:1 1 64%; font-size:clamp(12px,2.85vw,16px); }
 #river-wind { touch-action:none; }

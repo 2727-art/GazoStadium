@@ -13,14 +13,14 @@ const html = fs.readFileSync(path.join(root,"quest/index.html"),"utf8")
   .replace(/<script type="module" src="\.\/game\.mjs[^"]*"><\/script>/,"");
 assert.doesNotMatch(html,/<script(?! type="importmap")/);
 
-async function openFishing({direction,goldenWater}) {
+async function openFishing({direction,goldenWater,bait=3}) {
   const {createFishing} = await import("./fishing.mjs?v=wallet-reads-v1");
   const dialog = document.querySelector("#fishing-dialog");
   const log = window.riverOrders = [];
   let busy=false, rejectNext=false;
   const state = {
     level:1, maxLevel:99, xp:0, levelStartXp:0, nextLevelXp:5, capacity:200,
-    fish:[], best:null, bait:3, nextCastAt:0, cast:null, journal:{}, journalReady:true,
+    fish:[], best:null, bait, nextCastAt:0, cast:null, journal:{}, journalReady:true,
     speciesGuide:[{speciesId:"goby",name:"ハゼ",basePrice:1,level:1}],
   };
   const fishing = createFishing({
@@ -44,11 +44,13 @@ async function openFishing({direction,goldenWater}) {
           const cast=state.cast;
           if(!cast || command.castId!==cast.id)throw Error("stale cast");
           state.cast=null;
-          if(command.direction==="timeout") {
-            if(now<cast.endsAt)throw Error("early timeout");
-            event={type:"miss",reason:"late"};
+          if(!["left","right","timeout"].includes(command.direction))throw Error("invalid reel");
+          if(command.direction==="timeout" && now<cast.endsAt)throw Error("early timeout");
+          const miss=command.direction==="timeout" || now>cast.endsAt+300?"late":
+            now<cast.biteAt?"early":command.direction===cast.direction?"wrong":null;
+          if(miss) {
+            event={type:"miss",reason:miss};
           } else {
-            if(command.direction===cast.direction || now<cast.biteAt-5 || now>cast.endsAt+300)throw Error("invalid reel");
             const fish={id:cast.id,speciesId:"goby",name:"ハゼ",price:1,lengthMm:150,cookRank:"R",cookHp:6};
             state.fish.push(fish);
             state.best=fish;
@@ -101,7 +103,8 @@ async function repeatCasts(page) {
   const bait=page.locator("#fishing-dialog [data-bait]");
   await cast.click();
   await page.locator('#river-scene[data-phase="waiting"]').waitFor();
-  assert.ok(await page.locator("#river-hook").isDisabled());
+  assert.ok(await page.locator("#river-hook").isEnabled());
+  assert.ok(await page.locator("#river-cue").isHidden());
   await page.locator("#catch-result").waitFor();
   assert.match(await page.locator("#catch-title").textContent(),/逃げ/);
   assert.equal(await bait.textContent(),"1");
@@ -125,6 +128,56 @@ async function repeatCasts(page) {
   assert.equal(orders.at(-1).castId,"river-session-6");
   assert.ok(await cast.isDisabled(),"no bait left");
   console.log("PASS repeat cast, timeout, rejected order, match interruption, recovery");
+}
+
+async function earlyHooks(page,mobile,press,direction) {
+  const cast=page.locator("#cast-line"),bait=page.locator("#fishing-dialog [data-bait]");
+  const count=page.locator("#river-count"),orders=()=>page.evaluate(()=>window.riverOrders);
+  async function startCast() {
+    await press("#cast-line");
+    await page.clock.runFor(25);
+    assert.equal(await page.locator("#river-scene").getAttribute("data-phase"),"waiting");
+  }
+  for(const [i,[target,delay]] of [["#river-hook",700],["#river-scene",1290],["#river-hook",1400]].entries()) {
+    await startCast();
+    // The second attempt is 10 ms early but reaches the server after the bite.
+    await page.clock.fastForward(delay);
+    const onCue=delay>=1300;
+    assert.equal(await page.locator("#river-cue").isVisible(),onCue);
+    const {x,y,width,height}=await page.locator(target).boundingBox();
+    const pull=()=>mobile?page.touchscreen.tap(x+width/2,y+height/2):page.mouse.click(x+width/2,y+height/2);
+    await pull();
+    // Double tap on cue, or repeat an early pull while its reply is pending.
+    if(onCue)await page.clock.runFor(60);
+    await pull();
+    await page.clock.runFor(onCue?300:30);
+    assert.ok(await page.locator("#catch-result").isVisible(),"repeated pull must resolve as a miss");
+    if(onCue)assert.match(await page.locator("#catch-title").textContent(),/連打/);
+    assert.ok(await page.locator("#river-trophy").isHidden());
+    assert.ok(await cast.isDisabled(),"cooldown after a miss");
+    // Keep pressing the same coordinates through the original bite time.
+    for(let n=0;n<8;n++) {
+      await page.clock.fastForward(100);
+      await pull();
+    }
+    await page.clock.fastForward(1500);
+    const log=await orders();
+    assert.equal(log.length,2*(i+1),"only one cast and one reel per bait");
+    assert.deepEqual(log.at(-1),{action:"reelLine",castId:"river-session-"+(2*i+1),direction});
+    assert.equal(await count.textContent(),"0");
+    assert.equal(await bait.textContent(),String(3-i));
+    assert.ok(await cast.isEnabled(),"next cast after cooldown");
+  }
+  await startCast();
+  // A single press must still work at the very end of the bite window.
+  await page.clock.fastForward(mobile?2750:1400);
+  assert.ok(await page.locator("#river-cue").isVisible());
+  await press("#river-hook");
+  await page.clock.runFor(350);
+  assert.equal((await orders()).length,8);
+  assert.equal(await count.textContent(),"1","one timely pull after failed attempts");
+  assert.equal(await bait.textContent(),"0");
+  console.log("PASS early hook, water taps, double pull on cue and recovery",mobile?"touch":"mouse");
 }
 
 async function exercise(browser,width,method) {
@@ -154,10 +207,15 @@ async function exercise(browser,width,method) {
     await page.goto(origin+"/quest/");
     await page.clock.pauseAt(new Date(start));
     if(width===320)await page.locator(".river-flow").evaluate(canvas=>{canvas.getContext=()=>null;});
-    const direction=method===0?"right":"left";
-    await page.evaluate(openFishing,{direction,goldenWater:method===2});
+    const direction=method===0 || (method==="spam" && mobile)?"right":"left";
+    await page.evaluate(openFishing,{direction,goldenWater:method===2,bait:method==="spam"?4:3});
     const dialog=page.locator("#fishing-dialog");
     const press=selector=>mobile?page.locator(selector).tap():page.locator(selector).click();
+    if(method==="spam") {
+      await earlyHooks(page,mobile,press,direction);
+      assert.deepEqual(errors,[]);
+      return;
+    }
     async function fits(label) {
       const overflow=await dialog.evaluate(el=>el.scrollWidth-el.clientWidth);
       assert.ok(overflow<=1,width+"px "+label+" dialog overflow "+overflow);
@@ -269,6 +327,8 @@ async function exercise(browser,width,method) {
 async function run() {
   const browser=await chromium.launch({channel:"chrome",headless:true});
   try {
+    await exercise(browser,1280,"spam");
+    await exercise(browser,390,"spam");
     await exercise(browser,1280,"key");
     await exercise(browser,320,0);
     await exercise(browser,390,1);
