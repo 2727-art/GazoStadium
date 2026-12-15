@@ -1,4 +1,5 @@
 import {drawMonsterImpact} from './monster-effects.mjs?v=rare-cave-v1';
+import {WardrobePalette} from './wardrobe-palette.mjs?v=wardrobe-v1';
 
 // Local coordinates are native sprite pixels around the point of impact.
 // Each palette runs from the coloured underside to the bright cutting edge.
@@ -16,10 +17,24 @@ const palettes={
   'marlin-sword':['#266586','#429aa9','#8cddd2','#e1fff1'],
   'doll-liberator-sword':['#683d66','#cc9b59','#f9deac','#fff5ec'],
 };
+// Reuse the blade paths with each deep weapon's actual sprite colours.
+const deepPaths={
+  'weapon-holy':'dawn-brand','weapon-dragon':'doll-liberator-sword','weapon-frost':'crystal-rapier',
+  'weapon-flame':'ember-brand','weapon-moon':'crescent-saber','weapon-leaf':'hunting-saber',
+  'weapon-star':'star-ring','weapon-beast':'bronze-edge','weapon-blood':'ember-brand','weapon-twin':'frost-fang',
+};
+for(const id of Object.keys(deepPaths)){
+  const [,shade,base,light,shine]=WardrobePalette[id.slice(7)];
+  palettes[id]=[shade,base,light,shine];
+}
 const clamp01=n=>Math.max(0,Math.min(1,n));
 const TAU=Math.PI*2;
 const strikeMs=480;
 export const repeatMs=252;
+// Twin blades and two multi-hit rolls can strike four times per action.
+// A preemptive strike and a single extra action can triple that burst.
+export const maxStrikes=12;
+export const strikeInterval=count=>repeatMs*Math.min(1,3/Math.max(1,count-1));
 
 // Fill on pixel centres so tapered blades and small highlights have hard,
 // stepped silhouettes even when their angles don't follow the pixel grid.
@@ -128,7 +143,7 @@ function flame(ctx,x,y,size,colors){
 function slash(ctx,id,age,critical){
   const colors=palettes[id],impact=clamp01((age-.27)/.73);
   const envelope=Math.sin(Math.PI*impact);
-  switch(id){
+  switch(deepPaths[id] || id){
     case 'wood-sword':
       ribbon(ctx,paths.wood,3.6,colors,age);
       scatterFacets(ctx,impact,colors,{count:5,reach:15,length:7,width:2.3,fall:13});
@@ -265,11 +280,12 @@ export function createBattleEffects(canvas){
   }
   function playTurn({attack,assist,enemyStrike},{targetY=.57,onEnd}={}){
     clear();
-    const strikes=attack?.weaponId && Array.isArray(attack.hits)?attack.hits.slice(0,3):[];
+    const strikes=attack?.weaponId && Array.isArray(attack.hits)?attack.hits.slice(0,maxStrikes):[];
     if((!strikes.length && !assist && !enemyStrike) || !fit(canvas)){onEnd?.();return;}
     const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
     const id=weaponKey(attack?.weaponId),y=clamp01(targetY);
-    const bladeMs=strikes.length?(still?150:strikeMs+repeatMs*(strikes.length-1)):0;
+    const interval=strikeInterval(strikes.length);
+    const bladeMs=strikes.length?(still?150:strikeMs+interval*(strikes.length-1)):0;
     const monsterMs=still?165:410;
     const monsters=[{strike:assist,ally:true},{strike:enemyStrike,ally:false}].filter(part=>part.strike);
     if(assist?.counter)monsters.reverse();
@@ -282,7 +298,7 @@ export function createBattleEffects(canvas){
           ctx.save();ctx.translate(Math.round(canvas.width*.5),Math.round(canvas.height*y));ctx.scale(.65,.65);
           slash(ctx,id,.47,strikes.some(hit=>hit.critical));ctx.restore();
         } else for(let i=0;i<strikes.length;i++){
-          layer(ctx,canvas,id,(elapsed-i*repeatMs)/strikeMs,strikes[i].critical,i%2?-1:1,y);
+          layer(ctx,canvas,id,(elapsed-i*interval)/strikeMs,strikes[i].critical,i%2?-1:1,y);
         }
       } else {
         const offset=(elapsed-bladeMs)/monsterMs,part=monsters[Math.floor(offset)];

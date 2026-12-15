@@ -1,5 +1,5 @@
 const activityActions=new Set(['startRun','runTurn','castLine','reelLine','landFish','leviathanAction']);
-const runActions=new Set(['use','eatMeal','equipGear','unequipShield','equipAccessory','unequipAccessory']);
+const runActions=new Set(['use','eatMeal','equipGear','unequipShield','unequipGear','equipAccessory','unequipAccessory']);
 
 function hasBaseline(view) {
   return Boolean(view?.ownerUid && Number.isSafeInteger(view.sequence) && view.prices &&

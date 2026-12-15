@@ -1,7 +1,9 @@
-import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest,activeStatueTargets} from './game-core.mjs?v=goddess-v1';
-import {createBattle,lootText} from './battle.mjs?v=shield-counter-v1';
+import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest,activeStatueTargets} from './game-core.mjs?v=wardrobe-v1';
+import {createBattle,lootText} from './battle.mjs?v=wardrobe-v1';
+import {GEAR_SLOTS} from './gear-catalog.mjs?v=wardrobe-v1';
+import {equippedLook,legacyHand} from './wardrobe-look.mjs?v=wardrobe-v1';
 import {createDungeonSfx} from './dungeon-sfx.mjs?v=rare-cave-v1';
-import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=quest-diorama-v1';
+import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=wardrobe-v1';
 import {drawStair} from './dungeon-scenery.mjs?v=limestone-v1';
 import {townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
 import {getRiverEvent} from './river-event.mjs';
@@ -9,10 +11,10 @@ import {paintGlyph} from './glyphs.mjs?v=quest-music-v1';
 import {createBgmLibrary} from './bgm-cache.mjs';
 import {createDungeonMusic} from './dungeon-music.mjs?v=goddess-v1';
 import {QUEST_MUSIC_TRACKS} from './quest-music-tracks.mjs?v=goddess-v1';
-import {createTownLobby} from './town-lobby.mjs?v=quest-facilities-v1';
-import {createQuestShop} from './quest-shop.mjs?v=dungeon-walk-events-v1';
+import {createTownLobby} from './town-lobby.mjs?v=wardrobe-v1';
+import {createQuestShop} from './quest-shop.mjs?v=wardrobe-v1';
 import {createDungeonWalk} from './dungeon-walk.mjs?v=dungeon-walk-events-v1';
-import {displayGear,visualGear} from './forge.mjs?v=leviathan-v1';
+import {displayGear,visualGear} from './forge.mjs?v=wardrobe-v1';
 import {installTownNotices} from './noticeboard.mjs?v=quest-facilities-v1';
 import {createGoddessRift} from './goddess-rift.mjs?v=komorebi-v1';
 import {installGoddessUI} from './goddess-ui.mjs?v=companion-skills-v2';
@@ -179,6 +181,7 @@ function message(body,source='旅の手帳') {
   $('message').textContent=body;
 }
 function equippedAppearance() {
+  if(game.visibleGear)return game.visibleGear;
   const worn=game.gearLoadout;
   return {
     weapon:worn?visualGear('weapon',worn.weapon):game.weapon,
@@ -193,7 +196,8 @@ function paintLocalPortrait(canvas,avatar) {
 }
 function drawGradePreviews(frame) {
   if(!assets || !characterDialog.open || !gradeAppearance.open)return;
-  const appearance = {...equippedAppearance(),grade:Number(appearanceGrade.value),facing:appearanceFacing.value,frame};
+  const {weapon,shield,weaponLevel,shieldLevel}=equippedAppearance();
+  const appearance = {weapon,shield,weaponLevel,shieldLevel,grade:Number(appearanceGrade.value),facing:appearanceFacing.value,frame};
   for(const canvas of gradeCanvases) {
     paintAvatarPreview(canvas,assets,{...appearance,avatar:canvas.dataset.gradeAvatar});
   }
@@ -446,10 +450,11 @@ function act(event,previous,time) {
       if(event.reason==='scroll')text='帰還の巻物で、こもれびの街へ戻った。';
       if(event.reason==='exhausted') {
         const lastHit=event.name?event.name+'との戦いで倒れた。':'HPが尽きた。';
-        text=lastHit+'通常の携行装備を失った。解放の遺物、倉庫の装備、経験値、Payと道具は残っている。';
+        text=lastHit+'通常の携行装備を失った。ユニーク装備、解放の遺物、倉庫の装備、経験値、Payと道具は残っている。';
       } else {
         const count=commerce.current()?.lastOutcome?.count || 0;
         if(count)text+=' 戦利品を'+count+'点持ち帰った。';
+        if(event.registered?.length)text+=' 装備室に新しい外見を'+event.registered.length+'点登録した。';
       }
       if(event.reason==='exhausted')text+=' HP1で街に戻った。';
       if(game.hp<maxHp(game))text+=' 北の宿屋で休むか、道具袋で回復しよう。';
@@ -615,7 +620,7 @@ function adoptJourney(view,prior,command) {
   const nextTurn=expected && (sameRun?run.revision===command.revision+1:view.lastOutcome?.runId===command.runId);
   const event=command?.action==='startRun' && run && !prior?.run?{type:'enter'}:nextTurn && ['runTurn','use'].includes(command?.action)?view.event:null;
   const loadout={};
-  for(const slot of ['weapon','shield'])loadout[slot]=view.gear.find(item=>item.id===view.equipped[slot]) || null;
+  for(const slot of GEAR_SLOTS)loadout[slot]=view.gear.find(item=>item.id===view.equipped[slot]) || null;
   game.xp=view.adventure?.xp ?? 0;
   game.grade=view.adventure?.grade ?? 0;
   if(run) {
@@ -637,6 +642,8 @@ function adoptJourney(view,prior,command) {
   game.blessings=view.blessings ?? {};
   game.xpRemainder=view.adventure?.xpRemainder ?? 0;
   setGearLoadout(game,loadout);
+  game.wardrobe=view.wardrobe;
+  game.visibleGear=equippedLook(loadout,view.wardrobe);
   if(Number.isSafeInteger(view.adventure?.hp))game.hp=view.adventure.hp;
   const seaDragon=view.leviathan?.encounter;
   if(view.goddessActive && !goddess.dialog.open){
@@ -677,7 +684,7 @@ function adoptJourney(view,prior,command) {
   else if(run && (!sameRun || floor!==game.floor)) {
     renderPlaces();message(floorNotice('地下'+game.floor+'階で中断した探索を再開した。'));lobby?.syncZone();
   } else if(!run && (zone==='dungeon' || !prior && view.recovery)) {
-    renderPlaces();message(view.lastOutcome?.kind==='lost'?'HP1で街に戻った。道具袋で残った装備を確認しよう。':'街へ生還した。');lobby?.syncZone();
+    renderPlaces();message(view.lastOutcome?.kind==='lost'?'HP1で街に戻った。ユニーク装備は残っている。道具袋を確認しよう。':'街へ生還した。');lobby?.syncZone();
   } else if(sameRun && !nextTurn && prior.run.revision!==run.revision)renderPlaces();
   else if(expected && command.action==='runTurn' && !walk)finishStep(null,time);
   if(!run && !battleDialog.open && (seaDragon?.phase==='offer' || !prior && view.fishing?.cast)) {
@@ -691,7 +698,7 @@ function adoptJourney(view,prior,command) {
   if(event?.type==='return' && view.adventure?.checkpointFloor>(prior?.adventure?.checkpointFloor || 1)) {
     message($('message').textContent+'　次回は地下'+view.adventure.checkpointFloor+'階からも出発できる。');
   }
-  $('expedition-risk').textContent=run?'未帰還の戦利品 '+run.finds.length+'点。倒れると通常の携行装備を失います。':view.recovery?'鍛冶屋かギルドの倉庫で再出発の装備を用意できます。':'洞窟で倒れると通常の携行装備を失います。解放の遺物、海竜の真珠、倉庫に預けた装備は残ります。';
+  $('expedition-risk').textContent=run?'未帰還の戦利品 '+run.finds.length+'点。倒れると通常の携行装備を失います。ユニーク装備は残ります。':view.recovery?'鍛冶屋かギルドの倉庫で再出発の装備を用意できます。':'洞窟で倒れると通常の携行装備を失います。ユニーク装備、解放の遺物、海竜の真珠、倉庫に預けた装備は残ります。';
   updateAction();
 }
 for(const dialog of document.querySelectorAll('dialog')) {
@@ -777,9 +784,15 @@ try {
   lobby=createTownLobby({game,message,openDialog,stopWalking,onChange:updateAction,
     onSafetyChange:()=>commerce?.refreshShrines(),
     showStamp:field.showStamp,clearStamps:field.clearStamps,
-    equipment:()=>({...equippedAppearance(),fishing:fishingDialog.open}),showPeers:peers=>field.setPeers(peers),
+    equipment:()=>{
+      const look=equippedAppearance();
+      return {weapon:legacyHand(look.weapon),shield:legacyHand(look.shield),weaponLevel:look.weaponLevel,
+        shieldLevel:look.shieldLevel,outfit:look.outfit,fishing:fishingDialog.open};
+    },showPeers:peers=>field.setPeers(peers),
+    preview:(canvas,look)=>paintAvatarPreview(canvas,assets,look),
+    copyAppearance:order=>commerce?.send(order),
     portrait:(canvas,peer)=>paintPortrait(canvas,assets,peer.shield,peer.avatar,peer.weapon,peer)});
-  commerce=createQuestShop({game,legacyInfo:uid=>({legacyIron:localIron(uid),legacyLoadout:!armoryOwner || armoryOwner===uid?{shield:saved.shield==='iron'?'iron':'wood',weapon:saved.weapon==='iron'?'iron':'wood'}:{} }),
+  commerce=createQuestShop({game,openDialog,assets,legacyInfo:uid=>({legacyIron:localIron(uid),legacyLoadout:!armoryOwner || armoryOwner===uid?{shield:saved.shield==='iron'?'iron':'wood',weapon:saved.weapon==='iron'?'iron':'wood'}:{} }),
     statueArt:kind=>assets.village?.['statue-'+kind]?.src,
     updateShrines:()=>{renderPlaces();updateAction();},
     fishingAudio:{prepare:prepareFishingSound,play:dungeonSfx.catchFish,stop:dungeonSfx.stopCatch},
@@ -787,6 +800,7 @@ try {
   renderPlaces();updateAction();
   $('bag-button').disabled=false;
   $('character-button').disabled=false;
+  $('wardrobe-button').disabled=false;
   if(lobby.returned)message('こもれびの街に戻ってきた。','街の冒険者');
   else if(lobby.returnedFromRanch)message('お貢ぎ牧場から街に戻った。','牧場の入口');
   else if(lobby.returnedFromStadium)message('橋のたもとに戻った。今日の三戦証明を達成したら、ギルドで補給品を受け取ろう。','スタジアムからの帰り道');

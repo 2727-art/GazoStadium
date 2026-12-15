@@ -1,5 +1,5 @@
-import {combatStats} from './dungeon-battle.mjs?v=companion-duo-v1';
-import {abilityValues,gearAbilities} from './gear-catalog.mjs?v=doll-relic-v1';
+import {combatStats,reviveWithGear} from './dungeon-battle.mjs?v=wardrobe-v1';
+import {loadoutEffects} from './gear-catalog.mjs?v=wardrobe-v1';
 import {gradeAt} from './grades.mjs?v=grades-v1';
 import {isHpInPeril} from './health-state.mjs';
 import {COMPANIONS} from './companions.mjs?v=rare-cave-v1';
@@ -26,7 +26,9 @@ function freezeCompanion(ally,weekStart) {
 export function createGoddessFight(game,seed,weekStart=0) {
   const weapon = game.gearLoadout?.weapon;
   const shield = game.gearLoadout?.shield;
-  const stats = combatStats(game);
+  // Raid attempts always start at full HP. Rage responds to raid HP alone.
+  const stats = combatStats({...game,hp:0});
+  const effects=loadoutEffects(game.gearLoadout);
   const grade = gradeAt(game.grade);
   const equipped = game.equippedAccessories ?? [];
   const companion=freezeCompanion(game.activeCompanion,weekStart);
@@ -35,8 +37,7 @@ export function createGoddessFight(game,seed,weekStart=0) {
   // Snapshot just the combat values. Reloads and changes to the town character
   // cannot change an active attempt or transfer healing back to the town.
   const loadout = {
-    attack:stats.attack,defense:stats.defense,weapon:abilityValues(weapon),shield:abilityValues(shield),
-    multiHit:gearAbilities(weapon).filter(ability=>ability.id==='multiHit').map(ability=>ability.value),
+    attack:stats.attack,defense:stats.defense,weapon:effects,shield:effects,multiHit:effects.multiHitRates,
     critical:grade.critical,block:grade.block,resist:grade.directResist,
     hasShield:Boolean(shield || game.shield),companion,...(support?{supportCompanion:support}:{}),
   };
@@ -62,24 +63,33 @@ function playerAttack(fight,base,multiplier,spore) {
   const lowHpBonus = isHpInPeril(fight.hp,fight.maxHp) ? weapon.lastStandAttack : 0;
   const riposteBonus = fight.riposte ? weapon.riposte : 0;
   fight.riposte = false;
-  const hits = 1 + loadout.multiHit.filter(percent=>chance(fight,percent)).length;
+  const hits = (weapon.twin?2:1) + loadout.multiHit.filter(percent=>chance(fight,percent)).length;
+  const previousDamage=last.damage;
   if(hits>1)messages.push(hits+'連撃！');
   for(let i=0;i<hits;i++) {
-    const critical = chance(fight,5 + weapon.critRate + loadout.critical);
+    if(i && weapon.asura) {
+      fight.asuraCrit=Math.min(100,(fight.asuraCrit ?? 0)+5);
+      messages.push('修羅の籠手で会心率が上昇！ ＋'+fight.asuraCrit+'ポイント。');
+    }
+    const critical = chance(fight,5 + weapon.critRate + loadout.critical+(fight.asuraCrit ?? 0));
     const poisonBane = poisonBonus(fight.poisonTurns,weapon.poisonBane,spore);
     const bonus = lowHpBonus + riposteBonus + poisonBane;
     const criticalMultiplier = critical ? 1.5 + weapon.critDamage/100 : 1;
-    const damage = Math.max(1,Math.round(base*(1+bonus/100)*criticalMultiplier*multiplier));
+    const damage = Math.max(1,Math.round(base*(1+bonus/100)*criticalMultiplier*multiplier*(weapon.twin ? .65 : 1)));
     last.attack.push({damage,critical});
     last.damage += damage;
     messages.push((critical?'会心！ ':'剣で')+damage+'ダメージ。');
+    if(critical && weapon.criticalHeal) {
+      const heal=Math.min(fight.maxHp-fight.hp,weapon.criticalHeal);
+      if(heal>0){fight.hp+=heal;messages.push('会心でHPが'+heal+'回復。');}
+    }
     if(weapon.poisonStrike && chance(fight,weapon.poisonStrike)) {
       if(!fight.poisonTurns)messages.push('毒刃が女神に届いた。');
       fight.poisonTurns = 3;
     }
   }
   // Absorption belongs to the sword. Companion attacks and poison never heal.
-  const recovery = Math.min(fight.maxHp-fight.hp,Math.floor(last.damage*weapon.lifeSteal/100));
+  const recovery = Math.min(fight.maxHp-fight.hp,Math.floor((last.damage-previousDamage)*weapon.lifeSteal/100));
   if(recovery) {
     fight.hp += recovery;
     messages.push('ダメージ吸収でHPが'+recovery+'回復。');
@@ -88,7 +98,8 @@ function playerAttack(fight,base,multiplier,spore) {
 
 function assist(fight,ally,guard,call,base,multiplier) {
   const {loadout:{companion},last,messages} = fight;
-  const regular = !guard && companion && (call || chance(fight,25));
+  const weapon=fight.loadout.weapon;
+  const regular = !guard && companion && (call || chance(fight,25+(weapon.assistRate ?? 0)));
   if(ally) {
     last.assist = companionAssist(fight,ally,{hits:last.attack,regular,base:base*multiplier,guard,regularAlly:companion},messages);
   } else if(regular) {
@@ -103,6 +114,10 @@ function assist(fight,ally,guard,call,base,multiplier) {
 function goddessAttack(fight,guard,ally) {
   const {loadout,intent,messages} = fight;
   const {shield} = loadout;
+  if(shield.dodge && chance(fight,shield.dodge)) {
+    messages.push(attackNames[intent]+'を回避！');
+    return {blocked:false,taken:0};
+  }
   const force = pattern[fight.turn-1][1];
   const judgment = intent==='judgment';
   const magic = intent==='magic';
@@ -128,6 +143,13 @@ function goddessAttack(fight,guard,ally) {
     messages.push('踏みとどまり、HP1で耐えた！');
   }
   const taken = beforeHit-fight.hp;
+  if(!fight.hp)fight.hp=reviveWithGear(fight,fight.maxHp,shield,percent=>chance(fight,percent),messages);
+  const reflect=(shield.reflect ?? 0)+(guard && shield.fudo?200:0);
+  if(reflect && fight.hp && taken) {
+    const counter=Math.max(1,Math.round(taken*reflect/100));
+    fight.last.damage+=counter;
+    messages.push('装備の反射で'+counter+'ダメージ。');
+  }
   if(blocked && fight.hp) {
     fight.riposte = true;
     const recovery = Math.min(fight.maxHp-fight.hp,Math.round(fight.maxHp*shield.blockHeal/100));
@@ -163,15 +185,25 @@ function resolveGoddessTurn(previous,command,ally) {
   if(ally && fight.singleUseCompanion===undefined)fight.singleUseCompanion=true;
   const guard = command==='guard';
   const enemyArmor = armor*(1-loadout.weapon.pierce/100);
-  const base = Math.max(1,loadout.attack-enemyArmor);
+  const power=loadout.attack*(loadout.weapon.rage && isHpInPeril(fight.hp,fight.maxHp)?1.8:1);
+  const allyBoost=1+(loadout.weapon.allyPower ?? 0)/100;
+  const base = Math.max(1,power-enemyArmor);
   const multiplier = fight.opening ? 1.5 : 1;
+  if(fight.turn===1 && loadout.weapon.wind && chance(fight,20)) {
+    messages.push('疾風の脚甲で先制攻撃！');
+    playerAttack(fight,base,multiplier,0);
+  }
   if(guard)messages.push('女神の一撃に備えた。');
   else {
     const {armorBreak,spore} = swordSkill(fight,ally,messages);
-    const swordBase = Math.max(1,loadout.attack-enemyArmor*(1-armorBreak/100));
+    const swordBase = Math.max(1,power-enemyArmor*(1-armorBreak/100));
     playerAttack(fight,swordBase,multiplier,spore);
+    if(loadout.weapon.extraAction && chance(fight,loadout.weapon.extraAction)) {
+      messages.push('再行動！ もう一度剣を振った。');
+      playerAttack(fight,base,multiplier,0);
+    }
   }
-  assist(fight,ally,guard,command==='tideCall',base,multiplier);
+  assist(fight,ally,guard,command==='tideCall',base*allyBoost,multiplier);
   if(fight.poisonTurns) {
     last.poison = Math.max(1,Math.round(base*.25*multiplier));
     last.damage += last.poison;
@@ -183,8 +215,8 @@ function resolveGoddessTurn(previous,command,ally) {
   // the weekly score once, after sword absorption and any shield recovery.
   if(ally && fight.hp) {
     // Attempts from earlier ranking weeks retain their original sword-based counter.
-    const defense = loadout.hasShield && !fight.singleUseCompanion ? loadout.defense*multiplier : undefined;
-    const counter = companionCounter(fight,ally,{base:base*multiplier,defense,blocked,taken,assist:last.assist},messages);
+    const defense = loadout.hasShield && !fight.singleUseCompanion ? loadout.defense*multiplier*allyBoost : undefined;
+    const counter = companionCounter(fight,ally,{base:base*multiplier*allyBoost,defense,blocked,taken:taken*allyBoost,assist:last.assist},messages);
     if(counter)last.assist=counter;
   }
   if(last.assist)last.damage+=last.assist.damage;

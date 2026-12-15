@@ -1,5 +1,5 @@
-import {rollAbilitiesForDesign,validAbilitiesForDesign,sumAbilities} from './gear-abilities.mjs?v=doll-relic-v1';
-export {GEAR_ABILITIES,abilityText} from './gear-abilities.mjs?v=doll-relic-v1';
+import {rollAbilitiesForDesign,validAbilitiesForDesign,sumAbilities} from './gear-abilities.mjs?v=wardrobe-v1';
+export {GEAR_ABILITIES,abilityText,gearDropRates} from './gear-abilities.mjs?v=wardrobe-v1';
 
 export const RANKS = ['R', 'SR', 'SSR', 'LR'];
 const tierDesigns = [
@@ -31,8 +31,41 @@ const dollRelics=[
   {id:'doll-liberator-shield',name:'ドールヲ解放セシ盾',slot:'shield',base:3,effect:'blockRate',value:7},
 ].map(({effect,value,...gear})=>({...gear,rank:null,origin:'dollmaster',material:'iron',permanent:true,
   fixedAbilities:Object.freeze([Object.freeze({id:effect,value})])}));
+export const GEAR_SLOTS=Object.freeze(['weapon','shield','head','body','arms','legs']);
+const wardrobeBase={weapon:9,shield:7,head:6,body:5,arms:3,legs:8};
+const series={holy:'聖騎士',dragon:'黒竜',frost:'氷晶',flame:'紅蓮',moon:'月影',leaf:'翠嵐',star:'星詠み',beast:'神獣'};
+const labels={
+  head:['翼兜','角兜','結晶冠','炎冠','フード','狩人帽','とんがり帽','耳飾り'],
+  body:['胸甲','竜鎧','氷鎧','戦鎧','外套','狩装束','長衣','毛皮鎧'],
+  arms:['籠手','竜爪','腕輪','腕甲','手袋','手甲','長手袋','肉球手袋'],
+  legs:['具足','脚甲','氷靴','脚甲','足袋','革靴','長靴','毛皮靴'],
+  weapon:['聖剣','魔剣','細剣','大剣','曲剣','短剣','星剣','牙剣'],
+  shield:['大盾','鱗盾','氷盾','円盾','月盾','木盾','星盾','守り盾'],
+};
+const uniqueGear=[
+  ['weapon','blood','血喰いの魔剣','剣で与えたダメージの30%を吸収。薬草の回復量は半減する。'],
+  ['weapon','twin','千刃の双剣','一撃の威力が65%になり、必ず2回攻撃する。'],
+  ['shield','fudo','不動明王の盾','防御したとき、受けたダメージの200%を反射する。'],
+  ['head','king','獣王の冠','なかまの通常援護の発動率が25%から50%になる。'],
+  ['head','rage','狂戦士の兜','残りHPが30%以下のとき、攻撃力が80%上がる。'],
+  ['body','phoenix','不死鳥の鎧','1回の探索につき一度だけ、最大HPの50%で復活する。'],
+  ['arms','asura','修羅の籠手','連撃のたびに会心率が5ポイント上がる。戦闘終了で戻る。'],
+  ['arms','gold','黄金の籠手','魔物の装備ドロップ率が1.5倍になる。攻撃力は10%下がる。'],
+  ['legs','wind','疾風の脚甲','戦闘開始時、20%の確率で先制攻撃する。'],
+  ['legs','ghost','亡霊の足袋','敵の直接攻撃を15%の確率で回避する。'],
+];
+function wardrobeGear(slot,style,name,description='') {
+  return Object.freeze({id:slot+'-'+style,slot,style,name,description,unique:Boolean(description),
+    rank:'LR',origin:'wardrobe',material:'iron',base:wardrobeBase[slot]});
+}
+export const WARDROBE_GEARS=Object.freeze([
+  ...Object.entries(series).flatMap(([style,title],index)=>
+    GEAR_SLOTS.map(slot=>wardrobeGear(slot,style,title+'の'+labels[slot][index]))),
+  ...uniqueGear.map(entry=>wardrobeGear(...entry)),
+]);
+
 export const GEAR_CATALOG = Object.freeze(Object.assign(Object.create(null),
-  Object.fromEntries([...starterGear,...LOOT_GEARS,...fishingGear,...dollRelics].map(gear=>[gear.id,Object.freeze(gear)]))));
+  Object.fromEntries([...starterGear,...LOOT_GEARS,...fishingGear,...dollRelics,...WARDROBE_GEARS].map(gear=>[gear.id,Object.freeze(gear)]))));
 
 export function gearPower(gearId,level=0) {
   const gear=GEAR_CATALOG[gearId];
@@ -45,11 +78,29 @@ export function gearAbilities(item) {
 export function abilityValues(item) {
   return sumAbilities(gearAbilities(item));
 }
-export function rollGearAbilities(gearId,roll) {
-  return rollAbilitiesForDesign(GEAR_CATALOG[gearId],roll);
+// Only the actual loadout contributes. Appearance overrides never reach this function.
+export function loadoutEffects(loadout) {
+  const abilities=GEAR_SLOTS.flatMap(slot=>gearAbilities(loadout?.[slot]));
+  const effects=sumAbilities(abilities);
+  effects.multiHitRates=abilities.filter(({id})=>id==='multiHit').map(({value})=>value);
+  for(const slot of GEAR_SLOTS) {
+    const design=GEAR_CATALOG[loadout?.[slot]?.gearId];
+    if(design?.origin!=='wardrobe')continue;
+    if(slot==='head' || slot==='legs')effects.maxHp+=design.base;
+    if(slot==='body')effects.defense+=design.base;
+    if(slot==='arms')effects.attack+=design.base;
+    if(design.unique)effects[design.style]=true;
+  }
+  if(effects.blood)effects.lifeSteal+=30;
+  if(effects.king)effects.assistRate+=25;
+  if(effects.ghost)effects.dodge+=15;
+  return effects;
 }
-export function validGearAbilities(gearId,abilities) {
-  return validAbilitiesForDesign(GEAR_CATALOG[gearId],abilities);
+export function rollGearAbilities(gearId,roll,floor) {
+  return rollAbilitiesForDesign(GEAR_CATALOG[gearId],roll,floor);
+}
+export function validGearAbilities(gearId,abilities,floor) {
+  return validAbilitiesForDesign(GEAR_CATALOG[gearId],abilities,floor);
 }
 export function gearUpgradeCost(gearId,currentLevel) {
   const gear=GEAR_CATALOG[gearId];

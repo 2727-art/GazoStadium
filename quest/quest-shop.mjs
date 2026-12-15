@@ -1,17 +1,17 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
 import {gradeAt,MAX_GRADE} from './grades.mjs?v=grades-v1';
 import {isHpInPeril} from './health-state.mjs';
-import {adventureProgress,maxHp,canUseQuestItem,herbRecovery,canRecall,getFishingWater} from './game-core.mjs?v=rare-cave-v1';
+import {adventureProgress,maxHp,canUseQuestItem,herbRecovery,canRecall,getFishingWater} from './game-core.mjs?v=wardrobe-v1';
 import {renderBagAccessories} from './accessory-ui.mjs?v=leviathan-v1';
-import {createForge,displayGear,renderBagGear} from './forge.mjs?v=leviathan-v1';
+import {createForge,displayGear,renderBagGear} from './forge.mjs?v=wardrobe-v1';
 import {createFishing,fishLabel} from './fishing.mjs?v=wallet-reads-v1';
-import {createGuild} from './guild.mjs?v=rare-cave-v1';
+import {createGuild} from './guild.mjs?v=wardrobe-v1';
 import {RODS,BAITS,BAIT_PACK,UPGRADES} from './tackle.mjs?v=angler-v1';
 import {createTownShrines} from './town-shrines.mjs?v=komorebi-shrines-v1';
-import {requestActionView} from './action-reply.mjs?v=facility-refresh-v1';
+import {requestActionView} from './action-reply.mjs?v=wardrobe-v1';
 import {createShopOrders} from './shop-orders.mjs?v=dungeon-walk-events-v1';
 import {createFacilityCache,confirmedFacilityView} from './facility-cache.mjs?v=facility-refresh-v1';
-import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
+import {GEAR_CATALOG} from './gear-catalog.mjs?v=wardrobe-v1';
 
 const $=id=>document.getElementById(id);
 const herbHealing=10;
@@ -32,7 +32,7 @@ function itemRow(id,mode) {
   return row;
 }
 
-export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBattle,takeWalk,onBagChoice,fishingAudio,updateShrines,statueArt}) {
+export function createQuestShop({game,assets,openDialog,legacyInfo,onSnapshot,onProblem,renderBattle,takeWalk,onBagChoice,fishingAudio,updateShrines,statueArt}) {
   let view=null,busy=false,failed=false,note='',pending=null;
   let activeWalk=null;
   const orders=createShopOrders();
@@ -42,7 +42,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     if(view && data?.uid===view.ownerUid && Number.isSafeInteger(data.sequence) && data.sequence>view.sequence)
       facilityCache.invalidate();
   });
-  const ordinaryFacility=()=>document.querySelector('#shop-dialog[open], #forge-dialog[open], #inn-dialog[open], #fishing-dialog[open], #campfire-dialog[open], #bag-dialog[open]');
+  const ordinaryFacility=()=>document.querySelector('#shop-dialog[open], #forge-dialog[open], #inn-dialog[open], #fishing-dialog[open], #campfire-dialog[open], #bag-dialog[open], #wardrobe-dialog[open]');
   function resumeFacility() {
     facilityCache.invalidate();
     const needsRecovery=failed && (!view || pending?.data.command?.type==='walk');
@@ -68,8 +68,32 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
   const retryButtons=document.querySelectorAll('[data-trade-retry]');
   const forge=createForge({redraw(){if(!failed)note='';render();},trade:send});
   const locked=()=>busy || !view || failed || Boolean(pending);
+  const wardrobeDialog=$('wardrobe-dialog');
+  let dressingRoom;
+  async function openWardrobe() {
+    if(game.zone==='dungeon')onBagChoice();
+    openDialog(wardrobeDialog);
+    wardrobeDialog.scrollTop=0;
+    if(!failed)note='';
+    void refresh(true);
+    try {
+      if(!dressingRoom) {
+        const {createWardrobe}=await import('./wardrobe-ui.mjs?v=wardrobe-v1');
+        dressingRoom??=createWardrobe({game,assets,trade:send});
+      }
+      if(wardrobeDialog.open) {
+        dressingRoom.open();
+        render();
+      }
+    } catch(error) {
+      console.error('wardrobe',error);
+      $('wr-loading').hidden=false;
+      $('wr-loading').textContent='装備室を読み込めませんでした。画面を閉じてもう一度お試しください。';
+    }
+  }
+  $('wardrobe-button').addEventListener('click',openWardrobe);
   const shrines=createTownShrines({game,statueArt,trade:send,locked,redraw:render,updateMap:updateShrines,async read(uid){
-    const {requestShop}=await import('./shop-network.mjs?v=rare-cave-v1');
+    const {requestShop}=await import('./shop-network.mjs?v=wardrobe-v1');
     return requestShop(uid,{action:'shrines'});
   }});
   const fishing=createFishing({trade:send,locked,audio:fishingAudio,waterAtShore:()=>getFishingWater(game.player)});
@@ -121,6 +145,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     const disabled=locked();
     const visible=document.querySelector('dialog[open]');
     let hint='';
+    if(wardrobeDialog.open)dressingRoom?.render(view,disabled);
     if(visible?.id==='forge-dialog')hint=forge.render(view,disabled);
     if(visible?.id==='guild-dialog')guild.render(view,disabled);
     if(visible?.id==='relic-dialog')renderRelics(disabled);
@@ -150,7 +175,8 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     if(visible?.id==='shop-dialog')fishing.market(disabled);
     if(visible?.id==='shop-dialog' || visible?.id==='bag-dialog') {
       for(const label of visible.querySelectorAll('[data-herb-description]'))label.textContent=
-        game.challengeGrace?'参拝の加護で、街でも洞窟でもHPを最大12回復。':items.herb.description;
+        (game.challengeGrace?'参拝の加護あり。':'')+'街でも洞窟でもHPを最大'+herbRecovery(game)+'回復。'+
+        (game.gearLoadout?.weapon?.gearId==='weapon-blood'?'血喰いの魔剣で回復量が半減中。':'');
       for(const id of Object.keys(items)) {
         const count=view?.inventory[id],price=view?.prices[id];
         document.querySelectorAll('[data-count="'+id+'"]').forEach(el=>el.textContent=count??'—');
@@ -245,6 +271,9 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
       case 'discardGear':note='選んだ装備を1点廃棄しました。';break;
       case 'reserveGear':note=command.reserved?'装備を取り置きしました。':'装備の取り置きを解除しました。';break;
       case 'equipGear': note='装備を持ち替えました。';break;
+      case 'unequipGear':note='装備を外しました。';break;
+      case 'setWardrobe':note='見た目を変更しました。';break;
+      case 'saveOutfit':note='コーデ '+(command.index+1)+' に保存しました。';break;
       case 'unequipShield': note='盾を外しました。';break;
       case 'equipAccessory':note='アクセサリーを装備しました。';break;
       case 'unequipAccessory':note='アクセサリーを外しました。';break;
@@ -266,7 +295,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
     let network,uid,entry,walletOmitted=false;
     const query=()=>pageRequest?.expectedUid===uid?pageRequest:{action:relicDialog.open?'relics':guildDialog.open?'guild':'state',...legacyInfo(uid)};
     try {
-      network=await import('./shop-network.mjs?v=rare-cave-v1');
+      network=await import('./shop-network.mjs?v=wardrobe-v1');
       uid=await network.shopOwner();
       if(view && view.ownerUid!==uid){view=null;pending=null;command=null;}
       entry=pending?.uid===uid?pending:orders.pendingOrder(uid,!view && !command && !pageRequest);
@@ -274,7 +303,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
       pending=entry;
       const request=entry?.data || query();
       if(request.action==='guild' || request.action==='relics')detailReadNeeded=false;
-      const passiveState=document.querySelector('#fishing-dialog[open], #campfire-dialog[open], #bag-dialog[open]');
+      const passiveState=document.querySelector('#fishing-dialog[open], #campfire-dialog[open], #bag-dialog[open], #wardrobe-dialog[open]');
       const reuseBalance=!recovering && !walletVisible() && (request.action!=='state' || Boolean(passiveState));
       let snapshot;
       if(facility && !recovering && !entry && !pageRequest && request.action==='state' && game.zone==='town' &&
@@ -336,7 +365,7 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
       const {x,y,facing}=game.player;
       command={...command,shore:{x,y,facing}};
     }
-    if(view.run && ['runTurn','use','eatMeal','equipGear','unequipShield','equipAccessory','unequipAccessory'].includes(command.action)) {
+    if(view.run && ['runTurn','use','eatMeal','equipGear','unequipShield','unequipGear','equipAccessory','unequipAccessory'].includes(command.action)) {
       command={...command,runId:view.run.id,revision:view.run.revision};
     }
     void synchronize(command);return true;

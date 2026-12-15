@@ -77,14 +77,19 @@ test('confirmed strikes follow the visual cadence and cancel independently of co
   await effects.prepare();await effects.select();
   await effects.attack([{}, {critical:true}, {}, {}]);
   const [selection,...swings]=ctx.nodes;
-  assert.deepEqual(swings.map(n=>n.when),[10,10+repeatMs/1000,10+2*repeatMs/1000]);
+  assert.deepEqual(swings.map(n=>n.when),[10,10+repeatMs/1000,10+2*repeatMs/1000,10+3*repeatMs/1000]);
   assert.ok(swings[1].playbackRate.value>swings[0].playbackRate.value);
   assert.ok(swings[1].gain.gain.value>swings[0].gain.gain.value);
   effects.stopAttack();
   assert.ok(swings.every(node=>node.stopped));
   assert.equal(selection.stopped,false);
   effects.stop();assert.ok(selection.stopped);
-  await effects.attack([]);assert.equal(ctx.nodes.length,4);
+  await effects.attack([]);assert.equal(ctx.nodes.length,5);
+  await effects.attack(Array.from({length:12},()=>({})));
+  const burst=ctx.nodes.slice(5);
+  assert.equal(burst.length,12);
+  assert.equal(burst.at(-1).when,10+3*repeatMs/1000);
+  assert.ok(burst[0].gain.gain.value<swings[0].gain.gain.value);
 });
 
 test('obsolete or delayed sounds stay silent and a failed download can retry',async t=>{

@@ -1,4 +1,6 @@
-import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, activeStatueTargets, getFishingWater, isWalkable, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=goddess-v1';
+import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, activeStatueTargets, getFishingWater, isWalkable, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=wardrobe-v1';
+import {GEAR_CATALOG,GEAR_SLOTS} from './gear-catalog.mjs?v=wardrobe-v1';
+import {WardrobeActor} from './wardrobe-actors.mjs?v=wardrobe-v1';
 import {buildGround, drawGoldenWater, drawWaterGlints} from './terrain.mjs?v=limestone-v1';
 import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=limestone-v1';
 import {makeTownLight} from './town-light.mjs?v=campfire-v1';
@@ -91,19 +93,57 @@ function paintWithLayers(canvas,paint) {
   });
 }
 
-function adventurerAppearance(images,avatar,shield,row,grade,waiting) {
+const facingNames=['down','left','right','up'];
+const wardrobeFrames=new WeakMap();
+function wardrobeLook(outfit) {
+  if(!outfit)return null;
+  const look={hideHead:outfit.hideHead===true,effects:outfit.effects!==false,t:outfit.t || 0};
+  let dressed=look.hideHead;
+  for(const slot of GEAR_SLOTS) {
+    const design=GEAR_CATALOG[outfit[slot]];
+    if(design?.slot===slot && design.origin==='wardrobe'){
+      look[slot]=design.style;dressed=true;
+    }
+  }
+  if(!dressed)return null;
+  look.legacyShield=Boolean(outfit.shield && outfit.shield!=='none' && !look.shield);
+  return look;
+}
+
+// Compose on an integer grid before scaling. Reuse idle sprites across players
+// and redraw particle animations at 10 fps, independently of map scrolling.
+function wardrobeSprite(images,style,gearRow,grade,frame,weapon) {
+  let cache=wardrobeFrames.get(images);
+  if(!cache){cache=new Map();wardrobeFrames.set(images,cache);}
+  const look={...style,grade,frame,avatar:gearRow>=4?'heroine':'hero',facing:facingNames[gearRow%4]};
+  if(!weapon)look.weapon='';
+  const animated=look.effects && (look.weapon || look.head || ['asura','gold'].includes(look.arms) ||
+    ['ghost','wind'].includes(look.legs) || look.body==='phoenix' || look.shield==='fudo');
+  look.t=!look.effects?0:animated?Math.floor(look.t*10)/10:(look.t+.7*(gearRow>=4))%4.8>4.66?(gearRow>=4?4:4.7):0;
+  const grades=images['grade-travelers'];
+  const key=JSON.stringify([look,Boolean(grades)]);
+  if(cache.has(key))return cache.get(key);
+  const canvas=document.createElement('canvas');
+  canvas.width=48;canvas.height=52;
+  WardrobeActor.draw(canvas.getContext('2d'),look,{grades,traveler:images.traveler});
+  if(cache.size>=96)cache.delete(cache.keys().next().value);
+  cache.set(key,canvas);
+  return canvas;
+}
+function adventurerAppearance(images,avatar,shield,row,grade,waiting,gear) {
   const actor=normalizeAvatar(avatar);
+  const style=wardrobeLook(gear);
   const gearRow=actor==='heroine'?row+4:row;
   const oldShield=shield==='wood'||shield==='wood-shield'?'wood':shield==='iron'||shield==='iron-shield'?'iron':null;
   // Each grade contains four facings per traveler, with the original hand anchors.
   const promoted=Number.isInteger(grade) && grade>=1 && grade<=5;
-  const bakedShield=!promoted && oldShield;
+  const bakedShield=!style && !promoted && oldShield;
   const outfit=promoted?'grade-travelers':bakedShield?actor+'-'+oldShield:null;
   const loaded=outfit && spriteForDraw(images,'actors',outfit,waiting);
   const body=loaded || images.traveler;
   let bodyRow=gearRow;
   if(loaded)bodyRow=promoted?(grade-1)*8+gearRow:row;
-  return {body,bodyRow,row,gearRow,shield,oldShield,promoted,bakedShield};
+  return {body,bodyRow,row,gearRow,shield,oldShield,promoted,bakedShield,style,grade};
 }
 
 function drawAdventurer(c,images,appearance,weapon,frame,x,y,width,height,shieldLevel=0,weaponLevel=0,waiting) {
@@ -111,7 +151,13 @@ function drawAdventurer(c,images,appearance,weapon,frame,x,y,width,height,shield
   const oldSword=weapon==='wood'||weapon==='wood-sword'?'wood':weapon==='iron'||weapon==='iron-sword'?'iron':null;
   const shieldColumn=relicShields.indexOf(shield);
   const swordColumn=relicBlades.indexOf(weapon);
-  c.drawImage(body,frame*36,bodyRow*40,36,40,x,y,width,height);
+  if(appearance.style) {
+    const sprite=wardrobeSprite(images,appearance.style,gearRow,appearance.grade,frame,weapon);
+    const scale=width/48;
+    c.drawImage(sprite,x,y,width,height);
+    x+=Math.round(6*scale);y+=Math.round(8*scale);
+    width=Math.round(36*scale);height=Math.round(40*scale);
+  }else c.drawImage(body,frame*36,bodyRow*40,36,40,x,y,width,height);
   function drawLayer(directory,name,column,sheetRow) {
     const sprite=spriteForDraw(images,directory,name,waiting);
     if(sprite)c.drawImage(sprite,column*108+frame*36,sheetRow*40,36,40,x,y,width,height);
@@ -127,7 +173,7 @@ function drawAdventurer(c,images,appearance,weapon,frame,x,y,width,height,shield
     if(shield==='doll-liberator-shield') {
       drawLayer('gear','doll-liberator-shield-walk',0,gearRow);
       return;
-    } else if(promoted && oldShield) {
+    } else if((promoted || appearance.style) && oldShield) {
       drawLayer('gear','smithy-shields',oldShield==='wood'?0:1,gearRow);
     } else if(shieldColumn>=0) {
       drawLayer('gear','shields',shieldColumn,gearRow);
@@ -142,31 +188,33 @@ function drawAdventurer(c,images,appearance,weapon,frame,x,y,width,height,shield
   if(row===1)drawShield();
 }
 
-export function paintPortrait(canvas, images, shield, avatar, weapon='wood', {shieldLevel=0,weaponLevel=0,grade=0}={}) {
+export function paintPortrait(canvas, images, shield, avatar, weapon='wood', outfit={}) {
+  const {shieldLevel=0,weaponLevel=0,grade=0}=outfit;
   paintWithLayers(canvas,waiting=>{
     const c = canvas.getContext('2d');
     c.clearRect(0,0,canvas.width,canvas.height);
     c.imageSmoothingEnabled = false;
     c.fillStyle = '#263936';
     c.fillRect(11,55,37,3);
-    const appearance=adventurerAppearance(images,avatar,shield,0,grade,waiting);
-    drawAdventurer(c,images,appearance,weapon,0,5,1,51,57,shieldLevel,weaponLevel,waiting);
+    const appearance=adventurerAppearance(images,avatar,shield,0,grade,waiting,{...outfit,shield,weapon});
+    if(appearance.style)drawAdventurer(c,images,appearance,weapon,0,2,2,56,61,shieldLevel,weaponLevel,waiting);
+    else drawAdventurer(c,images,appearance,weapon,0,5,1,51,57,shieldLevel,weaponLevel,waiting);
   });
 }
 
-export function paintAvatarPreview(canvas, images, {
-  grade=0, avatar='hero', shield=null, weapon=null, shieldLevel=0, weaponLevel=0, facing='down', frame=0,
-}={}) {
+export function paintAvatarPreview(canvas, images, outfit={}) {
+  const {grade=0, avatar='hero', shield=null, weapon=null, shieldLevel=0, weaponLevel=0, facing='down', frame=0}=outfit;
   paintWithLayers(canvas,waiting=>{
     const c=canvas.getContext('2d');
     c.clearRect(0,0,canvas.width,canvas.height);
     c.imageSmoothingEnabled=false;
-    const fit=Math.min(canvas.width/36,canvas.height/40);
+    const appearance=adventurerAppearance(images,avatar,shield,actorRow[facing]??0,grade,waiting,outfit);
+    const [cw,ch]=appearance.style?[48,52]:[36,40];
+    const fit=Math.min(canvas.width/cw,canvas.height/ch);
     const scale=fit>=1?Math.floor(fit):fit;
-    const w=Math.round(36*scale), h=Math.round(40*scale);
+    const w=Math.round(cw*scale), h=Math.round(ch*scale);
     const x=Math.floor((canvas.width-w)/2), y=Math.floor((canvas.height-h)/2);
     const pose=Number.isInteger(frame) && frame>=0 && frame<=2?frame:0;
-    const appearance=adventurerAppearance(images,avatar,shield,actorRow[facing]??0,grade,waiting);
     drawAdventurer(c,images,appearance,weapon,pose,x,y,w,h,shieldLevel,weaponLevel,waiting);
   });
 }
@@ -564,8 +612,10 @@ export function makeField(canvas, images, {landmark}={}) {
       paintWater(c,view.riverEvent.water,reduceMotion?0:time);
     }
     const equipped=game.gearLoadout;
-    const heroLook=adventurerAppearance(images,game.avatar,equipped?equipped.shield?.gearId:game.shield,
-      actorRow[game.player.facing],game.grade);
+    const liveLook=outfit=>({...outfit,t:time/1000,effects:!reduceMotion && outfit?.effects!==false});
+    const heroGear=game.visibleGear;
+    const heroLook=adventurerAppearance(images,game.avatar,heroGear?.shield ?? (equipped?equipped.shield?.gearId:game.shield),
+      actorRow[game.player.facing],game.grade,null,liveLook(heroGear));
     const hero = {kind:'hero',x,y};
     const ordered=game.zone==='town' ? [...(backdrop?residents:town),...statues,hero] : [hero];
     if(landmark && game.zone==='town')ordered.push(landmark);
@@ -617,7 +667,7 @@ export function makeField(canvas, images, {landmark}={}) {
         group.forEach((item,i)=>{
           if(same || group.length>1) item.x+=same ? (i%2===0?-1:1)*(14+Math.floor(i/2)*5) : (i-(group.length-1)/2)*10;
           const peer=item.peer;
-          item.look=adventurerAppearance(images,peer.avatar,peer.shield,actorRow[item.facing]??0,peer.grade);
+          item.look=adventurerAppearance(images,peer.avatar,peer.shield,actorRow[item.facing]??0,peer.grade,null,liveLook(peer));
           item.frame=item.walking ? (Math.floor(time/130)%2)+1 : 0;
           if(backdrop)footShadow(c,item.x,item.y,period);
           else drawTownActorShadow(c,period,item.x,item.y,item.look.body,item.look.bodyRow,item.frame,true);
@@ -688,7 +738,7 @@ export function makeField(canvas, images, {landmark}={}) {
       if(item.kind==='visitor') {
         const px=Math.round(item.x), py=Math.round(item.y);
         const {peer,look,frame}=item;
-        drawAdventurer(c,images,look,item.fishing?null:peer.weapon,frame,px-21,py-46,42,46,
+        drawAdventurer(c,images,look,item.fishing?null:peer.weapon,frame,px-(look.style?24:21),py-46,look.style?48:42,look.style?52:46,
           peer.shieldLevel,peer.weaponLevel);
         if(backdrop)occlude(c,ground,village.depths,item);
         if(item.fishing)drawRod(c,px,py,peer,time,reduceMotion);
@@ -727,11 +777,12 @@ export function makeField(canvas, images, {landmark}={}) {
         continue;
       }
       const paintHero=target=>drawAdventurer(target,images,heroLook,
-        view.fishing?null:equipped?equipped.weapon?.gearId:game.weapon,view.frame,Math.round(x-22),Math.round(y-48),44,48,
-        equipped?equipped.shield?.level:game.shieldLevels?.[game.shield],equipped?.weapon?.level);
+        view.fishing?null:heroGear?.weapon ?? (equipped?equipped.weapon?.gearId:game.weapon),view.frame,
+        Math.round(x-(heroLook.style?24:22)),Math.round(y-48),heroLook.style?48:44,heroLook.style?52:48,
+        heroGear?.shieldLevel ?? (equipped?equipped.shield?.level:game.shieldLevels?.[game.shield]),heroGear?.weaponLevel ?? equipped?.weapon?.level);
       if(game.zone==='dungeon'){
-        paintCaveSprite(c,ground,x,y,44,48,paintHero);
-        drawCaveForeground(c,ground,x,y,44);
+        paintCaveSprite(c,ground,x,y,heroLook.style?48:44,48,paintHero);
+        drawCaveForeground(c,ground,x,y,heroLook.style?48:44);
       } else {
         paintHero(c);
         if(backdrop)occlude(c,ground,village.depths,item);

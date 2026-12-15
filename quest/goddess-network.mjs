@@ -11,7 +11,7 @@ export function createGoddessStore() {
   function bind(uid){if(owner!==uid){owner=uid;record=null;}}
   function request(player,data) {
     const run=async()=>{
-      const {requestShop,shopOwner}=await import('./shop-network.mjs?v=rare-cave-v1');
+      const {requestShop,shopOwner}=await import('./shop-network.mjs?v=wardrobe-v1');
       const uid=await shopOwner();
       if(player?.id && uid!==player.id)throw new Error('冒険者が切り替わりました。画面を再読み込みしてください。');
       bind(uid);

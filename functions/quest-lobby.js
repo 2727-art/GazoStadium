@@ -2,6 +2,7 @@
 
 const crypto = require("node:crypto");
 const {companionAppearance}=require("./quest-engine/companions.mjs");
+const {GEAR_CATALOG,GEAR_SLOTS}=require("./quest-engine/gear-catalog.mjs");
 const PRODUCTS = require("./product-catalog");
 const {cleanName,renameQuestRecords,readQuestBoard,registerAttendance,syncSessionGrade,syncSessionLeviathan}=require("./quest-civic");
 const {readGoddessRanking}=require("./quest-goddess-ranking");
@@ -12,6 +13,25 @@ const PREPARATION_TTL = 600000;
 const STAMP_COOLDOWN = 2000;
 const STAMP_DURATION = 4000;
 const ID = /^[a-f0-9]{32}$/;
+
+// Keep the public snapshot independent from player IDs, item IDs, bag contents,
+// saved presets and random abilities. Only visible designs and worn gear travel.
+function publicOutfit(snapshot) {
+  const equipped=snapshot.get("equipped"),gear=snapshot.get("gear");
+  if(!equipped || !Array.isArray(gear))return null;
+  const wardrobe=snapshot.get("wardrobe"),known=new Set(wardrobe?.unlocked || []);
+  const worn={},skins={},levels={};
+  for(const slot of GEAR_SLOTS) {
+    const item=gear.find(g=>g.id===equipped[slot]);
+    if(item && GEAR_CATALOG[item.gearId]?.slot===slot) {
+      worn[slot]=item.gearId;
+      if(Number.isInteger(item.level) && item.level>0 && item.level<=3)levels[slot]=item.level;
+    }
+    const skin=wardrobe?.skins?.[slot],design=GEAR_CATALOG[skin];
+    if(known.has(skin) && design?.origin==="wardrobe" && design.slot===slot)skins[slot]=skin;
+  }
+  return JSON.stringify({worn,levels,skins,hideHead:wardrobe?.hideHead===true,effects:wardrobe?.effects!==false});
+}
 
 function createQuestLobbyService({realtime, firestore, playerSafety, ownedProductIds, onDuelAccepted, HttpsError, now = Date.now}) {
   const town = realtime.ref("questTown");
@@ -33,7 +53,7 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
       const sequence=snapshot.get("sequence") || 0;
       if(!withAppearance)return sequence;
       const companion=companionAppearance(snapshot.get("companions.active"),snapshot.get("companions.support")) || null;
-      return {sequence,leviathan,grade:snapshot.get("adventure.grade") ?? 0,companion,
+      return {sequence,leviathan,grade:snapshot.get("adventure.grade") ?? 0,companion,outfit:publicOutfit(snapshot),
         companionAt:snapshot.updateTime?.toMillis() || 0};
     };
     if(name===undefined)return check(await inventory.get());
@@ -140,7 +160,6 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
     if (avatar !== "hero" && avatar !== "heroine") {
       fail("invalid-argument", "冒険者の姿を選んでください。");
     }
-    const {GEAR_CATALOG}=await import("./quest-engine/gear-catalog.mjs");
     const gearLevel=slot=>{
       const level=data[slot+"Level"];
       if (level===undefined) return 0;
@@ -152,12 +171,12 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
     };
     const shieldLevel=gearLevel("shield"),weaponLevel=gearLevel("weapon");
     const name=nameOf(data.name);
-    const {sequence:townSequence,grade,companion,companionAt,leviathan}=await requireTown(uid,name,true);
+    const {sequence:townSequence,grade,companion,companionAt,leviathan,outfit}=await requireTown(uid,name,true);
     const appearance=slot=>{
       const value=data[slot];
       if (value==="iron" || value==="none") return value;
       const gear=typeof value==="string" && GEAR_CATALOG[value];
-      return (gear?.rank || gear?.permanent) && gear.slot===slot ? value : "wood";
+      return gear?.origin!=="wardrobe" && (gear?.rank || gear?.permanent) && gear.slot===slot ? value : "wood";
     };
     const presence = {name, x:data.x,y:data.y, fishing:data.fishing===true,
       facing:["up","down","left","right"].includes(data.facing) ? data.facing : "down",
@@ -174,7 +193,8 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
       const entry=await session(sid).transaction(old=>{
         if (old && (old.uid!==uid || old.townSequence>townSequence)) return old;
         const newer=old?.companionAt>companionAt;
-        const currentPresence={...presence,grade:Math.max(grade,old?.presence?.grade || 0) || null};
+        const currentPresence={...presence,grade:Math.max(grade,old?.presence?.grade || 0) || null,
+          outfit:newer?old.presence?.outfit ?? null:outfit};
         const newerBoss=(old?.leviathanSequence ?? -1)>townSequence;
         if(newerBoss?old.presence?.leviathan:leviathan)currentPresence.leviathan=true;
         if(newer)currentPresence.companion=old.presence.companion || null;
@@ -189,6 +209,9 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
       // Reuse the existing post-admission town check to close the gap when
       // promotion published after the first read but before this session existed.
       const latest=await requireTown(uid,undefined,true);
+      if(latest.outfit!==(admitted.presence.outfit ?? null) || latest.companion!==(admitted.presence.companion ?? null)){
+        admitted=await refreshAppearance(uid,sid,seat.channel,latest);
+      }
       if(latest.leviathan!==Boolean(admitted.presence.leviathan)) {
         admitted=(await syncSessionLeviathan(session(sid),uid,latest.leviathan,latest.sequence)).snapshot.val();
         if(!live(admitted) || admitted.uid!==uid)fail("failed-precondition","街に入り直してください。");
@@ -207,18 +230,22 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
     return {name:presence.name,channel:seat.channel,channelSize:seat.channelCount,capacity:CHANNEL_CAPACITY,
       companion:admitted.presence.companion || null,grade:admitted.presence.grade ?? 0};
   }
-  async function refreshCompanion(uid,data) {
-    const sid=validateId(data.sid);
-    const [own,{grade,companion,companionAt}]=await Promise.all([requireSession(uid,sid),requireTown(uid,undefined,true)]);
+  async function refreshAppearance(uid,sid,channel,{grade,companion,companionAt,outfit}) {
     const updated=await session(sid).transaction(row=>{
       // An Admin SDK instance with a cold transaction cache sees null first.
       // Returning null allows RTDB to supply the current value and retry.
       if(!row)return null;
-      if(!live(row) || row.uid!==uid || row.channel!==own.channel || row.companionAt>companionAt)return row;
-      return {...row,companionAt,presence:{...row.presence,companion,grade:Math.max(row.presence.grade || 0,grade) || null}};
+      if(!live(row) || row.uid!==uid || row.channel!==channel || row.companionAt>companionAt)return row;
+      return {...row,companionAt,presence:{...row.presence,companion,outfit,grade:Math.max(row.presence.grade || 0,grade) || null}};
     });
     const row=updated.snapshot.val();
-    if(!live(row) || row.uid!==uid || row.channel!==own.channel)fail("failed-precondition","街に入り直してください。");
+    if(!live(row) || row.uid!==uid || row.channel!==channel)fail("failed-precondition","街に入り直してください。");
+    return row;
+  }
+  async function refreshCompanion(uid,data) {
+    const sid=validateId(data.sid);
+    const [own,latest]=await Promise.all([requireSession(uid,sid),requireTown(uid,undefined,true)]);
+    const row=await refreshAppearance(uid,sid,own.channel,latest);
     return {companion:row.presence.companion || null,grade:row.presence.grade ?? 0};
   }
   async function leave(uid,data) {
@@ -500,4 +527,4 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
   }
   return {action,accepted,bindRoom,cancel};
 }
-module.exports = {createQuestLobbyService};
+module.exports = {createQuestLobbyService,publicOutfit};

@@ -8,6 +8,7 @@ const {replayableBattleRoll}=require("./quest-leviathan");
 const {GODDESS_ACTIONS,activeGoddess,createGoddessService}=require("./quest-goddess");
 const {FieldPath,FieldValue} = require("firebase-admin/firestore");
 const {createQuestRules, fingerprint} = require("./quest-expedition");
+const {WARDROBE_ACTIONS}=require("./quest-wardrobe");
 const {FISHING_ACTIONS,initialFishing,initializeFishingJournal,recordJournalFish,catchMilestone,
   fishingView,fishingActivityView,fishWithRecipe,expireCast,refundCast} = require("./quest-fishing");
 const {stageQuestRecords,updateQuestZone,publishTownGrade,publishTownLeviathan}=require("./quest-civic");
@@ -23,7 +24,7 @@ const ACTIVITY_ACTIONS=new Set(["startRun","runTurn","castLine","reelLine","land
 // These operations neither change Pay nor use its balance to decide eligibility.
 // Guild views include the zero-balance starter grant, even after a free guild action.
 const WALLET_INDEPENDENT_ACTIONS=new Set([...ACTIVITY_ACTIONS,"state","fishJournal","relics","pullRelic","worship","recruitCompanion",
-  "use","eatMeal","cookFish","cookFishBatch","setFishReserved","equipGear","unequipShield",
+  "use","eatMeal","cookFish","cookFishBatch","setFishReserved","equipGear","unequipShield","unequipGear",...WARDROBE_ACTIONS,
   "equipAccessory","unequipAccessory","reserveGear","discardGear"]);
 
 function expeditionDelta(previous,run) {
@@ -74,7 +75,8 @@ function activityReply(view,order,raw,gearChanged,previousRun,previousSupport) {
   if(!isDeepStrictEqual(raw.adventure,view.adventure))patch.adventure=view.adventure;
   if(!isDeepStrictEqual(raw.inventory,view.inventory))patch.inventory=view.inventory;
   if(gearChanged)Object.assign(patch,{gear:view.gear,owned:view.owned,levels:view.levels});
-  if(lost || order.action==="equipGear" || order.action==="unequipShield")patch.equipped=view.equipped;
+  if(lost || order.action==="equipGear" || order.action==="unequipShield" || order.action==="unequipGear")patch.equipped=view.equipped;
+  if(!isDeepStrictEqual(raw.wardrobe,view.wardrobe))patch.wardrobe=view.wardrobe;
   if(lost || event?.accessoryId)patch.accessories=view.accessories ?? {};
   if(lost || order.action==="equipAccessory" || order.action==="unequipAccessory")patch.equippedAccessories=view.equippedAccessories ?? [];
   if(lost || event?.type==="return")Object.assign(patch,{lastOutcome:view.lastOutcome,recovery:view.recovery});
@@ -179,7 +181,7 @@ function createQuestShopService({
     const companionAction=COMPANION_ACTIONS.has(order.action);
     const promotion=order.action==="promote";
     const bossAction=order.action==="leviathanAction";
-    if ((relicRequest || rankPageRequest || markAction || shrineRequest || companionAction || promotion || bossAction || order.action==="claimProofSupplies" || data.expectedUid !== undefined) && data.expectedUid !== uid) {
+    if ((relicRequest || rankPageRequest || markAction || shrineRequest || companionAction || promotion || bossAction || WARDROBE_ACTIONS.has(order.action) || order.action==="claimProofSupplies" || data.expectedUid !== undefined) && data.expectedUid !== uid) {
       throw new HttpsError("failed-precondition", "アカウントが切り替わりました。お店を開き直してください。");
     }
     const walletDoc=walletRef(uid);
@@ -336,6 +338,11 @@ function createQuestShopService({
         else state.lastTurn={...completed,requestId:data.requestId};
       }
       const {gear,equipped,inventory,adventure,run,recovery,lastOutcome,sequence,lastTurn}=state;
+      // Roll back a first deep drop for stale clients. Retrying the same turn
+      // after a refresh uses the same seed, chest or encounter serial.
+      if(!(Number.isSafeInteger(data.gearVersion) && data.gearVersion>=2) && engine.needsWardrobe(state)) {
+        throw new HttpsError("failed-precondition","深層の装備に対応した画面が必要です。ページを再読み込みして冒険を続けてください。");
+      }
       const floor=run?.snapshot.floor || 0;
       const fish=!prior && event?.type==="catch"?event.fish:null;
       const records=raw.questRecords || {};
@@ -348,7 +355,7 @@ function createQuestShopService({
       const persistState=migrating || raw.adventure?.startedAt==null || raw.adventure?.hp!==adventure.hp ||
         grantLateLegacy || fishingChanged || recordImproved || (!readOnly && !prior);
       if (persistState) {
-        const fields={equipmentVersion:1,gear,equipped,inventory,adventure,run,recovery,lastOutcome,sequence,lastTurn,
+        const fields={equipmentVersion:1,gear,equipped,wardrobe:state.wardrobe,inventory,adventure,run,recovery,lastOutcome,sequence,lastTurn,
           owned,levels,updatedAt:Date.now()};
         if (lastOutcome?.kind==="lost" && !raw.originalKitLost)fields.originalKitLost=true;
         if(!prior && event?.type==="gearDiscard" && event.gearId==="iron-shield")fields.legacyIronRetired=true;
@@ -371,7 +378,7 @@ function createQuestShopService({
       const includeFishingGuide=activityRequest || (!turn && !(bossAction && state.leviathan?.encounter?.phase==="battle"));
       const gearChanged=gear.length!==previousGearCount;
       const refreshSale=!compact || gearChanged || order.action==="startRun" || event?.type==="return";
-      const view={ownerUid:uid,...(wallet?{balance:wallet.balance}:{}),gear,equipped,inventory,adventure,run,recovery,lastOutcome,
+      const view={ownerUid:uid,...(wallet?{balance:wallet.balance}:{}),gear,equipped,wardrobe:state.wardrobe,inventory,adventure,run,recovery,lastOutcome,
         ...(refreshSale?{gearSale:engine.gearSale(state,receivedAt)}:{}),
         sequence,owned,levels,prices:engine.prices,event,replayed:Boolean(prior),
         fishing:compact?fishingActivityView(state.fishing,order,event):fishingView(state.fishing,Date.now(),includeFishingGuide)};

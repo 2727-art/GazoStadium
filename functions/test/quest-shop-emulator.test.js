@@ -34,7 +34,7 @@ async function createGuest(t,opening) {
   const legacy = rootDb + uid + ".json?ns=" + project + "-default-rtdb";
   const authHeaders = {Authorization: "Bearer " + idToken, "Content-Type": "application/json", "X-Firebase-AppCheck": emulatorToken()};
   async function act(data, auth = true, callable = "questShopAction") {
-    if(callable==="questShopAction")data={bestiary:2,...data};
+    if(callable==="questShopAction")data={bestiary:2,gearVersion:2,...data};
     const response = await fetch(functionsBase + callable, {
       method: "POST", headers: auth ? authHeaders : {...authHeaders, Authorization: ""}, body: JSON.stringify({data}),
     });
@@ -335,6 +335,67 @@ function restoreGame(core,view) {
   core.setGearLoadout(game,Object.fromEntries(Object.entries(view.equipped).map(([slot,id])=>[slot,view.gear.find(g=>g.id===id)])));
   return core.restoreExpedition(game,view.run.snapshot);
 }
+
+test("deep chest, compact equip, safe return and outfit save are authoritative and replay safe",emulatorOnly,async t=>{
+  const {act,uid,inventory}=await createGuest(t,100);
+  const core=await import("../quest-engine/game-core.mjs");
+  const {GEAR_CATALOG}=await import("../quest-engine/gear-catalog.mjs");
+  const {mergeActionView}=await import("../../quest/action-reply.mjs");
+  const order=(action,data={})=>({action,requestId:randomUUID(),expectedUid:uid,...data});
+  const read=()=>act({action:"state",expectedUid:uid});
+  const rejected={code:"FAILED_PRECONDITION"};
+  await act(order("buy",{item:"scroll"}));
+  let view=await act(order("startRun"));
+  const turn=(action,data)=>order(action,{runId:view.run.id,revision:view.run.revision,
+    replyVersion:1,baseSequence:view.sequence,...data});
+  const seeded=core.createGame();
+  let seed=1;
+  while(seed<50000 && core.gearDrop(seed,300,"chest")?.gearId!=="head-holy")seed++;
+  assert.ok(seed<50000);
+  core.beginExpedition(seeded,seed,300);
+  const {x,y}=seeded.dungeon.chest;
+  const [dx,dy]=[[1,0],[-1,0],[0,1],[0,-1]].find(([dx,dy])=>core.tileAt(seeded,x+dx,y+dy)==="floor");
+  Object.assign(seeded.player,{x:x+dx,y:y+dy});
+  seeded.discoveredChests.add(300);
+  await seedRunSnapshot(inventory,core.serializeExpedition(seeded));
+  view=await read();
+  const chest=turn("runTurn",{command:{type:"chest",x,y}});
+  await assert.rejects(act({...chest,gearVersion:1}),rejected);
+  assert.equal((await read()).sequence,view.sequence);
+  const open=await act(chest);
+  assert.equal(open.replyVersion,1);
+  view=mergeActionView(view,open);
+  const {itemId,gearId}=view.event.loot;
+  assert.equal(GEAR_CATALOG[gearId].slot,"head");
+  assert.equal(view.gear.find(item=>item.id===itemId).foundFloor,300);
+  assert.deepEqual(view.wardrobe.unlocked,[]);
+  assert.equal((await act(chest)).replayed,true);
+  const set=skins=>order("setWardrobe",{skins,hideHead:false,effects:false});
+  await assert.rejects(act(set({head:gearId})),rejected);
+  view=mergeActionView(view,await act(turn("equipGear",{itemId})));
+  assert.equal(view.equipped.head,itemId);
+  assert.equal((await read()).equipped.head,itemId);
+  const back=turn("use",{item:"scroll"});
+  const safe=await act(back);
+  assert.equal(safe.replyVersion,1);
+  assert.deepEqual(safe.event.registered,[gearId]);
+  assert.deepEqual(safe.wardrobe.unlocked,[gearId]);
+  assert.equal((await act(back)).replayed,true);
+  await assert.rejects(act(set({head:"head-frost"})),rejected);
+  await assert.rejects(act({...set({}),expectedUid:uid+"-other"}),rejected);
+  await act(order("unequipGear",{itemId}));
+  await act(set({head:gearId}));
+  const save=order("saveOutfit",{index:1});
+  await act(save);
+  assert.ok((await act(save)).replayed);
+  const clear=await act(set({}));
+  const latest=await read();
+  assert.equal(latest.sequence,clear.sequence);
+  assert.deepEqual(latest.wardrobe,{unlocked:[gearId],skins:{},hideHead:false,effects:false,
+    styles:[null,{skins:{head:gearId},hideHead:false},null]});
+  assert.equal(latest.equipped.head,undefined);
+  assert.equal(latest.gear.filter(item=>item.id===itemId).length,1);
+});
 
 test("golden cave swarm rewards and its exhausted floor survive authenticated retries and state reloads",emulatorOnly,async t=>{
   const {act,uid,inventory}=await createGuest(t,0);

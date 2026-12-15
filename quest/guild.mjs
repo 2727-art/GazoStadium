@@ -1,6 +1,6 @@
 import {setMonsterArt} from './monster-art.mjs?v=ink-v1';
 import {formatAnjuPay} from '../anju-pay-format.mjs';
-import {gearCard} from './forge.mjs?v=leviathan-v1';
+import {gearCard} from './forge.mjs?v=wardrobe-v1';
 import {createGuildBlessings} from './guild-blessings.mjs?v=rare-cave-v1';
 import {createGuildTackle} from './guild-tackle.mjs?v=angler-v1';
 import {ACCESSORIES} from './accessories.mjs?v=leviathan-v1';
@@ -142,7 +142,7 @@ export function createGuild({game,trade,redraw,refresh,readRankPage}) {
       const list=$(carried?'guild-carried':'guild-stored'),rows=[];
       const items=storage?(carried?view.gear:storage.gear):[];
       for(const item of items) {
-        const equipped=carried && (view.equipped.weapon===item.id || view.equipped.shield===item.id);
+        const equipped=carried && Object.values(view.equipped).includes(item.id);
         const label=carried?(full?'倉庫が満杯':equipped?'装備を外して預ける':'預ける'):'引き出す';
         const action=carried?'depositGear':'withdrawGear';
         const row=gearCard(item,label,()=>trade({action,itemId:item.id}));

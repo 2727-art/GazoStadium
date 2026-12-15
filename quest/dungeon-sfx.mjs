@@ -1,4 +1,4 @@
-import {repeatMs} from './battle-effects.mjs?v=rare-cave-v1';
+import {maxStrikes,repeatMs,strikeInterval} from './battle-effects.mjs?v=wardrobe-v1';
 
 const files={
   select:new URL('./assets/sfx/select.wav',import.meta.url),
@@ -73,12 +73,13 @@ export function createDungeonSfx({getContext,isEnabled}) {
       if(channel.sequence!==sequence || !isEnabled() || context.state!=='running')return;
       const elapsedMs=performance.now()-requested;
       const now=context.currentTime;
+      const interval=strikeInterval(hits.length);
       for(let i=0;i<hits.length;i++) {
-        const delayMs=i*repeatMs-elapsedMs;
+        const delayMs=i*interval-elapsedMs;
         // Once the blade's impact has passed, retain only the remaining hits.
         if(delayMs < -lateLimitMs[id])continue;
         const critical=hits[i]?.critical===true;
-        const volume=critical ? .70 : volumeByCue[id];
+        const volume=(critical ? .70 : volumeByCue[id])*Math.sqrt(interval/repeatMs);
         const rate=critical ? 1.055 : 1;
         const when=now+Math.max(0,delayMs)/1000;
         const offset=id==='slash' && delayMs < -5 ? -delayMs*rate/1000 : 0;
@@ -92,7 +93,7 @@ export function createDungeonSfx({getContext,isEnabled}) {
     catchFish:()=>play('catch',catchResult,[null]),
     stopCatch:()=>stopChannel(catchResult),
     select:()=>play('select',selection,[null]),
-    attack:hits=>play('slash',attack,Array.isArray(hits)?hits.slice(0,3):[]),
+    attack:hits=>play('slash',attack,Array.isArray(hits)?hits.slice(0,maxStrikes):[]),
     stopAttack:()=>stopChannel(attack),
     stop(){stopChannel(selection);stopChannel(attack);stopChannel(catchResult);},
   };
