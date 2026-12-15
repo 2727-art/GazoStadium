@@ -224,10 +224,8 @@
   font-size:clamp(13px,2.8vw,16px);
   line-height:1.6;
 }
-#rod-controls, .river-actions { max-width:510px; gap:8px; margin-inline:auto; }
-#rod-controls { grid-template-columns:1fr 2.8fr 1fr; }
-.river-actions { display:flex; }
-#rod-controls button, .river-actions button {
+.river-actions { display:flex; max-width:510px; gap:8px; margin-inline:auto; }
+.river-actions button {
   flex:auto;
   min-width:0;
   min-height:49px;
@@ -241,14 +239,13 @@
   -webkit-user-select:none;
   user-select:none;
 }
-#rod-controls [data-reel] { font-size:21px; line-height:1; }
 #river-hook.is-biting, #cast-line:enabled, #river-wind {
   border:1px solid #ffe3a7;
   box-shadow:inset 0 -3px #ba8a4a;
   color:#252c36;
   background:linear-gradient(#f8d58d,#ebbb6d);
 }
-#river-hook:not(.is-biting) { color:#d3e7ea; background:#264357; border-color:#526b79; }
+#river-hook:not(.is-biting) { color:#d3e7ea; background:#264357; border:1px solid #526b79; }
 #river-again { flex:1 0 36%; white-space:nowrap; }
 #river-again:not([hidden]) ~ .primary { flex:1 1 64%; font-size:clamp(12px,2.85vw,16px); }
 #river-wind { touch-action:none; }
@@ -287,7 +284,7 @@
   #river-creel { padding-inline:8px; min-height:40px; }
   #river-again { padding-inline:4px; }
   #rod-prompt { margin:7px 0; }
-  #rod-controls button, .river-actions button { min-height:46px; }
+  .river-actions button { min-height:46px; }
 }
 @media (max-width:360px) {
   .river-supplies { font-size:12px; }
@@ -310,6 +307,6 @@
   #river-scene { width:max(225px,calc(141dvh - 236px)); }
   #golden-fishing-spot { font-size:12px; margin:2px 0; }
   #rod-prompt { font-size:14px; margin:4px 0; }
-  #rod-controls, .river-actions { width:100%; }
-  #rod-controls button, .river-actions button { min-height:42px; }
+  .river-actions { width:100%; }
+  .river-actions button { min-height:42px; }
 }

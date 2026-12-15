@@ -51,10 +51,9 @@ async function run() {
     // supplied between attempts, with the same id as the genuine caught fish.
     await inventory.update({"fishing.xp":54000});
     await enter(observer);
-    const cast=await shop(page,uid,{action:"castLine",requestId:id(),shore});
+    await shop(page,uid,{action:"castLine",requestId:id(),shore});
     await enter(owner);
-    const correct=cast.fishing.cast.direction==="left"?"right":"left";
-    await page.locator('[data-cue="true"][data-reel="'+correct+'"]').click();
+    await page.locator("#river-hook.is-biting").click();
     await page.locator("#catch-result:not([hidden])").waitFor();
     const fish=(await data()).fishing.fish.at(-1);
     assert.ok(fish);

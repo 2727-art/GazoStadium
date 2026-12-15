@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#131b28">
   <title>貼り合いクエスト｜貼り合いスタジアム</title>
-  <link rel="stylesheet" href="./quest.css?v=monster-art-v1">
-  <link rel="stylesheet" href="./river.css?v=one-pull-v1">
+  <link rel="stylesheet" href="./quest.css?v=single-rod-v1">
+  <link rel="stylesheet" href="./river.css?v=single-rod-v1">
 </head>
 <body>
   <div class="shell">
@@ -284,10 +284,8 @@
     </div>
     <p id="golden-fishing-spot" hidden>✦ 金色の魚影！　ここでは金鱗の魚が釣れやすくなります。</p>
     <p id="rod-prompt" role="status">魚影を選んで餌を1個使おう。</p>
-    <div id="rod-controls" class="rod-controls" hidden>
-      <button type="button" data-reel="left" aria-label="左に引く">←</button>
+    <div id="rod-controls" class="river-actions" hidden>
       <button type="button" id="river-hook" disabled>竿を引く</button>
-      <button type="button" data-reel="right" aria-label="右に引く">→</button>
     </div>
     <div class="river-actions">
       <button type="button" id="river-again" hidden>場所を選ぶ</button>
@@ -537,7 +535,7 @@
       <dt>戦利品を売る</dt><dd>洞窟から持ち帰った剣や盾は初日から鍛冶屋で売れます。通常査定は1点1〜3 Pay、日本時間の1日につき合計15 Payまでです。冒険者Lv.、生還済みの階、拾った階がすべて50・70・90の各段階に届くと、通常枠を使わず深層価格で売れます。複数のランクを選んでまとめて売ることも、不要な1点を捨てることもできます。残したい品は取り置きしてください。</dd>
       <dt>街でHPを回復する</dt><dd>階段や巻物で街に戻ると、残ったHPを引き継ぎます。薬草は1個5 PayでHPを最大10回復。広場北の宿屋は一泊15 Pay（薬草3個分）で全回復し、薬草の通常時はHPが31以上、挑戦・双冠の加護中は37以上減っていれば宿の方が割安です。所持金が足りなければ手持ちの分で泊まれます。</dd>
       <dt>焚き火で魚を焼く</dt><dd>広場の南西、橋の北東にある焚き火では、一日中、釣った魚を焼けます。同じ魚種は2匹まで、炭火の串飾りを装備すると5匹まで一緒に焼けます。魚を選ぶと焼き上がりのランクと回復量がわかります。焼き魚はその場か道具袋から食べられ、洞窟でも戦闘の合間にHPを回復できます。日が暮れると川辺に火の明かりが広がります。</dd>
-      <dt>川辺で釣る</dt><dd>街の川岸で水面に向かって歩くと、釣りを選べます。最初の餌は3個。ウキが沈んで「！」が出たら、「竿を引く！」か水面を一度だけ押します。魚が走る方向と逆の矢印ボタンや矢印キーでも引けます。早押し・連打・時間切れでは魚が逃げ、投げた餌は戻りません。道具屋で餌を買い、魚を売れます。釣りレベルが上がると、大物や釣り限定の剣・盾に出会えます。累計54,000釣りEXPで最高Lv.99になります。</dd>
+      <dt>川辺で釣る</dt><dd>街の川岸で水面に向かって歩くと、釣りを選べます。最初の餌は3個。ウキが沈んで「！」が出たら、「竿を引く！」か水面を一度だけ押します。早押し・連打・時間切れでは魚が逃げ、投げた餌は戻りません。道具屋で餌を買い、魚を売れます。釣りレベルが上がると、大物や釣り限定の剣・盾に出会えます。累計54,000釣りEXPで最高Lv.99になります。</dd>
       <dt>金色の魚影を狙う</dt><dd>朝・昼・夜に各20分間、街の川の一か所が金色に光ります。光る水面に向かって餌を投げると、釣り成功時に25%で金鱗の魚が釣れます。ほかの水面や時間帯では1%です。どの魚種にも金鱗があり、基本の釣りEXPは普通の魚が1、金鱗が5です。</dd>
       <dt>牧場の銅像</dt><dd>牧場入口のそばの銘板には、前月の殿堂で首位になった管理人の名が刻まれます。日本時間で1日1回、好きな像に参拝できます。二冠なら1体の像から挑戦と豊穣の両方の効果を受けられます。</dd>
       <dt>街の掲示板</dt><dd>広場の掲示板を調べると、大物釣りとダンジョン到達階の上位10人が分かります。通常1on1の申し込みは街にいる人同士でできます。</dd>
@@ -588,7 +586,7 @@
       "./town-lobby.mjs?v=quest-facilities-v1": "./town-lobby.mjs?v=companion-duo-v1",
       "./shop-network.mjs?v=rare-cave-v1": "./shop-network.mjs?v=quest-facilities-v1",
       "./battle-effects.mjs?v=rare-cave-v1": "./battle-effects.mjs?v=companion-skills-v1",
-      "./fishing.mjs?v=wallet-reads-v1": "./fishing.mjs?v=one-pull-v1",
+      "./fishing.mjs?v=wallet-reads-v1": "./fishing.mjs?v=single-rod-v1",
       "./fish-journal.mjs?v=wallet-reads-v1": "./fish-journal.mjs?v=river-seasons-v1",
       "./accessories.mjs?v=leviathan-v1": "./accessories.mjs?v=campfire-batch-v2"
     }
