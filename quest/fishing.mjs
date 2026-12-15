@@ -14,13 +14,12 @@ export const fishLabel=fish=>(fish.golden?'金鱗の':'')+fish.name;
 const missed={
   early:'早すぎた！ ウキが沈むまで待とう。',
   rapid:'連打で逃げた！ 一度だけ引こう。',
-  wrong:'魚が走る方向に引いてしまった。',
   late:'魚に逃げられた。'
 };
 const DOUBLE_PULL_MS=220;
 
 export function createFishing({trade,locked,audio,waterAtShore}) {
-  const dialog=$('fishing-dialog'), scene=$('river-scene'), buttons=[...dialog.querySelectorAll('[data-reel]')];
+  const dialog=$('fishing-dialog'), scene=$('river-scene'), hookButton=$('river-hook');
   const result=$('catch-result'), milestonePanel=$('catch-journal'), comparison=$('catch-sizes');
   let state=null, prices=null, balance=0, receivedAt=0, timer, owner=null;
   let audibleCastId=null, pendingPull=null, attempt=null, earlyPress=null;
@@ -49,7 +48,7 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
       if(!dialog.open||locked()||state?.cast||!trade({action:'castLine'}))return false;
       audio.prepare();return true;
     },
-    hook:event=>pull(null,event)
+    hook:pull
   });
   function showResult(event,previousLevel,reason=event.reason) {
     const {fish,journalMilestone}=event, image=$('catch-image');
@@ -126,7 +125,7 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     }
     document.querySelectorAll('[data-bait]').forEach(el=>el.textContent=String(next.bait));
   }
-  function pull(direction,event) {
+  function pull(event) {
     const cast=state?.cast,now=serverTime();
     if(!dialog.open || !cast || locked() || attempt?.castId===cast.id || now>=cast.endsAt)return;
     // Pulling with the fish always misses, even if an early tap reaches the server after the bite.
@@ -138,7 +137,6 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
       else paint();
       return;
     }
-    if(direction===cast.direction){reel(direction);return;}
     audio.prepare();
     // Only one order per cast. Never hold a valid pull past the bite window.
     pendingPull={until:Math.min(now+DOUBLE_PULL_MS,cast.endsAt)};
@@ -194,14 +192,9 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     $('cast-line').hidden=Boolean(cast || hasOffer);
     $('cast-line').disabled=locked() || !state || state.bait<1 || cool || state.fish.length>=state.capacity;
     $('rod-controls').hidden=!cast;
-    for(const b of buttons) {
-      b.disabled=!ready || phase==='ended';
-      b.dataset.cue=String(phase==='bite' && !pendingPull && !b.disabled && b.dataset.reel===correct);
-    }
-    let prompt='浮きが沈んだら、魚が走る方向と逆に引こう。';
+    let prompt='ウキが沈んだら、一度だけ竿を引こう。';
     if(!state)prompt='釣りの記録を読み込み中…';
     else if(phase==='waiting')prompt='「！」が出るまで待とう。早押し・連打は失敗！';
-    else if(phase==='bite')prompt=correct==='left'?'魚が右に走った！　← 左に引こう':'魚が左に走った！　右に引こう →';
     else if(phase==='ended')prompt='当たりの時間が過ぎた。';
     else if(cool)prompt='水面が静まるのを待とう。';
     else if(state.fish.length>=state.capacity)prompt='魚籠がいっぱい。焚き火で魚を焼くか、道具屋で売ろう。';
@@ -328,15 +321,12 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
   dialog.addEventListener('pointerdown',()=>{
     earlyPress=scene.dataset.phase==='waiting'?state?.cast?.id:null;
   });
-  for(const b of buttons)b.addEventListener('click',e=>pull(b.dataset.reel,e));
   window.addEventListener('keydown',e=>{
-    if(!dialog.open || e.altKey || e.ctrlKey || e.metaKey)return;
-    if(e.repeat && ['ArrowLeft','ArrowRight','Enter',' '].includes(e.key)){e.preventDefault();return;}
-    if(e.key===' ' && e.target.closest?.('#rod-controls button')){
-      e.preventDefault();pull(e.target.dataset.reel);return;
-    }
-    if(!state?.cast || !['ArrowLeft','ArrowRight'].includes(e.key) || e.target.closest?.('#town-offer'))return;
-    e.preventDefault();pull(e.key==='ArrowLeft'?'left':'right');
+    if(!dialog.open || e.altKey || e.ctrlKey || e.metaKey || !['Enter',' '].includes(e.key))return;
+    if(e.repeat){e.preventDefault();return;}
+    // Hiding the cast button can leave keyboard focus on the document.
+    if(hookButton.disabled || ![hookButton,dialog,document.body].includes(e.target))return;
+    e.preventDefault();pull();
   });
   function cancelCatchSound(){audibleCastId=null;audio.stop();}
   dialog.addEventListener('close',()=>{clearTimeout(timer);pendingPull=earlyPress=null;cancelCatchSound();});

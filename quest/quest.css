@@ -510,8 +510,6 @@ img[data-illustrated="true"] { image-rendering:auto; }
 #entry-dialog label { display:block; margin:12px 0 5px; }
 #checkpoint-floor { max-width:100%; padding:7px; background:#202c38; color:var(--cream); border:1px solid var(--line); font:inherit; }
 #rod-prompt { min-height:2.8em; margin:8px 0; font-size:14px; line-height:1.55; }
-.rod-controls { display:grid; grid-template-columns:1fr 1fr; gap:8px; }.rod-controls button { padding:12px 4px; border:1px solid #84a39b; border-radius:3px; color:#e8efe0; background:#314b4d; font-weight:bold; touch-action:manipulation; }
-.rod-controls button[data-cue="true"] { color:#202b30; background:var(--gold); border:2px solid #ffdf9d; }
 #cast-line { margin:0; } #cast-line:disabled { background:#46565a; color:#c9d0c7; border-color:#596c70; }
 .catch-result,.bait-shop,.fish-sale { padding:8px; border:1px solid #4a645f; background:#263939; margin-top:8px; }
 .catch-summary,.bait-shop,.fish-sale { display:flex; gap:9px; align-items:center; }

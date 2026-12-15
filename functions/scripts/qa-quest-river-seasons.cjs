@@ -211,6 +211,8 @@ async function exercise(browser,width,method) {
     await page.evaluate(openFishing,{direction,goldenWater:method===2,bait:method==="spam"?4:3});
     const dialog=page.locator("#fishing-dialog");
     const press=selector=>mobile?page.locator(selector).tap():page.locator(selector).click();
+    assert.equal(await dialog.locator("[data-reel]").count(),0);
+    assert.deepEqual(await dialog.locator("#rod-controls button").evaluateAll(buttons=>buttons.map(b=>b.id)),["river-hook"]);
     if(method==="spam") {
       await earlyHooks(page,mobile,press,direction);
       assert.deepEqual(errors,[]);
@@ -264,6 +266,7 @@ async function exercise(browser,width,method) {
       assert.equal(urls.size,12,"distinct seasonal views");
     } else await view("summer","night");
     assert.equal(await page.evaluate(()=>window.riverOrders.length),0,"changing scenery must not spend bait");
+    const castWidth=(await dialog.locator("#cast-line").boundingBox()).width;
     await press(method==="key"?"#cast-line":'button[data-river-spot="'+method+'"]');
     if(method===2){
       // Move over the season boundary during a live golden cast. The bait
@@ -278,8 +281,15 @@ async function exercise(browser,width,method) {
     }
     await page.clock.resume();
     await page.locator('#river-scene[data-phase="bite"]').waitFor();
-    if(method==="key")await page.keyboard.press("ArrowRight");
-    else await press("#river-hook");
+    const hook=dialog.locator("#river-hook.is-biting");
+    assert.equal(await hook.innerText(),"竿を引く！");
+    assert.ok(Math.abs((await hook.boundingBox()).width-castWidth)<1,"single rod button fills the action row");
+    if(method==="key"){
+      await page.keyboard.press("ArrowLeft");
+      await page.keyboard.press("ArrowRight");
+      assert.ok(await page.locator("#river-cue").isVisible(),"arrow keys should not pull the rod");
+      await hook.press("Space");
+    } else await press("#river-hook");
     if(method===1||method===2) {
       const touch=await page.context().newCDPSession(page);
       for(const end of [...Array(method).fill('#river-wind[data-state="dash"]'),"#catch-result"]) {

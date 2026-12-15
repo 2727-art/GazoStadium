@@ -174,16 +174,17 @@ async function fish(page,outcome) {
   await page.locator("#cast-line").tap();
   await page.locator('#river-scene[data-phase="waiting"]').waitFor();
   await page.locator("#catch-result").waitFor({state:"hidden"});
-  if(outcome==="early")await page.locator('[data-reel="left"]').tap();
-  else if(outcome!=="late") {
-    const cue=await page.waitForFunction(()=>document.querySelector('[data-reel][data-cue="true"]')?.dataset.reel);
-    const right=await cue.jsonValue()==="right";
-    await page.keyboard.press((outcome==="catch"?right:!right)?"ArrowRight":"ArrowLeft");
-  }
+  const hook=page.locator("#river-hook.is-biting");
+  if(outcome==="early")await page.locator("#river-hook").tap();
+  else if(outcome==="rapid")await hook.dblclick();
+  else if(outcome==="catch")await hook.tap();
   const data=await actionView(await reply);
   assert.ok(data?.event,JSON.stringify(data));
   assert.equal(data.event.type,outcome==="catch"?"catch":"miss",JSON.stringify(data.event));
-  if(outcome!=="catch")assert.equal(data.event.reason,outcome);
+  if(outcome==="rapid") {
+    assert.equal(data.event.reason,"wrong");
+    await page.locator("#catch-title").filter({hasText:"連打"}).waitFor();
+  } else if(outcome!=="catch")assert.equal(data.event.reason,outcome);
   console.log("Rod",outcome,"XP",data.fishing.xp);
   return data;
 }
@@ -288,7 +289,7 @@ async function catchResults(browser,files) {
   await result.waitFor();await notice.waitFor({state:"hidden"});
   assert.equal(await result.locator("#catch-unlock").isVisible(),false);
   assert.match(await result.innerText(),/道具屋の買取額/);
-  await fish(page,"wrong");await result.waitFor();
+  await fish(page,"rapid");await result.waitFor();
   await notice.waitFor({state:"hidden"});
   assert.deepEqual(errors,[]);
   console.log("PASS: first discovery, both record sizes together, simultaneous species unlock, ordinary catch and miss.",
@@ -335,7 +336,7 @@ async function fishJournal(browser,files) {
     assert.match(await row.innerText(),/未発見/);
     assert.equal(await row.getAttribute("data-available"),"true");
   }
-  await fish(page,"wrong");await checkJournal(page,[]);
+  await fish(page,"rapid");await checkJournal(page,[]);
   const catches=[];
   for(let i=0;i<3;i++) {
     catches.push((await fish(page,"catch")).event.fish);
@@ -503,7 +504,7 @@ async function run() {
     console.log("Bait bought");
     await touchRiver(page);
     assert.equal(await visible(page,"[data-bait]").innerText(),"8");
-    await fish(page,"early");await fish(page,"wrong");await fish(page,"late");
+    await fish(page,"early");await fish(page,"rapid");await fish(page,"late");
     let caught;
     for(let i=0;i<5;i++)caught=await fish(page,"catch");
     assert.equal(caught.fishing.level,caught.fishing.xp>=20?3:2);assert.equal(caught.fishing.bait,0);assert.equal(caught.fishing.fish.length,5);
@@ -540,7 +541,7 @@ async function run() {
     const duel=await questView(page);
     assert.equal(duel.fishing.cast,null);assert.equal(duel.fishing.bait,1);assert.equal(duel.fishing.fish.length,4);
     assert.deepEqual(a.errors,[]);assert.deepEqual(b.errors,[]);
-    console.log("PASS: early/wrong/timeout, 5 catches and level up, bait purchase, fish sale and saved record, population, on-demand boards, 1on1 and cast refund.",files || "");
+    console.log("PASS early/rapid/timeout, 5 catches and level up, bait purchase, fish sale and saved record, population, on-demand boards, 1on1 and cast refund.",files || "");
   } finally {await Promise.race([browser.close(),new Promise(resolve=>setTimeout(resolve,6000))]);}
 }
 run().then(()=>process.exit(0),error=>{console.error(error);process.exit(1);});
