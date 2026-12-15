@@ -9,19 +9,17 @@ const clamp=n=>Math.max(0,Math.min(1,n));
 const keyFor=e=>e.key===' '||e.key==='Enter';
 
 // Scenery is independent of the real shore, server clock and fishing inventory.
-function createViews(dialog,scene,renderer,refresh) {
-  const choices=[...dialog.querySelectorAll('[data-river-period],[data-river-season]')];
-  const auto=dialog.querySelector('#river-auto');
-  let manual=false,season,period,requested='',image=scene.querySelector('.river-photo');
+function createViews(scene,renderer,timeLabel) {
+  let season,period,requested='',image=scene.querySelector('.river-photo');
   function update(now) {
-    if(!manual){season=townSeasonAt(now);period=townPeriodAt(now)}
+    season=townSeasonAt(now);
+    period=townPeriodAt(now);
     const key=season+'-'+period;
-    auto.setAttribute('aria-pressed',String(!manual));
-    for(const b of choices)b.setAttribute('aria-pressed',String(b.dataset.riverSeason===season||b.dataset.riverPeriod===period));
     if(requested===key)return;
     requested=key;
-    if(scene.dataset.scene===key)return;
     const s=seasons.indexOf(season),t=periods.indexOf(period);
+    timeLabel.textContent=names[s]+'・'+times[t];
+    if(scene.dataset.scene===key)return;
     const next=new Image();
     next.className='river-photo';next.draggable=false;next.alt=names[s]+'の'+times[t]+'の川辺';
     next.onload=()=>{
@@ -33,13 +31,6 @@ function createViews(dialog,scene,renderer,refresh) {
     next.onerror=()=>{if(requested===key)requested=''};
     next.src='./assets/fishing/river/'+key+'.webp';
   }
-  for(const b of choices)b.addEventListener('click',()=>{
-    manual=true;
-    season=b.dataset.riverSeason||season;
-    period=b.dataset.riverPeriod||period;
-    refresh();
-  });
-  auto.addEventListener('click',()=>{manual=false;refresh()});
   function marker() {
     return {spring:'花びら',summer:period==='night'?'蛍':'トンボ',autumn:'もみじ',winter:'薄氷'}[season];
   }
@@ -54,7 +45,7 @@ function setIllustration(image,fish) {
 export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel}) {
   const el=id=>dialog.querySelector('#'+id);
   const renderer=createRiverRenderer(scene);
-  const views=createViews(dialog,scene,renderer,refresh);
+  const views=createViews(scene,renderer,el('river-time'));
   const targets=el('river-targets'),marks=[...targets.querySelectorAll('button')];
   const trophy=el('river-trophy'),cue=el('river-cue'),again=el('river-again');
   const wind=el('river-wind'),strike=el('river-hook'),castButton=el('cast-line');
@@ -179,8 +170,8 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
     cancelAnimationFrame(raf);raf=0;
     held=null;tap=0;
   }
-  function sync({state,now,phase,hasOffer,golden,ready,promptText}) {
-    views.update(now);
+  function sync({state,now,sceneNow,phase,hasOffer,golden,ready,promptText}) {
+    views.update(sceneNow);
     const cast=state?.cast;
     bag=state?.fish||[];
     if(hasOffer||cast||!state)list.hidden=true;

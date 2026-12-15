@@ -6,7 +6,7 @@ import {ACCESSORIES,campfireBatchLimit} from './accessories.mjs?v=campfire-batch
 import {accessoryCard} from './accessory-ui.mjs?v=leviathan-v1';
 import {createSkewerCooking} from './campfire-skewer.mjs?v=campfire-batch-v2';
 import {isGoldenWater} from './river-event.mjs';
-import {createRiverFishing} from './river-fishing.mjs?v=seasons-v1';
+import {createRiverFishing} from './river-fishing.mjs?v=river-clock-v1';
 export {lengthText};
 
 const $=id=>document.getElementById(id);
@@ -135,7 +135,7 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     clearTimeout(timer);
     if(!dialog.open)return;
     journal.whenVisible();
-    const cast=state?.cast, now=serverTime();
+    const cast=state?.cast, now=serverTime(), sceneNow=Date.now();
     const phase=!cast?'idle':now<cast.biteAt?'waiting':now<cast.endsAt?'bite':'ended';
     const cool=state && !cast && state.nextCastAt>now;
     const correct=cast?.direction==='left'?'right':'left';
@@ -182,7 +182,7 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     else if(cool)prompt='水面が静まるのを待とう。';
     else if(state.fish.length>=state.capacity)prompt='魚籠がいっぱい。焚き火で魚を焼くか、道具屋で売ろう。';
     else if(!state.bait)prompt='餌を使い切った。東の道具屋で買おう。';
-    river.sync({state,now,phase,hasOffer,golden,promptText:prompt,
+    river.sync({state,now,sceneNow,phase,hasOffer,golden,promptText:prompt,
       ready:Boolean(cast && !locked() && attempted!==cast.id && !hasOffer)});
     $('rod-prompt').hidden=hasOffer;
     $('fish-basket-note').textContent=state?'魚籠 '+state.fish.length+'匹'+(state.best?'　自己記録 '+lengthText(state.best.lengthMm):''):'';
@@ -192,7 +192,9 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
       const next=phase==='waiting'?cast.biteAt:phase==='bite'?cast.endsAt:cast.endsAt+250;
       nextPaint=Math.min(nextPaint,next);
     } else if(cool)nextPaint=Math.min(nextPaint,state.nextCastAt);
-    if(Number.isFinite(nextPaint))timer=setTimeout(paint,Math.max(1,nextPaint-now+1));
+    // Town scenery can change on the hour, even during a server-timed cast.
+    const untilHour=3600000-sceneNow%3600000;
+    timer=setTimeout(paint,Math.max(1,Math.min(nextPaint-now,untilHour)+1));
   }
   function basketRow(fish,description,buttonText,disabled,action) {
     const row=document.createElement('div');row.className='fish-sale';
