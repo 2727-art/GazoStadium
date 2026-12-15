@@ -298,7 +298,7 @@ function renderPlaces() {
     {id:'campfire',name:'川辺の焚き火',detail:'広場の南西で魚を焼く',icon:'town/campfire',model:'hearth'},
     {id:'board',name:'街の掲示板',detail:'大物釣り・到達階・女神戦の週間順位',icon:'town/noticeboard'},
     {id:'goddess',name:'奥の森の異空間',detail:'道具屋の北東 · 無名の女神',glyph:'compass',model:'sanctuary'},
-    {id:'guild',name:'冒険者ギルド',detail:'依頼・昇級・加護・倉庫・なかま',icon:'town/guild'},
+    {id:'guild',name:'冒険者ギルド',detail:'依頼・昇級・加護・釣具・倉庫・なかま',icon:'town/guild'},
     {id:'relics',name:'川辺の遺物',detail:'橋の南西にある剣と盾を調べる',icon:'gear/doll-liberator-sword'},
     {id:'stadium',name:'貼り合いスタジアム',detail:'橋を南に渡って対戦へ',glyph:'sign'},
     {id:'ranch',name:'お貢ぎ牧場',detail:'街の南東にある牧場へ（18歳以上）',icon:'town/ranch-gate'},

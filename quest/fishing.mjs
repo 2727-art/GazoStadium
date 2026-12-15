@@ -6,7 +6,9 @@ import {ACCESSORIES,campfireBatchLimit} from './accessories.mjs?v=campfire-batch
 import {accessoryCard} from './accessory-ui.mjs?v=leviathan-v1';
 import {createSkewerCooking} from './campfire-skewer.mjs?v=campfire-batch-v2';
 import {isGoldenWater} from './river-event.mjs';
-import {createRiverFishing} from './river-fishing.mjs?v=river-fight-v1';
+import {createRiverFishing} from './river-fishing.mjs?v=angler-v1';
+import {createRiverKit} from './river-kit.mjs?v=angler-v1';
+import {BAITS} from './tackle.mjs?v=angler-v1';
 export {lengthText};
 
 const $=id=>document.getElementById(id);
@@ -47,9 +49,15 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
   });
   let guide=[],cookingTiers=[];
   const serverTime=()=>Number.isFinite(state?.serverNow)?state.serverNow+performance.now()-receivedAt:Date.now();
+  const kit=createRiverKit(dialog,paint);
+  let baitChoice=null;
   const river=createRiverFishing({dialog,scene,fishLabel,refresh:paint,serverTime,
     castLine:spot=>{
-      if(!dialog.open||locked()||state?.cast||!trade({action:'castLine',spot}))return false;
+      if(!dialog.open||locked()||state?.cast||!baitChoice?.available||baitChoice.open)return false;
+      const order={action:'castLine',spot};
+      if(state.tackle)order.rod=state.tackle.rod;
+      if(baitChoice.key)order.specialBait=baitChoice.key;
+      if(!trade(order))return false;
       audio.prepare();return true;
     },
     land:order=>{
@@ -104,7 +112,8 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     const settled=command?.action==='reelLine' || command?.action==='landFish';
     const ownReel=audibleCastId!==null && settled && command.castId===audibleCastId && view.ownerUid===owner;
     if(view.ownerUid!==owner || next.cast?.id!==state?.cast?.id)pendingPull=earlyPress=null;
-    if(view.ownerUid!==owner)river.reset();
+    if(view.ownerUid!==owner){river.reset();kit.reset();}
+    const spent=settled && view.ownerUid===owner && state?.cast?.id===command.castId && state.cast?.specialBait;
     if(view.ownerUid!==owner || next.cast?.id!==audibleCastId)audibleCastId=null;
     if(view.ownerUid!==owner || next.cast || command?.action==='castLine')result.hidden=true;
     owner=view.ownerUid;
@@ -121,6 +130,7 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     if(!command || next.cast?.fight || attempt?.castId!==next.cast?.id)attempt=null;
     if(settled && !next.cast && ['catch','miss'].includes(view.event?.type)) {
       showResult(view.event,previousLevel,reason);
+      if(spent && !state.tackle?.bait?.[spent])$('catch-reward').textContent+='　'+BAITS[spent].name+'を使い切った。通常の餌に戻ります。';
       river.present(view.event);
       if(ownReel && view.event.type==='catch' && view.event.fish && dialog.open && !document.hidden)void audio.play();
     } else if(seaDragon?.phase==='offer' && result.hidden) {
@@ -200,7 +210,8 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     }
     meter.setAttribute('aria-valuetext',progress.textContent);
     $('cast-line').hidden=Boolean(cast || hasOffer);
-    $('cast-line').disabled=locked() || !state || state.bait<1 || cool || state.fish.length>=state.capacity;
+    baitChoice=kit.paint(state,locked() || Boolean(cast) || hasOffer);
+    $('cast-line').disabled=locked() || !state || !baitChoice.available || baitChoice.open || cool || state.fish.length>=state.capacity;
     $('rod-controls').hidden=!cast || Boolean(cast.fight);
     let prompt='ウキが沈んだら、一度だけ竿を引こう。';
     if(!state)prompt='釣りの記録を読み込み中…';
@@ -208,8 +219,9 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     else if(phase==='ended')prompt='当たりの時間が過ぎた。';
     else if(cool)prompt='水面が静まるのを待とう。';
     else if(state.fish.length>=state.capacity)prompt='魚籠がいっぱい。焚き火で魚を焼くか、道具屋で売ろう。';
-    else if(!state.bait)prompt='餌を使い切った。東の道具屋で買おう。';
-    river.sync({state,now,sceneNow,phase,hasOffer,golden,promptText:prompt,pulling:Boolean(pendingPull),ready});
+    else if(!baitChoice.available)prompt=Object.values(state.tackle?.bait??{}).some(n=>n>0)?
+      '上の「餌」から特殊餌を選ぼう。':'餌を使い切った。東の道具屋で買おう。';
+    river.sync({state,now,sceneNow,phase,hasOffer,golden,baitChoice,promptText:prompt,pulling:Boolean(pendingPull),ready});
     $('rod-prompt').hidden=hasOffer;
     $('fish-basket-note').textContent=state?'魚籠 '+state.fish.length+'匹'+(state.best?'　自己記録 '+lengthText(state.best.lengthMm):''):'';
     let nextPaint=state && !cast && !hasOffer?(Math.floor(now/60000)+1)*60000:Infinity;

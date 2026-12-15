@@ -174,12 +174,12 @@ function createQuestShopService({
     const activityRequest=data.replyVersion===1 && (ACTIVITY_ACTIONS.has(order.action) || Boolean(order.runId));
     const relicRequest=order.action==="relics" || order.action==="pullRelic";
     const rankPageRequest=order.action==="rankRewards";
-    const blessingAction=BLESSING_ACTIONS.has(order.action);
+    const markAction=BLESSING_ACTIONS.has(order.action) || order.action==="exchangeTackle";
     const shrineRequest=order.action==="shrines" || order.action==="worship";
     const companionAction=COMPANION_ACTIONS.has(order.action);
     const promotion=order.action==="promote";
     const bossAction=order.action==="leviathanAction";
-    if ((relicRequest || rankPageRequest || blessingAction || shrineRequest || companionAction || promotion || bossAction || order.action==="claimProofSupplies" || data.expectedUid !== undefined) && data.expectedUid !== uid) {
+    if ((relicRequest || rankPageRequest || markAction || shrineRequest || companionAction || promotion || bossAction || order.action==="claimProofSupplies" || data.expectedUid !== undefined) && data.expectedUid !== uid) {
       throw new HttpsError("failed-precondition", "アカウントが切り替わりました。お店を開き直してください。");
     }
     const walletDoc=walletRef(uid);
@@ -200,7 +200,7 @@ function createQuestShopService({
     const proofRequest=guildRequest || order.action==="claimProofSupplies";
     const proofDay=jstDay(receivedAt);
     const bookRequest=guildRequest || order.action==="selectCompanion" || order.action==="claimLeviathanCompanion";
-    const guildResponse=bookRequest || promotion || rankPageRequest || blessingAction || DAILY_ACTIONS.has(order.action) || STORAGE_ACTIONS.has(order.action);
+    const guildResponse=bookRequest || promotion || rankPageRequest || markAction || DAILY_ACTIONS.has(order.action) || STORAGE_ACTIONS.has(order.action);
     const readOnly=stateRequest || journalRequest || guildRequest || rankPageRequest || order.action==="relics";
     const receipt=readOnly || turn ? null : questDoc.collection("operations").doc(data.requestId);
     const signature=fingerprint(order);
@@ -242,7 +242,7 @@ function createQuestShopService({
       const walletSnapshot=reuseBalance ? null : requiredWallet || await tx.get(walletDoc);
       if (walletSnapshot && !walletSnapshot.exists) return null;
       const wallet=walletSnapshot ? readWallet(walletSnapshot) : null;
-      if((rankPageRequest || blessingAction) && raw.run)throw new HttpsError("failed-precondition","街に戻ってからギルドを利用してください。");
+      if((rankPageRequest || markAction) && raw.run)throw new HttpsError("failed-precondition","街に戻ってからギルドを利用してください。");
       if(relicRequest && raw.run)throw new HttpsError("failed-precondition","街に戻ってから石座を調べてください。");
       if (checkLegacyIron) {
         const createdAt=walletSnapshot.createTime.toMillis();
@@ -358,7 +358,7 @@ function createQuestShopService({
         if(hasAccessories || raw.accessories!==undefined)fields.accessories=state.accessories;
         if(state.equippedAccessories.length || raw.equippedAccessories!==undefined)fields.equippedAccessories=state.equippedAccessories;
         if (state.guildDaily!==raw.guildDaily)fields.guildDaily=state.guildDaily;
-        if (!prior && blessingAction)fields.marks=state.marks;
+        if (!prior && markAction)fields.marks=state.marks;
         if (!prior && order.action==="upgradeBlessing")fields.blessings=state.blessings;
         if (!prior && order.action==="worship")fields.shrinePrayer=state.shrinePrayer;
         if (!prior && STORAGE_ACTIONS.has(order.action))fields.guildStorage=state.guildStorage;

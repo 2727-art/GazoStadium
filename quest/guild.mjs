@@ -2,6 +2,7 @@ import {setMonsterArt} from './monster-art.mjs?v=ink-v1';
 import {formatAnjuPay} from '../anju-pay-format.mjs';
 import {gearCard} from './forge.mjs?v=leviathan-v1';
 import {createGuildBlessings} from './guild-blessings.mjs?v=rare-cave-v1';
+import {createGuildTackle} from './guild-tackle.mjs?v=angler-v1';
 import {ACCESSORIES} from './accessories.mjs?v=leviathan-v1';
 import {accessoryCard} from './accessory-ui.mjs?v=leviathan-v1';
 import {createCompanionJournal} from './companion-journal.mjs?v=rare-cave-v1';
@@ -18,6 +19,7 @@ export function createGuild({game,trade,redraw,refresh,readRankPage}) {
   const tabs=[...dialog.querySelectorAll('[data-guild-tab]')];
   const cards={};
   const blessings=createGuildBlessings({trade,redraw,readRankPage});
+  const tackle=createGuildTackle({trade,redraw});
   const journal=createCompanionJournal(trade);
   const grade=createGuildGrade({game,trade,redraw});
   let tab='daily',view=null,quote=null,deadline=null,timer,lastProof=null;
@@ -38,7 +40,7 @@ export function createGuild({game,trade,redraw,refresh,readRankPage}) {
     $('guild-quests').append(row);cards[id]=row;
   }
   for(const button of tabs)button.addEventListener('click',()=>{
-    tab=button.dataset.guildTab;quote=null;blessings.cancelReview();grade.reset();redraw();
+    tab=button.dataset.guildTab;quote=null;blessings.cancelReview();tackle.cancelReview();grade.reset();redraw();
   });
   $('guild-get-bait').addEventListener('click',()=>{
     if(view?.guildDaily)trade({action:'guildBait',day:view.guildDaily.day});
@@ -76,7 +78,7 @@ export function createGuild({game,trade,redraw,refresh,readRankPage}) {
     deadline=daily?performance.now()+Math.max(0,daily.resetsAt-daily.serverNow):null;
     scheduleReset();
   }
-  dialog.addEventListener('close',()=>{clearTimeout(timer);quote=null;blessings.reset();});
+  dialog.addEventListener('close',()=>{clearTimeout(timer);quote=null;blessings.reset();tackle.reset();});
   document.addEventListener('visibilitychange',scheduleReset);
 
   function paintDaily(locked) {
@@ -164,14 +166,15 @@ export function createGuild({game,trade,redraw,refresh,readRankPage}) {
     view=snapshot;
     $('guild-daily').hidden=tab!=='daily';$('guild-storage').hidden=tab!=='storage';
     $('guild-blessings').hidden=tab!=='blessings';$('guild-companions').hidden=tab!=='companions';
-    $('guild-grade').hidden=tab!=='grade';
+    $('guild-grade').hidden=tab!=='grade';$('guild-tackle').hidden=tab!=='tackle';
     $('guild-pay-wallet').hidden=tab!=='daily' && tab!=='storage';
     for(const b of tabs)b.setAttribute('aria-pressed',String(b.dataset.guildTab===tab));
     if(tab==='daily')paintDaily(locked);
     else if(tab==='grade')grade.render(snapshot,locked);
     else if(tab==='blessings')blessings.render(snapshot,locked);
+    else if(tab==='tackle')tackle.render(snapshot,locked);
     else if(tab==='companions')journal.render(snapshot,locked);
     else paintStorage(locked);
   }
-  return {open(){tab='daily';quote=null;blessings.reset();grade.reset();journal.open();},receive,render,invalidateRewards:blessings.invalidateRewards};
+  return {open(){tab='daily';quote=null;blessings.reset();tackle.reset();grade.reset();journal.open();},receive,render,invalidateRewards:blessings.invalidateRewards};
 }

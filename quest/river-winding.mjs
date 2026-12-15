@@ -1,4 +1,4 @@
-import {simulateFight,MAX_INPUTS} from './river-fight.mjs?v=river-fight-v1';
+import {simulateFight,MAX_INPUTS} from './river-fight.mjs?v=angler-v1';
 import {lengthText,fishImage} from './fish-journal.mjs?v=wallet-reads-v1';
 
 // A fight uses one local input timeline. Only the final replay crosses the network.

@@ -33,7 +33,7 @@
   font-variant-numeric: tabular-nums;
 }
 .river-supplies b { color:var(--gold); }
-#river-creel, #river-again {
+#river-creel, #river-again, #river-gear, #river-kit-close {
   background:#294456;
   border:1px solid #557083;
   border-radius:6px;
@@ -41,8 +41,66 @@
   padding:5px 12px;
   font-weight:bold;
 }
-#river-creel[aria-expanded="true"] { border-color:var(--gold); color:var(--gold); }
-#river-creel:disabled { opacity:.65; }
+#river-creel[aria-expanded="true"], #river-gear[aria-expanded="true"] { border-color:var(--gold); color:var(--gold); }
+#river-creel:disabled, #river-gear:disabled { opacity:.7; }
+#river-gear { display:flex; align-items:center; gap:5px; padding-inline:10px; }
+#river-gear canvas { width:25px; height:25px; }
+#river-gear:enabled::after {
+  content:""; width:6px; height:6px; margin:0 1px 3px 3px;
+  transform:rotate(45deg); border:solid #b6d5e3; border-width:0 1.5px 1.5px 0;
+}
+#river-gear[aria-expanded="true"]::after { transform:rotate(225deg); margin-top:5px; }
+#fishing-dialog.choosing-bait > :is(#river-scene, #golden-fishing-spot, #rod-prompt, .river-actions, [aria-atomic="true"], details) { display:none; }
+#river-kit { color:#f1f6f5; font-size:14px; }
+#river-kit .kit-rod {
+  display:flex; align-items:center; justify-content:center; gap:12px; padding:10px;
+  border:1px solid #b19862; border-radius:7px; background:radial-gradient(ellipse at 20% 45%,#244960,#122631 70%);
+}
+.kit-rod canvas { width:37%; max-width:240px; aspect-ratio:15/4; height:auto; image-rendering:auto; }
+.kit-rod strong { color:var(--gold); font-size:16px; }
+#kit-stats { margin:4px 0 0; font-size:12px; color:#cae3df; text-wrap:balance; }
+#river-kit h3 { margin:13px 0 8px; font-size:15px; }
+#kit-options { display:grid; gap:6px; }
+#kit-options button {
+  display:grid; grid-template-columns:42px minmax(0,1fr) auto; align-items:center; text-align:left;
+  gap:10px; padding:7px 12px; min-height:54px; border:1px solid #476272; border-radius:6px;
+  background:#233f51; color:#f0f7f8; line-height:1.4;
+}
+#kit-options button[aria-pressed="true"] { background:#285247; border-color:#9fdbc0; }
+#kit-options button[aria-pressed="true"] strong::after {
+  content:"選択中"; margin-left:8px; color:#a9f7c9; font-size:11px;
+}
+#kit-options canvas { width:100%; height:auto; image-rendering:auto; }
+#kit-options strong { font-size:14px; }
+#kit-options small { display:block; margin-top:2px; color:#c4d7df; font-size:12px; }
+#kit-options b { color:var(--gold); font-size:13px; }
+#kit-options button:disabled { background:#172c3a; border-color:#374c5b; }
+#kit-options button:disabled :is(canvas,b,.kit-float) { opacity:.6; }
+#kit-options button:enabled:hover, #river-gear:enabled:hover { border-color:var(--gold); }
+.kit-float {
+  justify-self:center; width:16px; height:26px; border-radius:55% 55% 52% 52%; transform:rotate(24deg);
+  background:radial-gradient(circle at 32% 22%,#fff8de 1px,transparent 3px),linear-gradient(#fa5634 45%,#382624 46% 52%,#fff0bf 53%);
+  box-shadow:0 0 0 2px #2c1e1c,0 3px 7px #0009;
+}
+.kit-float::before, .kit-float::after {
+  content:""; display:block; width:3px; height:5px; margin:-6px auto 0; background:#fc6038; border-radius:3px;
+}
+.kit-float::after { margin-top:28px; background:#ce9b49; }
+#river-kit-close { display:block; min-width:145px; margin:10px auto 3px; }
+@media (max-width:480px) {
+  #river-gear { gap:4px; padding:4px 7px; min-height:40px; }
+  #river-gear canvas { width:20px; height:20px; }
+  #kit-options button { grid-template-columns:33px minmax(0,1fr) auto; padding:7px; gap:7px; }
+  #river-kit .kit-rod { gap:8px; padding:9px 6px; }
+  #river-kit .kit-rod strong { font-size:14px; }
+  .kit-rod canvas { flex:none; }
+  #fishing-dialog .river-supplies { gap:6px; }
+}
+@media (max-width:370px) {
+  #river-gear canvas { display:none; }
+  #river-gear { padding-inline:5px; }
+  #fishing-dialog .river-heading { column-gap:4px; }
+}
 
 /* Keep the previous painted river under the photo as the offline/error fallback. */
 #river-scene {

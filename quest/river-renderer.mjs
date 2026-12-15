@@ -1,3 +1,5 @@
+import {drawRiverRod,baitColors} from './rod-art.mjs?v=angler-v1';
+
 // All positions use the 900 × 600 river painting. Time and age are in seconds.
 // The fishing controller owns game state, scene selection and the animation clock.
 const {sin,cos,PI,abs,round,pow,min,max}=Math;
@@ -648,46 +650,28 @@ export function createRiverRenderer(scene) {
     g.restore();
   }
 
-  function rod(tx,ty,bend,lx,ly,slack,red){
-    const sx=833,sy=640,cx=mix(sx,tx,.44),cy=mix(sy,ty,.65)-27-bend;
-    const p=u=>[sx*(1-u)**2+2*u*(1-u)*cx+tx*u*u,sy*(1-u)**2+2*u*(1-u)*cy+ty*u*u];
+  function rod(tx,ty,bend,lx,ly,slack,red,index,t){
     g.save();g.lineJoin='round';g.lineCap='round';
     g.strokeStyle=red?'#ffb6a0':'#fffae6da';g.lineWidth=red?2.8:1.55;
     g.beginPath();g.moveTo(tx,ty);g.quadraticCurveTo((tx+lx)*.5-9*slack,(ty+ly)/2+47*slack,lx,ly);g.stroke();
-    for(const [off,w,color] of [[.0,1.18,'#132026'],[.0,1,'#60381e'],[.16,.72,'#bf7432'],[.31,.31,'#ecc675'],[.38,.076,'#fff1b9']]){
-      let prev=p(0);
-      for(let i=1;i<=48;i++){
-        const u=i/48,next=p(u),sz=24*pow(1-u,1.47)+3.2;
-        seg(prev[0]+off*sz,prev[1]-off*sz*.67,next[0]+off*sz,next[1]-off*sz*.67,color,w*sz);prev=next;
-      }
-    }
-    for(const u of [.125,.32,.55,.77,.974]){
-      const [x,y]=p(u),[x1,y1]=p(u+.009),z=24*pow(1-u,1.47)+3.3;
-      g.save();g.translate(x,y);g.rotate(Math.atan2(y1-y,x1-x));g.scale(z,z);
-      g.fillStyle='#192835';g.fillRect(-.62,-.6,1.24,1.2);
-      for(const v of [-.58,-.39,.36,.56]){
-        g.fillStyle='#dfab52';g.fillRect(v,-.58,.1,1.16);g.fillStyle='#ffffbc';g.fillRect(v,.2,.1,.22)
-      }
-      g.restore();
-    }
-    const [hx,hy]=p(.156);
-    seg(sx,sy,hx,hy,'#1a1f2a',33);seg(sx+5,sy-4,hx+5,hy-4,'#4c3032',17);
-    for(let j=0;j<10;j++){
-       const [x,y]=p(.014*j);seg(x-8,y+9,x+9,y-10,j%3?'#965b39':'#d9a45d',2.7)
-    }
-    oval(tx,ty,3.9,3.9,'#f9c471',0,1.7);g.restore()
+    drawRiverRod(g,index,tx,ty,bend,t);
+    g.restore();
   }
 
-  function bob(x,y,tilt,s){
+  function bob(x,y,tilt,s,color){
     g.save();g.translate(x,y);g.rotate(tilt);g.scale(s,s);
     g.shadowColor='#061721';g.shadowBlur=4;
     seg(0,-31,0,13,'#212129',4);oval(0,-9,11,17,'#452119');g.shadowBlur=0;
-    oval(0,-9,10,16,'#fff3c3');g.beginPath();g.ellipse(0,-10,10,15,0,PI,2*PI);g.fillStyle='#ff4825';g.fill();
+    oval(0,-9,10,16,'#fff3c3');g.beginPath();g.ellipse(0,-10,10,15,0,PI,2*PI);g.fillStyle=color;g.fill();
+    const sheen=g.createLinearGradient(-10,0,10,0);
+    sheen.addColorStop(0,'#52303788');sheen.addColorStop(.25,'#fffbd833');
+    sheen.addColorStop(.52,'#fff2e500');sheen.addColorStop(1,'#411b257d');
+    oval(0,-9,10,16,sheen);
     seg(-10,-9,10,-9,'#70251a',2.2);oval(-4,-18,2,4,'#fff5b4',.46);
-    oval(0,-31,3.1,4.1,'#ff582b');g.restore()
+    oval(0,-31,3.1,4.1,color);g.restore()
   }
 
-  function tackle(t,{phase,age,fishX=450,fishY=300,grab=0}){
+  function tackle(t,{phase,age,fishX=450,fishY=300,grab=0,rodIndex=0,specialBait}){
     const idle=phase==='aim',flight=phase==='throw',w=clamp(age/.63),u=idle?0:flight?ease(w):1;
     const kick=calm.matches?0:flight?sin(w*PI):0;
     const running=phase==='dash',fighting=['dash','reel','rest'].includes(phase);
@@ -698,20 +682,21 @@ export function createRiverRenderer(scene) {
     const tx=mix(550,688+(fishX-600)*.21,u)+kick*116-38*grab;
     const ty=mix(309+4*sin(t*2.2),157+(fishY-265)*.32,u)-kick*141+dip+lift+grab*97;
     const visible=!hit&&!fighting;
-    rod(tx,ty,grab*166+kick*94+lift,x,y-(visible?31:0),fighting||hit?0:flight?kick*.8:.42,running);
+    rod(tx,ty,grab*166+kick*94+lift,x,y-(visible?31:0),fighting||hit?0:flight?kick*.8:.42,running,rodIndex,t);
+    const color=baitColors[specialBait]||'#ff4825';
     if(visible){
       if(onWater){
         const level=fishY+1+wave;
         for(let j=0;j<10;j++){
           g.globalAlpha=.46*(1-j*.077)*clamp(1-dip/18);
-          oval(x+sin(j*3+t*4)*3.5,level+4+j*2.44,10-j*.79,1.13,j<3?'#ffedac':'#ff6f44');
+          oval(x+sin(j*3+t*4)*3.5,level+4+j*2.44,10-j*.79,1.13,j<3?'#ffedac':color);
         }
         g.globalAlpha=1;
         oval(x,level+2,15,3,'#07233275');
-        g.save();g.beginPath();g.rect(x-21,level-71,42,73);g.clip();bob(x,y,.065*sin(3.7*t),1);g.restore();
+        g.save();g.beginPath();g.rect(x-21,level-71,42,73);g.clip();bob(x,y,.065*sin(3.7*t),1,color);g.restore();
         ringLight(x,level+2,14+sin(t*5),.92,t,false,.86);
         const w=(t*.79)%1;ringLight(x,level+2,18+38*w,.51*sin(w*PI),t);
-      }else bob(x,y,idle?.09*sin(t*1.6):kick*.9, idle?1.14:1);
+      }else bob(x,y,idle?.09*sin(t*1.6):kick*.9, idle?1.14:1,color);
     }
     if(hit)ringLight(x,y,17+sin(t*5)*2,.85,t);
   }
@@ -753,7 +738,7 @@ export function createRiverRenderer(scene) {
       dirty=true;
     }
     const still=idle&&calm.matches&&!rings.length&&!crowns.length&&!grain.length&&!froth.length&&!wakeTrail.length;
-    const key=still?[frame.phase,frame.golden,frame.blossom,frame.pts].join(':'):'';
+    const key=still?[frame.phase,frame.golden,frame.blossom,frame.pts,frame.rodIndex,frame.specialBait].join(':'):'';
     if(!dirty&&frame.phase===lastPhase&&lastCalm===calm.matches){
       if(still&&lastStatic===key)return;
       if(clock-lastPaint<(idle?.031:.015))return;

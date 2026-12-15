@@ -1,0 +1,46 @@
+/* Six desks fit in two rows, leaving space for the rod and its price. */
+#guild-dialog .forge-categories {grid-template-columns:repeat(3,minmax(0,1fr));font-size:14px}
+#guild-tackle {font-size:13px;line-height:1.5;font-variant-numeric:tabular-nums}
+#guild-tackle canvas {display:block;image-rendering:auto}
+#guild-tackle button {touch-action:manipulation}
+#guild-tackle .shop-wallet {margin:9px 0;padding:3px 4px 3px 10px;flex-wrap:wrap;gap:2px}
+#tackle-balance {display:inline-block;margin-left:4px}
+#tackle-rewards {padding:6px 8px;min-height:36px;background:none;border:0;color:var(--mint);font-weight:700}
+#tackle-rewards:hover {text-decoration:underline}
+.tackle-kinds,.tackle-list {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:9px}
+.tackle-kinds button,.tackle-list button {min-height:42px;padding:5px 3px;border:1px solid #536371;border-radius:3px;
+  background:#1d2a37;color:var(--cream);font-weight:700}
+.tackle-kinds button[aria-pressed=true] {color:#262e35;background:linear-gradient(#f8d795,#e6b86c);border-color:#ffe2ab}
+.tackle-list {grid-template-columns:repeat(2,minmax(0,1fr))}
+.tackle-list button {display:flex;align-items:center;justify-content:center;gap:6px;background:#24343c}
+.tackle-list button[aria-pressed=true] {color:#fae2a9;border-color:var(--gold);background:#414039}
+.tackle-list small {display:block;font-size:11px;color:#c2cfce;font-weight:400}
+.tackle-list [aria-pressed=true] small {color:#efdebb}
+#tackle-rod {grid-template-columns:repeat(5,minmax(0,1fr))}
+#tackle-rod button {min-height:50px}
+#tackle-rod b {font-size:14px}
+#tackle-bait button {justify-content:start;padding:5px 8px;text-align:left}
+#tackle-bait canvas {flex:none;width:37px;height:37px}
+.tackle-deal {background:linear-gradient(118deg,#23383f,#1c2b38);border:1px solid #556967;border-radius:4px;padding:12px}
+.tackle-heading {display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:3px}
+#tackle-price {color:var(--gold);font-weight:700;font-size:14px}
+#tackle-preview {width:100%;height:auto;max-width:325px;margin:3px auto 0;
+  background:radial-gradient(ellipse,#4a6e7966,transparent 72%)}
+.tackle-deal p {margin:6px 0 0}
+#tackle-effect {color:var(--mint);font-weight:700;white-space:pre-line}
+#tackle-detail {color:#deded1}
+#tackle-condition {color:var(--gold)}
+#tackle-condition:empty {display:none}
+#tackle-review {font-size:14px;margin-top:10px;min-height:43px;padding:8px}
+#tackle-review:disabled {background:#303b42;color:#b3baba;border-color:#576363;filter:none}
+#tackle-question {border-top:1px solid #5e6a63;margin-top:9px}
+#tackle-payment {margin-bottom:8px;color:#ffe1a3;white-space:pre-line}
+#tackle-question button {min-height:43px}
+#tackle-confirm {flex-grow:1.6}
+@media(max-width:360px) {
+  #guild-dialog {padding:12px}
+  #guild-dialog .forge-categories {font-size:13px}
+  #tackle-rod {gap:3px}
+  #tackle-bait button {gap:4px;padding:5px}
+  .tackle-deal {padding:9px}
+}

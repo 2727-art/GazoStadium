@@ -1,6 +1,6 @@
 import {townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
-import {createWinding} from './river-winding.mjs?v=river-fight-v1';
-import {createRiverRenderer} from './river-renderer.mjs?v=seasons-v1';
+import {createWinding} from './river-winding.mjs?v=angler-v1';
+import {createRiverRenderer} from './river-renderer.mjs?v=angler-v1';
 import {lengthText,fishImage} from './fish-journal.mjs?v=wallet-reads-v1';
 
 const seasons=['spring','summer','autumn','winter'];
@@ -150,8 +150,11 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
     cancelAnimationFrame(raf);raf=0;
     winding.releaseActive();
   }
-  function sync({state,now,sceneNow,phase,hasOffer,golden,ready,pulling,promptText}) {
+  function sync({state,now,sceneNow,phase,hasOffer,golden,baitChoice,ready,pulling,promptText}) {
     views.update(sceneNow);
+    frame.rodIndex=state?.tackle?.rod??0;
+    frame.specialBait=baitChoice.key;
+    const baitName=baitChoice.name;
     const cast=state?.cast;
     bag=state?.fish||[];
     if(hasOffer||cast||!state)list.hidden=true;
@@ -182,7 +185,7 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
     frame.golden=golden;
     if(!cast&&!outcome)frame.blossom=state?.bonusSpot??-1;
     const busy=Boolean(cast||hasOffer);
-    creel.disabled=busy||!state;
+    creel.disabled=busy||!state||baitChoice.open;
     creel.setAttribute('aria-expanded',String(!list.hidden));
     el('river-count').textContent=state?String(bag.length):'—';
     cue.hidden=phase!=='bite'||!ready||pulling;
@@ -194,7 +197,7 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
     again.hidden=busy||!outcome||!list.hidden;
     castButton.hidden=busy;
     if(!list.hidden){castButton.hidden=false;castButton.disabled=false}
-    castButton.textContent=!list.hidden?'川に戻る':outcome?'もう一投（餌1個）':'浅瀬に投げる（餌1個）';
+    castButton.textContent=!list.hidden?'川に戻る':(outcome?'もう一投':'浅瀬に投げる')+'（'+baitName+'1個）';
     const label=views.marker();
     marks.forEach((b,i)=>{
       const name=['浅瀬','深み',golden?'金の波紋':'急流'][i];
@@ -202,7 +205,7 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
       b.disabled=castButton.disabled;
       b.classList.toggle('season-hint',frame.blossom===i);
       b.querySelector('b').textContent=name;
-      b.setAttribute('aria-label',name+'・'+b.querySelector('small').textContent+'に餌を1個使って投げる'+(frame.blossom===i?'・'+label+'の目印':''));
+      b.setAttribute('aria-label',name+'・'+b.querySelector('small').textContent+'に'+baitName+'を1個使って投げる'+(frame.blossom===i?'・'+label+'の目印':''));
     });
     if(!cast?.fight){
       let text=promptText;
@@ -211,10 +214,11 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
       else if(cast&&!ready)text='引き上げ中…';
       else if(phase==='bite')text='ウキが沈んだ！ 今だ、一度だけ引こう！';
       else if(!busy&&!castButton.disabled)text=outcome?(fish?'釣り上げた！':'もう一度狙ってみよう。'):
-        frame.blossom>=0?label+'の目印は巻く力が1.25倍！':'魚影をタップして投げよう（餌1個）';
+        frame.blossom>=0?label+'の目印は巻く力が1.25倍！':'魚影をタップして投げよう（'+baitName+'1個）';
       if(prompt.textContent!==text)prompt.textContent=text;
     }
-    if(!raf&&!document.hidden&&list.hidden)raf=requestAnimationFrame(animate);
+    if(baitChoice.open)stop();
+    else if(!raf&&!document.hidden&&list.hidden)raf=requestAnimationFrame(animate);
   }
   function toggleBag() {
     if(creel.disabled)return;
