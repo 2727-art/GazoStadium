@@ -2,10 +2,11 @@
 
 const {randomInt} = require("node:crypto");
 const {isGoldenWater}=require("./quest-engine/river-event.mjs");
+const {makeFight,simulateFight,MAX_INPUTS}=require("./quest-engine/river-fight.mjs");
 const {activeShrinePrayer}=require("./quest-shrine");
 const {rollAccessory,campfireBatchLimit,GRILL_CHARM_BATCH_LIMIT}=require("./quest-engine/accessories.mjs");
 const {addAccessory}=require("./quest-accessory-inventory");
-const FISHING_ACTIONS = new Set(["buyBait","castLine","reelLine","sellFish","sellFishBatch","setFishReserved","cookFish","cookFishBatch","eatMeal","eatFish"]);
+const FISHING_ACTIONS = new Set(["buyBait","castLine","reelLine","landFish","sellFish","sellFishBatch","setFishReserved","cookFish","cookFishBatch","eatMeal","eatFish"]);
 const baitUnit=1, baitPack=5, baitBulkPack=50;
 const baitPrices={baitUnit,baitPack,bait:baitUnit*baitPack,baitBulkPack,baitBulk:baitUnit*baitBulkPack};
 const STARTING_THRESHOLDS = [0,5,20,60,150,350,800];
@@ -29,6 +30,7 @@ const BITE_WINDOW = 1500;
 const HARVEST_WINDOW_BONUS = 200;
 // Account for the one-way trip from a player's visible decision to the callable.
 const NETWORK_GRACE = 300;
+const WIND_START_GRACE = 5000;
 // Use the species' unlock level, so the same catch always makes the same meal.
 const cookingTiers = [
   {rank:"R",level:1,healHp:6},
@@ -113,6 +115,10 @@ function initializeFishingJournal(fishing,sequence) {
 function parseFishing(order,data,invalid,getFishingWater) {
   switch (order.action) {
     case "castLine":
+      if (data.spot!==undefined) {
+        if (!Number.isInteger(data.spot) || data.spot<0 || data.spot>2)invalid();
+        order.spot=data.spot;
+      }
       if (data.shore!==undefined) {
         if (!getFishingWater(data.shore))invalid();
         const {x,y,facing}=data.shore;
@@ -129,6 +135,22 @@ function parseFishing(order,data,invalid,getFishingWater) {
           !["left","right","timeout"].includes(data.direction))invalid();
       order.castId=data.castId;order.direction=data.direction;
       break;
+    case "landFish": {
+      if (typeof data.castId!=="string" || !requestPattern.test(data.castId) ||
+          (data.abandon!==undefined && typeof data.abandon!=="boolean"))invalid();
+      order.castId=data.castId;
+      if (data.abandon) {order.abandon=true;break;}
+      const {inputs,elapsedMs}=data;
+      if (!Number.isSafeInteger(elapsedMs) || elapsedMs<0 ||
+          !Array.isArray(inputs) || inputs.length>MAX_INPUTS || (inputs.length && inputs[0]!==0))invalid();
+      let previous=0;
+      for (const ms of inputs) {
+        if (!Number.isSafeInteger(ms) || ms<previous || ms>elapsedMs)invalid();
+        previous=ms;
+      }
+      order.inputs=inputs;order.elapsedMs=elapsedMs;
+      break;
+    }
     case "cookFishBatch":
     case "sellFishBatch": {
       const ids=data.fishIds;
@@ -170,6 +192,8 @@ function fishingProgress(fishing) {
 }
 function publicCast(cast) {
   return cast?{id:cast.id,biteAt:cast.biteAt,endsAt:cast.endsAt,direction:cast.direction,
+    ...(cast.spot!==undefined?{spot:cast.spot}:{}),...(cast.fight?{fight:cast.fight}:{}),
+    ...(cast.bonus?{bonus:true}:{}),
     ...(cast.goldenWater?{goldenWater:true}:{}),...(cast.shore?{shore:cast.shore}:{})}:null;
 }
 function mealCounts(fishing) {
@@ -180,12 +204,12 @@ function fishingView(fishing,now,includeGuide=true) {
     journal:fishing.journal,journalReady:Boolean(fishing.journal && !fishing.journalMigration),
     ...(includeGuide?{speciesGuide,cookingTiers}:{}),meals:mealCounts(fishing),
     fish:fishing.fish.map(includeGuide?fishWithRecipe:appraise),best:fishing.best?appraise(fishing.best):null,capacity:BASKET_CAPACITY,nextCastAt:fishing.nextCastAt,serverNow:now,
-    cast:publicCast(fishing.cast)};
+    cast:publicCast(fishing.cast),bonusSpot:fishing.cast?null:fishing.bonusSpot ?? null};
 }
 
 function fishingActivityView(fishing,order,event) {
   // A state read in another tab can expire a cast without advancing the sequence.
-  const patch={cast:publicCast(fishing.cast)};
+  const patch={cast:publicCast(fishing.cast),bonusSpot:fishing.cast?null:fishing.bonusSpot ?? null};
   if(order.action==="castLine")Object.assign(patch,{bait:fishing.bait,nextCastAt:fishing.nextCastAt});
   if(event?.type==="catch") {
     const speciesId=event.fish.speciesId;
@@ -205,20 +229,31 @@ function lastReelTime(cast) {
 function expireCast(fishing,now) {
   if (!fishing.cast || now<=lastReelTime(fishing.cast))return false;
   fishing.cast=null;
+  delete fishing.bonusSpot;
   return true;
 }
 
-function makeCatch(castId,level,roll) {
+function fishingWeight(fish,spot) {
+  if (spot===0 && fish.max<=320)return fish.weight*2;
+  if (spot===1 && fish.max>=720)return fish.weight*2;
+  if (spot===2 && fish.weight<=14)return fish.weight*(fish.weight<=4?4:2);
+  return fish.weight;
+}
+
+function makeCatch(level,roll,spot) {
   const available=species.filter(fish=>fish.level<=level);
-  let pick=roll(available.reduce((sum,fish)=>sum+fish.weight,0));
-  const fish=available.find(fish=>(pick-=fish.weight)<0);
+  let pick=roll(available.reduce((sum,fish)=>sum+fishingWeight(fish,spot),0));
+  const fish=available.find(fish=>(pick-=fishingWeight(fish,spot))<0);
   const oldCap=STARTING_THRESHOLDS.length;
   const earlyLevels=Math.max(0,Math.min(level,oldCap)-fish.level);
   const baseMax=fish.max*(1+earlyLevels*0.09);
   const advancedProgress=Math.max(0,level-Math.max(oldCap,fish.level))/(MAX_LEVEL-oldCap);
   const largest=Math.floor(baseMax*(1+advancedProgress*0.24));
-  const length=fish.min+roll(largest-fish.min+1);
-  return appraise({id:castId,speciesId:fish.id,name:fish.name,lengthMm:length});
+  const range=largest-fish.min;
+  const draw=roll(range+1);
+  // Deep water rolls length twice. Neither roll exceeds this species' current level cap.
+  const offset=spot===1?Math.max(draw,roll(range+1)):draw;
+  return {speciesId:fish.id,name:fish.name,level:fish.level,lengthMm:fish.min+offset,size:offset/range};
 }
 
 function cookCatches(fishing,fishIds,requireState) {
@@ -305,6 +340,12 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,bossT
     const harvest=prayer?.kind==="harvest" || prayer?.kind==="dual";
     const extra=harvest?Math.max(0,Math.min(HARVEST_WINDOW_BONUS,prayer.expiresAt-ordinaryEnd)):0;
     f.cast={id:requestId,startedAt:now,biteAt,endsAt:ordinaryEnd+extra,direction:roll(2)?"right":"left"};
+    if (order.spot!==undefined) {
+      f.cast.spot=order.spot;
+      // Hide the marker during a cast and consume it only on settlement, so a
+      // duel refund restores it together with the bait.
+      if(order.spot===f.bonusSpot)f.cast.bonus=true;
+    }
     if(extra)f.cast.harvestExpiresAt=prayer.expiresAt;
     if (order.shore) {
       f.cast.shore=order.shore;
@@ -315,13 +356,49 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,bossT
   }
   const cast=f.cast;
   requireState(cast && cast.id===order.castId,"この一投はすでに終了しています。");
-  if (order.direction==="timeout")requireState(receivedAt>=cast.endsAt,"まだ竿を合わせられます。");
-  const late=receivedAt>lastReelTime(cast) || order.direction==="timeout";
-  const miss=late?"late":receivedAt<cast.biteAt?"early":order.direction===cast.direction?"wrong":null;
-  f.cast=null;
-  if (miss)return {event:{type:"miss",reason:miss}};
   const level=levelFor(f.xp);
-  const fish=makeCatch(cast.id,level,roll);
+  let candidate;
+  if (order.action==="landFish") {
+    const {fight}=cast;
+    requireState(fight,"まだ魚が掛かっていません。");
+    let miss;
+    if (receivedAt>lastReelTime(cast))miss="timeout";
+    else if (order.abandon)miss="abandon";
+    else {
+      const {inputs,elapsedMs}=order;
+      requireState(elapsedMs<=fight.durationMs && elapsedMs<=receivedAt-fight.startedAt+NETWORK_GRACE,
+        "巻き取り時間を確認してください。");
+      const result=simulateFight(fight,inputs,elapsedMs);
+      requireState(result.phase==="miss" || result.phase==="catch","まだ巻き取りが終わっていません。");
+      miss=result.reason;
+    }
+    f.cast=null;
+    delete f.bonusSpot;
+    if (miss)return {event:{type:"miss",reason:miss}};
+    candidate=fight.fish;
+    f.bonusSpot=(cast.spot+1+roll(2))%3;
+  } else {
+    requireState(!cast.fight,"すでに魚が掛かっています。");
+    if (order.direction==="timeout")requireState(receivedAt>=cast.endsAt,"まだ竿を合わせられます。");
+    const late=receivedAt>lastReelTime(cast) || order.direction==="timeout";
+    const miss=late?"late":receivedAt<cast.biteAt?"early":order.direction===cast.direction?"wrong":null;
+    if (miss) {f.cast=null;delete f.bonusSpot;return {event:{type:"miss",reason:miss}};}
+    const {size,...target}=makeCatch(level,roll,cast.spot);
+    if (cast.spot!==undefined) {
+      const fight=makeFight({spot:cast.spot,level,fishLevel:target.level,size,roll});
+      if(cast.bonus)fight.power=Math.round(fight.power*125)/100;
+      const expiresAt=now+WIND_START_GRACE+fight.durationMs;
+      // Keep the existing expiry and duel refund logic valid through the fight.
+      f.cast={...cast,endsAt:expiresAt,fight:{...fight,fish:target,startedAt:now,expiresAt}};
+      delete f.cast.harvestExpiresAt;
+      return {event:{type:"hook"}};
+    }
+    // Only a line already cast before the update can lack a spot.
+    f.cast=null;
+    candidate=target;
+  }
+  const {speciesId,name,lengthMm}=candidate;
+  const fish=appraise({id:cast.id,speciesId,name,lengthMm});
   const trophyMm=bySpecies.get(fish.speciesId).trophyMm;
   if(trophyMm && fish.lengthMm>=trophyMm && state.equippedAccessories?.includes("trophy-pin"))fish.reserved=true;
   const journalMilestone=catchMilestone(fish.lengthMm,f.journal[fish.speciesId]?.maxLengthMm);

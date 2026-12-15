@@ -28,7 +28,7 @@ function parseDaily(order,data,invalid) {
 }
 function recordDailyActivity(state,order,{event,payment},time) {
   let quest, key, increment;
-  if (order.action==="reelLine" && event?.type==="catch" && event.fish) {
+  if ((order.action==="landFish" || order.action==="reelLine") && event?.type==="catch" && event.fish) {
     quest="fishing";key="progress";increment=1;
   } else if ((order.action==="runTurn" || order.action==="use") && event?.type==="battle" && event.outcome==="victory") {
     quest="dungeon";key="progress";increment=1;

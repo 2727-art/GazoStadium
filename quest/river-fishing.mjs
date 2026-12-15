@@ -1,4 +1,5 @@
 import {townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
+import {createWinding} from './river-winding.mjs?v=river-fight-v1';
 import {createRiverRenderer} from './river-renderer.mjs?v=seasons-v1';
 import {lengthText,fishImage} from './fish-journal.mjs?v=wallet-reads-v1';
 
@@ -6,7 +7,6 @@ const seasons=['spring','summer','autumn','winter'];
 const periods=['morning','day','night'];
 const names=['春','夏','秋','冬'],times=['朝','昼','夜'];
 const clamp=n=>Math.max(0,Math.min(1,n));
-const keyFor=e=>e.key===' '||e.key==='Enter';
 
 // Scenery is independent of the real shore, server clock and fishing inventory.
 function createViews(scene,renderer,timeLabel) {
@@ -42,7 +42,7 @@ function setIllustration(image,fish) {
   image.src=fishImage(fish.speciesId);
 }
 
-export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel}) {
+export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel,serverTime,land}) {
   const el=id=>dialog.querySelector('#'+id);
   const renderer=createRiverRenderer(scene);
   const views=createViews(scene,renderer,el('river-time'));
@@ -51,12 +51,12 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
   const wind=el('river-wind'),strike=el('river-hook'),castButton=el('cast-line');
   const creel=el('river-creel'),list=el('river-creel-list'),result=el('catch-result');
   const prompt=el('rod-prompt'),calm=matchMedia('(prefers-reduced-motion:reduce)');
+  const winding=createWinding({dialog,wind,prompt,serverTime,land});
   const pts=[[199,291],[411,404],[630,259]];
   const frame={phase:'aim',clock:0,age:0,drawn:0,dash:1,grab:0,spot:0,aimX:199,aimY:291,
     fishX:199,fishY:291,pts,blossom:-1,bonus:false,golden:false};
   let raf=0,prev=0,castId='',chosen=false,fish=null,bag=[],outcome=false;
-  let tug=0,held=null,tap=0,jumps=[],travel=0,nextHint=-1;
-  const fighting=()=>['reel','dash','rest'].includes(frame.phase);
+  let tug=0,travel=0;
   function place(node,x,y) {
     node.style.left=x/9+'%';node.style.top=y/6+'%';
   }
@@ -74,23 +74,15 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
     if(phase==='hook')renderer.splash(frame.aimX,frame.aimY,12,.68);
     if(phase==='dash')renderer.splash(frame.fishX,frame.fishY,36,1.25,false,frame.dash);
     if(phase==='catch')renderer.splash(frame.fishX,frame.fishY,frame.spot?62:30,frame.spot?1.6:1.13,fish?.golden);
-    if(fighting())updateWinding();
-  }
-  function updateWinding() {
-    const dash=frame.phase==='dash',rest=frame.phase==='rest';
-    wind.dataset.state=frame.phase;
-    wind.textContent=dash?'指を離す！':rest?'糸を緩めている…':'長押しで巻く';
-    prompt.textContent=dash?'魚が走った！ 糸を緩めよう。':rest?'魚が落ち着くまで待とう。':
-      frame.drawn>0?'糸が緩んだ。今のうちに巻こう。':'魚が走ったら指を離そう。';
   }
   function clearCast() {
-    castId='';chosen=false;held=null;tap=travel=tug=0;
+    castId='';chosen=false;travel=tug=0;winding.clear();
     frame.drawn=frame.grab=0;frame.bonus=false;
     change('aim');
   }
   function reset() {
     clearCast();fish=null;outcome=false;
-    frame.blossom=nextHint=-1;pointAt(0);
+    frame.blossom=-1;pointAt(0);
     trophy.hidden=result.hidden=true;
     list.hidden=true;list.replaceChildren();bag=[];
     renderer.reset();
@@ -99,54 +91,42 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
     if(castButton.disabled||castButton.hidden||!dialog.open||!list.hidden)return;
     pointAt(i);chosen=true;
     frame.bonus=frame.blossom===i;
-    if(!castLine()){chosen=false;return}
+    if(!castLine(i)){chosen=false;return}
     dialog.scrollTop=0;
   }
   function chooseAgain() {
     if(!outcome)return;
     outcome=false;fish=null;result.hidden=trophy.hidden=true;
-    frame.blossom=nextHint;
     pts[0]=[162+Math.random()*38,264+Math.random()*39];
     pts[1]=[396+Math.random()*24,400+Math.random()*49];
     pts[2]=[635+Math.random()*42,249+Math.random()*20];
     clearCast();pointAt(0);refresh();
     dialog.scrollTop=0;
   }
-  // Only the server's successful reel creates a catch. The struggle animates
-  // its retrieval without another order, timeout, or write to the inventory.
-  function present(event,allowFight) {
+  // A hook only starts the struggle. The final server reply owns the catch.
+  function present(event) {
+    winding.clear();
     fish=event.fish||null;outcome=true;castId='';chosen=false;
-    frame.blossom=-1;nextHint=fish?(frame.spot+1+Math.floor(Math.random()*2))%3:-1;
+    frame.blossom=-1;
     if(!fish){change('miss');return}
     const img=trophy.querySelector('img');
     setIllustration(img,fish);
     trophy.querySelector('strong').textContent=fishLabel(fish)+'　'+lengthText(fish.lengthMm);
     trophy.classList.toggle('is-golden',Boolean(fish.golden));
-    if(allowFight&&frame.spot&&dialog.open&&!document.hidden) {
-      jumps=frame.spot===2?[.23+Math.random()*.11,.63+Math.random()*.1]:[.37+Math.random()*.18];
-      result.hidden=true;
-      renderer.splash(frame.fishX,frame.fishY,22,1.05);
-      change('reel');
-    }else change('catch');
-  }
-  function finish() {
-    held=null;tap=0;
-    change('catch');result.hidden=false;
-    if(dialog.open)refresh();
+    change('catch');
   }
   function move(dt) {
-    const f=frame,run=f.phase==='dash',pull=f.phase==='reel'&&(held!==null||tap>0);
-    tap=Math.max(0,tap-dt);
+    const s=winding.tick();
+    if(!s || s.phase==='catch' || s.phase==='miss')return;
+    const f=frame,run=s.phase==='dash',pull=s.phase==='reel'&&s.held;
+    if(run&&f.phase!=='dash')f.dash=f.fishX>453?-1:1;
+    if(s.phase==='rest'&&f.phase!=='rest')renderer.ripple(f.fishX,f.fishY,.72,s.perfect);
+    change(s.phase);
+    f.drawn=1-s.hp/100;
     if(pull) {
-      f.drawn+=dt*(f.bonus?1.35:1)/(f.spot===2?2.55:1.85);
-      if(f.drawn>=1){finish();return}
       travel+=dt;
-      if(travel>.12){travel=0;renderer.ripple(f.fishX,f.fishY,.33)}
-      if(f.drawn>=jumps[0]){
-        jumps.shift();f.dash=f.fishX>453?-1:1;tap=0;change('dash');
-      }
-    }else if(run&&held===null&&f.age>.27)change('rest');
-    else if(f.phase==='rest'&&f.age>.72)change('reel');
+      if(travel>.12){travel=0;renderer.ripple(f.fishX,f.fishY,.33,s.bonus)}
+    }
     f.grab+=((run?1:pull?.48:.12)-f.grab)*clamp(dt*9);
     tug+=((run?f.dash*146:0)-tug)*clamp(dt*(run?6:2.5));
     const time=f.clock*(run?11:3.4);
@@ -162,13 +142,13 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
     if(frame.phase==='throw'&&frame.age>=.63)change('wait');
     if(frame.phase==='wait'&&now>=frame.nibbleAt)change('nibble');
     if(frame.phase==='hook'&&Math.floor(frame.age*1.7)!==Math.floor((frame.age-dt)*1.7))renderer.ripple(frame.fishX,frame.fishY,.88);
-    if(fighting())move(dt);
+    if(!wind.hidden)move(dt);
     renderer.render(frame);
     if(!raf)raf=requestAnimationFrame(animate);
   }
   function stop() {
     cancelAnimationFrame(raf);raf=0;
-    held=null;tap=0;
+    winding.releaseActive();
   }
   function sync({state,now,sceneNow,phase,hasOffer,golden,ready,pulling,promptText}) {
     views.update(sceneNow);
@@ -176,31 +156,37 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
     bag=state?.fish||[];
     if(hasOffer||cast||!state)list.hidden=true;
     if(hasOffer){
-      if(fighting())result.hidden=false;
+      winding.clear();
       change('leviathan');
     }else if(cast){
       if(castId!==cast.id) {
-        if(!chosen)pointAt(0);
+        if(!chosen || frame.spot!==cast.spot)pointAt(cast.spot??0);
         castId=cast.id;chosen=false;outcome=false;fish=null;
-        frame.drawn=frame.grab=tug=0;
+        frame.drawn=frame.grab=tug=travel=0;frame.bonus=!!cast.bonus;
         frame.dash=cast.direction==='left'?-1:1;
         const remaining=(cast.biteAt-now)/1000;
         frame.bite=Math.max(.1,remaining-1.04);
         frame.nibbleAt=performance.now()+1000*(remaining-.42);
         change(remaining>.8?'throw':'wait');
       }
-      if(phase==='bite')change('hook');
+      if(cast.fight) {
+        if(wind.hidden){
+          change('reel');
+          renderer.splash(frame.fishX,frame.fishY,22,1.05);
+        }
+        winding.start(cast);
+      }else if(phase==='bite')change('hook');
       if(phase==='ended')change('miss');
     }else if(!outcome&&frame.phase!=='aim')clearCast();
     else if(outcome&&frame.phase==='leviathan')change(fish?'catch':'miss');
     frame.golden=golden;
-    const busy=Boolean(cast||hasOffer||fighting());
+    if(!cast&&!outcome)frame.blossom=state?.bonusSpot??-1;
+    const busy=Boolean(cast||hasOffer);
     creel.disabled=busy||!state;
     creel.setAttribute('aria-expanded',String(!list.hidden));
     el('river-count').textContent=state?String(bag.length):'—';
-    wind.hidden=!fighting();
     cue.hidden=phase!=='bite'||!ready||pulling;
-    strike.disabled=!ready||phase==='ended';
+    strike.disabled=!ready||phase==='ended'||!!cast?.fight;
     strike.classList.toggle('is-biting',!cue.hidden);
     strike.textContent=strike.disabled?'引き上げ中…':pulling?'引いた！':phase==='bite'?'竿を引く！':'竿を引く';
     targets.hidden=busy||outcome||!list.hidden;
@@ -215,18 +201,17 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
       place(b,...pts[i]);
       b.disabled=castButton.disabled;
       b.classList.toggle('season-hint',frame.blossom===i);
-      b.firstElementChild.textContent=name;
-      b.setAttribute('aria-label',name+'に餌を1個使って投げる'+(frame.blossom===i?'・'+label+'の目印':''));
+      b.querySelector('b').textContent=name;
+      b.setAttribute('aria-label',name+'・'+b.querySelector('small').textContent+'に餌を1個使って投げる'+(frame.blossom===i?'・'+label+'の目印':''));
     });
-    if(fighting())updateWinding();
-    else {
+    if(!cast?.fight){
       let text=promptText;
       if(!list.hidden)text='魚籠 '+bag.length+'匹'+(state?.capacity?' ／ '+state.capacity+'匹':'');
       else if(pulling)text='竿を引いた！ そのまま待とう。';
       else if(cast&&!ready)text='引き上げ中…';
       else if(phase==='bite')text='ウキが沈んだ！ 今だ、一度だけ引こう！';
       else if(!busy&&!castButton.disabled)text=outcome?(fish?'釣り上げた！':'もう一度狙ってみよう。'):
-        frame.blossom>0?label+'の近くは糸を早く巻ける。':frame.blossom===0?label+'が集まる浅瀬はひと引き。':'魚影をタップして投げよう（餌1個）';
+        frame.blossom>=0?label+'の目印は巻く力が1.25倍！':'魚影をタップして投げよう（餌1個）';
       if(prompt.textContent!==text)prompt.textContent=text;
     }
     if(!raf&&!document.hidden&&list.hidden)raf=requestAnimationFrame(animate);
@@ -247,25 +232,6 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
     }
     refresh();
   }
-  function press(id) {
-    if(held!==null||frame.phase!=='reel')return false;
-    held=id;tap=.17;return true;
-  }
-  function release(id) {
-    if(id!==held)return;
-    held=null;
-    if(frame.phase==='dash')change('rest');
-  }
-  wind.addEventListener('pointerdown',e=>{
-    if(e.button===0&&press(e.pointerId))wind.setPointerCapture(e.pointerId);
-  });
-  for(const type of ['pointerup','pointercancel','lostpointercapture'])wind.addEventListener(type,e=>release(e.pointerId));
-  wind.addEventListener('contextmenu',e=>e.preventDefault());
-  wind.addEventListener('keydown',e=>{if(keyFor(e)){e.preventDefault();if(!e.repeat)press('key')}});
-  wind.addEventListener('keyup',e=>{if(keyFor(e)){e.preventDefault();release('key')}});
-  wind.addEventListener('blur',()=>release('key'));
-  wind.addEventListener('click',e=>{if(!e.detail&&frame.phase==='reel')tap=.25});
-  window.addEventListener('blur',()=>{if(held!==null)release(held)});
   strike.addEventListener('click',hook);
   scene.addEventListener('click',e=>{
     if(!strike.disabled){hook(e);return}
@@ -281,7 +247,7 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
   });
   dialog.addEventListener('close',()=>{
     stop();list.hidden=true;
-    if(fighting())finish();
+    winding.abandon();
     if(!castId)reset();
   });
   return {sync,present,reset};

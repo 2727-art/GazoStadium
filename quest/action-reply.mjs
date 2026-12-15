@@ -1,4 +1,4 @@
-const activityActions=new Set(['startRun','runTurn','castLine','reelLine','leviathanAction']);
+const activityActions=new Set(['startRun','runTurn','castLine','reelLine','landFish','leviathanAction']);
 const runActions=new Set(['use','eatMeal','equipGear','unequipShield','equipAccessory','unequipAccessory']);
 
 function hasBaseline(view) {

@@ -4,6 +4,7 @@
 const assert=require("node:assert/strict");
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const {provision,go,close,balance,bag,enter,questView,actionView}=require("./qa-quest-shop.cjs");
+const {windToLand}=require("./qa-quest-river-seasons.cjs");
 const fs=require("node:fs/promises"),os=require("node:os"),path=require("node:path");
 const visible=(page,selector)=>page.locator(selector).filter({visible:true});
 async function tapWorldTile(page,x,y) {
@@ -13,12 +14,15 @@ async function tapWorldTile(page,x,y) {
   await page.setViewportSize({width:1280,height:900});
   try {
     await page.locator("#loading").waitFor({state:"hidden"});
-    await page.waitForFunction(()=>document.querySelector("#field").width===768 && document.querySelector("#field").height===512);
+    await page.waitForFunction(()=>{
+      const {width,height}=document.querySelector("#field");
+      return (width===768 || width===1536) && height*3===width*2;
+    });
     const field=page.locator("#field");
     const point=await field.evaluate(async(canvas,{x,y})=>{
-      const {TILE}=await import("/quest/game-core.mjs");
+      const {COLS,ROWS}=await import("/quest/game-core.mjs");
       const rect=canvas.getBoundingClientRect();
-      return {x:(x+.5)*TILE*rect.width/canvas.width,y:(y+.5)*TILE*rect.height/canvas.height};
+      return {x:(x+.5)*rect.width/COLS,y:(y+.5)*rect.height/ROWS};
     },{x,y});
     await field.tap({position:point});
   } finally {await page.setViewportSize(viewport);}
@@ -169,8 +173,9 @@ async function riverBanks(browser) {
   console.log("PASS two distant anglers stay at their own banks, map touch, keyboard and mobile contact, cast and reload",upstream,downstream);
 }
 async function fish(page,outcome) {
-  const reply=page.waitForResponse(r=>r.url().includes("/questShopAction") &&
-    r.request().method()==="POST" && r.request().postDataJSON()?.data?.action==="reelLine");
+  const response=action=>page.waitForResponse(r=>r.url().includes("/questShopAction") &&
+    r.request().method()==="POST" && r.request().postDataJSON()?.data?.action===action);
+  const reply=response("reelLine");
   await page.locator("#cast-line").tap();
   await page.locator('#river-scene[data-phase="waiting"]').waitFor();
   await page.locator("#catch-result").waitFor({state:"hidden"});
@@ -178,7 +183,15 @@ async function fish(page,outcome) {
   if(outcome==="early")await page.locator("#river-hook").tap();
   else if(outcome==="rapid")await hook.dblclick();
   else if(outcome==="catch")await hook.tap();
-  const data=await actionView(await reply);
+  let data=await actionView(await reply);
+  if(outcome==="catch"){
+    assert.equal(data.event?.type,"hook",JSON.stringify(data.event));
+    const cast=data.fishing.cast;
+    assert.ok(cast.fight && !data.fishing.fish.some(f=>f.id===cast.id));
+    const [landing]=await Promise.all([response("landFish"),windToLand(page,cast.spot)]);
+    data=await actionView(landing);
+    assert.equal(data.event?.fish?.id,cast.id);
+  }
   assert.ok(data?.event,JSON.stringify(data));
   assert.equal(data.event.type,outcome==="catch"?"catch":"miss",JSON.stringify(data.event));
   if(outcome==="rapid") {
