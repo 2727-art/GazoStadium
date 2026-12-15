@@ -6,18 +6,24 @@ import {ACCESSORIES,campfireBatchLimit} from './accessories.mjs?v=campfire-batch
 import {accessoryCard} from './accessory-ui.mjs?v=leviathan-v1';
 import {createSkewerCooking} from './campfire-skewer.mjs?v=campfire-batch-v2';
 import {isGoldenWater} from './river-event.mjs';
-import {createRiverFishing} from './river-fishing.mjs?v=river-clock-v1';
+import {createRiverFishing} from './river-fishing.mjs?v=one-pull-v1';
 export {lengthText};
 
 const $=id=>document.getElementById(id);
 export const fishLabel=fish=>(fish.golden?'金鱗の':'')+fish.name;
-const missed={early:'まだ浮きが沈んでいなかった。',wrong:'魚が走る方向に引いてしまった。',late:'魚に逃げられた。'};
+const missed={
+  early:'早すぎた！ ウキが沈むまで待とう。',
+  rapid:'連打で逃げた！ 一度だけ引こう。',
+  wrong:'魚が走る方向に引いてしまった。',
+  late:'魚に逃げられた。'
+};
+const DOUBLE_PULL_MS=220;
 
 export function createFishing({trade,locked,audio,waterAtShore}) {
   const dialog=$('fishing-dialog'), scene=$('river-scene'), buttons=[...dialog.querySelectorAll('[data-reel]')];
   const result=$('catch-result'), milestonePanel=$('catch-journal'), comparison=$('catch-sizes');
-  let state=null, prices=null, balance=0, receivedAt=0, timer, attempted='', owner=null;
-  let audibleCastId=null;
+  let state=null, prices=null, balance=0, receivedAt=0, timer, owner=null;
+  let audibleCastId=null, pendingPull=null, attempt=null, earlyPress=null;
   let seaDragon=null, challengeReady=false;
   const encounterPanel=$('leviathan-offer');
   for(const [id,command] of [['leviathan-release','release'],['leviathan-challenge','challenge']]) {
@@ -43,16 +49,13 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
       if(!dialog.open||locked()||state?.cast||!trade({action:'castLine'}))return false;
       audio.prepare();return true;
     },
-    hook:()=>{
-      const cast=state?.cast,now=serverTime();
-      if(cast&&now>=cast.biteAt&&now<cast.endsAt)reel(cast.direction==='left'?'right':'left');
-    }
+    hook:event=>pull(null,event)
   });
-  function showResult(event,previousLevel) {
+  function showResult(event,previousLevel,reason=event.reason) {
     const {fish,journalMilestone}=event, image=$('catch-image');
     image.hidden=!fish;
     if(fish)image.src=fishImage(fish.speciesId);
-    $('catch-title').textContent=fish?fishLabel(fish)+'　'+lengthText(fish.lengthMm):missed[event.reason] || '魚に逃げられた。';
+    $('catch-title').textContent=fish?fishLabel(fish)+'　'+lengthText(fish.lengthMm):missed[reason] || '魚に逃げられた。';
     const gear=GEAR_CATALOG[event.gearId];
     $('catch-reward').textContent=gear?'釣り限定装備「'+gear.name+'」も入手！':fish?'魚籠に入れた。道具屋の買取額 '+formatAnjuPay(fish.price):'この一投の餌を1個使いました。';
     if(event.xpGained!=null)$('catch-reward').textContent+='　釣りEXP ＋'+event.xpGained.toLocaleString('ja-JP');
@@ -91,6 +94,7 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     saleQuote=null;
     const previousLevel=view.ownerUid===owner?state?.level:undefined;
     const ownReel=audibleCastId!==null && command?.action==='reelLine' && command.castId===audibleCastId && view.ownerUid===owner;
+    if(view.ownerUid!==owner || next.cast?.id!==state?.cast?.id)pendingPull=earlyPress=null;
     if(view.ownerUid!==owner)river.reset();
     if(view.ownerUid!==owner || next.cast?.id!==audibleCastId)audibleCastId=null;
     if(view.ownerUid!==owner || next.cast || command?.action==='castLine')result.hidden=true;
@@ -104,9 +108,10 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
       $('cooking-fish-guide').hidden=false;
     }
     state=next;prices=view.prices;balance=view.balance;receivedAt=performance.now();
-    if(!command || attempted!==next.cast?.id)attempted='';
+    const reason=attempt && command?.castId===attempt.castId ? attempt.reason : undefined;
+    if(!command || attempt?.castId!==next.cast?.id)attempt=null;
     if(command?.action==='reelLine' && !next.cast && ['catch','miss'].includes(view.event?.type)) {
-      showResult(view.event,previousLevel);
+      showResult(view.event,previousLevel,reason);
       river.present(view.event,ownReel && !seaDragon);
       if(ownReel && view.event.type==='catch' && view.event.fish && dialog.open && !document.hidden)void audio.play();
     } else if(seaDragon?.phase==='offer' && result.hidden) {
@@ -121,15 +126,32 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     }
     document.querySelectorAll('[data-bait]').forEach(el=>el.textContent=String(next.bait));
   }
-  function reel(direction) {
-    if(!dialog.open || !state?.cast || locked() || attempted===state.cast.id)return;
-    const castId=state.cast.id;
-    attempted=castId;
-    if(!trade({action:'reelLine',castId,direction})){attempted='';return;}
-    if(direction!=='timeout') {
-      audibleCastId=castId;
-      audio.prepare();
+  function pull(direction,event) {
+    const cast=state?.cast,now=serverTime();
+    if(!dialog.open || !cast || locked() || attempt?.castId===cast.id || now>=cast.endsAt)return;
+    // Pulling with the fish always misses, even if an early tap reaches the server after the bite.
+    if(now<cast.biteAt || scene.dataset.phase==='waiting' || (event?.detail && earlyPress===cast.id)){
+      reel(cast.direction,'early');return;
     }
+    if(pendingPull){
+      if(now<pendingPull.until)reel(cast.direction,'rapid');
+      else paint();
+      return;
+    }
+    if(direction===cast.direction){reel(direction);return;}
+    audio.prepare();
+    // Only one order per cast. Never hold a valid pull past the bite window.
+    pendingPull={until:Math.min(now+DOUBLE_PULL_MS,cast.endsAt)};
+    paint();
+  }
+  function reel(direction,reason) {
+    if(!dialog.open || !state?.cast || locked() || attempt?.castId===state.cast.id)return false;
+    const castId=state.cast.id;
+    pendingPull=null;
+    attempt={castId,reason};
+    if(!trade({action:'reelLine',castId,direction})){attempt=null;return false;}
+    if(direction!=='timeout' && !reason)audibleCastId=castId;
+    return true;
   }
   function paint() {
     clearTimeout(timer);
@@ -139,7 +161,9 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     const phase=!cast?'idle':now<cast.biteAt?'waiting':now<cast.endsAt?'bite':'ended';
     const cool=state && !cast && state.nextCastAt>now;
     const correct=cast?.direction==='left'?'right':'left';
+    if(pendingPull && now>=pendingPull.until && reel(correct))return;
     const hasOffer=seaDragon?.phase==='offer';
+    const ready=Boolean(cast && !locked() && attempt?.castId!==cast.id && !hasOffer);
     if(hasOffer && !scene.querySelector('.river-dragon')){
       const dragon=new Image();
       dragon.alt='';dragon.className='river-dragon';
@@ -171,26 +195,25 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     $('cast-line').disabled=locked() || !state || state.bait<1 || cool || state.fish.length>=state.capacity;
     $('rod-controls').hidden=!cast;
     for(const b of buttons) {
-      b.disabled=locked() || !cast || phase==='ended' || attempted===cast.id;
-      b.dataset.cue=String(phase==='bite' && b.dataset.reel===correct);
+      b.disabled=!ready || phase==='ended';
+      b.dataset.cue=String(phase==='bite' && !pendingPull && !b.disabled && b.dataset.reel===correct);
     }
     let prompt='浮きが沈んだら、魚が走る方向と逆に引こう。';
     if(!state)prompt='釣りの記録を読み込み中…';
-    else if(phase==='waiting')prompt='浮きが揺れている。深く沈むまで待とう。';
+    else if(phase==='waiting')prompt='「！」が出るまで待とう。早押し・連打は失敗！';
     else if(phase==='bite')prompt=correct==='left'?'魚が右に走った！　← 左に引こう':'魚が左に走った！　右に引こう →';
     else if(phase==='ended')prompt='当たりの時間が過ぎた。';
     else if(cool)prompt='水面が静まるのを待とう。';
     else if(state.fish.length>=state.capacity)prompt='魚籠がいっぱい。焚き火で魚を焼くか、道具屋で売ろう。';
     else if(!state.bait)prompt='餌を使い切った。東の道具屋で買おう。';
-    river.sync({state,now,sceneNow,phase,hasOffer,golden,promptText:prompt,
-      ready:Boolean(cast && !locked() && attempted!==cast.id && !hasOffer)});
+    river.sync({state,now,sceneNow,phase,hasOffer,golden,promptText:prompt,pulling:Boolean(pendingPull),ready});
     $('rod-prompt').hidden=hasOffer;
     $('fish-basket-note').textContent=state?'魚籠 '+state.fish.length+'匹'+(state.best?'　自己記録 '+lengthText(state.best.lengthMm):''):'';
     let nextPaint=state && !cast && !hasOffer?(Math.floor(now/60000)+1)*60000:Infinity;
-    if(cast && attempted!==cast.id && !locked()) {
+    if(ready) {
       if(now>=cast.endsAt+250){reel('timeout');return;}
       const next=phase==='waiting'?cast.biteAt:phase==='bite'?cast.endsAt:cast.endsAt+250;
-      nextPaint=Math.min(nextPaint,next);
+      nextPaint=Math.min(nextPaint,next,pendingPull?.until ?? Infinity);
     } else if(cool)nextPaint=Math.min(nextPaint,state.nextCastAt);
     // Town scenery can change on the hour, even during a server-timed cast.
     const untilHour=3600000-sceneNow%3600000;
@@ -300,15 +323,23 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
       row.dataset.fish=fish.id;list.append(row);
     }
   }
-  for(const b of buttons)b.addEventListener('click',()=>reel(b.dataset.reel));
+  // A press begun before the cue stays early if the pointer is released after it.
+  // Commit on click so scrolling the river on touch screens never spends a pull.
+  dialog.addEventListener('pointerdown',()=>{
+    earlyPress=scene.dataset.phase==='waiting'?state?.cast?.id:null;
+  });
+  for(const b of buttons)b.addEventListener('click',e=>pull(b.dataset.reel,e));
   window.addEventListener('keydown',e=>{
     if(!dialog.open || e.altKey || e.ctrlKey || e.metaKey)return;
     if(e.repeat && ['ArrowLeft','ArrowRight','Enter',' '].includes(e.key)){e.preventDefault();return;}
+    if(e.key===' ' && e.target.closest?.('#rod-controls button')){
+      e.preventDefault();pull(e.target.dataset.reel);return;
+    }
     if(!state?.cast || !['ArrowLeft','ArrowRight'].includes(e.key) || e.target.closest?.('#town-offer'))return;
-    e.preventDefault();reel(e.key==='ArrowLeft'?'left':'right');
+    e.preventDefault();pull(e.key==='ArrowLeft'?'left':'right');
   });
   function cancelCatchSound(){audibleCastId=null;audio.stop();}
-  dialog.addEventListener('close',()=>{clearTimeout(timer);cancelCatchSound();});
+  dialog.addEventListener('close',()=>{clearTimeout(timer);pendingPull=earlyPress=null;cancelCatchSound();});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelCatchSound();});
   return {receive,paint,market,meals,campfire,serverTime};
 }
