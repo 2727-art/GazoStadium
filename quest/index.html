@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#131b28">
   <title>貼り合いクエスト｜貼り合いスタジアム</title>
   <link rel="stylesheet" href="./quest.css?v=monster-art-v1">
-  <link rel="stylesheet" href="./river.css?v=seasons-v1">
+  <link rel="stylesheet" href="./river.css?v=river-clock-v1">
 </head>
 <body>
   <div class="shell">
@@ -262,18 +262,12 @@
   </dialog>
   <dialog id="fishing-dialog" aria-labelledby="fishing-title">
     <div class="dialog-head">
-      <div><span class="small-label">こもれびの街</span><h2 id="fishing-title">川釣り</h2></div>
+      <div>
+        <span class="small-label">こもれびの街</span>
+        <div class="river-heading"><h2 id="fishing-title">川釣り</h2><span id="river-time"></span></div>
+      </div>
       <div class="river-supplies"><span>餌 <b data-bait>—</b></span><button type="button" id="river-creel" aria-controls="river-creel-list" aria-expanded="false">魚籠 <b id="river-count">—</b></button></div>
       <button type="button" class="close" aria-label="川釣りを閉じる">×</button>
-    </div>
-    <div class="river-switch">
-      <div role="group" aria-label="川辺の季節">
-        <button type="button" data-river-season="spring">春</button><button type="button" data-river-season="summer">夏</button><button type="button" data-river-season="autumn">秋</button><button type="button" data-river-season="winter">冬</button>
-      </div>
-      <div role="group" aria-label="川辺の時間帯">
-        <button type="button" data-river-period="morning">朝</button><button type="button" data-river-period="day">昼</button><button type="button" data-river-period="night">夜</button>
-      </div>
-      <button type="button" id="river-auto" aria-label="季節と時間帯を街に合わせる">自動</button>
     </div>
     <div class="river-scene" id="river-scene">
       <img class="river-photo" alt="" draggable="false">
@@ -329,7 +323,7 @@
       <div class="angler-progress"><meter id="angler-meter" min="0" max="1" value="0" aria-label="釣り経験値"></meter><small id="angler-progress-text"></small></div>
       <p id="next-fish" class="quest-rule" hidden></p>
       <p id="fish-basket-note" class="quest-rule"></p>
-      <p class="quest-rule">浅瀬はひと引き、深みと波紋では糸を巻いて魚を寄せます。季節と時間帯は景色だけを変更します。魚の種類や大きさ、金鱗の確率は景色や投げ方では変わりません。</p>
+      <p class="quest-rule">浅瀬はひと引き、深みと急流では糸を巻いて魚を寄せます。川の景色は街と同じく、日本時間の季節と時間帯に合わせて自動で切り替わります。魚の種類や大きさ、金鱗の確率は景色や投げ方では変わりません。</p>
     </details>
     <details><summary>川辺の海竜</summary><p class="quest-rule">釣りLv.50から、魚を釣るとリヴァイアサンが現れることがあります。どの川岸・時間帯も初討伐まで1/3,000、討伐後は1/12,000です。初討伐で永久アクセサリー「海竜の真珠」となかま加入権、再討伐でLR装備が手に入ります。</p></details>
     <details id="fish-unlocks" hidden><summary>釣り図鑑 <small id="fish-unlocks-count"></small></summary>
@@ -594,7 +588,7 @@
       "./town-lobby.mjs?v=quest-facilities-v1": "./town-lobby.mjs?v=companion-duo-v1",
       "./shop-network.mjs?v=rare-cave-v1": "./shop-network.mjs?v=quest-facilities-v1",
       "./battle-effects.mjs?v=rare-cave-v1": "./battle-effects.mjs?v=companion-skills-v1",
-      "./fishing.mjs?v=wallet-reads-v1": "./fishing.mjs?v=river-seasons-v1",
+      "./fishing.mjs?v=wallet-reads-v1": "./fishing.mjs?v=river-clock-v1",
       "./fish-journal.mjs?v=wallet-reads-v1": "./fish-journal.mjs?v=river-seasons-v1",
       "./accessories.mjs?v=leviathan-v1": "./accessories.mjs?v=campfire-batch-v2"
     }

@@ -102,7 +102,6 @@ async function repeatCasts(page) {
   await cast.click();
   await page.locator('#river-scene[data-phase="waiting"]').waitFor();
   assert.ok(await page.locator("#river-hook").isDisabled());
-  await page.locator('button[data-river-season="spring"]').click();
   await page.locator("#catch-result").waitFor();
   assert.match(await page.locator("#catch-title").textContent(),/逃げ/);
   assert.equal(await bait.textContent(),"1");
@@ -131,6 +130,7 @@ async function repeatCasts(page) {
 async function exercise(browser,width,method) {
   const mobile=width<600;
   const page=await browser.newPage({viewport:{width,height:mobile?750:900},isMobile:mobile,hasTouch:mobile,
+    timezoneId:"America/Los_Angeles",
     reducedMotion:width===320?"reduce":"no-preference"});
   page.setDefaultTimeout(7000);
   const errors=[];
@@ -147,7 +147,12 @@ async function exercise(browser,width,method) {
       if(!file.startsWith(root+path.sep) || !fs.existsSync(file))return route.fulfill({status:404});
       return route.fulfill({path:file,...(file.endsWith(".mjs") && {contentType:"text/javascript"})});
     });
+    // An open dialog should follow the town's JST clock even outside Japan.
+    const jst=(date,time)=>Date.parse("2026-"+date+"T"+time+"+09:00");
+    const start=jst(mobile?"08-31":"02-28","23:59:59");
+    await page.clock.install({time:new Date(start-60000)});
     await page.goto(origin+"/quest/");
+    await page.clock.pauseAt(new Date(start));
     if(width===320)await page.locator(".river-flow").evaluate(canvas=>{canvas.getContext=()=>null;});
     const direction=method===0?"right":"left";
     await page.evaluate(openFishing,{direction,goldenWater:method===2});
@@ -157,9 +162,11 @@ async function exercise(browser,width,method) {
       const overflow=await dialog.evaluate(el=>el.scrollWidth-el.clientWidth);
       assert.ok(overflow<=1,width+"px "+label+" dialog overflow "+overflow);
     }
+    const seasonName={spring:"春",summer:"夏",autumn:"秋",winter:"冬"};
+    const periodName={morning:"朝",day:"昼",night:"夜"};
+    assert.equal(await dialog.locator('[data-river-season],[data-river-period],#river-auto,.river-switch').count(),0);
+    assert.equal(await dialog.locator("#river-time").evaluate(el=>el.closest('button,select,[role="button"]')===null),true);
     async function view(season,period) {
-      await press('button[data-river-season="'+season+'"]');
-      await press('button[data-river-period="'+period+'"]');
       const key=season+"-"+period;
       const img=page.locator('#river-scene[data-scene="'+key+'"] img.river-photo');
       await img.waitFor();
@@ -169,27 +176,49 @@ async function exercise(browser,width,method) {
         return el.currentSrc;
       });
       assert.equal(path.basename(new URL(src).pathname),key+".webp");
+      assert.equal((await dialog.locator("#river-time").textContent()).trim(),seasonName[season]+"・"+periodName[period]);
       await fits(key);
       return src;
     }
     if(!mobile) {
-      await page.locator("#river-scene[data-scene] img.river-photo").waitFor();
-      const initial=await page.locator("#river-scene").getAttribute("data-scene");
-      const urls=new Set();
-      for(const season of ["spring","summer","autumn","winter"]) {
-        for(const period of ["morning","day","night"])urls.add(await view(season,period));
+      const urls=new Set([await view("winter","night")]);
+      let now=start;
+      async function at(date,time,season,period) {
+        const next=jst(date,time);
+        // Skip long gaps on the wall clock, then let the real minute timer fire.
+        if(next-now>60000) {
+          now=next-60000;
+          await page.clock.setSystemTime(new Date(now));
+        }
+        await page.clock.fastForward(next-now);
+        now=next;
+        urls.add(await view(season,period));
+      }
+      for(const [date,season] of [["03-01","spring"],["06-01","summer"],["09-01","autumn"],["12-01","winter"]]) {
+        await at(date,"00:00:00.020",season,"night");
+        await at(date,"04:59:59",season,"night");
+        await at(date,"05:00:00.020",season,"morning");
+        await at(date,"09:59:59",season,"morning");
+        await at(date,"10:00:00.020",season,"day");
+        await at(date,"17:59:59",season,"day");
+        await at(date,"18:00:00.020",season,"night");
       }
       assert.equal(urls.size,12,"distinct seasonal views");
-      await press("#river-auto");
-      await page.locator('#river-scene[data-scene="'+initial+'"]').waitFor();
     } else await view("summer","night");
     assert.equal(await page.evaluate(()=>window.riverOrders.length),0,"changing scenery must not spend bait");
     await press(method==="key"?"#cast-line":'button[data-river-spot="'+method+'"]');
     if(method===2){
+      // Move over the season boundary during a live golden cast. The bait
+      // and the server-issued golden flag belong to the cast, not the scene.
+      await page.clock.runFor(100);
       await page.locator('#river-scene[data-golden="true"]').waitFor();
-      await press('button[data-river-season="autumn"]');
+      await page.clock.fastForward(920);
+      await view("autumn","night");
+      assert.equal(await page.locator("#river-scene").getAttribute("data-phase"),"waiting");
       assert.equal(await page.locator("#river-scene").getAttribute("data-golden"),"true");
+      assert.equal(await page.evaluate(()=>window.riverOrders.length),1);
     }
+    await page.clock.resume();
     await page.locator('#river-scene[data-phase="bite"]').waitFor();
     if(method==="key")await page.keyboard.press("ArrowRight");
     else await press("#river-hook");
