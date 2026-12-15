@@ -6,6 +6,7 @@ import {renderBagAccessories} from './accessory-ui.mjs?v=leviathan-v1';
 import {createForge,displayGear,renderBagGear} from './forge.mjs?v=leviathan-v1';
 import {createFishing,fishLabel} from './fishing.mjs?v=wallet-reads-v1';
 import {createGuild} from './guild.mjs?v=rare-cave-v1';
+import {RODS,BAITS,BAIT_PACK,UPGRADES} from './tackle.mjs?v=angler-v1';
 import {createTownShrines} from './town-shrines.mjs?v=komorebi-shrines-v1';
 import {requestActionView} from './action-reply.mjs?v=facility-refresh-v1';
 import {createShopOrders} from './shop-orders.mjs?v=dungeon-walk-events-v1';
@@ -209,6 +210,14 @@ export function createQuestShop({game,legacyInfo,onSnapshot,onProblem,renderBatt
       case 'worship':note=snapshot.shrinePrayer?'参拝しました。加護は日本時間の翌0時まで続きます。':'参拝記録を確認しました。';break;
       case 'claimRankMarks':note=snapshot.event?.type==='rankMarks'?'貼り合いの証を'+snapshot.event.amount+'枚受け取りました。':'証の受取状況を確認しました。';break;
       case 'upgradeBlessing':note=snapshot.event?.type==='blessingUpgrade'?'加護が第'+snapshot.event.rank+'段階になりました。':'永久加護の強化状況を確認しました。';break;
+      case 'exchangeTackle': {
+        const {kind,item}=command;
+        note=snapshot.event?.type!=='tackleExchange'?'釣具の交換状況を確認しました。':
+          kind==='rod'?RODS[item].name+'を装備しました。':
+          kind==='bait'?BAITS[item].name+'を'+BAIT_PACK+'個受け取りました。':
+          UPGRADES[item].name+'を第'+snapshot.fishing.tackle.upgrades[item]+'段階に強化しました。';
+        break;
+      }
       case 'pullRelic':note=GEAR_CATALOG['doll-liberator-'+command.item].name+'を受け取りました。道具袋で装備できます。';break;
       case 'claimDaily':note='依頼を達成。'+formatAnjuPay(command.expectedReward)+'を受け取りました。';break;
       case 'claimProofSupplies':note='三戦証明の補給品（薬草2個・釣り餌10個・帰還の巻物1枚）を受け取りました。';break;

@@ -557,4 +557,5 @@ async function run() {
     console.log("PASS early/rapid/timeout, 5 catches and level up, bait purchase, fish sale and saved record, population, on-demand boards, 1on1 and cast refund.",files || "");
   } finally {await Promise.race([browser.close(),new Promise(resolve=>setTimeout(resolve,6000))]);}
 }
-run().then(()=>process.exit(0),error=>{console.error(error);process.exit(1);});
+module.exports={touchRiver,waitPopulation};
+if(require.main===module)run().then(()=>process.exit(0),error=>{console.error(error);process.exit(1);});

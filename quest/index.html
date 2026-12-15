@@ -6,7 +6,8 @@
   <meta name="theme-color" content="#131b28">
   <title>貼り合いクエスト｜貼り合いスタジアム</title>
   <link rel="stylesheet" href="./quest.css?v=single-rod-v1">
-  <link rel="stylesheet" href="./river.css?v=river-fight-v1">
+  <link rel="stylesheet" href="./river.css?v=angler-v1">
+  <link rel="stylesheet" href="./guild-tackle.css?v=angler-v1">
 </head>
 <body>
   <div class="shell">
@@ -263,12 +264,22 @@
   <dialog id="fishing-dialog" aria-labelledby="fishing-title">
     <div class="dialog-head">
       <div>
-        <span class="small-label">こもれびの街</span>
+        <span class="small-label" id="river-rod-name">こもれびの街</span>
         <div class="river-heading"><h2 id="fishing-title">川釣り</h2><span id="river-time"></span></div>
       </div>
-      <div class="river-supplies"><span>餌 <b data-bait>—</b></span><button type="button" id="river-creel" aria-controls="river-creel-list" aria-expanded="false">魚籠 <b id="river-count">—</b></button></div>
+      <div class="river-supplies">
+        <button type="button" id="river-gear" aria-controls="river-kit" aria-expanded="false" disabled><canvas aria-hidden="true" hidden></canvas><span>餌</span> <b data-bait>—</b><b id="river-special-count" hidden></b></button>
+        <button type="button" id="river-creel" aria-controls="river-creel-list" aria-expanded="false">魚籠 <b id="river-count">—</b></button>
+      </div>
       <button type="button" class="close" aria-label="川釣りを閉じる">×</button>
     </div>
+    <section id="river-kit" aria-label="釣り竿と餌" hidden>
+      <div class="kit-rod"><canvas aria-hidden="true"></canvas><div><strong id="kit-name"></strong><p id="kit-stats"></p></div></div>
+      <h3>使う餌を選ぶ</h3>
+      <div id="kit-options" role="group" aria-label="餌の種類"></div>
+      <p class="quest-rule">1投につき選んだ餌を1個使います。使い切るか川釣りを閉じると通常の餌に戻ります。竿と特殊餌は冒険者ギルドの「釣具交換」で入手できます。</p>
+      <button type="button" id="river-kit-close">川に戻る</button>
+    </section>
     <div class="river-scene" id="river-scene">
       <img class="river-photo" alt="" draggable="false">
       <canvas class="river-flow" aria-hidden="true"></canvas>
@@ -335,7 +346,7 @@
       <p id="fish-basket-note" class="quest-rule"></p>
       <p class="quest-rule">浅瀬は食材集め、深みは大物、急流は解禁済みの希少な魚を狙うのに向いています。魚が走る回数は順に1回、2回、3回。季節の目印がある魚影は巻く力が1.25倍になります。季節と時間帯は街と同じ日本時間で自動的に切り替わります。</p>
     </details>
-    <details><summary>川辺の海竜</summary><p class="quest-rule">釣りLv.50から、魚を釣るとリヴァイアサンが現れることがあります。どの川岸・時間帯も初討伐まで1/3,000、討伐後は1/12,000です。初討伐で永久アクセサリー「海竜の真珠」となかま加入権、再討伐でLR装備が手に入ります。</p></details>
+    <details><summary>川辺の海竜</summary><p class="quest-rule">釣りLv.50から、魚を釣るとリヴァイアサンが現れることがあります。どの川岸・時間帯も初討伐まで1/3,000、討伐後は1/12,000です。海竜の餌を使うと遭遇率が3倍になります。初討伐で永久アクセサリー「海竜の真珠」となかま加入権、再討伐でLR装備が手に入ります。</p></details>
     <details id="fish-unlocks" hidden><summary>釣り図鑑 <small id="fish-unlocks-count"></small></summary>
       <p class="journal-note">魚を売ったり焼いたりしたあとも、釣った数と最大サイズの記録は残ります。</p>
       <p class="quest-rule" id="cooking-fish-guide" hidden></p>
@@ -406,6 +417,7 @@
       <button type="button" data-guild-tab="daily" aria-controls="guild-daily" aria-pressed="true">本日の依頼</button>
       <button type="button" data-guild-tab="grade" aria-controls="guild-grade" aria-pressed="false">冒険者昇級</button>
       <button type="button" data-guild-tab="blessings" aria-controls="guild-blessings" aria-pressed="false">証と加護</button>
+      <button type="button" data-guild-tab="tackle" aria-controls="guild-tackle" aria-pressed="false">釣具交換</button>
       <button type="button" data-guild-tab="storage" aria-controls="guild-storage" aria-pressed="false">装備倉庫</button>
       <button type="button" data-guild-tab="companions" aria-controls="guild-companions" aria-pressed="false">なかま図鑑</button>
     </nav>
@@ -423,6 +435,7 @@
       </div>
       <div id="guild-bait-aid" hidden><h3>釣りの再出発</h3><p class="quest-rule">残高・餌・魚籠が空の冒険者には、1日1回、釣り餌を配っています。</p><button type="button" id="guild-get-bait" class="item-button" disabled>餌を受け取る</button></div>
     </section>
+    <section id="guild-tackle" aria-label="釣具交換" hidden></section>
     <section id="guild-blessings" aria-label="貼り合いの証と永久加護" hidden>
       <div class="shop-wallet"><span>貼り合いの証</span><strong id="guild-marks-balance">—</strong></div>
       <h3>ランキング報酬</h3>
@@ -549,7 +562,8 @@
       <dt>焚き火で魚を焼く</dt><dd>広場の南西、橋の北東にある焚き火では、一日中、釣った魚を焼けます。同じ魚種は2匹まで、炭火の串飾りを装備すると5匹まで一緒に焼けます。魚を選ぶと焼き上がりのランクと回復量がわかります。焼き魚はその場か道具袋から食べられ、洞窟でも戦闘の合間にHPを回復できます。日が暮れると川辺に火の明かりが広がります。</dd>
       <dt>川辺で釣る</dt><dd>街の川岸で水面に向かって歩くと、釣りを選べます。最初の餌は3個。ウキが沈んで「！」が出たら、「竿を引く！」か水面を一度だけ押します。早押し・連打・時間切れでは魚が逃げ、投げた餌は戻りません。道具屋で餌を買い、魚を売れます。累計54,000釣りEXPで最高Lv.99になります。</dd>
       <dt>魚との駆け引き</dt><dd>長押しで糸を巻き、制限時間内に魚の体力をゼロにすると釣り上げられます。魚が走ったら指を離し、糸が緩むまで待ちましょう。素早く離すと次の巻き始めは力が1.3倍。連打や押し続けで糸の張りが100%になると糸が切れます。途中で閉じると魚が逃げます。釣りレベルが上がるほど大物や高レベルの魚も巻きやすくなります。</dd>
-      <dt>金色の魚影を狙う</dt><dd>朝・昼・夜に各20分間、街の川の一か所が金色に光ります。光る水面に向かって餌を投げると、釣り成功時に25%で金鱗の魚が釣れます。ほかの水面や時間帯では1%です。どの魚種にも金鱗があり、基本の釣りEXPは普通の魚が1、金鱗が5です。</dd>
+      <dt>釣り竿と特殊餌</dt><dd>ギルドの「釣具交換」で貼り合いの証を使います。竹の釣竿から順に新しい竿へ持ち替え、太公望の釣竿になると剛力・柔軟・俊敏・集中を各20段階まで強化できます。倒れても竿と強化は残ります。川釣りの右上にある「餌」を押すと竿の効果を確認し、使う餌を選べます。特殊餌は通常の餌に代えて1投に1個使います。</dd>
+      <dt>金色の魚影を狙う</dt><dd>朝・昼・夜に各20分間、街の川の一か所が金色に光ります。光る水面に向かって餌を投げると、釣り成功時に25%で金鱗の魚が釣れます。ほかの水面や時間帯では1%です。黄金の餌ならそれぞれ35%、11%になります。どの魚種にも金鱗があり、基本の釣りEXPは普通の魚が1、金鱗が5です。</dd>
       <dt>牧場の銅像</dt><dd>牧場入口のそばの銘板には、前月の殿堂で首位になった管理人の名が刻まれます。日本時間で1日1回、好きな像に参拝できます。二冠なら1体の像から挑戦と豊穣の両方の効果を受けられます。</dd>
       <dt>街の掲示板</dt><dd>広場の掲示板を調べると、大物釣りとダンジョン到達階の上位10人が分かります。通常1on1の申し込みは街にいる人同士でできます。</dd>
       <dt>冒険者ギルド</dt><dd>掲示板の北にあるギルドで、その日の釣りと探索の依頼を確認し、達成報酬を受け取れます。スタジアムで三戦証明を達成した日は、薬草2個・釣り餌10個・帰還の巻物1枚も受け取れます。受け取りは日本時間の翌0時までです。装備倉庫は最初に2点を保管でき、AnjuPayで1枠ずつ増やせます。</dd>
@@ -578,7 +592,7 @@
       "./game-core.mjs?v=rare-cave-v1": "./game-core.mjs?v=quest-golden-events-v1",
       "./game-core.mjs?v=goddess-v1": "./game-core.mjs?v=quest-golden-events-v1",
       "./battle.mjs?v=shield-counter-v1": "./battle.mjs?v=monster-art-v1",
-      "./guild.mjs?v=rare-cave-v1": "./guild.mjs?v=monster-art-v1",
+      "./guild.mjs?v=rare-cave-v1": "./guild.mjs?v=angler-v1",
       "./companion-journal.mjs?v=rare-cave-v1": "./companion-journal.mjs?v=monster-art-v1",
       "./companion-skills.mjs?v=companion-skills-v1": "./companion-skills.mjs?v=companion-duo-v1",
       "./companion-skills.mjs?v=companion-skills-v2": "./companion-skills.mjs?v=companion-duo-v1",
@@ -595,17 +609,17 @@
       "./goddess-combat.mjs": "./goddess-combat.mjs?v=companion-duo-v1",
       "./goddess-ui.mjs?v=companion-skills-v2": "./goddess-ui.mjs?v=companion-duo-v1",
       "./peer-walk.mjs?v=rare-cave-v1": "./peer-walk.mjs?v=companion-duo-v1",
-      "./quest-shop.mjs?v=dungeon-walk-events-v1": "./quest-shop.mjs?v=quest-diorama-v1",
+      "./quest-shop.mjs?v=dungeon-walk-events-v1": "./quest-shop.mjs?v=angler-v1",
       "./town-lobby.mjs?v=quest-facilities-v1": "./town-lobby.mjs?v=companion-duo-v1",
       "./shop-network.mjs?v=rare-cave-v1": "./shop-network.mjs?v=quest-facilities-v1",
       "./battle-effects.mjs?v=rare-cave-v1": "./battle-effects.mjs?v=companion-skills-v1",
       "./action-reply.mjs?v=facility-refresh-v1": "./action-reply.mjs?v=river-fight-v1",
-      "./fishing.mjs?v=wallet-reads-v1": "./fishing.mjs?v=river-fight-v1",
+      "./fishing.mjs?v=wallet-reads-v1": "./fishing.mjs?v=angler-v1",
       "./fish-journal.mjs?v=wallet-reads-v1": "./fish-journal.mjs?v=river-seasons-v1",
       "./accessories.mjs?v=leviathan-v1": "./accessories.mjs?v=campfire-batch-v2"
     }
   }
   </script>
-  <script type="module" src="./game.mjs?v=quest-diorama-v1"></script>
+  <script type="module" src="./game.mjs?v=angler-v1"></script>
 </body>
 </html>
