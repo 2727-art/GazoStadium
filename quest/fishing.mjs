@@ -1,7 +1,7 @@
 import {setMonsterArt} from './monster-art.mjs?v=ink-v1';
 import {formatAnjuPay} from '../anju-pay-format.mjs';
 import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
-import {createFishJournal,fishImage,lengthText} from './fish-journal.mjs?v=wallet-reads-v1';
+import {createFishJournal,fishImage,fishUnlockName,lengthText} from './fish-journal.mjs?v=wallet-reads-v1';
 import {ACCESSORIES,campfireBatchLimit} from './accessories.mjs?v=campfire-batch-v2';
 import {accessoryCard} from './accessory-ui.mjs?v=leviathan-v1';
 import {createSkewerCooking} from './campfire-skewer.mjs?v=campfire-batch-v2';
@@ -83,7 +83,7 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     $('catch-cooking').hidden=!caught?.cookRank;
     $('catch-cooking').textContent=caught?.cookRank?'焚き火で焼くと '+caught.cookRank+' 焼き魚（HP＋'+caught.cookHp+'）':'';
     const newlyAvailable=entry=>entry.level>previousLevel && entry.level<=state.level;
-    const unlocked=guide.filter(newlyAvailable).map(species=>species.name);
+    const unlocked=guide.filter(newlyAvailable).map(fishUnlockName);
     $('catch-unlock').hidden=!unlocked.length;
     $('catch-unlock').textContent=unlocked.length?'Lv.'+state.level+'　'+unlocked.join('・')+'が釣れるようになった！':'';
 
@@ -141,7 +141,7 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     const upcoming=guide.find(fish=>fish.level>next.level), nextHint=$('next-fish');
     nextHint.hidden=!guide.length;
     if(guide.length) {
-      nextHint.textContent=upcoming?'Lv.'+upcoming.level+'で'+upcoming.name+'が釣れるようになります。':'全'+guide.length+'種の魚が釣れます。';
+      nextHint.textContent=upcoming?'Lv.'+upcoming.level+'で'+fishUnlockName(upcoming)+'が釣れるようになります。':'全'+guide.length+'種の魚が釣れます。';
     }
     document.querySelectorAll('[data-bait]').forEach(el=>el.textContent=String(next.bait));
   }

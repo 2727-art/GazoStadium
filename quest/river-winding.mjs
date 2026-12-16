@@ -90,6 +90,9 @@ export function createWinding({dialog,wind,prompt,serverTime,land}){
     if(!session.submitted)land({castId:session.id,abandon:true});
     clear();
   }
+  // Pointer events handle winding. Suppress the extra touch-generated click
+  // that can hit the next cast button if it appears before the finger lifts.
+  wind.addEventListener('touchstart',e=>e.preventDefault(),{passive:false});
   wind.addEventListener('pointerdown',e=>{
     if(e.button===0 && e.isPrimary && press(e.pointerId) && !wind.disabled)wind.setPointerCapture(e.pointerId);
   });

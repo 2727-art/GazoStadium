@@ -323,10 +323,10 @@ test("only two shield tickets and one sword ticket win on a single 300000-way eq
   assert.equal(miss.event.type,"miss");assert.deepEqual(work.state.gear,[]);
 });
 
-test("the guide and catch pools unlock one attainable, appraised trophy in each advanced tier",()=>{
+test("the shared pool still unlocks an attainable, appraised trophy at each original tier",()=>{
   const state=initialFishing(),guide=fishingView(state,10000).speciesGuide;
-  assert.equal(guide.length,16);
-  assert.equal(new Set(guide.map(row=>row.speciesId)).size,16);
+  assert.equal(guide.length,24);
+  assert.equal(new Set(guide.map(row=>row.speciesId)).size,24);
   let nextXp=0;
   for(const [speciesId,level,basePrice,trophyMm,trophyPrice,minMm,maxMm] of tierFish) {
     let view=fishingView({...state,xp:nextXp},10000);
@@ -353,7 +353,7 @@ test("the guide and catch pools unlock one attainable, appraised trophy in each 
       });
       before.add(event.fish.speciesId);
     }
-    assert.deepEqual(before,new Set(guide.filter(fish=>fish.level<level).map(fish=>fish.speciesId)));
+    assert.deepEqual(before,new Set(guide.filter(fish=>fish.level<level && fish.exclusiveSpot===undefined).map(fish=>fish.speciesId)));
     for(const xp of [nextXp,54000]) {
       for(const large of [false,true]) {
         first=true;
@@ -369,6 +369,81 @@ test("the guide and catch pools unlock one attainable, appraised trophy in each 
         assert.equal(event.fish.lengthMm>=trophyMm,large);
         assert.equal(event.fish.price,large?trophyPrice:basePrice);
       }
+    }
+  }
+});
+
+// Enumerate the actual server draw so even a single misplaced ticket fails.
+function catchPool(spot,xp,specialBait) {
+  const pool=new Map();
+  let total;
+  for(let ticket=0;ticket<(total ?? 1);ticket++) {
+    const {state,apply,pull}=trip();
+    state.fishing.xp=xp;
+    if(specialBait)state.fishing.tackle={bait:{[specialBait]:1}};
+    apply("castLine",10000,{spot,specialBait});
+    let first=true;
+    const {event}=pull(11200,"right",limit=>{
+      if(!first)return 0;
+      first=false;total=limit;return ticket;
+    });
+    const fish=state.fishing.cast?.fight?.fish ?? event.fish;
+    pool.set(fish.speciesId,(pool.get(fish.speciesId) ?? 0)+1);
+  }
+  return pool;
+}
+
+test("habitat tickets only replace minnow and goby, including with rare bait",()=>{
+  const guide=fishingView(initialFishing(),0).speciesGuide;
+  const shared=guide.filter(f=>f.exclusiveSpot===undefined).map(f=>f.speciesId);
+  assert.equal(shared.length,16);
+  for(const bait of [undefined,"rare"]){
+    const multiplier=bait?2:1;
+    for(const spot of [undefined,0])assert.deepEqual([...catchPool(spot,54000,bait).keys()],shared);
+    for(const [spot,base,extra] of [
+      [1,215,{koi:16,arowana:10,arapaima:4,"moon-ray":2}],
+      [2,264,{"pale-chub":16,sculpin:10,dorado:8,"storm-flyer":4}],
+    ]){
+      const pool=catchPool(spot,54000,bait);
+      assert.deepEqual(new Set(pool.keys()),new Set([...shared,...Object.keys(extra)]));
+      assert.equal([...pool.values()].reduce((a,b)=>a+b),94+(base-94)*multiplier);
+      for(const [speciesId,tickets] of Object.entries(extra))assert.equal(pool.get(speciesId),tickets*multiplier);
+      assert.equal(pool.get("star-sovereign"),(spot===1?2:4)*multiplier);
+    }
+  }
+});
+
+test("each exclusive fish unlocks at its own spot and can be landed, recorded, cooked or sold",()=>{
+  const {landingOrder}=require("./quest-landing-fixture");
+  const guide=fishingView(initialFishing(),0).speciesGuide;
+  const entries=guide.filter(f=>f.exclusiveSpot!==undefined);
+  assert.deepEqual(entries.map(f=>f.level),[5,7,15,25,45,55,75,85]);
+  let xp=0;
+  for(const {speciesId,level,exclusiveSpot:spot,name,trophyPrice,trophyMm} of entries){
+    let view=fishingView({...initialFishing(),xp},0);
+    while(view.level<level){
+      xp=view.nextLevelXp;
+      view=fishingView({...initialFishing(),xp},0);
+    }
+    assert.ok(!catchPool(spot,xp-1,"rare").has(speciesId));
+    for(const action of ["cookFish","sellFish"]){
+      const {state,apply,pull}=trip(), f=state.fishing;
+      f.xp=xp;
+      apply("castLine",10000,{spot});
+      // The last ticket at exactly the unlock level is the newly available fish.
+      assert.equal(pull(11200,"right",n=>n-1).event.type,"hook");
+      const cast=fishingView(f,11200).cast;
+      const order=landingOrder(cast),at=11200+order.elapsedMs;
+      const {event}=apply("landFish",at,order,n=>n-1);
+      assert.equal(event.fish.speciesId,speciesId);
+      assert.equal(event.fish.name,name);
+      assert.ok(event.fish.lengthMm>=trophyMm);
+      assert.equal(event.fish.price,trophyPrice);
+      const result=apply(action,at+1,{fishId:id,expectedPrice:trophyPrice});
+      if(action==="sellFish")assert.equal(result.payment.delta,trophyPrice);
+      else assert.equal(result.event.rank,level>=80?"LR":level>=50?"SSR":level>=20?"SR":"R");
+      assert.deepEqual(f.fish,[]);
+      assert.deepEqual(f.journal[speciesId],{count:1,maxLengthMm:event.fish.lengthMm});
     }
   }
 });
