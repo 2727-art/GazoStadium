@@ -17,9 +17,9 @@ async function setup() {
   return {rules,state,act};
 }
 
-test("old saves get two empty slots; carried, worn and stored gear must have consistent identities",async()=>{
+test("new and pre-storage saves get ten free slots; invalid warehouses are rejected",async()=>{
   const {rules,state,act}=await setup();
-  assert.deepEqual(storageView(state.guildStorage),{capacity:2,gear:[],nextCost:500,maxCapacity:30});
+  assert.deepEqual(storageView(state.guildStorage),{capacity:10,gear:[],nextCost:500,maxCapacity:100});
   const raw={...state,equipmentVersion:1};
   delete raw.guildStorage;
   assert.deepEqual(rules.load(raw,false,{}).guildStorage,state.guildStorage);
@@ -27,10 +27,52 @@ test("old saves get two empty slots; carried, worn and stored gear must have con
     {capacity:1,gear:[]},{capacity:31,gear:[]},{capacity:2,gear:[state.gear[0]]},
     {capacity:2,gear:[{id:"bad",gearId:"missing",level:0}]},
     {capacity:2,gear:Array(3).fill(state.gear[0])},
+    {capacity:2,gear:[],accessories:{"ebb-bracelet":3}},
+    {...state.guildStorage,capacity:9},{...state.guildStorage,capacity:101},
+    {...state.guildStorage,version:3},{...state.guildStorage,gear:[state.gear[0]]},
   ])assert.throws(()=>rules.load({...raw,guildStorage},false,{}),/failed-precondition/);
   assert.throws(()=>act("depositGear",{itemId:"invalid/id"}),/invalid-argument/);
   assert.throws(()=>act("withdrawGear",{itemId:"unknown"}),/failed-precondition/);
   for(const expectedCost of [undefined,0,-500,"500"])assert.throws(()=>act("expandStorage",{expectedCost}),/invalid-argument/);
+});
+
+test("legacy storage gains eight free slots once and keeps its gear, accessories and paid tier",async()=>{
+  const {rules,state}=await setup();
+  const gear=[{id:"reserve",gearId:"iron-shield",level:2}];
+  const accessories={"ebb-bracelet":1};
+  const reload=guildStorage=>rules.load(structuredClone({...state,equipmentVersion:1,guildStorage}),false,{}).guildStorage;
+  for(const capacity of [2,3,10,22,30]) {
+    const migrated=reload({capacity,gear,accessories});
+    assert.deepEqual(storageView(migrated),{capacity:capacity+8,maxCapacity:100,gear,accessories,used:2,nextCost:(capacity-1)*500});
+    assert.deepEqual(reload(migrated),migrated);
+  }
+});
+
+test("a summary alone preserves sale, relic, wardrobe and starter equipment checks",async()=>{
+  const {rules,state,act}=await setup();
+  const weapon=state.equipped.weapon;
+  act("depositGear",{itemId:weapon});
+  const sword="doll-liberator-sword";
+  state.guildStorage.gear.push({id:sword,gearId:sword,level:0},
+    {id:"stored-iron",gearId:"iron-shield",level:0},{id:"helm",gearId:"head-holy",level:0,foundFloor:30});
+  const summary=rules.storageSummary(state);
+  assert.equal(summary.firstSword,true);
+  assert.equal(summary.ironShield,true);
+  const reload=guildStorageSummary=>rules.load({...state,equipmentVersion:1,guildStorage:undefined,guildStorageSummary},false,{});
+  const town=reload(summary);
+  assert.equal(town.guildStorage,undefined);
+  assert.deepEqual(rules.gearSale(town,1).storedSlots,["weapon","shield","head"]);
+  assert.equal(rules.needsWardrobe(town),true);
+  assert.deepEqual(rules.relicClaims(town),{sword:true});
+  assert.throws(()=>rules.apply(town,{action:"pullRelic",item:"sword"},{relicUnlocked:true}),/failed-precondition/);
+  assert.throws(()=>rules.apply(town,{action:"depositGear",itemId:town.equipped.shield},{}),/failed-precondition/);
+  assert.throws(()=>reload({...summary,slots:["unknown"]}),/failed-precondition/);
+  assert.throws(()=>reload({...summary,relics:["wood-sword"]}),/failed-precondition/);
+  act("withdrawGear",{itemId:weapon});
+  act("withdrawGear",{itemId:"stored-iron"});
+  const updated=rules.storageSummary(state);
+  assert.equal(updated.firstSword,false);
+  assert.equal(updated.ironShield,false);
 });
 
 test("equipped items retain upgrades and abilities in storage, with no free heal on withdrawal",async()=>{
@@ -56,24 +98,32 @@ test("equipped items retain upgrades and abilities in storage, with no free heal
   assert.deepEqual(state.guildStorage.gear,[]);
 });
 
-test("storage has a hard capacity and every extra slot has a distinct server price",async()=>{
-  const {state,act}=await setup();
-  const sword=state.equipped.weapon,shield=state.equipped.shield;
-  act("depositGear",{itemId:sword});act("depositGear",{itemId:shield});
-  state.gear.push({id:"spare",gearId:"wood-sword",level:0});
-  assert.throws(()=>act("depositGear",{itemId:"spare"}),/failed-precondition/);
+test("each of the 90 paid slots has a distinct price and storage stops at 100 items",async()=>{
+  const {rules,state,act}=await setup();
+  const deposit=index=>{
+    const itemId="spare-"+index;
+    state.gear.push({id:itemId,gearId:"wood-sword",level:0});
+    act("depositGear",{itemId});
+  };
+  for(let i=1;i<=10;i++)deposit(i);
+  assert.throws(()=>act("depositGear",{itemId:state.equipped.weapon}),/failed-precondition/);
   assert.throws(()=>act("expandStorage",{expectedCost:500},499),/failed-precondition/);
-  assert.equal(state.guildStorage.capacity,2);
-  for(let capacity=2;capacity<30;capacity++) {
-    const cost=(capacity-1)*500;
+  assert.equal(state.guildStorage.capacity,10);
+  for(let paidSlots=1;paidSlots<=90;paidSlots++) {
+    const cost=paidSlots*500;
     const quote=storageView(state.guildStorage).nextCost;
     assert.equal(quote,cost);
-    const {payment}=act("expandStorage",{expectedCost:cost},cost);
+    const {payment,event}=act("expandStorage",{expectedCost:cost},cost);
     assert.deepEqual(payment,{kind:"quest_storage_expansion",target:"guildStorage",delta:-cost});
+    assert.equal(event.capacity,10+paidSlots);
     assert.throws(()=>act("expandStorage",{expectedCost:cost},100000),/failed-precondition/);
+    deposit(10+paidSlots);
   }
-  act("depositGear",{itemId:"spare"});
   assert.equal(storageView(state.guildStorage).nextCost,null);
+  assert.throws(()=>act("expandStorage",{expectedCost:45500},100000),/failed-precondition/);
+  assert.throws(()=>act("depositGear",{itemId:state.equipped.weapon}),/failed-precondition/);
+  assert.equal(state.guildStorage.gear.length,100);
+  assert.deepEqual(rules.load({...state,equipmentVersion:1},false,{}).guildStorage,state.guildStorage);
 });
 
 test("a real wipe loses carried gear only; a recovered sword and shield can enter the next expedition",async()=>{

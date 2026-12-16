@@ -80,7 +80,7 @@ function createQuestRules(core, catalog, HttpsError) {
   }
   function parse(data) {
     if(data?.action==="rankRewards")return parseRankPage(data,invalid);
-    if (["state","fishJournal","guild","relics","shrines"].includes(data?.action)) return {action:data.action};
+    if (["state","fishJournal","guild","guildStorage","relics","shrines"].includes(data?.action)) return {action:data.action};
     if (typeof data?.requestId !== "string" || !requestPattern.test(data.requestId)) invalid();
     const action=data.action;
     if(WARDROBE_ACTIONS.has(action))return wardrobeOps.parse(data);
@@ -174,6 +174,30 @@ function createQuestRules(core, catalog, HttpsError) {
       && (GEAR_CATALOG[g.gearId].origin!=="wardrobe" || (g.level===0 && g.foundFloor>=20))
       && catalog.validGearAbilities(g.gearId,g.abilities,g.foundFloor);
   }
+  // Outside the warehouse we only need a bounded set of ownership facts.
+  // During transfers derive them from the current gear, including the last edit.
+  function storageSummary(state) {
+    if(!state.guildStorage)return state.guildStorageSummary;
+    const {gear}=state.guildStorage;
+    return {
+      slots:[...new Set(gear.map(item=>GEAR_CATALOG[item.gearId].slot))],
+      relics:gear.filter(item=>GEAR_CATALOG[item.gearId].permanent).map(item=>item.gearId),
+      wardrobe:gear.some(item=>GEAR_CATALOG[item.gearId].origin==="wardrobe"),
+      firstSword:gear.some(item=>item.id==="first-wood-sword"),
+      ironShield:gear.some(item=>item.gearId==="iron-shield"),
+    };
+  }
+  function loadGuildStorage(raw,gear) {
+    const summary=raw.guildStorageSummary;
+    if(raw.guildStorage!==undefined || summary===undefined) {
+      return {guildStorage:loadStorage(raw.guildStorage,gear,validGear,requireState)};
+    }
+    requireState(Array.isArray(summary?.slots) && summary.slots.every(slot=>GEAR_SLOTS.includes(slot)) &&
+      Array.isArray(summary.relics) && summary.relics.every(id=>GEAR_CATALOG[id]?.permanent && !gear.some(item=>item.id===id)) &&
+      ["wardrobe","firstSword","ironShield"].every(key=>typeof summary[key]==="boolean"),
+      "倉庫の装備記録を確認できません。");
+    return {guildStorageSummary:summary};
+  }
   function load(raw, hasLegacyIron, preferences, initialStartedAt = Date.now()) {
     const companions=raw.companions ?? initialCompanions();
     const blessings=loadBlessingRanks(raw.blessings);
@@ -206,8 +230,8 @@ function createQuestRules(core, catalog, HttpsError) {
           gear.some(g=>g.id===equipped[slot] && GEAR_CATALOG[g.gearId].slot===slot)))
         && Number.isSafeInteger(sequence) && sequence>=0,"装備の保存状態を確認できません。");
       wardrobeOps.checkUniqueLimit(gear,equipped);
-      const guildStorage=loadStorage(raw.guildStorage,gear,validGear,requireState);
-      return restoreHealth({gear,equipped,wardrobe,...accessoryState,inventory,adventure,blessings,companions,leviathan:raw.leviathan ?? null,run,recovery,lastOutcome,sequence,lastTurn:lastTurn??null,guildStorage},raw.adventure?.hp);
+      const storage=loadGuildStorage(raw,gear);
+      return restoreHealth({gear,equipped,wardrobe,...accessoryState,inventory,adventure,blessings,companions,leviathan:raw.leviathan ?? null,run,recovery,lastOutcome,sequence,lastTurn:lastTurn??null,...storage},raw.adventure?.hp);
     }
     requireState(raw.equipmentVersion == null,"新しいクエストの保存形式です。更新してから開いてください。");
     const levels=readCounts(raw.levels,materials,3);
@@ -220,8 +244,8 @@ function createQuestRules(core, catalog, HttpsError) {
       if (hasIron) gear.push(makeInstance("first",baseId(slot,"iron"),slot==="shield"?levels.iron:0));
       equipped[slot]="first-"+baseId(slot,hasIron && preferences?.[slot]==="iron"?"iron":"wood");
     }
-    const guildStorage=loadStorage(raw.guildStorage,gear,validGear,requireState);
-    return restoreHealth({gear,equipped,wardrobe,...accessoryState,inventory,adventure,blessings,companions,run:null,recovery:null,lastOutcome:null,sequence:0,lastTurn:null,guildStorage},raw.adventure?.hp);
+    const storage=loadGuildStorage(raw,gear);
+    return restoreHealth({gear,equipped,wardrobe,...accessoryState,inventory,adventure,blessings,companions,run:null,recovery:null,lastOutcome:null,sequence:0,lastTurn:null,...storage},raw.adventure?.hp);
   }
   function projection(state) {
     const owned={weapon:{wood:false,iron:false},shield:{wood:false,iron:false}}, levels={wood:0,iron:0};
@@ -242,8 +266,9 @@ function createQuestRules(core, catalog, HttpsError) {
   }
   function relicClaims(state) {
     const owned={};
+    const {relics}=storageSummary(state);
     for(const [item,gearId] of Object.entries(relicGear)) {
-      if(state.gear.some(g=>g.gearId===gearId) || state.guildStorage.gear.some(g=>g.gearId===gearId))owned[item]=true;
+      if(state.gear.some(g=>g.gearId===gearId) || relics.includes(gearId))owned[item]=true;
     }
     return owned;
   }
@@ -300,7 +325,7 @@ function createQuestRules(core, catalog, HttpsError) {
         }
       }
     }
-    const storedSlots=[...new Set(state.guildStorage.gear.map(item=>GEAR_CATALOG[item.gearId].slot))];
+    const storedSlots=storageSummary(state).slots;
     return {serverNow:receivedAt,resetsAt,limit:ordinarySaleLimit,remaining,level,checkpointFloor,...(storedSlots.length?{storedSlots}:{}),
       deepTiers:gearSaleBands.map(band=>band.floor),quotes,ordinaryQuotes};
   }
@@ -324,8 +349,8 @@ function createQuestRules(core, catalog, HttpsError) {
     const removedIds=new Set(selected.map(item=>item.id));
     requireState(selected.every(item=>!item.reserved && !GEAR_CATALOG[item.gearId].permanent &&
       state.equipped[GEAR_CATALOG[item.gearId].slot]!==item.id),"装備中・取り置き中・永久装備は整理の対象にできません。");
-    const remainingSlots=new Set([...state.gear.filter(item=>!removedIds.has(item.id)),...state.guildStorage.gear]
-      .map(item=>GEAR_CATALOG[item.gearId].slot));
+    const remainingSlots=new Set(storageSummary(state).slots);
+    for(const item of state.gear)if(!removedIds.has(item.id))remainingSlots.add(GEAR_CATALOG[item.gearId].slot);
     requireState(selected.every(item=>!slots.includes(GEAR_CATALOG[item.gearId].slot) || remainingSlots.has(GEAR_CATALOG[item.gearId].slot)),
       "再出発できるように、剣と盾をそれぞれ1点は手元か倉庫に残してください。");
   }
@@ -609,9 +634,9 @@ function createQuestRules(core, catalog, HttpsError) {
   }
   function needsWardrobe(state) {
     const isDeepGear=item=>GEAR_CATALOG[item.gearId].origin==="wardrobe";
-    return state.gear.some(isDeepGear) || state.guildStorage.gear.some(isDeepGear);
+    return state.gear.some(isDeepGear) || storageSummary(state).wardrobe;
   }
-  return {prices,parse,load,townGame,projection,gearSale,relicClaims,apply,matchesLegacy,lossCount,needsWardrobe};
+  return {prices,parse,load,townGame,projection,gearSale,relicClaims,storageSummary,apply,matchesLegacy,lossCount,needsWardrobe};
 }
 const fingerprint=order=>createHash("sha256").update(JSON.stringify(order)).digest("hex");
 module.exports={createQuestRules,fingerprint};

@@ -58,7 +58,7 @@ async function createGuest(t,opening) {
   t.after(async () => {
     const subdocs = [...await children(wallet, "anjuPayEntries"), ...await children(inventory, "operations")];
     await Promise.all(subdocs.map(doc => fetch("http://127.0.0.1:8080/v1/" + doc.name, {method: "DELETE", headers: adminHeaders})));
-    await Promise.all([wallet, inventory, legacy,firestoreBase+"questFishRecords/"+uid,firestoreBase+"questDungeonRecords/"+uid]
+    await Promise.all([wallet, inventory, inventory+"/storage/guild", legacy,firestoreBase+"questFishRecords/"+uid,firestoreBase+"questDungeonRecords/"+uid]
       .map(url => fetch(url, {method: "DELETE", headers: adminHeaders})));
     await fetch(authBase + "delete?key=demo-api-key", {
       method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({idToken}),
@@ -240,8 +240,9 @@ test("guild warehouse transfers and paid expansion commit once under concurrent 
   const {act,inventory}=await createGuest(t,1499);
   const order=(action,data={})=>({action,requestId:randomUUID(),...data});
   const rejected={code:"FAILED_PRECONDITION"};
-  const first=await act({action:"guild"});
-  assert.deepEqual(first.guildStorage,{capacity:2,maxCapacity:30,nextCost:500,gear:[]});
+  const open=()=>act({action:"guildStorage"});
+  const first=await open();
+  assert.deepEqual(first.guildStorage,{capacity:10,maxCapacity:100,nextCost:500,gear:[]});
   const {weapon,shield}=first.equipped;
   const deposit=order("depositGear",{itemId:weapon});
   const copies=await Promise.all([act(deposit),act(deposit)]);
@@ -257,9 +258,9 @@ test("guild warehouse transfers and paid expansion commit once under concurrent 
   const expansions=await Promise.allSettled([act(expand),act(order("expandStorage",{expectedCost:500}))]);
   assert.equal(expansions.filter(x=>x.status==="fulfilled").length,1);
   assert.ok(expansions.some(x=>x.reason?.code===rejected.code));
-  const latest=await act({action:"guild"});
+  const latest=await open();
   assert.equal(latest.balance,999);
-  assert.equal(latest.guildStorage.capacity,3);
+  assert.equal(latest.guildStorage.capacity,11);
   assert.equal(latest.guildStorage.nextCost,1000);
   await assert.rejects(act(order("expandStorage",{expectedCost:1000})),rejected);
   const history=await act({action:"get_anju_pay_wallet"},true,"economyAction");
@@ -275,7 +276,9 @@ test("guild warehouse transfers and paid expansion commit once under concurrent 
   assert.equal(replay.gear.filter(item=>item.id===weapon).length,1);
   assert.deepEqual(replay.guildStorage.gear.map(g=>g.id),[shield]);
   await assert.rejects(act(order("withdrawGear",{itemId:weapon})),rejected);
-  assert.equal((await act({action:"state"})).guildStorage,undefined);
+  const ordinary=await act({action:"state"});
+  assert.equal(ordinary.guildStorage,undefined);
+  assert.deepEqual(ordinary.gearSale.storedSlots,["shield"]);
   await act(order("depositGear",{itemId:weapon}));
   for(const slot of ["weapon","shield"]) {
     const bought=await act(order("buyGear",{slot,gear:"iron"}));
@@ -284,20 +287,59 @@ test("guild warehouse transfers and paid expansion commit once under concurrent 
   }
   const expedition=await act(order("startRun"));
   assert.ok(expedition.run);
+  await assert.rejects(open(),rejected);
   await assert.rejects(act(order("withdrawGear",{itemId:shield})),rejected);
   const {createEncounter}=await import("../quest-engine/dungeon-battle.mjs");
   await seedRunSnapshot(inventory,{...expedition.run.snapshot,hp:1,battle:createEncounter(100,()=>0)});
   const wiped=await act(order("runTurn",{runId:expedition.run.id,revision:0,command:{type:"battle",action:"guard"}}));
   assert.equal(wiped.lastOutcome.kind,"lost");assert.equal(wiped.lastOutcome.count,2);
   assert.deepEqual(wiped.gear,[]);
-  const preserved=await act({action:"guild"});
-  assert.equal(preserved.guildStorage.capacity,3);
+  const preserved=await open();
+  assert.equal(preserved.guildStorage.capacity,11);
   assert.deepEqual(preserved.guildStorage.gear.map(item=>item.id).sort(),[weapon,shield].sort());
   for(const itemId of [weapon,shield]) {
     await act(order("withdrawGear",{itemId}));
     await act(order("equipGear",{itemId}));
   }
   assert.ok((await act(order("startRun"))).run);
+});
+
+test("a legacy full-size guild warehouse keeps all 28 paid slots and charges once for the next one",emulatorOnly,async t=>{
+  const {act,inventory}=await createGuest(t,30000);
+  await act({action:"state"});
+  const legacy={capacity:30,gear:[],accessories:{"ebb-bracelet":2}};
+  const seeded=await fetch(inventory+"?updateMask.fieldPaths=guildStorage",{
+    method:"PATCH",headers:{...adminHeaders,"Content-Type":"application/json"},
+    body:JSON.stringify({fields:{guildStorage:firestoreValue(legacy)}})});
+  assert.ok(seeded.ok,await seeded.text());
+  const before=await act({action:"guildStorage"});
+  assert.deepEqual(before.guildStorage,{...legacy,capacity:38,maxCapacity:100,used:2,nextCost:14500});
+  assert.equal(before.balance,30000);
+  const migrated=await fetch(inventory,{headers:adminHeaders});
+  assert.equal((await migrated.json()).fields.guildStorage,undefined);
+
+  // A pending confirmation from the old 30th slot must show today's capacity.
+  const {fingerprint}=require("../quest-expedition");
+  const requestId=randomUUID(),order={action:"expandStorage",expectedCost:14000};
+  const event={type:"storageExpansion",capacity:30,cost:14000};
+  const receipt={fingerprint:fingerprint(order),sequence:before.sequence,event,at:Date.now()};
+  const written=await fetch(inventory+"/operations/"+requestId,{method:"PATCH",headers:{...adminHeaders,"Content-Type":"application/json"},
+    body:JSON.stringify({fields:firestoreValue(receipt).mapValue.fields})});
+  assert.ok(written.ok,await written.text());
+  const previous=await act({...order,requestId});
+  assert.equal(previous.replayed,true);
+  assert.deepEqual(previous.event,{...event,capacity:38});
+  assert.equal(previous.balance,30000);
+
+  const expand={action:"expandStorage",expectedCost:14500,requestId:randomUUID()};
+  const paid=await act(expand);
+  const retry=await act(expand);
+  assert.equal(paid.replayed,false);
+  assert.equal(retry.replayed,true);
+  for(const view of [paid,retry,await act({action:"guildStorage"})]) {
+    assert.deepEqual(view.guildStorage,{...before.guildStorage,capacity:39,nextCost:15000});
+    assert.equal(view.balance,15500);
+  }
 });
 
 async function catchOne(act) {
@@ -841,10 +883,12 @@ test("fishing accessories share three slots and warehouse space, cook in batches
     ...(i===2?{healingRank:"SSR"}:i===8?{reserved:true}:{})}));
   const owned={"grill-charm":1,"ebb-bracelet":2,"skewer-brooch":1,"tide-earring":1};
   const journal={minnow:{count:9,maxLengthMm:38}};
+  const gear=Array.from({length:8},(_,i)=>({id:"stored-"+i,gearId:"wood-sword",level:0}));
   const url=new URL(inventory);
-  for(const path of ["accessories","fishing.fish","fishing.journal"])url.searchParams.append("updateMask.fieldPaths",path);
+  for(const path of ["accessories","fishing.fish","fishing.journal","guildStorage"])url.searchParams.append("updateMask.fieldPaths",path);
   const seeded=await fetch(url,{method:"PATCH",headers:{...adminHeaders,"Content-Type":"application/json"},
-    body:JSON.stringify({fields:{accessories:firestoreValue(owned),fishing:firestoreValue({fish,journal})}})});
+    body:JSON.stringify({fields:{accessories:firestoreValue(owned),fishing:firestoreValue({fish,journal}),
+      guildStorage:firestoreValue({version:2,capacity:10,gear})}})});
   assert.ok(seeded.ok,await seeded.text());
   const cook=selected=>command("cookFishBatch",{fishIds:selected.map(f=>f.id)});
   await assert.rejects(act(cook(fish.slice(0,3))),rejected);
@@ -875,7 +919,7 @@ test("fishing accessories share three slots and warehouse space, cook in batches
   assert.equal(copies[0].accessories["ebb-bracelet"],1);
   assert.ok(copies[0].equippedAccessories.includes("ebb-bracelet"));
   const saved=await act(command("depositAccessory",{accessoryId:"tide-earring"}));
-  assert.equal(saved.guildStorage.used,2);
+  assert.equal(saved.guildStorage.used,10);
   await assert.rejects(act(command("depositGear",{itemId:saved.equipped.shield})),rejected);
   const {run}=await act(command("startRun"));
   await assert.rejects(act(command("withdrawAccessory",{accessoryId:"ebb-bracelet"})),rejected);
@@ -887,8 +931,9 @@ test("fishing accessories share three slots and warehouse space, cook in batches
   assert.deepEqual(loss.accessories,kept);
   assert.deepEqual(loss.equippedAccessories,worn.filter(id=>kept[id]));
   assert.equal(loss.balance,0);assert.deepEqual(loss.fishing.journal,journal);
-  const after=await act({action:"guild"});
+  const after=await act({action:"guildStorage"});
   assert.deepEqual(after.guildStorage.accessories,{"ebb-bracelet":1,"tide-earring":1});
+  assert.deepEqual(after.guildStorage.gear,gear);
   const withdrawal=command("withdrawAccessory",{accessoryId:"ebb-bracelet"});
   const restored=await act(withdrawal);
   assert.deepEqual(restored.accessories,{"ebb-bracelet":2,"skewer-brooch":1});
@@ -2276,7 +2321,7 @@ test("compact negotiation falls back to a full result for a stale tab and an alr
   assert.deepEqual(recovered.run,(await act({action:"state"})).run);
 });
 
-test("Pay-independent quest actions skip exactly the wallet read for a synchronized client",emulatorOnly,async t=>{
+function shopWithReadLog(t) {
   const {Firestore}=require("firebase-admin/firestore");
   const {HttpsError}=require("firebase-functions/v2/https");
   const {createQuestShopService}=require("../quest-shop-service");
@@ -2294,7 +2339,54 @@ test("Pay-independent quest actions skip exactly the wallet read for a synchroni
     return execute(tx);
   })};
   const service=createQuestShopService({firestore,HttpsError,walletRef:uid=>db.doc("wallets/"+uid),
-    readWallet:snapshot=>snapshot.data()});
+    readWallet:snapshot=>snapshot.data(),crownCircuitRunRef:uid=>db.doc("proof/"+uid)});
+  return {db,service,reads};
+}
+
+test("a full warehouse migrates once and is not read by the town, guild, fishing or dungeon",emulatorOnly,async t=>{
+  const {db,service,reads}=shopWithReadLog(t);
+  const {act,uid}=await createGuest(t,0);
+  const inventory=db.doc("questInventories/"+uid),warehouse=inventory.collection("storage").doc("guild");
+  await act({action:"state"});
+  assert.equal((await warehouse.get()).exists,false);
+  const gear=Array.from({length:100},(_,i)=>({id:"in-storage-"+i,gearId:"wood-shield",level:1}));
+  const stored={version:2,capacity:100,gear};
+  await inventory.update({guildStorage:stored});
+  const migrated=await act({action:"state"});
+  assert.equal(migrated.guildStorage,undefined);
+  assert.deepEqual(migrated.gearSale.storedSlots,["shield"]);
+  const saved=(await inventory.get()).data();
+  assert.equal(saved.guildStorage,undefined);
+  assert.equal(JSON.stringify(saved).includes(gear[0].id),false);
+  assert.deepEqual((await warehouse.get()).data(),stored);
+
+  async function measure(action,fields={}) {
+    reads.length=0;
+    const view=await service.performAction(uid,{action,requestId:randomUUID(),expectedUid:uid,bestiary:2,gearVersion:2,riverVersion:2,...fields});
+    assert.equal(reads.filter(path=>path===warehouse.path).length,Number(action==="guildStorage"),action);
+    if(action!=="guildStorage")assert.equal(view.guildStorage,undefined,action);
+    return view;
+  }
+  await measure("state");
+  assert.ok((await measure("guild")).guildDaily);
+  const opened=await measure("guildStorage");
+  assert.deepEqual(opened.guildStorage,{gear,capacity:100,maxCapacity:100,nextCost:null});
+  const {cast}=(await measure("castLine",{spot:0})).fishing;
+  await measure("reelLine",{castId:cast.id,direction:cast.direction});
+  // A missing document after migration must never be replaced by an empty warehouse.
+  await warehouse.delete();
+  const rejected={code:"FAILED_PRECONDITION"};
+  await assert.rejects(act({action:"guildStorage"}),rejected);
+  await assert.rejects(act({action:"depositGear",requestId:randomUUID(),itemId:migrated.equipped.weapon}),rejected);
+  assert.equal((await warehouse.get()).exists,false);
+  await warehouse.create(stored);
+  const expedition=await measure("startRun");
+  const direction=floorDirection(await import("../quest-engine/game-core.mjs"),expedition);
+  await measure("runTurn",{runId:expedition.run.id,revision:expedition.run.revision,command:{type:"step",direction}});
+});
+
+test("Pay-independent quest actions skip exactly the wallet read for a synchronized client",emulatorOnly,async t=>{
+  const {db,service,reads}=shopWithReadLog(t);
   const core=await import("../quest-engine/game-core.mjs");
   const {createEncounter}=await import("../quest-engine/dungeon-battle.mjs");
   for(const reuse of [false,true]) {

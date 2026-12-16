@@ -40,7 +40,9 @@ export function createGuild({game,trade,redraw,refresh,readRankPage}) {
     $('guild-quests').append(row);cards[id]=row;
   }
   for(const button of tabs)button.addEventListener('click',()=>{
+    const openStorage=tab!=='storage' && button.dataset.guildTab==='storage';
     tab=button.dataset.guildTab;quote=null;blessings.cancelReview();tackle.cancelReview();grade.reset();redraw();
+    if(openStorage)void refresh();
   });
   $('guild-get-bait').addEventListener('click',()=>{
     if(view?.guildDaily)trade({action:'guildBait',day:view.guildDaily.day});
@@ -176,5 +178,9 @@ export function createGuild({game,trade,redraw,refresh,readRankPage}) {
     else if(tab==='companions')journal.render(snapshot,locked);
     else paintStorage(locked);
   }
-  return {open(){tab='daily';quote=null;blessings.reset();tackle.reset();grade.reset();journal.open();},receive,render,invalidateRewards:blessings.invalidateRewards};
+  return {
+    open(){tab='daily';quote=null;blessings.reset();tackle.reset();grade.reset();journal.open();},
+    readAction:()=>tab==='storage'?'guildStorage':'guild',
+    receive,render,invalidateRewards:blessings.invalidateRewards,
+  };
 }
