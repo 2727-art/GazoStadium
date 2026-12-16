@@ -1,16 +1,22 @@
 import {ACCESSORIES} from './accessories.mjs?v=leviathan-v1';
 
 const $=id=>document.getElementById(id);
+const spots=['浅瀬','深み','急流'];
+const ranks=['LR','SSR','SR','R'];
+const guideDesigns=Object.values(ACCESSORIES).filter(d=>ranks.includes(d.rank))
+  .sort((a,b)=>ranks.indexOf(a.rank)-ranks.indexOf(b.rank));
 
 export function accessoryCard(design,{count,worn=false,label,disabled=false,activate}={}) {
   const card=document.createElement('div');
-  card.className='accessory-card';card.dataset.accessory=design.id;
-  card.innerHTML='<img width="40" height="40" alt="" loading="lazy"><div class="accessory-detail"><div class="gear-line"><b class="gear-rank"></b><strong></strong></div><small></small></div>';
+  card.className='accessory-card';card.dataset.accessory=design.id;card.dataset.rank=design.rank;
+  card.innerHTML='<img width="40" height="40" alt="" loading="lazy"><div class="accessory-detail"><div class="gear-line"><b class="gear-rank"></b><strong></strong></div><span class="accessory-meta"></span><small></small></div>';
   card.querySelector('img').src='./assets/accessories/'+design.id+'.png';
   const rank=card.querySelector('.gear-rank');
   rank.dataset.rank=design.rank;rank.textContent=design.rank;
   card.querySelector('strong').textContent=design.name;
-  card.querySelector('small').textContent=(design.id==='leviathan-pearl'?'永久装備・':'')+design.description;
+  const source=design.id==='leviathan-pearl'?'海竜の初討伐':spots[design.spot]?spots[design.spot]+'限定':'全釣り場';
+  card.querySelector('.accessory-meta').textContent=source+(design.permanent?' ・ 永久装備':'');
+  card.querySelector('small').textContent=design.description;
   if(count!=null) {
     const held=document.createElement('span');held.className='accessory-count';
     held.textContent='×'+count+(worn?' ・ 装備中':'');
@@ -23,6 +29,28 @@ export function accessoryCard(design,{count,worn=false,label,disabled=false,acti
     button.addEventListener('click',activate);card.append(button);
   }
   return card;
+}
+
+export function createAccessoryGuide() {
+  const panel=$('accessory-guide'),list=$('accessory-guide-list');
+  const buttons=panel.querySelectorAll('[data-accessory-spot]');
+  let spot='all',counts={},equipped=[];
+  function render(){
+    if(!panel.open)return;
+    for(const button of buttons)button.setAttribute('aria-pressed',String(button.dataset.accessorySpot===spot));
+    const designs=guideDesigns.filter(d=>spot==='all' || d.spot==null || d.spot===Number(spot));
+    list.replaceChildren(...designs.map(d=>accessoryCard(d,{count:counts[d.id],worn:equipped.includes(d.id)})));
+  }
+  for(const button of buttons)button.addEventListener('click',()=>{
+    spot=button.dataset.accessorySpot;
+    render();
+  });
+  panel.addEventListener('toggle',render);
+  return view=>{
+    counts=view.accessories ?? {};
+    equipped=view.equippedAccessories ?? [];
+    render();
+  };
 }
 
 export function renderBagAccessories(view,locked,trade) {

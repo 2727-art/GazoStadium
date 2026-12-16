@@ -110,7 +110,7 @@ test("a catch announces each species once and compares against its previous reco
     const requestId=id+i,now=10000+3000*i;
     applyFishing(state,{action:"castLine"},{requestId,now,receivedAt:now,roll:()=>0},check);
     let draw=0;
-    const roll=()=>draw++===0?ticket:sizeRoll;
+    const roll=limit=>[ticket,sizeRoll][draw++] ?? limit-1;
     const {event}=applyFishing(state,{action:"reelLine",castId:requestId,direction:"right"},
       {requestId:"pull-"+requestId,now:now+1100,receivedAt:now+1100,roll},check);
     assert.equal(event.fish.speciesId,species);

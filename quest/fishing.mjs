@@ -3,7 +3,7 @@ import {formatAnjuPay} from '../anju-pay-format.mjs';
 import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
 import {createFishJournal,fishImage,fishUnlockName,lengthText} from './fish-journal.mjs?v=wallet-reads-v1';
 import {ACCESSORIES,campfireBatchLimit} from './accessories.mjs?v=campfire-batch-v2';
-import {accessoryCard} from './accessory-ui.mjs?v=leviathan-v1';
+import {accessoryCard,createAccessoryGuide} from './accessory-ui.mjs?v=leviathan-v1';
 import {createSkewerCooking} from './campfire-skewer.mjs?v=campfire-batch-v2';
 import {isGoldenWater} from './river-event.mjs';
 import {createRiverFishing} from './river-fishing.mjs?v=angler-v1';
@@ -39,14 +39,10 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
   }
   dialog.addEventListener('cancel',event=>{if(seaDragon?.phase==='offer')event.preventDefault();});
   let saleQuote=null;
-  const journal=createFishJournal(dialog);
+  const journal=createFishJournal(dialog,trade,locked);
+  const updateAccessoryGuide=createAccessoryGuide();
   const renderSkewer=createSkewerCooking(trade);
   let equippedAccessories=[];
-  $('accessory-guide').addEventListener('toggle',()=>{
-    const list=$('accessory-guide-list');
-    if($('accessory-guide').open && !list.childElementCount)
-      list.replaceChildren(...Object.values(ACCESSORIES).filter(design=>design.id!=='leviathan-pearl').map(design=>accessoryCard(design)));
-  });
   let guide=[],cookingTiers=[];
   const serverTime=()=>Number.isFinite(state?.serverNow)?state.serverNow+performance.now()-receivedAt:Date.now();
   const kit=createRiverKit(dialog,paint);
@@ -67,6 +63,19 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     },
     hook:pull
   });
+  function showCharge(key,accessoryId,count=0) {
+    const row=$('river-'+key);
+    row.hidden=!equippedAccessories.includes(accessoryId);
+    if(row.hidden)return;
+    const meter=row.querySelector('meter'),full=count>=meter.max;
+    const active=state.cast?.blessing===key;
+    const queued=key==='abyss' && equippedAccessories.includes('sea-crown') && state.crownCount>=20;
+    const label=active?'発動中':!full?count+' / '+meter.max:queued?'待機中':'次の魚';
+    row.dataset.ready=String(full);
+    row.querySelector('b').textContent=label;
+    meter.value=count;
+    meter.setAttribute('aria-valuetext',full?label:'あと'+(meter.max-count)+'匹');
+  }
   function showResult(event,previousLevel,reason=event.reason) {
     const {fish,journalMilestone}=event, image=$('catch-image');
     image.hidden=!fish;
@@ -77,6 +86,12 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     if(event.xpGained!=null)$('catch-reward').textContent+='　釣りEXP ＋'+event.xpGained.toLocaleString('ja-JP');
     const caught=fish && state.fish.find(item=>item.id===fish.id);
     if(fish?.reserved)$('catch-reward').textContent+='　魚拓の留め針で大物を取り置きしました。';
+    const bonuses=[];
+    if(event.blessing==='crown')bonuses.push('海王の祝福で金鱗・サイズ上位10%！');
+    if(event.blessing==='abyss')bonuses.push('深淵の宝玉でサイズ上位10%！');
+    if(event.baitBonus)bonuses.push('豊漁の耳飾りで通常餌 ＋'+event.baitBonus+'個');
+    $('catch-relics').hidden=!bonuses.length;
+    $('catch-relics').textContent=bonuses.join('　');
     const accessory=ACCESSORIES[event.accessoryId];
     $('catch-accessory').hidden=!accessory;
     $('catch-accessory-item').replaceChildren(...(accessory?[accessoryCard(accessory)]:[]));
@@ -138,6 +153,11 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
       if(fish)showResult({fish},next.level);
     }
     journal.receive(view,guide);
+    updateAccessoryGuide(view);
+    showCharge('crown','sea-crown',next.crownCount);
+    showCharge('abyss','abyss-orb',next.abyssCount);
+    $('river-relics').hidden=seaDragon?.phase==='offer' ||
+      ($('river-crown').hidden && $('river-abyss').hidden && $('river-target').hidden);
     const upcoming=guide.find(fish=>fish.level>next.level), nextHint=$('next-fish');
     nextHint.hidden=!guide.length;
     if(guide.length) {
@@ -221,7 +241,7 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     else if(state.fish.length>=state.capacity)prompt='魚籠がいっぱい。焚き火で魚を焼くか、道具屋で売ろう。';
     else if(!baitChoice.available)prompt=Object.values(state.tackle?.bait??{}).some(n=>n>0)?
       '上の「餌」から特殊餌を選ぼう。':'餌を使い切った。東の道具屋で買おう。';
-    river.sync({state,now,sceneNow,phase,hasOffer,golden,baitChoice,promptText:prompt,pulling:Boolean(pendingPull),ready});
+    river.sync({state,now,sceneNow,phase,hasOffer,golden,baitChoice,equippedAccessories,promptText:prompt,pulling:Boolean(pendingPull),ready});
     $('rod-prompt').hidden=hasOffer;
     $('fish-basket-note').textContent=state?'魚籠 '+state.fish.length+'匹'+(state.best?'　自己記録 '+lengthText(state.best.lengthMm):''):'';
     let nextPaint=state && !cast && !hasOffer?(Math.floor(now/60000)+1)*60000:Infinity;

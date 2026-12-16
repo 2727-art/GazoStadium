@@ -95,7 +95,7 @@ test("repeat victories select one of four LR designs and allow only ordinary app
 
 test("the offer/turn CAS locks equipment; a player can hold at 1 HP or continue and lose the carried kit",()=>{
   const state=player();catchFish(state,0);
-  state.accessories={"leviathan-pearl":1,"skewer-brooch":1};state.equippedAccessories=["leviathan-pearl","skewer-brooch"];
+  state.accessories={"leviathan-pearl":1,"skewer-brooch":1,"sea-crown":2,"fisher-band":1};state.equippedAccessories=["leviathan-pearl","skewer-brooch","sea-crown"];
   assert.throws(()=>rules.apply(state,{action:"startRun"},{seed:1}));
   const oldTurn={action:"leviathanAction",encounterId:state.leviathan.encounter.id,revision:0,command:"release"};
   command(state,"challenge");
@@ -108,7 +108,8 @@ test("the offer/turn CAS locks equipment; a player can hold at 1 HP or continue 
   assert.equal(leaving.outcome,"released");assert.equal(saved.adventure.hp,1);assert.equal(saved.gear.length,2);
   const event=command(state,"guard");
   assert.equal(event.outcome,"lost");assert.equal(state.leviathan.wins,0);assert.equal(state.adventure.hp,1);
-  assert.deepEqual(state.accessories,{"leviathan-pearl":1});assert.deepEqual(state.equippedAccessories,["leviathan-pearl"]);
+  assert.deepEqual(state.accessories,{"leviathan-pearl":1,"skewer-brooch":1,"sea-crown":2});
+  assert.deepEqual(state.equippedAccessories,["leviathan-pearl","skewer-brooch","sea-crown"]);
   assert.equal(state.gear.length,0);assert.equal(state.lastOutcome.count,3);assert.ok(state.recovery.lossId);
   assert.equal(state.fishing.fish.length,1);
 });

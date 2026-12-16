@@ -231,8 +231,20 @@ dialog::backdrop { background: #101823ae; }
 .accessory-heading { display:flex; align-items:baseline; flex-wrap:wrap; gap:8px 12px; }
 .accessory-heading span,.accessory-count { color:var(--mint); font-size:12px; }
 #bag-accessories { color:var(--muted); font-size:13px; }
-.accessory-card { display:grid; grid-template-columns:40px minmax(0,1fr); align-items:center; gap:5px 9px; padding:8px; margin-top:6px; border:1px solid #52646b; background:#263339; color:var(--cream); text-align:left; }
-.accessory-card img { width:40px; height:40px; object-fit:contain; image-rendering:pixelated; }
+.accessory-card {
+  --gem:#8dd3d5; --metal:#52646b; --tint:#294349;
+  display:grid; grid-template-columns:44px minmax(0,1fr); align-items:center; gap:5px 9px;
+  padding:9px; margin-top:6px; border:1px solid var(--metal); border-radius:6px;
+  background:linear-gradient(115deg,var(--tint),#1f303c 65%); color:var(--cream); text-align:left;
+}
+.accessory-card[data-rank="SR"] { --gem:#b8c2ff; --metal:#536388; --tint:#313d63; }
+.accessory-card[data-rank="SSR"] { --gem:#edbbfa; --metal:#82629a; --tint:#513762; }
+.accessory-card[data-rank="LR"],.accessory-card[data-rank="ユニーク"] { --gem:#fada8f; --metal:#bf9750; --tint:#594422; }
+.accessory-card img {
+  width:44px; height:44px; padding:2px; object-fit:contain; image-rendering:auto;
+  border:1px solid var(--metal); border-radius:50%; background:radial-gradient(circle,var(--tint),#14202c);
+}
+.accessory-meta { display:block; margin-top:2px; font-size:11px; font-weight:bold; color:var(--gem); }
 .accessory-card .accessory-detail strong { font-size:14px; }
 .accessory-card .accessory-detail small { display:block; margin-top:3px; color:#ccdad4; font-size:12px; line-height:1.5; }
 .accessory-card .item-button { grid-column:2; justify-self:start; min-height:40px; }
@@ -241,8 +253,16 @@ dialog::backdrop { background: #101823ae; }
 #catch-accessory>strong { color:var(--gold); font-size:14px; }
 #accessory-guide,#campfire-batch { margin-top:10px; border-top:1px solid var(--line); color:var(--cream); }
 #accessory-guide summary,#campfire-batch summary { cursor:pointer; padding:10px 0; color:var(--gold); font-weight:700; }
-.accessory-rates { display:flex; margin:8px 0; gap:12px; font-size:13px; flex-wrap:wrap; }
-.accessory-rates div { display:flex; gap:4px; }.accessory-rates dt { color:#b9cccb; }.accessory-rates dd { margin:0; }
+.accessory-rates { display:grid; grid-template-columns:repeat(4,1fr); gap:5px; margin:8px 0; text-align:center; font-variant-numeric:tabular-nums; }
+.accessory-rates div { padding:5px 0; background:#132330; border-radius:4px; color:#8dd3d5; }
+.accessory-rates div:nth-child(2) { color:#b8c2ff; }
+.accessory-rates div:nth-child(3) { color:#edbbfa; }
+.accessory-rates div:last-child,#accessory-guide .quest-rule strong { color:var(--gold); }
+.accessory-rates dt { font:bold 12px/1.35 Consolas,monospace; }
+.accessory-rates dd { margin:0; font-size:13px; color:var(--cream); }
+#accessory-guide .journal-filters { font-size:13px; }
+#accessory-guide-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,286px),1fr)); gap:6px; }
+#accessory-guide-list .accessory-card { margin:0; }
 #campfire-batch select { color:var(--cream); background:#263339; border:1px solid #746647; padding:6px; max-width:100%; }
 #cook-choices { margin:10px 0; border:1px solid #746647; min-width:0; font-size:13px; }
 #cook-choices>div { max-height:200px; overflow:auto; }
@@ -440,6 +460,16 @@ dialog::backdrop { background: #101823ae; }
 .journal-stats dd { margin:0; color:var(--cream); font-weight:bold; font-variant-numeric:tabular-nums; }
 .journal-guide { display:block; font-size:11px; line-height:1.5; }
 .journal-guide span { display:inline-block; }
+#inro-note { color:#f6d38f; }
+#fish-species-list li.targeted { border-color:#d6ad60; background:linear-gradient(115deg,#4c4028,#263738); }
+#fish-species-list li:has([data-target-species]) { row-gap:3px; }
+#fish-species-list li:has([data-target-species]) .journal-entry { grid-area:1/2/3/3; }
+[data-target-species] {
+  min-height:34px; grid-area:2/1; border-radius:4px; padding:3px; font-size:12px; font-weight:bold;
+  color:var(--gold); background:#293e4b; border:1px solid #94815c;
+}
+[data-target-species][aria-pressed="true"] { background:var(--gold); color:#202937; }
+.return-to-river { grid-column:1/-1; min-height:38px; margin-top:4px; color:#fff0c9; border:1px solid #9d8559; border-radius:4px; background:#64512e; }
 .adventure-level { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px; margin-top:9px; color:var(--gold); font-size:13px; }
 .adventure-level small { color:var(--muted); }
 #adventure-meter { display:block; width:100%; height:8px; accent-color:var(--gold); }

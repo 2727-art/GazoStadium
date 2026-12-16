@@ -77,7 +77,7 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
   }
   function clearCast() {
     castId='';chosen=false;travel=tug=0;winding.clear();
-    frame.drawn=frame.grab=0;frame.bonus=false;
+    frame.drawn=frame.grab=0;frame.bonus=false;frame.reveal=null;
     change('aim');
   }
   function reset() {
@@ -107,6 +107,7 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
   function present(event) {
     winding.clear();
     fish=event.fish||null;outcome=true;castId='';chosen=false;
+    frame.reveal=fish && event.blessing;
     frame.blossom=-1;
     if(!fish){change('miss');return}
     const img=trophy.querySelector('img');
@@ -150,13 +151,19 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
     cancelAnimationFrame(raf);raf=0;
     winding.releaseActive();
   }
-  function sync({state,now,sceneNow,phase,hasOffer,golden,baitChoice,ready,pulling,promptText}) {
+  function sync({state,now,sceneNow,phase,hasOffer,golden,baitChoice,ready,pulling,promptText,equippedAccessories=[]}) {
     views.update(sceneNow);
     frame.rodIndex=state?.tackle?.rod??0;
     frame.specialBait=baitChoice.key;
     const baitName=baitChoice.name;
     const cast=state?.cast;
     frame.silhouette=cast?.fight?.silhouette;
+    // A charge may be filled by this catch. Only the server's release puts
+    // the crest on the trophy, regardless of the currently equipped items.
+    const charged=state?.crownCount>=20&&equippedAccessories.includes('sea-crown')?'crown':
+      state?.abyssCount>=10&&equippedAccessories.includes('abyss-orb')?'abyss':'';
+    frame.blessing=hasOffer?'':cast?cast.blessing||'':frame.reveal||charged;
+    if(scene.dataset.blessing!==frame.blessing)scene.dataset.blessing=frame.blessing;
     bag=state?.fish||[];
     if(hasOffer||cast||!state)list.hidden=true;
     if(hasOffer){
@@ -164,6 +171,7 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
       change('leviathan');
     }else if(cast){
       if(castId!==cast.id) {
+        frame.reveal=null;
         if(!chosen || frame.spot!==cast.spot)pointAt(cast.spot??0);
         castId=cast.id;chosen=false;outcome=false;fish=null;
         frame.drawn=frame.grab=tug=travel=0;frame.bonus=!!cast.bonus;

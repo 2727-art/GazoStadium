@@ -5,13 +5,15 @@ export const fishImage=id=>'./assets/fishing/catches/'+encodeURIComponent(id)+'.
 const spotLabels={1:'深み限定',2:'急流限定'};
 export const fishUnlockName=fish=>fish.exclusiveSpot?fish.name+'（'+spotLabels[fish.exclusiveSpot]+'）':fish.name;
 
-export function createFishJournal(dialog) {
+export function createFishJournal(dialog,trade,locked) {
   const panel=document.getElementById('fish-unlocks'), summary=document.getElementById('fish-unlocks-count');
   const list=document.getElementById('fish-species-list'), template=document.getElementById('fish-journal-entry');
   const status=document.getElementById('journal-status'), retry=document.getElementById('journal-retry');
   const filters=Array.from(panel.querySelectorAll('[data-journal-filter]'));
   const spots=document.getElementById('journal-spots'), spotButtons=spots.querySelectorAll('[data-journal-spot]');
+  const target=document.getElementById('river-target'), inroNote=document.getElementById('inro-note');
   let owner=null, sequence=null, guide=[], records={}, level=1, ready=false, casting=false;
+  let targetId=null;
   let filter='all', spot='all', loading=false, failed=false, dirty=true;
 
   function merge(fishing) {
@@ -59,6 +61,27 @@ export function createFishJournal(dialog) {
       row.querySelector('[data-fish-level]').textContent='Lv.'+fish.level+(level<fish.level?'で解放':'');
       row.querySelector('[data-fish-price]').textContent='買取 '+formatAnjuPay(fish.basePrice);
       if(fish.trophyMm)row.querySelector('[data-fish-trophy]').textContent='／ '+lengthText(fish.trophyMm)+'以上 '+formatAnjuPay(fish.trophyPrice);
+      if(!target.hidden && level>=fish.level) {
+        const button=document.createElement('button'), selected=fish.speciesId===targetId;
+        button.type='button';
+        button.dataset.targetSpecies=fish.speciesId;
+        button.setAttribute('aria-pressed',String(selected));
+        button.setAttribute('aria-label',selected?fish.name+'の指定を解除':fish.name+'を狙う');
+        button.textContent=selected?'解除':'狙う';
+        row.append(button);
+        if(selected) {
+          row.classList.add('targeted');
+          const back=document.createElement('button');
+          back.type='button';back.className='return-to-river';
+          back.textContent='この魚を狙って川に戻る';
+          back.addEventListener('click',()=>{
+            panel.open=false;
+            target.focus({preventScroll:true});
+            dialog.scrollTop=0;
+          });
+          row.append(back);
+        }
+      }
       rows.push(row);
     }
     list.replaceChildren(...rows);
@@ -88,6 +111,10 @@ export function createFishJournal(dialog) {
   function whenVisible() {
     if(!dialog.open || !panel.open || !guide.length)return;
     if(dirty)render();
+    if(!target.hidden) {
+      const busy=locked();
+      for(const button of list.querySelectorAll('[data-target-species]'))button.disabled=busy;
+    }
     if(owner && !ready && !casting && !loading && !failed)void restorePage();
   }
   function receive(view,speciesGuide) {
@@ -97,6 +124,11 @@ export function createFishJournal(dialog) {
     const fishing=view.fishing;
     sequence=view.sequence;
     guide=speciesGuide;level=fishing.level;casting=Boolean(fishing.cast);
+    target.hidden=inroNote.hidden=casting || view.leviathan?.encounter?.phase==='offer' ||
+      !guide.length || !view.equippedAccessories?.includes('taikobo-inro');
+    const selected=!target.hidden && guide.find(f=>f.speciesId===fishing.targetSpeciesId && level>=f.level);
+    targetId=selected?.speciesId ?? null;
+    target.querySelector('strong').textContent=target.hidden?'':selected?'狙い　'+fishUnlockName(selected):'太公望の印籠で魚を指定';
     merge(fishing);
     panel.hidden=!guide.length;
     whenVisible();
@@ -106,6 +138,21 @@ export function createFishJournal(dialog) {
   });
   for(const button of spotButtons)button.addEventListener('click',()=>{
     spot=button.dataset.journalSpot;dirty=true;whenVisible();
+  });
+  target.addEventListener('click',()=>{
+    filter=spot='all';dirty=true;
+    panel.open=true;
+    whenVisible();
+    panel.querySelector('summary').focus({preventScroll:true});
+    const selected=list.querySelector('.targeted');
+    if(selected)selected.scrollIntoView({block:'center'});
+    else panel.scrollIntoView({block:'start'});
+  });
+  list.addEventListener('click',e=>{
+    const button=e.target.closest('[data-target-species]');
+    if(!button || target.hidden || locked())return;
+    const id=button.dataset.targetSpecies;
+    trade({action:'setFishingTarget',speciesId:id===targetId?null:id});
   });
   panel.addEventListener('toggle',whenVisible);
   retry.addEventListener('click',()=>{failed=false;dirty=true;whenVisible();});
