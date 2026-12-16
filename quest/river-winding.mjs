@@ -5,6 +5,7 @@ export function createWinding({dialog,wind,prompt,serverTime,land}){
   const el=id=>dialog.querySelector('#'+id);
   const hud=el('river-fight'),callout=el('river-callout'),clock=el('river-time-left');
   const hp=el('river-hp'),stress=el('river-stress');
+  const outline=hud.querySelector('.river-silhouette path'),fallback=outline.getAttribute('d');
   let session=null;
   function text(node,value){if(node.textContent!==value)node.textContent=value;}
   function gauge(node,value){
@@ -48,6 +49,7 @@ export function createWinding({dialog,wind,prompt,serverTime,land}){
     if(session?.id===cast.id)return;
     const spec=cast.fight;
     session={id:cast.id,spec,inputs:[],start:null,held:null,submitted:false};
+    outline.setAttribute('d',spec.silhouette || fallback);
     hud.hidden=wind.hidden=false;
     display(simulateFight(spec,[],0),spec.durationMs);
   }

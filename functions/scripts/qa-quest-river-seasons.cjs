@@ -7,13 +7,14 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const gobySilhouette = require("../quest-fish-silhouettes").goby;
 const root = path.resolve(__dirname,"../..");
 const origin = "http://quest.test";
 const html = fs.readFileSync(path.join(root,"quest/index.html"),"utf8")
   .replace(/<script type="module" src="\.\/game\.mjs[^"]*"><\/script>/,"");
 assert.doesNotMatch(html,/<script(?! type="importmap")/);
 
-async function openFishing({direction,goldenWater,bait=3,resume,legacy=false}) {
+async function openFishing({direction,goldenWater,bait=3,resume,legacy=false,silhouette}) {
   const {createFishing} = await import("./fishing.mjs?v=wallet-reads-v1");
   const {makeFight,simulateFight,MAX_INPUTS} = await import("./river-fight.mjs");
   const dialog = document.querySelector("#fishing-dialog");
@@ -58,6 +59,7 @@ async function openFishing({direction,goldenWater,bait=3,resume,legacy=false}) {
             const fight=makeFight({spot:cast.spot,level:state.level,fishLevel:1,size:.75,roll:n=>Math.floor(n/2)});
             cast.endsAt=now+5000+fight.durationMs;
             cast.fight={...fight,startedAt:now,expiresAt:cast.endsAt};
+            if(!legacy)cast.fight.silhouette=silhouette;
             event={type:"hook"};
           }
         } else if(command.action==="landFish"){
@@ -127,9 +129,12 @@ async function openFishing({direction,goldenWater,bait=3,resume,legacy=false}) {
   update(null,null);
 }
 
-async function assertMystery(page) {
+async function assertMystery(page,expectedPath=gobySilhouette) {
   const opponent=page.locator("#river-fight .river-opponent");
   assert.ok(await opponent.locator("svg.river-silhouette").isVisible(),"missing mystery silhouette");
+  const outline=opponent.locator("svg.river-silhouette path");
+  assert.equal(await outline.getAttribute("d"),expectedPath,"wrong hooked fish outline");
+  assert.ok(await outline.evaluate(p=>p.getTotalLength()>0),"empty hooked fish outline");
   assert.match(await opponent.innerText(),/？？？/);
   assert.doesNotMatch(await opponent.innerHTML(),/ハゼ|goby|Lv\.|\d\s*cm|<img\b/);
   assert.ok(await opponent.locator("#river-time-left").isVisible());
@@ -372,7 +377,10 @@ async function exercise(browser,width,method) {
     await page.clock.pauseAt(new Date(start));
     if(width===320)await page.locator(".river-flow").evaluate(canvas=>{canvas.getContext=()=>null;});
     const direction=method===0 || (method==="spam" && mobile)?"right":"left";
-    await page.evaluate(openFishing,{direction,goldenWater:method===2,legacy:method==="key",
+    const legacy=method==="key";
+    const generic=await page.locator("svg.river-silhouette path").getAttribute("d");
+    assert.ok(gobySilhouette && generic && generic!==gobySilhouette,"expected distinct goby and fallback paths");
+    await page.evaluate(openFishing,{direction,goldenWater:method===2,legacy,silhouette:gobySilhouette,
       bait:method==="wind-miss"?5:method==="spam"?4:3});
     const dialog=page.locator("#fishing-dialog");
     const press=selector=>mobile?page.locator(selector).tap():page.locator(selector).click();
@@ -460,12 +468,13 @@ async function exercise(browser,width,method) {
     const spot=method==="key"?0:method;
     await page.locator("#river-fight").waitFor();
     await fits("wind");
-    await assertMystery(page);
+    await assertMystery(page,legacy?generic:gobySilhouette);
     if(method===1) {
       const resume=await page.evaluate(()=>({state:window.riverView(),orders:window.riverOrders}));
       assert.ok(!Object.hasOwn(resume.state.cast.fight,"fish"));
+      assert.equal(resume.state.cast.fight.silhouette,gobySilhouette);
       await page.reload();
-      await page.evaluate(openFishing,{direction,resume});
+      await page.evaluate(openFishing,{direction,resume,silhouette:gobySilhouette});
       await assertMystery(page);
     }
     assert.ok(await page.locator("#rod-controls").isHidden());

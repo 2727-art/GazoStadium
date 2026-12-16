@@ -1,6 +1,7 @@
 "use strict";
 
 const {randomInt} = require("node:crypto");
+const silhouettes=require("./quest-fish-silhouettes");
 const {isGoldenWater}=require("./quest-engine/river-event.mjs");
 const {makeFight,simulateFight,MAX_INPUTS}=require("./quest-engine/river-fight.mjs");
 const {RODS,BAITS,rodStats}=require("./quest-engine/tackle.mjs");
@@ -203,10 +204,10 @@ function fishingProgress(fishing) {
   const level=levelFor(fishing.xp);
   return {xp:fishing.xp,level,levelStartXp:XP_THRESHOLDS[level-1],nextLevelXp:XP_THRESHOLDS[level]??null};
 }
-// The candidate stays in the saved cast until landFish succeeds. Only replay
-// parameters are needed for winding, including when resuming on another device.
-function publicFight({spot,durationMs,power,runs,relief=0,quick=0,startedAt,expiresAt}) {
-  return {spot,durationMs,power,runs,relief,quick,startedAt,expiresAt};
+// Only expose a normalized outline alongside the replay parameters. The
+// species, name and measured length stay with the server until landing.
+function publicFight({spot,durationMs,power,runs,relief=0,quick=0,startedAt,expiresAt,fish}) {
+  return {spot,durationMs,power,runs,relief,quick,startedAt,expiresAt,silhouette:silhouettes[fish.speciesId]};
 }
 function publicCast(cast) {
   return cast?{id:cast.id,biteAt:cast.biteAt,endsAt:cast.endsAt,direction:cast.direction,

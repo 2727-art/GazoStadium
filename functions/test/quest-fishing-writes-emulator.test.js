@@ -66,6 +66,7 @@ test("fishing writes omit unchanged baskets and preserve catches, refunds and jo
   expectPaths("fishing.cast","sequence","updatedAt");
   const {fish,...publicFight}=(await ref.get()).get("fishing.cast.fight");
   assert.ok(fish.speciesId && fish.lengthMm);
+  publicFight.silhouette=require("../quest-fish-silhouettes")[fish.speciesId];
   assert.deepEqual(hooked.fishing.cast.fight,publicFight);
   assert.deepEqual((await act("state")).fishing.cast.fight,publicFight);
   await assert.rejects(act("state",{riverVersion:1}),{code:"failed-precondition"});

@@ -83,9 +83,13 @@ async function run() {
     const {fight}=(await actionView(hook)).fishing.cast;
     assert.equal(fight.quick,5);assert.equal(fight.relief,15.5);assert.equal(fight.durationMs,10100);
     await page.locator("#river-fight").waitFor();await shot("lr-winding");
+    assert.ok(!Object.hasOwn(fight,"fish"));
+    const outline=await page.locator("#river-fight .river-silhouette path").getAttribute("d");
+    assert.equal(outline,fight.silhouette);
     const [landing]=await Promise.all([response("landFish"),windToLand(page,0)]);
     const landed=await actionView(landing);
     assert.equal(landed.event.type,"catch");
+    assert.equal(outline,require("../quest-fish-silhouettes")[landed.event.fish.speciesId]);
     assert.equal(landed.fishing.tackle.bait.gold,9);
     assert.equal(landed.fishing.fish.length,1);
     await close(page,"fishing-dialog");await touchRiver(page);

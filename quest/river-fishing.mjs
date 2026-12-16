@@ -156,6 +156,7 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
     frame.specialBait=baitChoice.key;
     const baitName=baitChoice.name;
     const cast=state?.cast;
+    frame.silhouette=cast?.fight?.silhouette;
     bag=state?.fish||[];
     if(hasOffer||cast||!state)list.hidden=true;
     if(hasOffer){
