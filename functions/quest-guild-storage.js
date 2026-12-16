@@ -41,7 +41,7 @@ function storageView({capacity,gear,accessories}) {
 
 function applyStorage(state,order,{balance,requireState,catalog,townMaxHp}) {
   const storage=state.guildStorage;
-  requireState(!state.run,"倉庫は街のギルドで利用できます。");
+  requireState(!state.run && storage,"倉庫は街のギルドで利用できます。");
   if(order.action==="expandStorage") {
     const cost=nextPrice(storage.capacity);
     requireState(cost!==null,"倉庫は最大まで拡張済みです。");

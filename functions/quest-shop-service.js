@@ -198,11 +198,15 @@ function createQuestShopService({
       });
     }
     const stateRequest=order.action==="state", journalRequest=order.action==="fishJournal", turn=order.action==="runTurn";
-    const guildRequest=order.action==="guild";
+    const storageRequest=order.action==="guildStorage";
+    const storageAction=STORAGE_ACTIONS.has(order.action);
+    const includeStorage=storageRequest || storageAction;
+    const storageDoc=questDoc.collection("storage").doc("guild");
+    const guildRequest=order.action==="guild" || storageRequest;
     const proofRequest=guildRequest || order.action==="claimProofSupplies";
     const proofDay=jstDay(receivedAt);
     const bookRequest=guildRequest || order.action==="selectCompanion" || order.action==="claimLeviathanCompanion";
-    const guildResponse=bookRequest || promotion || rankPageRequest || markAction || DAILY_ACTIONS.has(order.action) || STORAGE_ACTIONS.has(order.action);
+    const guildResponse=bookRequest || promotion || rankPageRequest || markAction || DAILY_ACTIONS.has(order.action) || storageAction;
     const readOnly=stateRequest || journalRequest || guildRequest || rankPageRequest || order.action==="relics";
     const receipt=readOnly || turn ? null : questDoc.collection("operations").doc(data.requestId);
     const signature=fingerprint(order);
@@ -224,6 +228,10 @@ function createQuestShopService({
         proofRequest && tx.get(crownCircuitRunRef(uid,proofDay)),
       ]);
       const raw=questSnapshot.data() || {};
+      const moveStorage=raw.guildStorage!==undefined;
+      const separateStorage=raw.guildStorageSummary!==undefined;
+      if(moveStorage && separateStorage)throw new HttpsError("failed-precondition","倉庫の保存先を確認できません。");
+      if(storageRequest && raw.run)throw new HttpsError("failed-precondition","倉庫は街のギルドで利用できます。");
       const unlockedAt=relicRequest && achievement.get("unlocked."+DOLLMASTER_ACHIEVEMENT_ID);
       const relicUnlocked=Number.isSafeInteger(unlockedAt) && unlockedAt>0;
       const proofProgress=proofRequest?proofMatchCount(proofRun.data(),proofDay):undefined;
@@ -233,7 +241,7 @@ function createQuestShopService({
       // Keep the historical iron-shield migration available only until the first wipe.
       const hasFirstSword=items=>Array.isArray(items) && items.some(g=>g.id==="first-wood-sword");
       const originalKit=migrating || (!raw.originalKitLost && raw.lastOutcome?.kind!=="lost" && !raw.run &&
-        (hasFirstSword(raw.gear) || hasFirstSword(raw.guildStorage?.gear)));
+        (hasFirstSword(raw.gear) || hasFirstSword(raw.guildStorage?.gear) || raw.guildStorageSummary?.firstSword));
       const checkLegacyIron=originalKit && !raw.leviathan?.encounter && !raw.legacyIronRetired && stateRequest && data.legacyIron===true && !raw.owned?.shield?.iron;
       const prior=!readOnly && (receiptSnapshot?.data() || (!migrating && raw.lastTurn?.requestId===data.requestId ? raw.lastTurn : null));
       // A reply may omit balance only for an established same-revision account.
@@ -256,7 +264,11 @@ function createQuestShopService({
       }
       // First quest use, including older town visitors, is independent of wallet and account age.
       const initialStartedAt=Math.floor(questSnapshot.createTime?.toMillis() ?? receivedAt);
-      const state=engine.load(raw,legacyIron,data.legacyLoadout,initialStartedAt);
+      // The summary also marks a migrated inventory. Never fall back to a free
+      // empty warehouse if a previously saved document is missing.
+      const stored=includeStorage && separateStorage && !raw.run ? await tx.get(storageDoc) : null;
+      if(stored && !stored.exists)throw new HttpsError("failed-precondition","倉庫の保存状態を確認できません。");
+      const state=engine.load(stored?{...raw,guildStorage:stored.data()}:raw,legacyIron,data.legacyLoadout,initialStartedAt);
       state.shrinePrayer=raw.shrinePrayer;
       state.marks=raw.marks ?? 0;
       const rankPage=rankPageRequest?await readRankRewards(tx,firestore,questDoc,uid,order.cursor):null;
@@ -266,7 +278,7 @@ function createQuestShopService({
       const restoringJournal=journalRequest && Boolean(state.fishing.journalMigration);
       if (restoringJournal) await restoreJournalPage(tx,questDoc,state.fishing);
       const grantLateLegacy=!migrating && legacyIron && !state.gear.some(g=>g.gearId==="iron-shield") &&
-        !state.guildStorage.gear.some(g=>g.gearId==="iron-shield");
+        !engine.storageSummary(state).ironShield;
       if (grantLateLegacy) {
         state.gear.push({id:"first-iron-shield",gearId:"iron-shield",level:0});
         state.sequence++;
@@ -360,7 +372,7 @@ function createQuestShopService({
       const battleMeal=turn && order.command.type==="battle" && order.command.action==="meal";
       const fishingChanged=!raw.fishing || initializedJournal || restoringJournal || finishExpired ||
         (!prior && (FISHING_ACTIONS.has(order.action) || battleMeal || order.action==="guildBait" || order.action==="claimProofSupplies"));
-      const persistState=migrating || raw.adventure?.startedAt==null || raw.adventure?.hp!==adventure.hp ||
+      const persistState=migrating || moveStorage || raw.adventure?.startedAt==null || raw.adventure?.hp!==adventure.hp ||
         grantLateLegacy || fishingChanged || recordImproved || (!readOnly && !prior);
       if (persistState) {
         const fields={equipmentVersion:1,gear,equipped,wardrobe:state.wardrobe,inventory,adventure,run,recovery,lastOutcome,sequence,lastTurn,
@@ -376,7 +388,15 @@ function createQuestShopService({
         if (!prior && markAction)fields.marks=state.marks;
         if (!prior && order.action==="upgradeBlessing")fields.blessings=state.blessings;
         if (!prior && order.action==="worship")fields.shrinePrayer=state.shrinePrayer;
-        if (!prior && STORAGE_ACTIONS.has(order.action))fields.guildStorage=state.guildStorage;
+        // The first successful load of an inline warehouse moves it atomically.
+        // Subsequent transfers update both documents in the same payment transaction.
+        if(moveStorage || (!prior && storageAction)) {
+          if(moveStorage)fields.guildStorage=FieldValue.delete();
+          const summary=engine.storageSummary(state);
+          if(!isDeepStrictEqual(summary,raw.guildStorageSummary))fields.guildStorageSummary=summary;
+          if(separateStorage)tx.set(storageDoc,state.guildStorage);
+          else tx.create(storageDoc,state.guildStorage);
+        }
         if (recordImproved) {
           fields.questRecords=stageQuestRecords(tx,firestore,uid,{records,name:raw.questDisplayName,floor,
             fish:fish?{fishName:fish.name,lengthMm:fish.lengthMm}:null,at:Date.now()});
@@ -413,7 +433,7 @@ function createQuestShopService({
       if (guildResponse && !run) {
         const now=Date.now();
         view.guildDaily=dailyView(state,wallet.balance,now,proofRequest && jstDay(now)!==proofDay?0:proofProgress);
-        view.guildStorage=storageView(state.guildStorage);
+        if(includeStorage)view.guildStorage=storageView(state.guildStorage);
         view.guildBlessings={balance:state.marks,ranks:state.blessings,...rankPage};
       }
       // A tab opened before the rare species release cannot render these records.

@@ -48,6 +48,33 @@ test("legacy storage gains eight free slots once and keeps its gear, accessories
   }
 });
 
+test("a summary alone preserves sale, relic, wardrobe and starter equipment checks",async()=>{
+  const {rules,state,act}=await setup();
+  const weapon=state.equipped.weapon;
+  act("depositGear",{itemId:weapon});
+  const sword="doll-liberator-sword";
+  state.guildStorage.gear.push({id:sword,gearId:sword,level:0},
+    {id:"stored-iron",gearId:"iron-shield",level:0},{id:"helm",gearId:"head-holy",level:0,foundFloor:30});
+  const summary=rules.storageSummary(state);
+  assert.equal(summary.firstSword,true);
+  assert.equal(summary.ironShield,true);
+  const reload=guildStorageSummary=>rules.load({...state,equipmentVersion:1,guildStorage:undefined,guildStorageSummary},false,{});
+  const town=reload(summary);
+  assert.equal(town.guildStorage,undefined);
+  assert.deepEqual(rules.gearSale(town,1).storedSlots,["weapon","shield","head"]);
+  assert.equal(rules.needsWardrobe(town),true);
+  assert.deepEqual(rules.relicClaims(town),{sword:true});
+  assert.throws(()=>rules.apply(town,{action:"pullRelic",item:"sword"},{relicUnlocked:true}),/failed-precondition/);
+  assert.throws(()=>rules.apply(town,{action:"depositGear",itemId:town.equipped.shield},{}),/failed-precondition/);
+  assert.throws(()=>reload({...summary,slots:["unknown"]}),/failed-precondition/);
+  assert.throws(()=>reload({...summary,relics:["wood-sword"]}),/failed-precondition/);
+  act("withdrawGear",{itemId:weapon});
+  act("withdrawGear",{itemId:"stored-iron"});
+  const updated=rules.storageSummary(state);
+  assert.equal(updated.firstSword,false);
+  assert.equal(updated.ironShield,false);
+});
+
 test("equipped items retain upgrades and abilities in storage, with no free heal on withdrawal",async()=>{
   const {rules,state,act}=await setup();
   const relic={id:"saved-relic",gearId:"silver-wing",level:3,foundFloor:50,abilities:[{id:"maxHp",value:6}]};

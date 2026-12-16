@@ -5,7 +5,7 @@ import {adventureProgress,maxHp,canUseQuestItem,herbRecovery,canRecall,getFishin
 import {renderBagAccessories} from './accessory-ui.mjs?v=leviathan-v1';
 import {createForge,displayGear,renderBagGear} from './forge.mjs?v=wardrobe-v1';
 import {createFishing,fishLabel} from './fishing.mjs?v=wallet-reads-v1';
-import {createGuild} from './guild.mjs?v=wardrobe-v1';
+import {createGuild} from './guild.mjs?v=guild-storage-v1';
 import {RODS,BAITS,BAIT_PACK,UPGRADES} from './tackle.mjs?v=angler-v1';
 import {createTownShrines} from './town-shrines.mjs?v=komorebi-shrines-v1';
 import {requestActionView} from './action-reply.mjs?v=wardrobe-v1';
@@ -210,7 +210,9 @@ export function createQuestShop({game,assets,openDialog,legacyInfo,onSnapshot,on
   function adopt(snapshot,command=null) {
     if(!Array.isArray(snapshot?.gear) || !snapshot.equipped)throw new Error('探索記録を読み取れません。');
     const previous=view;view=snapshot;
-    if((guildDialog.open && snapshot.guildDaily && snapshot.guildStorage) || (relicDialog.open && snapshot.relics))detailReadNeeded=false;
+    // A guild or ranking read can finish after the player has switched to storage.
+    if(guildDialog.open && snapshot.guildDaily)detailReadNeeded=guild.readAction()==='guildStorage' && !snapshot.guildStorage;
+    if(relicDialog.open && snapshot.relics)detailReadNeeded=false;
     guild.receive(snapshot,command);
     fishing.receive(snapshot,command);
     onSnapshot(snapshot,previous,command);
@@ -293,7 +295,7 @@ export function createQuestShop({game,assets,openDialog,legacyInfo,onSnapshot,on
     shopReady=new Promise(resolve=>{release=resolve;});
     busy=true;failed=false;note='';render();
     let network,uid,entry,walletOmitted=false;
-    const query=()=>pageRequest?.expectedUid===uid?pageRequest:{action:relicDialog.open?'relics':guildDialog.open?'guild':'state',...legacyInfo(uid)};
+    const query=()=>pageRequest?.expectedUid===uid?pageRequest:{action:relicDialog.open?'relics':guildDialog.open?guild.readAction():'state',...legacyInfo(uid)};
     try {
       network=await import('./shop-network.mjs?v=wardrobe-v1');
       uid=await network.shopOwner();
@@ -302,7 +304,7 @@ export function createQuestShop({game,assets,openDialog,legacyInfo,onSnapshot,on
       if(!entry && command && view)entry=remember(uid,command);
       pending=entry;
       const request=entry?.data || query();
-      if(request.action==='guild' || request.action==='relics')detailReadNeeded=false;
+      if(request.action==='guild' || request.action==='guildStorage' || request.action==='relics')detailReadNeeded=false;
       const passiveState=document.querySelector('#fishing-dialog[open], #campfire-dialog[open], #bag-dialog[open], #wardrobe-dialog[open]');
       const reuseBalance=!recovering && !walletVisible() && (request.action!=='state' || Boolean(passiveState));
       let snapshot;
@@ -321,6 +323,8 @@ export function createQuestShop({game,assets,openDialog,legacyInfo,onSnapshot,on
         walletOmitted=!Object.hasOwn(reply,'balance');
         return reply;
       },reuseBalance);
+      if(request.action==='guildStorage' && !snapshot.guildStorage && !snapshot.run)
+        throw new Error('倉庫の保管記録を読み取れません。');
       adopt(snapshot,entry?.data);
       facilityCache.remember(snapshot,check);
       finish(entry?.data,snapshot);
