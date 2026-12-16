@@ -206,10 +206,11 @@
 }
 .river-opponent { display:flex; align-items:center; gap:clamp(5px,1.3cqw,10px); }
 .river-silhouette {
-  width:clamp(48px,13cqw,84px); height:auto; flex:none;
-  fill:#051620; stroke:#9ddde6; stroke-width:1.8; stroke-linejoin:round;
+  width:clamp(52px,14cqw,92px); height:auto; flex:none;
+  fill:#051620; stroke:#9ddde6; stroke-linejoin:round;
   filter:drop-shadow(0 0 3px #56d5f64d);
 }
+.river-silhouette path { vector-effect:non-scaling-stroke; stroke-width:clamp(1px,.24cqw,1.5px); }
 .river-silhouette circle { fill:#9ddde6; stroke:none; }
 #river-time-left { margin-left:auto; white-space:nowrap; }
 #river-time-left.urgent, #river-stress.high b { color:#ffa38f; }

@@ -5,6 +5,7 @@ const assert=require("node:assert/strict");
 const {randomUUID}=require("node:crypto");
 const {createQuestRules}=require("../quest-expedition");
 const {initialFishing,expireCast,refundCast,fishingView,fishingActivityView}=require("../quest-fishing");
+const silhouettes=require("../quest-fish-silhouettes");
 const {recordDailyActivity}=require("../quest-guild-daily");
 const {landingOrder}=require("./quest-landing-fixture");
 const core=require("../quest-engine/game-core.mjs");
@@ -32,7 +33,7 @@ function hooked(spot,{xp=0,bonusSpot,roll=max}={}) {
   const cast=fishingView(f,hit).cast;
   assert.deepEqual(fishingActivityView(f,reel).cast,cast);
   const {fish:candidate,...visible}=f.cast.fight;
-  assert.deepEqual(cast.fight,visible);
+  assert.deepEqual(cast.fight,{...visible,silhouette:silhouettes[candidate.speciesId]});
   assert.equal(cast.id,castId);
   assert.equal(cast.spot,spot);
   assert.equal(cast.fight.startedAt,hit);
@@ -49,6 +50,24 @@ function hooked(spot,{xp=0,bonusSpot,roll=max}={}) {
   return {act,cast,hit,f,state,reel,candidate};
 }
 
+test("each species has its own anonymous outline independent of the hooked length",()=>{
+  const {f,hit}=hooked(0);
+  const {speciesGuide}=fishingView(f,hit);
+  const paths=new Set();
+  for(const {speciesId,name,level} of speciesGuide){
+    for(const lengthMm of [11,4242]){
+      f.cast.fight.fish={speciesId,name,level,lengthMm};
+      const fight=fishingView(f,hit).cast.fight;
+      assert.deepEqual(fight,fishingActivityView(f,{action:"reelLine"}).cast.fight);
+      assert.equal(fight.silhouette,silhouettes[speciesId]);
+      assert.match(fight.silhouette,/^M\d+ \d+(?: \d+ \d+)+Z$/);
+      assert.ok(!["fish","speciesId","name","level","lengthMm"].some(key=>key in fight));
+      paths.add(fight.silhouette);
+    }
+  }
+  assert.equal(paths.size,speciesGuide.length);
+});
+
 test("landing uses only the hooked fish and pays XP, loot, daily progress and the sea dragon once",()=>{
   for(const spot of [0,1,2]) {
     const {act,cast,hit,f,state,reel}=hooked(spot,{xp:54000});
@@ -62,7 +81,9 @@ test("landing uses only the hooked fish and pays XP, loot, daily progress and th
     assert.throws(()=>act(land,hit+100),"impossible elapsed time");
     assert.throws(()=>act({...land,inputs:[0],elapsedMs:10},hit+100),"fight still in progress");
     assert.throws(()=>act({...land,castId:randomUUID()},hit+land.elapsedMs));
-    assert.deepEqual(f.cast.fight,{...cast.fight,fish});
+    const {silhouette,...params}=cast.fight;
+    assert.equal(silhouette,silhouettes[fish.speciesId]);
+    assert.deepEqual(f.cast.fight,{...params,fish});
     const caught=act(land,hit+land.elapsedMs,()=>0);
     assert.equal(caught.type,"catch");
     assert.equal(caught.fish.id,cast.id);

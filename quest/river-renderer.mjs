@@ -575,22 +575,51 @@ export function createRiverRenderer(scene) {
     g.globalAlpha=1;
   }
 
-  function shadow(x,y,size,turn,t,gold=false){
+  // The hooked outline is one closed polygon in a 256 × 112 viewBox. Bend
+  // progressively toward its tail, caching only poses for the current shape.
+  let outline,vertices;
+  const poses=new Map();
+  function swimPose(d,beat){
+    if(d!==outline){
+      outline=d;
+      vertices=d.slice(1,-1).trim().split(/\s+/).map(Number);
+      poses.clear();
+    }
+    const bend=round(beat*2)/2;
+    if(poses.has(bend))return poses.get(bend);
+    const path=new Path2D();
+    for(let i=0;i<vertices.length;i+=2){
+      const x=(vertices[i]-128)*110/256;
+      const y=(vertices[i+1]-56)*110/256+bend*clamp((x+5)/60)**2;
+      if(i)path.lineTo(x,y);else path.moveTo(x,y);
+    }
+    path.closePath();
+    poses.set(bend,path);
+    return path;
+  }
+
+  function shadow(x,y,size,turn,t,gold=false,silhouette){
     g.save();g.translate(x,y);g.rotate(turn);g.scale(size/110,size/110);
+    if(silhouette&&turn>PI/2)g.scale(1,-1);
     const beat=sin(t*5.4)*9;
     g.globalAlpha=gold?.58:.72;
     const body=g.createLinearGradient(0,-18,0,22);
     body.addColorStop(0,gold?'#b19343':'#10546a');body.addColorStop(.29,gold?'#726125':'#07324c');body.addColorStop(1,'#021b30');
     g.fillStyle=body;
-    g.beginPath();g.moveTo(-48,0);
-    g.bezierCurveTo(-44,-13,-25,-16,-15,-15);
-    g.lineTo(-6,-23);g.lineTo(-3,-14);
-    g.quadraticCurveTo(11,-14,36,beat*.36-3);
-    g.quadraticCurveTo(44,beat*.8-4,56,beat-14);g.lineTo(52,beat+1);g.lineTo(56,beat+14);
-    g.quadraticCurveTo(43,beat*.75+5,36,beat*.36+3);
-    g.quadraticCurveTo(7,17,-6,14);g.lineTo(-5,21);g.lineTo(-18,14);
-    g.quadraticCurveTo(-41,13,-48,0);g.fill();
-    g.clip();
+    if(silhouette){
+      const path=swimPose(silhouette,calm.matches?0:beat);
+      g.fill(path);g.clip(path);
+    }else{
+      g.beginPath();g.moveTo(-48,0);
+      g.bezierCurveTo(-44,-13,-25,-16,-15,-15);
+      g.lineTo(-6,-23);g.lineTo(-3,-14);
+      g.quadraticCurveTo(11,-14,36,beat*.36-3);
+      g.quadraticCurveTo(44,beat*.8-4,56,beat-14);g.lineTo(52,beat+1);g.lineTo(56,beat+14);
+      g.quadraticCurveTo(43,beat*.75+5,36,beat*.36+3);
+      g.quadraticCurveTo(7,17,-6,14);g.lineTo(-5,21);g.lineTo(-18,14);
+      g.quadraticCurveTo(-41,13,-48,0);g.fill();
+      g.clip();
+    }
     g.globalAlpha=.24;oval(-19,-8,18,1.8,gold?'#f8d65d':'#46a4b3',-.09);
     for(let j=0;j<21;j++){
       g.globalAlpha=.127+.11*cos(j*13+t*3);
@@ -715,10 +744,11 @@ export function createRiverRenderer(scene) {
     }else if(!atRest){
       if(bonus&&pts[spot])gathering(spot,t,pts);
       const chase=phase==='wait'?1-clamp(age/max(.01,bite)):phase==='throw'?1:0;
-      const frenzy=phase==='dash';
+      const frenzy=phase==='dash',fighting=frenzy||phase==='reel'||phase==='rest';
       const ang=frenzy?(dash===1?PI-.26:.26):.14+cos(2*t)*.16;
-      if(frenzy||phase==='reel'||phase==='rest')traceMotion(fishX,fishY,frenzy,phase==='reel'&&grab>.25);
-      shadow(fishX+chase*100+17,fishY+5+sin(3*t)*4,spot?128+drawn*61:66,ang,frenzy?t*2:t,spot===2&&golden);
+      if(fighting)traceMotion(fishX,fishY,frenzy,phase==='reel'&&grab>.25);
+      const silhouette=fighting&&frame.silhouette;
+      shadow(fishX+chase*100+17,fishY+5+sin(3*t)*4,silhouette?138:spot?128+drawn*61:66,ang,frenzy?t*2:t,spot===2&&golden,silhouette);
       if(chase>0||phase==='nibble')ringLight(aimX,aimY,41+9*cos(3*t),.47,t);
     }
     impactPass(t);
