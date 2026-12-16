@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#131b28">
   <title>貼り合いクエスト｜貼り合いスタジアム</title>
-  <link rel="stylesheet" href="./quest.css?v=single-rod-v1">
+  <link rel="stylesheet" href="./quest.css?v=spot-fish-v1">
   <link rel="stylesheet" href="./river.css?v=fish-profile-v1">
   <link rel="stylesheet" href="./wardrobe.css?v=wardrobe-v1">
   <link rel="stylesheet" href="./guild-tackle.css?v=angler-v1">
@@ -314,7 +314,7 @@
       <div id="river-trophy" aria-hidden="true" hidden><img alt=""><strong></strong></div>
       <section id="river-creel-list" aria-label="魚籠の中身" hidden></section>
     </div>
-    <p id="golden-fishing-spot" hidden>✦ 金色の魚影！　ここでは金鱗の魚が釣れやすくなります。</p>
+    <p id="golden-fishing-spot" hidden>✦ 金鱗の魚が釣れやすい場所です。「金の波紋」では急流限定の魚も狙えます。</p>
     <p id="rod-prompt" role="status">魚影を選んで餌を1個使おう。</p>
     <div id="rod-controls" class="river-actions" hidden>
       <button type="button" id="river-hook" disabled>竿を引く</button>
@@ -353,23 +353,29 @@
       <div class="angler-progress"><meter id="angler-meter" min="0" max="1" value="0" aria-label="釣り経験値"></meter><small id="angler-progress-text"></small></div>
       <p id="next-fish" class="quest-rule" hidden></p>
       <p id="fish-basket-note" class="quest-rule"></p>
-      <p class="quest-rule">浅瀬は食材集め、深みは大物、急流は解禁済みの希少な魚を狙うのに向いています。魚が走る回数は順に1回、2回、3回。季節の目印がある魚影は巻く力が1.25倍になります。季節と時間帯は街と同じ日本時間で自動的に切り替わります。</p>
+      <p class="quest-rule">浅瀬は食材集め、深みは大物、急流は希少な魚が狙い目です。魚が走る回数は順に1回、2回、3回。深みと急流にはそれぞれ限定の魚がいます。釣り図鑑で確認してみましょう。</p>
+      <p class="quest-rule">季節の目印がある魚影は巻く力が1.25倍になります。季節と時間帯は街と同じ日本時間で自動的に切り替わります。</p>
     </details>
     <details><summary>川辺の海竜</summary><p class="quest-rule">釣りLv.50から、魚を釣るとリヴァイアサンが現れることがあります。どの川岸・時間帯も初討伐まで1/3,000、討伐後は1/12,000です。海竜の餌を使うと遭遇率が3倍になります。初討伐で永久アクセサリー「海竜の真珠」となかま加入権、再討伐でLR装備が手に入ります。</p></details>
     <details id="fish-unlocks" hidden><summary>釣り図鑑 <small id="fish-unlocks-count"></small></summary>
       <p class="journal-note">魚を売ったり焼いたりしたあとも、釣った数と最大サイズの記録は残ります。</p>
       <p class="quest-rule" id="cooking-fish-guide" hidden></p>
-      <div class="journal-filters" role="group" aria-label="図鑑の絞り込み">
+      <div class="journal-filters" role="group" aria-label="釣獲状況で絞り込み">
         <button type="button" data-journal-filter="all" aria-pressed="true">すべて</button>
         <button type="button" data-journal-filter="caught" aria-pressed="false">釣獲済み</button>
         <button type="button" data-journal-filter="missing" aria-pressed="false">未発見</button>
+      </div>
+      <div class="journal-filters" id="journal-spots" role="group" aria-label="釣り場で絞り込み" hidden>
+        <button type="button" data-journal-spot="all" aria-pressed="true">全釣り場</button>
+        <button type="button" data-journal-spot="1" aria-pressed="false">深み限定</button>
+        <button type="button" data-journal-spot="2" aria-pressed="false">急流限定</button>
       </div>
       <p id="journal-status" role="status" class="journal-note" hidden></p>
       <button type="button" id="journal-retry" class="trade-retry" hidden>集計を再開する</button>
       <ul id="fish-species-list" aria-label="魚種別の釣果"></ul>
       <template id="fish-journal-entry">
         <li><img width="48" height="36" alt=""><div class="journal-entry">
-          <div class="journal-heading"><strong data-fish-name></strong><span class="journal-badge"></span></div>
+          <div class="journal-heading"><strong data-fish-name></strong><span class="journal-spot" hidden></span><span class="journal-badge"></span></div>
           <dl class="journal-stats"><div><dt>釣った数</dt><dd data-fish-count></dd></div><div><dt>最大サイズ</dt><dd data-fish-max></dd></div></dl>
           <small class="journal-guide"><span data-fish-level></span> · <span data-fish-price></span> <span data-fish-trophy></span></small>
         </div></li>
@@ -687,11 +693,11 @@
       "./dungeon-sfx.mjs?v=rare-cave-v1": "./dungeon-sfx.mjs?v=wardrobe-v1",
       "./guild-blessings.mjs?v=rare-cave-v1": "./guild-blessings.mjs?v=wardrobe-v1",
       "./action-reply.mjs?v=facility-refresh-v1": "./action-reply.mjs?v=wardrobe-v1",
-      "./fishing.mjs?v=wallet-reads-v1": "./fishing.mjs?v=angler-v1",
+      "./fishing.mjs?v=wallet-reads-v1": "./fishing.mjs?v=spot-fish-v1",
       "./river-fishing.mjs?v=angler-v1": "./river-fishing.mjs?v=fish-profile-v1",
       "./river-renderer.mjs?v=angler-v1": "./river-renderer.mjs?v=fish-profile-v1",
-      "./river-winding.mjs?v=angler-v1": "./river-winding.mjs?v=fish-profile-v1",
-      "./fish-journal.mjs?v=wallet-reads-v1": "./fish-journal.mjs?v=river-seasons-v1",
+      "./river-winding.mjs?v=angler-v1": "./river-winding.mjs?v=spot-fish-v1",
+      "./fish-journal.mjs?v=wallet-reads-v1": "./fish-journal.mjs?v=spot-fish-v1",
       "./accessories.mjs?v=leviathan-v1": "./accessories.mjs?v=campfire-batch-v2",
       "./gear-catalog.mjs?v=doll-relic-v1": "./gear-catalog.mjs?v=wardrobe-v1",
       "./gear-abilities.mjs?v=doll-relic-v1": "./gear-abilities.mjs?v=wardrobe-v1",

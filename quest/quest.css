@@ -418,7 +418,7 @@ dialog::backdrop { background: #101823ae; }
 #fish-unlocks summary { padding:12px 0; cursor:pointer; color:var(--gold); font-size:15px; font-weight:bold; }
 #fish-unlocks-count { margin-left:6px; color:var(--cream); font-size:12px; font-weight:normal; }
 .journal-note { margin:0 0 8px; color:var(--muted); font-size:12px; line-height:1.6; }
-.journal-filters { display:flex; gap:5px; margin:8px 0 12px; }
+.journal-filters { display:flex; gap:5px; margin:8px 0; }
 .journal-filters button { flex:1; min-height:33px; background:#25333d; border:1px solid var(--line); border-radius:3px; color:var(--cream); font:inherit; cursor:pointer; }
 .journal-filters button[aria-pressed=true] { background:#39443e; border-color:var(--gold); color:var(--gold); font-weight:bold; }
 .journal-filters button:disabled { opacity:.55; cursor:default; }
@@ -428,8 +428,10 @@ dialog::backdrop { background: #101823ae; }
 #fish-species-list li[data-discovered=true] { background:#263938; border-color:#526b62; }
 #fish-species-list li:not([data-discovered=true]) img { filter:brightness(0) invert(.57); opacity:.72; }
 .journal-heading,.journal-stats,.journal-stats>div { display:flex; flex-wrap:wrap; align-items:baseline; }
-.journal-heading { justify-content:space-between; gap:3px 6px; }
-.journal-badge { font-size:11px; color:var(--muted); }
+.journal-heading { gap:3px 4px; }
+.journal-spot { border-radius:3px; padding:1px 4px; font-size:11px; font-weight:bold; background:#284b65; color:#bde7ff; }
+.journal-spot[data-fish-spot="2"] { background:#284c49; color:#aef5da; }
+.journal-badge { margin-left:auto; font-size:11px; color:var(--muted); }
 [data-discovered=true] .journal-badge { color:var(--mint); }
 [data-discovered=true] .journal-badge::before { content:'✓ '; }
 .journal-stats { gap:0 14px; margin:3px 0; font-size:12px; line-height:1.55; }

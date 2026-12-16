@@ -48,21 +48,29 @@ const species = [
   {id:"perch",name:"スズキ",level:2,weight:14,min:270,max:720,trophyMm:900,trophyPrice:2},
   {id:"bream",name:"マダイ",level:3,weight:10,min:220,max:850,trophyMm:980,trophyPrice:3},
   {id:"amberjack",name:"ブリ",level:4,weight:7,min:530,max:1200,trophyMm:1300,trophyPrice:5},
+  {id:"koi",name:"ニシキゴイ",exclusiveSpot:1,level:5,weight:8,min:280,max:820,trophyMm:800,trophyPrice:4},
   {id:"marlin",name:"カジキ",level:6,weight:3,min:1100,max:3200,basePrice:3,trophyMm:2500,trophyPrice:12},
+  {id:"pale-chub",name:"オイカワ",exclusiveSpot:2,level:7,weight:8,min:75,max:195,trophyMm:180,trophyPrice:3},
   {id:"ayu",name:"アユ",level:10,weight:8,min:100,max:320,trophyMm:300,trophyPrice:4},
+  {id:"sculpin",name:"カジカ",exclusiveSpot:2,level:15,weight:5,min:65,max:235,trophyMm:220,trophyPrice:5},
   {id:"char",name:"イワナ",level:20,weight:7,min:180,max:630,trophyMm:600,trophyPrice:6},
+  {id:"arowana",name:"紅龍アロワナ",exclusiveSpot:1,level:25,weight:5,min:380,max:940,basePrice:2,trophyMm:900,trophyPrice:8},
   {id:"cherry-salmon",name:"サクラマス",level:30,weight:5,min:320,max:895,basePrice:2,trophyMm:850,trophyPrice:10},
   {id:"giant-eel",name:"オオウナギ",level:40,weight:4,min:650,max:1900,basePrice:2,trophyMm:1800,trophyPrice:18},
+  {id:"dorado",name:"黄金ドラド",exclusiveSpot:2,level:45,weight:2,min:450,max:1350,basePrice:3,trophyMm:1280,trophyPrice:22},
   {id:"taimen",name:"イトウ",level:50,weight:3,min:700,max:1800,basePrice:3,trophyMm:1700,trophyPrice:28},
+  {id:"arapaima",name:"ピラルク",exclusiveSpot:1,level:55,weight:2,min:1300,max:3450,basePrice:4,trophyMm:3300,trophyPrice:36},
   {id:"sturgeon",name:"チョウザメ",level:60,weight:2,min:1250,max:3300,basePrice:4,trophyMm:3100,trophyPrice:45},
   {id:"giant-catfish",name:"巨大ナマズ",level:70,weight:2,min:1000,max:3000,basePrice:5,trophyMm:2800,trophyPrice:70},
+  {id:"storm-flyer",name:"雷鳴のトビウオ",exclusiveSpot:2,level:75,weight:1,min:480,max:1650,basePrice:6,trophyMm:1580,trophyPrice:90},
   {id:"bluefin",name:"クロマグロ",level:80,weight:1,min:1350,max:3180,basePrice:8,trophyMm:3000,trophyPrice:120},
+  {id:"moon-ray",name:"月影のエイ",exclusiveSpot:1,level:85,weight:1,min:1600,max:4150,basePrice:10,trophyMm:4000,trophyPrice:150},
   {id:"oarfish",name:"リュウグウノツカイ",level:90,weight:1,min:3500,max:7350,basePrice:12,trophyMm:7000,trophyPrice:220},
   {id:"star-sovereign",name:"星冠のヌシ",level:99,weight:1,min:5600,max:9400,basePrice:20,trophyMm:9000,trophyPrice:400},
 ];
 const bySpecies=new Map(species.map(fish=>[fish.id,fish]));
-const speciesGuide=species.map(({id:speciesId,name,level,basePrice=1,trophyMm=null,trophyPrice=null})=>({
-  speciesId,name,level,basePrice,trophyMm,trophyPrice,
+const speciesGuide=species.map(({id:speciesId,name,level,exclusiveSpot,basePrice=1,trophyMm=null,trophyPrice=null})=>({
+  speciesId,name,level,basePrice,trophyMm,trophyPrice,...(exclusiveSpot!==undefined?{exclusiveSpot}:{}),
 }));
 // Also reappraise old, unsold catches when they are shown or sold.
 function appraise(fish) {
@@ -260,10 +268,18 @@ function fishingWeight(fish,spot) {
 }
 
 function makeCatch(level,roll,spot,specialBait) {
-  const available=species.filter(fish=>fish.level<=level);
-  const weight=fish=>fishingWeight(fish,spot)*(specialBait==="rare" && fish.weight<=14?2:1);
-  let pick=roll(available.reduce((sum,fish)=>sum+weight(fish),0));
-  const fish=available.find(fish=>(pick-=weight(fish))<0);
+  const available=species.filter(fish=>fish.level<=level && (fish.exclusiveSpot===undefined || fish.exclusiveSpot===spot));
+  // Fund habitat tickets from the two common species so the odds of each
+  // existing rare catch stay the same, even with rare bait.
+  let habitatTickets=0;
+  const weights=available.map(fish=>{
+    const tickets=fishingWeight(fish,spot)*(specialBait==="rare" && fish.weight<=14?2:1);
+    if(fish.exclusiveSpot!==undefined)habitatTickets+=tickets;
+    return tickets;
+  });
+  const tickets=weights.map((weight,i)=>available[i].level===1?Math.max(1,weight-Math.floor(habitatTickets/2)):weight);
+  let pick=roll(tickets.reduce((sum,n)=>sum+n,0));
+  const fish=available.find((_,i)=>(pick-=tickets[i])<0);
   const oldCap=STARTING_THRESHOLDS.length;
   const earlyLevels=Math.max(0,Math.min(level,oldCap)-fish.level);
   const baseMax=fish.max*(1+earlyLevels*0.09);

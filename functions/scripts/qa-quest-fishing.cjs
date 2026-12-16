@@ -7,6 +7,8 @@ const {provision,go,close,balance,bag,enter,questView,actionView}=require("./qa-
 const {windToLand}=require("./qa-quest-river-seasons.cjs");
 const fs=require("node:fs/promises"),os=require("node:os"),path=require("node:path");
 const visible=(page,selector)=>page.locator(selector).filter({visible:true});
+const speciesCount=24;
+const journalCount=count=>new RegExp("登録\\s*"+count+"\\s*/\\s*"+speciesCount+"種");
 async function tapWorldTile(page,x,y) {
   const viewport=page.viewportSize();
   // Show the entire map to tap the same world tile even when the mobile camera
@@ -172,11 +174,11 @@ async function riverBanks(browser) {
   assert.deepEqual(north.errors,[]);assert.deepEqual(south.errors,[]);
   console.log("PASS two distant anglers stay at their own banks, map touch, keyboard and mobile contact, cast and reload",upstream,downstream);
 }
-async function fish(page,outcome) {
+async function fish(page,outcome,spot) {
   const response=action=>page.waitForResponse(r=>r.url().includes("/questShopAction") &&
     r.request().method()==="POST" && r.request().postDataJSON()?.data?.action===action);
   const reply=response("reelLine");
-  await page.locator("#cast-line").tap();
+  await page.locator(spot===undefined?"#cast-line":'[data-river-spot="'+spot+'"]').tap();
   await page.locator('#river-scene[data-phase="waiting"]').waitFor();
   await page.locator("#catch-result").waitFor({state:"hidden"});
   const hook=page.locator("#river-hook.is-biting");
@@ -187,10 +189,22 @@ async function fish(page,outcome) {
   if(outcome==="catch"){
     assert.equal(data.event?.type,"hook",JSON.stringify(data.event));
     const cast=data.fishing.cast;
+    if(spot!==undefined)assert.equal(cast.spot,spot);
     assert.ok(cast.fight && !data.fishing.fish.some(f=>f.id===cast.id));
+    // Lifting the last hold over the result must never spend another bait.
+    const recasts=[];
+    const watch=request=>{
+      if(request.url().includes("/questShopAction") && request.method()==="POST" &&
+          request.postDataJSON()?.data?.action==="castLine")recasts.push(request);
+    };
+    page.on("request",watch);
     const [landing]=await Promise.all([response("landFish"),windToLand(page,cast.spot)]);
+    await page.waitForTimeout(350);
+    page.off("request",watch);
+    assert.equal(recasts.length,0,"releasing the wind button cast another line");
     data=await actionView(landing);
     assert.equal(data.event?.fish?.id,cast.id);
+    assert.equal(cast.fight.silhouette,require("../quest-fish-silhouettes")[data.event.fish.speciesId]);
   }
   assert.ok(data?.event,JSON.stringify(data));
   assert.equal(data.event.type,outcome==="catch"?"catch":"miss",JSON.stringify(data.event));
@@ -308,6 +322,11 @@ async function catchResults(browser,files) {
   console.log("PASS: first discovery, both record sizes together, simultaneous species unlock, ordinary catch and miss.",
     first.event.fish.name,caught.name,sizeText(oldSizes[caught.speciesId]),sizeText(caught.lengthMm),files || "");
 }
+async function nextUnlock(page,hasText) {
+  const log=page.locator("#fishing-dialog .river-log");
+  if(!await log.evaluate(el=>el.open))await log.locator("summary").tap();
+  await log.locator("#next-fish").filter({hasText}).waitFor();
+}
 async function openJournal(page) {
   const panel=page.locator("#fish-unlocks");
   await panel.locator("summary").waitFor();
@@ -322,10 +341,10 @@ async function checkJournal(page,catches) {
   }
   await openJournal(page);
   const rows=page.locator("#fish-unlocks [data-species]");
-  await page.locator("#fish-unlocks-count").filter({hasText:new RegExp(expected.size+"\\s*/\\s*16")}).waitFor();
-  assert.equal(await rows.count(),16);
+  await page.locator("#fish-unlocks-count").filter({hasText:journalCount(expected.size)}).waitFor();
+  assert.equal(await rows.count(),speciesCount);
   assert.equal(await page.locator('#fish-unlocks [data-species][data-discovered="true"]').count(),expected.size);
-  assert.equal(await page.locator('#fish-unlocks [data-species][data-discovered="false"]').count(),16-expected.size);
+  assert.equal(await page.locator('#fish-unlocks [data-species][data-discovered="false"]').count(),speciesCount-expected.size);
   for(const [species,{count,best}] of expected) {
     const row=page.locator('#fish-unlocks [data-species="'+species+'"][data-discovered="true"]');
     assert.match(await row.innerText(),/釣獲済み/);
@@ -337,9 +356,9 @@ async function fishJournal(browser,files) {
   const guest=await provision(browser,1,"図鑑の釣り人"),{page}=guest;
   page.setDefaultTimeout(15000);
   await go(page,"shop","shop-dialog");await page.locator("#buy-bait").tap();await balance(page,0);
-  await close(page,"shop-dialog");await touchRiver(page);
+  await close(page,"shop-dialog");await page.reload();await touchRiver(page);
   await checkJournal(page,[]);
-  await page.locator("#next-fish").filter({hasText:"スズキ"}).waitFor();
+  await nextUnlock(page,"スズキ");
   await page.locator('[data-journal-filter="caught"]').tap();
   await page.locator("#journal-status").filter({hasText:"まだ魚を釣っていません"}).waitFor();
   assert.equal(await visible(page,"#fish-unlocks [data-species]").count(),0);
@@ -359,7 +378,7 @@ async function fishJournal(browser,files) {
   assert.match(await trophy.innerText(),/400\s*Pay/);
   assert.equal(await trophy.getAttribute("data-available"),"false");
   const discovered=new Set(catches.map(fish=>fish.speciesId)).size;
-  for(const [filter,total] of [["caught",discovered],["missing",16-discovered],["all",16]]) {
+  for(const [filter,total] of [["caught",discovered],["missing",speciesCount-discovered],["all",speciesCount]]) {
     await page.locator('[data-journal-filter="'+filter+'"]').tap();
     assert.equal(await visible(page,"#fish-unlocks [data-species]").count(),total);
   }
@@ -382,40 +401,85 @@ async function fishJournal(browser,files) {
   assert.deepEqual((await questView(page)).fishing.journal,saved.fishing.journal);
   if(files) {
     await waitPopulation(page);
-    // Leave room for the town population bar pinned inside the scrolling dialog.
-    await page.locator("#fish-unlocks summary").evaluate(summary=>{
-      const dialog=summary.closest("dialog");
-      summary.scrollIntoView({block:"start"});
-      const headroom=dialog.querySelector(".population").getBoundingClientRect().bottom+8;
-      dialog.scrollBy(0,summary.getBoundingClientRect().top-headroom);
-    });
+    await page.locator("#fish-unlocks summary").evaluate(summary=>summary.scrollIntoView({block:"start"}));
     await page.screenshot({path:path.join(files,"fish-journal-mobile.png")});
   }
   assert.deepEqual(guest.errors,[]);
-  console.log("PASS: 16 journal entries and filters, three real catches sold, counts and personal best sizes retained after reload and recovered from a legacy save.",catches.map(fish=>[fish.speciesId,fish.lengthMm]),files || "");
+  console.log("PASS:",speciesCount,"journal entries and filters, three real catches sold, counts and personal best sizes retained after reload and recovered from a legacy save.",catches.map(fish=>[fish.speciesId,fish.lengthMm]),files || "");
+}
+async function checkJournalArt(page) {
+  await openJournal(page);
+  const entries=page.locator("#fish-unlocks [data-species]");
+  assert.equal(await entries.count(),speciesCount);
+  // Decode what the journal loaded, including the illustrations behind undiscovered silhouettes.
+  const distinctSprites=await entries.evaluateAll(async rows=>{
+    const sprites=await Promise.all(rows.map(async row=>{
+      const id=row.dataset.species,image=row.querySelector("img");
+      await image.decode();
+      if(!image.currentSrc.endsWith("/fishing/catches/"+id+".webp"))throw new Error("Wrong illustration: "+id);
+      const canvas=document.createElement("canvas");canvas.width=64;canvas.height=40;
+      canvas.getContext("2d").drawImage(image,0,0,64,40);return canvas.toDataURL();
+    }));
+    return new Set(sprites).size;
+  });
+  assert.equal(distinctSprites,speciesCount);
+}
+async function habitats(browser,files) {
+  const {page,uid,errors}=await provision(browser,0,"川の図鑑を集める旅人");
+  await waitPopulation(page);await questView(page);
+  // One catch short of each first area unlock. Verify both the hint and the actual unlock.
+  for(const [spot,xp,hint] of [[1,149,/ニシキゴイ.*深み限定/],[2,799,/オイカワ.*急流限定/]]) {
+    await seedFishingFields(uid,{xp:{integerValue:String(xp)}});
+    await page.reload();await touchRiver(page);
+    await nextUnlock(page,hint);
+    await fish(page,"catch",spot);
+    await page.locator("#catch-unlock").filter({hasText:hint}).waitFor();
+  }
+  // Use fixed records to exercise both discovery states without relying on a rare draw.
+  const catches=[{speciesId:"koi",lengthMm:680},{speciesId:"pale-chub",lengthMm:160}];
+  const fields=Object.fromEntries(catches.map(fish=>[fish.speciesId,{mapValue:{fields:{
+    count:{integerValue:"1"},maxLengthMm:{integerValue:String(fish.lengthMm)},
+  }}}]));
+  await seedFishingFields(uid,{xp:{integerValue:"1250"},journal:{mapValue:{fields}}});
+  await page.reload();await touchRiver(page);
+  await checkJournal(page,catches);
+  await checkJournalArt(page);
+  const journal=page.locator("#fish-unlocks");
+  const ids=()=>journal.locator("[data-species]").evaluateAll(rows=>rows.map(row=>row.dataset.species));
+  assert.equal(await journal.locator("[data-fish-spot]").count(),8);
+  for(const [spot,label,expected,width] of [
+    [1,"深み限定",["koi","arowana","arapaima","moon-ray"],390],
+    [2,"急流限定",["pale-chub","sculpin","dorado","storm-flyer"],320],
+  ]) {
+    await page.setViewportSize({width,height:844});
+    const button=journal.locator('[data-journal-spot="'+spot+'"]');
+    await button.tap();
+    assert.equal(await button.getAttribute("aria-pressed"),"true");
+    assert.deepEqual(await ids(),expected);
+    assert.deepEqual(await journal.locator('[data-fish-spot="'+spot+'"]').allInnerTexts(),expected.map(()=>label));
+    assert.ok(await page.locator("#fishing-dialog").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    if(files) {
+      await journal.locator("summary").evaluate(el=>el.scrollIntoView({block:"start"}));
+      await page.screenshot({path:path.join(files,"fish-spot-"+spot+".png")});
+    }
+    await journal.locator('[data-journal-filter="caught"]').tap();
+    assert.deepEqual(await ids(),expected.slice(0,1));
+    await journal.locator('[data-journal-filter="missing"]').tap();
+    assert.deepEqual(await ids(),expected.slice(1));
+    await journal.locator('[data-journal-filter="all"]').tap();
+    assert.deepEqual(await ids(),expected);
+  }
+  await journal.locator('[data-journal-spot="all"]').tap();
+  await checkJournal(page,catches);
+  assert.deepEqual(errors,[]);
+  console.log("PASS deep and rapid catches, habitat hints, unlocks, all",speciesCount,"images, location badges and combined filters.",files || "");
 }
 async function checkFishGuideAndSale(guest,cap,files) {
   const {page,uid,wallet}=guest;
-  await page.locator("#fish-unlocks summary").tap();
-  const entries=page.locator("#fish-unlocks [data-species]");
-  await entries.first().waitFor();
-  assert.equal(await entries.count(),16);
-  const ids=await entries.evaluateAll(rows=>rows.map(row=>row.dataset.species));
-  assert.equal(new Set(ids).size,16);
-  const legendary=entries.filter({hasText:"星冠のヌシ"});
+  await checkJournalArt(page);
+  const legendary=page.locator("#fish-unlocks [data-species]").filter({hasText:"星冠のヌシ"});
   assert.match(await legendary.innerText(),/900\s*cm/);
   assert.match(await legendary.innerText(),/400\s*Pay/);
-  // Decode the actual game assets in Chrome so missing/invalid artwork also fails this test.
-  const distinctSprites=await page.evaluate(async ids=>{
-    const sprites=await Promise.all(ids.map(async id=>{
-      const image=new Image();image.src="./assets/fishing/"+id+".png";await image.decode();
-      if(image.naturalWidth!==64 || image.naturalHeight!==40)throw new Error("Unexpected fishing image dimensions: "+id);
-      const canvas=document.createElement("canvas");canvas.width=64;canvas.height=40;
-      canvas.getContext("2d").drawImage(image,0,0);return canvas.toDataURL();
-    }));
-    return new Set(sprites).size;
-  },ids);
-  assert.equal(distinctSprites,16);
   if(files){await legendary.scrollIntoViewIfNeeded();await page.screenshot({path:path.join(files,"late-fish-guide-mobile.png")});}
   // Guarantee a trophy exactly at the 9 m threshold on this fresh emulator UID.
   // A stale saved price must be reappraised by the real shop before being credited.
@@ -425,7 +489,8 @@ async function checkFishGuideAndSale(guest,cap,files) {
     lengthMm:{integerValue:String(lengthMm)},price:{integerValue:String(price)},...(golden?{golden:{booleanValue:true}}:{}),
   }}}));
   await seedFishingFields(uid,{fish:{arrayValue:{values}}});
-  await close(page,"fishing-dialog");await go(page,"shop","shop-dialog");await balance(page,0);
+  // Refresh the short-lived facility snapshot after the emulator-only edit.
+  await page.reload();await go(page,"shop","shop-dialog");await balance(page,0);
   const quote=page.locator('[data-fish="'+trophy.id+'"]');
   await quote.waitFor();
   assert.match(await quote.innerText(),/900\s*cm/);
@@ -448,8 +513,8 @@ async function levelCap(browser,files,checkSpecies=false) {
   page.setDefaultTimeout(15000);
   await touchRiver(page);
   if(checkSpecies) {
-    await page.locator("#next-fish").filter({hasText:"スズキ"}).waitFor();
-    assert.match(await page.locator("#fish-unlocks-count").innerText(),/0\s*\/\s*16/);
+    await nextUnlock(page,"スズキ");
+    assert.match(await page.locator("#fish-unlocks-count").innerText(),journalCount(0));
   }
   const first=await fish(page,"catch");
   assert.equal(first.fishing.xp,first.event.fish.golden?5:1);
@@ -465,8 +530,8 @@ async function levelCap(browser,files,checkSpecies=false) {
   const almostFull=await page.locator("#angler-meter").evaluate(el=>[el.value,el.max]);
   assert.deepEqual(almostFull,[53999-prior.fishing.levelStartXp,54000-prior.fishing.levelStartXp]);
   if(checkSpecies) {
-    await page.locator("#next-fish").filter({hasText:"星冠のヌシ"}).waitFor();
-    assert.match(await page.locator("#fish-unlocks-count").innerText(),/1\s*\/\s*16/);
+    await nextUnlock(page,"星冠のヌシ");
+    assert.match(await page.locator("#fish-unlocks-count").innerText(),journalCount(1));
   }
   const cap=await fish(page,"catch");
   assert.equal(cap.fishing.xp,53999+cap.event.xpGained);assert.equal(cap.fishing.level,99);assert.equal(cap.fishing.nextLevelXp,null);
@@ -479,7 +544,7 @@ async function levelCap(browser,files,checkSpecies=false) {
   if(checkSpecies) {
     await page.locator("#catch-unlock").filter({hasText:"星冠のヌシ"}).waitFor();
     const discoveries=new Set(cap.fishing.fish.map(fish=>fish.speciesId)).size;
-    assert.match(await page.locator("#fish-unlocks-count").innerText(),new RegExp(discoveries+"\\s*/\\s*16"));
+    assert.match(await page.locator("#fish-unlocks-count").innerText(),journalCount(discoveries));
   }
   if(files)await page.screenshot({path:path.join(files,"fishing-lv99-mobile.png")});
   await page.reload();await touchRiver(page);await waitForCap(cap.fishing.xp);
@@ -488,7 +553,7 @@ async function levelCap(browser,files,checkSpecies=false) {
   assert.equal(extra.fishing.bait,0);assert.equal(extra.balance,0);
   if(checkSpecies){
     await checkFishGuideAndSale(guest,extra,files);
-    console.log("PASS: next unlock at Lv.1 and Lv.98, all 16 fish at Lv.99, distinct served sprites, 9 m trophy sold for 400 Pay in one wallet entry.");
+    console.log("PASS: next unlock at Lv.1 and Lv.98, all",speciesCount,"fish at Lv.99, distinct served illustrations, 9 m trophy sold for 400 Pay in one wallet entry.");
   }
   assert.deepEqual(guest.errors,[]);
   console.log("PASS: Lv.98 → Lv.99, earned mastery retained after reload and another catch.",files || "");
@@ -502,6 +567,7 @@ async function run() {
     if(process.argv.includes("--healing")){await healingMeal(browser);return;}
     if(process.argv.includes("--catch-result")){await catchResults(browser,files);return;}
     if(process.argv.includes("--journal")){await fishJournal(browser,files);return;}
+    if(process.argv.includes("--habitats")){await habitats(browser,files);return;}
     const checkSpecies=process.argv.includes("--species");
     if(checkSpecies || process.argv.includes("--lv99")){await levelCap(browser,files,checkSpecies);return;}
     const a=await provision(browser,12,"川辺の釣り人"),{page}=a;
