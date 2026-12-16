@@ -378,6 +378,13 @@ function restoreGame(core,view) {
   return core.restoreExpedition(game,view.run.snapshot);
 }
 
+// Move the test guest deeper into the current run, keeping the chosen departure floor.
+function reachedFloor(core,view,seed,floor) {
+  const player={...core.generateDungeon(seed,floor).up,facing:"down"};
+  const game=core.createGame({grade:view.adventure.grade});
+  return core.restoreExpedition(game,{...view.run.snapshot,seed,floor,player});
+}
+
 test("deep chest, compact equip, safe return and outfit save are authoritative and replay safe",emulatorOnly,async t=>{
   const {act,uid,inventory}=await createGuest(t,100);
   const core=await import("../quest-engine/game-core.mjs");
@@ -390,11 +397,10 @@ test("deep chest, compact equip, safe return and outfit save are authoritative a
   let view=await act(order("startRun"));
   const turn=(action,data)=>order(action,{runId:view.run.id,revision:view.run.revision,
     replyVersion:1,baseSequence:view.sequence,...data});
-  const seeded=core.createGame();
   let seed=1;
   while(seed<50000 && core.gearDrop(seed,300,"chest")?.gearId!=="head-holy")seed++;
   assert.ok(seed<50000);
-  core.beginExpedition(seeded,seed,300);
+  const seeded=reachedFloor(core,view,seed,300);
   const {x,y}=seeded.dungeon.chest;
   const [dx,dy]=[[1,0],[-1,0],[0,1],[0,-1]].find(([dx,dy])=>core.tileAt(seeded,x+dx,y+dy)==="floor");
   Object.assign(seeded.player,{x:x+dx,y:y+dy});
@@ -1498,7 +1504,7 @@ test("AnjuPay shop commits purchases, shield tiers, inventory and retries once p
 });
 
 test("expedition restores, extracts, upgrades, loses all gear and permits exactly one recovery per wipe",emulatorOnly,async t=>{
-  const {act,inventory,uid}=await createGuest(t,90);
+  const {act,inventory,uid}=await createGuest(t,105);
   const core=await import("../quest-engine/game-core.mjs");
   const catalog=await import("../quest-engine/gear-catalog.mjs");
   let view=await act({action:"state"});
@@ -1538,6 +1544,7 @@ test("expedition restores, extracts, upgrades, loses all gear and permits exactl
   const rejected={code:"FAILED_PRECONDITION"};
   const starter=structuredClone(view.equipped);
   await doAction("buy",{item:"herb"});
+  await doAction("buy",{item:"scroll"});
   await doAction("startRun");
   const stale=runFields();
   await turn({type:"chest",x:0,y:0});
@@ -1545,8 +1552,7 @@ test("expedition restores, extracts, upgrades, loses all gear and permits exactl
   assert.deepEqual(view.run.finds,[]);
   await assert.rejects(act({action:"runTurn",requestId:randomUUID(),...stale,command:{type:"interact"}}),rejected);
   async function seedFloor(floorSeed,floor=1) {
-    const game=core.createGame({xp:view.adventure.xp});
-    core.beginExpedition(game,floorSeed,floor);
+    const game=reachedFloor(core,view,floorSeed,floor);
     await seedRunSnapshot(inventory,core.serializeExpedition(game));
     view=await act({action:"state"});
   }
@@ -1558,8 +1564,10 @@ test("expedition restores, extracts, upgrades, loses all gear and permits exactl
   assert.equal(view.event,null);
   assert.deepEqual(view.run.finds,[]);
   assert.equal(view.gear.length,2);
-  // These two B30 chests generate the two three-slot drain builds.
-  await seedFloor(36552,30);
+  // Both three-slot drain builds come from reaching B30 via the B29 stairs.
+  await seedFloor(36552,29);
+  await go("down");
+  assert.equal(view.run.snapshot.floor,30);
   await go("chest");
   const find=view.gear.find(g=>g.id===view.event.loot.itemId), slot=catalog.GEAR_CATALOG[find.gearId].slot;
   assert.equal(find.foundFloor,30);
@@ -1575,19 +1583,30 @@ test("expedition restores, extracts, upgrades, loses all gear and permits exactl
   await assert.rejects(act({action:"upgradeGear",itemId:find.id,level:1,requestId:randomUUID()}),rejected);
   await doAction("equipGear",{itemId:find.id,...runFields()});
   assert.equal(view.equipped[slot],find.id);
-  await go("up");
+  await doAction("use",{item:"scroll",...runFields()});
   assert.equal(view.lastOutcome.kind,"safe");
   assert.equal(view.lastOutcome.count,1);
+  assert.equal(view.adventure.checkpointFloor,30);
   await assert.rejects(sellFind(),rejected);
   const price=view.prices.instanceUpgrade[find.gearId][0];
   await doAction("upgradeGear",{itemId:find.id,level:1,expectedCost:price});
   assert.equal(view.gear.find(g=>g.id===find.id).foundFloor,30);
+  // On a direct B30 start, even a command beside the usual coffer gets no loot.
+  await doAction("startRun",{floor:30});
+  assert.equal(restoreGame(core,view).dungeon.chest,null);
+  await go("chest",core.generateDungeon(view.run.snapshot.seed,30).chest);
+  assert.equal(view.event,null);
+  assert.deepEqual(view.run.finds,[]);
+  assert.equal(view.gear.length,3);
+  await go("up");
+  assert.equal(view.lastOutcome.count,0);
   await doAction("startRun");
   assert.equal(view.equipped[slot],find.id);
   assert.equal(view.gear.find(g=>g.id===find.id).level,1);
   assert.deepEqual(view.gear.find(g=>g.id===find.id).abilities,find.abilities);
   await doAction("equipGear",{itemId:starter[slot],...runFields()});
-  await seedFloor(26598,30);
+  await seedFloor(26598,29);
+  await go("down");
   await go("chest");
   assert.deepEqual(view.event.loot.abilities.map(a=>a.id).sort(),["lifeSteal","lifeSteal","multiHit"]);
   const remaining=view.balance;
@@ -1691,24 +1710,24 @@ test("battle victories persist once, safe returns unlock departure floors and de
   assert.equal((await state()).adventure.xp,earned);
 
   // Place this guest at the 10F milestone; the previous safe return is still 1F.
-  const deep=core.createGame({seed:41,xp:earned});
-  core.beginExpedition(deep,41,10);
+  const deep=reachedFloor(core,view,41,10);
   deep.hp=7;
   await seedRunSnapshot(inventory,core.serializeExpedition(deep));
   view=await state();
   assert.equal(view.adventure.checkpointFloor,1);
+  assert.ok(restoreGame(core,view).dungeon.chest);
   view=await act(request("use",{...current(),item:"scroll"}));
   assert.equal(view.lastOutcome.kind,"safe");
   assert.deepEqual(view.adventure,{grade:0,xp:earned,checkpointFloor:10,startedAt,hp:7});
   assert.equal((await act({action:"guild"})).guildDaily.quests.dungeon.progress,1);
   view=await act(request("startRun",{floor:10}));
   assert.equal(view.run.snapshot.floor,10);
+  assert.equal(restoreGame(core,view).dungeon.chest,null);
   assert.equal(view.run.snapshot.xp,earned);
   assert.equal(view.run.snapshot.hp,7);
 
   // Reaching a deeper milestone and falling there must not unlock it.
-  const deeper=core.createGame({seed:72,xp:earned});
-  core.beginExpedition(deeper,72,20);
+  const deeper=reachedFloor(core,view,72,20);
   view.run.snapshot=core.serializeExpedition(deeper);
   const approach=encounterApproach(core,view);
   await seedRunSnapshot(inventory,{...approach.before,hp:1});
@@ -2220,8 +2239,7 @@ test("compact dungeon turns retain loot, equipment and death results with an emp
   await turn({type:"step",direction:floorDirection(core,view)},"empty basket - dungeon step");
   assert.equal(await zone(),"dungeon");
 
-  const game=core.createGame();
-  core.beginExpedition(game,36552,30);
+  const game=reachedFloor(core,view,36552,30);
   const {x,y}=game.dungeon.chest;
   const [dx,dy,facing]=[[1,0,"left"],[-1,0,"right"],[0,1,"up"],[0,-1,"down"]]
     .find(([dx,dy])=>core.isWalkable(game,x+dx,y+dy));

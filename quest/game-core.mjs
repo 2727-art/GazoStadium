@@ -288,7 +288,9 @@ export function gearDrop(seed,floor,source) {
   return {source:floor+':'+source,gearId,...(abilities.length?{abilities}:{})};
 }
 
-export function chestSpawnChance(floor) {
+export function chestSpawnChance(floor,entryFloor=1) {
+  // The selected checkpoint stays empty throughout the expedition, including revisits.
+  if(entryFloor>1 && floor===entryFloor)return 0;
   return (((floor-1)%10)+1)*10;
 }
 
@@ -303,7 +305,7 @@ export function monsterDropChance(lootRank=0,gold=false) {
   return Math.min(1,(20+lootRank)/(250+lootRank)*(gold?1.5:1));
 }
 
-export function generateDungeon(seed, floor, preserveChest=false, chestBonus=0) {
+export function generateDungeon(seed, floor, preserveChest=false, chestBonus=0, entryFloor=1) {
   const random = numberGenerator(seed, floor);
   const grid = Array.from({ length: ROWS }, () => Array(COLS).fill('wall'));
   const rooms = [];
@@ -351,8 +353,9 @@ export function generateDungeon(seed, floor, preserveChest=false, chestBonus=0) 
   const alcoves=carveAlcoves(grid,up,down,random);
   const niche=carveChestNiche(grid,up,down,alcoves,random);
   const chestRoll=numberGenerator(seed^0x6a09e667,floor)(100);
+  const chance=chestSpawnChance(floor,entryFloor);
   let chest=null;
-  if(preserveChest || chestRoll<chestSpawnChance(floor)+chestBonus) {
+  if(chance>0 && (preserveChest || chestRoll<chance+chestBonus)) {
     chest=niche;
     if(!chest) {
       // If no new niche fits, use a leaf of the walkable BFS tree. The other
@@ -612,7 +615,8 @@ function loadFloor(game,chestBonus=loadoutEffects(game.gearLoadout).chestChance)
   // not create or remove a solid tile under the adventurer.
   game.chestBonus=chestBonus;
   const opened=game.lootedSources.has(game.floor+':chest');
-  game.dungeon=generateDungeon(game.seed,game.floor,opened || game.legacyChestFloor===game.floor,chestBonus);
+  const preserveChest=opened || game.legacyChestFloor===game.floor;
+  game.dungeon=generateDungeon(game.seed,game.floor,preserveChest,chestBonus,game.entryFloor);
   // An independent draw preserves the existing cave, chest and encounter rolls.
   const roll=numberGenerator(game.seed^0x3c6ef372,game.floor)(1000);
   game.dungeon.goldenRemaining=game.goldenVictories && roll<10*goldenSwarmChance(game.floor)

@@ -98,9 +98,13 @@ async function runSale(guest,files) {
   let xp=0;
   while(adventureProgress(xp).level<90)xp=adventureProgress(xp).nextLevelXp;
   await setAdventure(guest,{xp,checkpointFloor:90});
-  await enterTerrainScenario(page,42,90); // Seed 42 contains an LR sword.
+  await enterTerrainScenario(page,115,90); // Seed 115 contains an LR sword on B91.
+  await checkEmptyFloor(page);
+  await stairs(page,"down","地下91階");
   const {item:sold}=await openChestByHand(page);
-  assert.equal(sold.foundFloor,90);
+  assert.equal(sold.foundFloor,91);
+  await stairs(page,"up","地下90階");
+  await checkEmptyFloor(page);
   await stairs(page,"up","こもれびの街");
   const elite=await questView(page),slot=GEAR_CATALOG[sold.gearId].slot;
   assert.equal(elite.gearSale.level,90);
@@ -152,7 +156,7 @@ async function runSale(guest,files) {
   assert.equal(saleRequests.length,0);
   const canceled=await questView(page);
   assert.equal(canceled.balance,baseline.balance);assert.deepEqual(canceled.gear,baseline.gear);
-  console.log("PASS eligible guest can sell B90 loot for 16 Pay; B1/B2 loot uses ordinary prices and cancellation keeps the full inventory");
+  console.log("PASS eligible guest can sell B91 loot for 16 Pay; B1/B2 loot uses ordinary prices and cancellation keeps the full inventory");
 
   // Lose only the first reply, after the real callable has credited the wallet.
   let dropped=false;

@@ -144,7 +144,7 @@
   </dialog>
   <dialog id="entry-dialog" aria-labelledby="entry-title">
     <div class="dialog-head"><h2 id="entry-title">洞窟の入口</h2><button type="button" class="close" aria-label="入口を閉じる">×</button></div>
-    <form id="checkpoint-form"><label for="checkpoint-floor">出発する節目の階</label><input type="number" id="checkpoint-floor" min="10" step="10" required><p id="checkpoint-hint" class="quest-rule"></p><button type="submit" class="primary">この階から探索する</button></form>
+    <form id="checkpoint-form"><label for="checkpoint-floor">出発する節目の階</label><input type="number" id="checkpoint-floor" min="10" step="10" required aria-describedby="checkpoint-hint"><p id="checkpoint-hint" class="quest-rule"></p><button type="submit" class="primary">この階から探索する</button></form>
     <button id="entry-first" type="button" class="change-character">地下1階から探索する</button>
   </dialog>
   <dialog id="town-stamp-dialog" aria-labelledby="town-stamp-title">
@@ -652,7 +652,7 @@
       <dt>歩く・調べる</dt><dd>矢印キー・WASD・画面の方向ボタンで移動します。地面や案内板から行き先を選ぶこともできます。施設のそばで Enter・スペース・「調べる」を押してください。</dd>
       <dt>冒険者と話す</dt><dd>街で相手の姿か名前を選ぶと、そばへ歩いて通常1on1を申し込めます。</dd>
       <dt>街の四季と時間帯</dt><dd>こもれびの街は日本時間の3月に桜の春、6月に緑の夏、9月に紅葉の秋、12月に雪の冬を迎えます。街と川釣りの景色は5時に朝、10時に昼、18時に夜へ切り替わります。</dd>
-      <dt>宝箱を探す</dt><dd>矢印キー・十字ボタンで歩くか、地面をタップして宝箱の上下左右の隣まで近づくと発見できます。案内板で階段へ向かう間は発見しません。見つけた箱は隣からタップするか、箱の方を向いてEnterで開けます。出現率は地下1階の10%から1階ごとに10ポイント上がり、地下10階で100%になります。地下11階から同じ周期を繰り返します。</dd>
+      <dt>宝箱を探す</dt><dd>矢印キー・十字ボタンで歩くか、地面をタップして宝箱の上下左右の隣まで近づくと発見できます。案内板で階段へ向かう間は発見しません。見つけた箱は隣からタップするか、箱の方を向いてEnterで開けます。基本の出現率は地下1階の10%から1階ごとに10ポイント上がり、地下11階から同じ周期を繰り返します。階段を下りて10階ごとの節目に着くと、必ず宝箱があります。</dd>
       <dt>装備を拾って持ち帰る</dt><dd>宝箱と魔物からR・SR・SSR・LRの剣や盾が手に入ります。道具袋で持ち替えられ、街に生還すると戦利品が確定します。鍛冶屋では従来の剣・盾を個別に+3まで強化できます。装備中の剣や盾の縁は、+1で銀色、+2で金色、+3で紫色に輝きます。</dd>
       <dt>深層の装備</dt><dd>地下20階からは、宝箱や魔物から8シリーズの装備や固有の力を持つユニーク装備も手に入ります。深い階ほど見つけやすく、追加能力のつく確率も高くなります。倒れると携行中のシリーズ装備は失いますが、ユニーク装備と登録済みの外見は残ります。</dd>
       <dt>装備室で着替える</dt><dd>「冒険者の装備」から装備室を開き、兜・鎧・腕・脚・武器・盾を選びます。試着中の品は「装備する」で身に着けます。ユニーク装備は同時に2点まで。シリーズ・ユニーク装備は倉庫に預けたり、鍛冶屋で取り置き・廃棄したりできます。売却・強化はできません。</dd>
@@ -678,7 +678,7 @@
       <dt>援護と追撃</dt><dd>同じターンに通常の援護と特技の追撃・反撃が重なると、大きい方のダメージが適用されます。なかまが希少な魔物に与えられるのは1ターンに1ダメージまでです。毒胞子と鎧砕きの呪文は希少な魔物には効きません。</dd>
       <dt>盾と骸骨兵の連携反撃</dt><dd>骸骨兵を連れて盾受けに成功すると、冒険者の守備力に応じて反撃します。「次は強打」の予告に合わせて「防御」を選ぶと、盾受けが確定し、冒険者がその一撃をしのぐと、骸骨兵の強い反撃が必ず発動します。</dd>
       <dt>希少な魔物を探す</dt><dd>鈴殻ヤドカリは地下5〜29階、鏡羽の蛾は30〜79階、星環ジカは80階以降に現れます。遭遇1回あたりの出現率は順に1%・0.75%・0.5%です。通常打は1ダメージ、会心は3〜4ダメージ。2ターン目から逃げることがあるので、連撃やなかまの援護が役立ちます。倒すと同じ階の通常経験値の6倍・10倍・16倍を獲得します。各種25%で起き上がり、同じ種族の5回目の討伐からは加入するまで毎回申し出ます。</dd>
-      <dt>深層への再入場</dt><dd>10階ごとの節目に到達して生還すると、次回はその階からも出発できます。</dd>
+      <dt>深層への再入場</dt><dd>10階ごとの節目に到達して生還すると、次回はその階からも出発できます。街で指定した出発階には宝箱が出ません。次の階からは通常の確率で出現します。</dd>
       <dt>金色の魔物の群れ</dt><dd>まれに、金色の魔物が3体だけ出る階があります。1体倒すごとにその階の通常の3倍の冒険者経験値を獲得します。深層、とくに地下59階・69階など末尾が9の階で見つかりやすく、同じ探索中に戻ると残った群れに出会えます。</dd>
       <dt>ダンジョンを探索する</dt><dd>洞窟を歩くと魔物に遭遇します。宝箱は隣に立って調べると開きます。探索中は出発階の上り階段か、道具袋の帰還の巻物で街に戻れます。戦闘から退くときは「逃げる」を選んでください。</dd>
     </dl>
@@ -689,8 +689,9 @@
   {
     "imports": {
       "./river-event.mjs": "./river-event.mjs?v=quest-golden-events-v1",
-      "./game-core.mjs?v=rare-cave-v1": "./game-core.mjs?v=wardrobe-v1",
-      "./game-core.mjs?v=goddess-v1": "./game-core.mjs?v=wardrobe-v1",
+      "./game-core.mjs?v=rare-cave-v1": "./game-core.mjs?v=checkpoint-chests-v1",
+      "./game-core.mjs?v=goddess-v1": "./game-core.mjs?v=checkpoint-chests-v1",
+      "./game-core.mjs?v=wardrobe-v1": "./game-core.mjs?v=checkpoint-chests-v1",
       "./battle.mjs?v=shield-counter-v1": "./battle.mjs?v=wardrobe-v1",
       "./guild.mjs?v=rare-cave-v1": "./guild.mjs?v=guild-storage-v1",
       "./guild.mjs?v=wardrobe-v1": "./guild.mjs?v=guild-storage-v1",
@@ -735,6 +736,6 @@
     }
   }
   </script>
-  <script type="module" src="./game.mjs?v=river-sfx-v1"></script>
+  <script type="module" src="./game.mjs?v=checkpoint-chests-v1"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest,activeStatueTargets} from './game-core.mjs?v=wardrobe-v1';
+import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest,activeStatueTargets} from './game-core.mjs?v=checkpoint-chests-v1';
 import {createBattle,lootText} from './battle.mjs?v=wardrobe-v1';
 import {GEAR_SLOTS} from './gear-catalog.mjs?v=wardrobe-v1';
 import {equippedLook,legacyHand} from './wardrobe-look.mjs?v=wardrobe-v1';
@@ -458,7 +458,11 @@ function act(event,previous,time) {
       message(text);
     } else {
       if(!record.cave) {record.cave=true;persist();}
-      message(floorNotice(event.type==='enter'?'宝箱と魔物から装備が手に入る。持ち帰るなら上り階段か帰還の巻物だ。':'地下'+game.floor+'階にたどり着いた。'));
+      let notice='地下'+game.floor+'階にたどり着いた。';
+      if(event.type==='enter')notice=game.entryFloor>1
+        ? '地下'+game.entryFloor+'階から出発した。宝箱は次の階から探そう。'
+        : '宝箱と魔物から装備が手に入る。持ち帰るなら上り階段か帰還の巻物だ。';
+      message(floorNotice(notice));
     }
     chime(event.type==='return'?[392,494,587]:[392,330,262]);
     renderPlaces();updateJournal();commerce.renderHealth();lobby?.syncZone();
@@ -483,9 +487,11 @@ function townAction(operation,time) {
       message(view.recovery?'洞窟に入るには剣と盾が必要です。ギルドの倉庫か西の鍛冶屋で用意しましょう。':'洞窟に入るには剣と盾が必要です。道具袋で装備しましょう。','洞窟の入口');return;
     }
     if(view.adventure?.checkpointFloor>=10) {
-      $('checkpoint-floor').max=view.adventure.checkpointFloor;
-      $('checkpoint-floor').value=view.adventure.checkpointFloor;
-      $('checkpoint-hint').textContent='地下10～'+view.adventure.checkpointFloor+'階のうち、10階ごとの節目から出発できます。';
+      const maxFloor=view.adventure.checkpointFloor;
+      $('checkpoint-floor').max=maxFloor;
+      $('checkpoint-floor').value=maxFloor;
+      const range=maxFloor===10?'地下10階':'地下10～'+maxFloor+'階の節目（10階ごと）';
+      $('checkpoint-hint').textContent=range+'から出発できます。指定した出発階には宝箱が出ません。';
       openDialog($('entry-dialog'));
     } else enterAt(1);
     return;

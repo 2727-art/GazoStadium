@@ -215,6 +215,9 @@ test("all sixteen collectible models can be awarded at their depth, each instanc
 });
 test("chest odds rise by ten points per floor and repeat every ten floors",async()=>{
   const q=await engine;
+  assert.equal(q.chestSpawnChance(1,1),10);
+  assert.equal(q.chestSpawnChance(30,30),0);
+  assert.equal(q.chestSpawnChance(30,20),100);
   for(const base of [0,10,90,10000])for(let i=1;i<=10;i++)
     assert.equal(q.chestSpawnChance(base+i),i*10);
   // Exercise the real floor generator, not just the displayed percentage.
@@ -226,6 +229,61 @@ test("chest odds rise by ten points per floor and repeat every ten floors",async
     if(rate===1)assert.equal(present,samples);
     else assert.ok(Math.abs(present/samples-rate)<.09,`B${floor}: ${present}/${samples}`);
   }
+});
+test("a selected checkpoint stays empty across reloads, stair travel and new runs",async()=>{
+  const q=await engine,game=q.createGame();
+  for(const [floor,seed] of [[10,6],[20,1],[30,36552],[30,18],[90,42]]) {
+    assert.equal(q.beginExpedition(game,seed,floor).type,"enter");
+    const normal=q.generateDungeon(seed,floor);
+    assert.ok(normal.chest);
+    assert.equal(game.dungeon.chest,null);
+    assert.deepEqual(game.dungeon.grid,normal.grid);
+    q.restoreExpedition(game,q.serializeExpedition(game));
+    assert.equal(game.dungeon.chest,null);
+    approachChest(q,game,normal.chest);
+    const {x,y}=normal.chest;
+    assert.equal(q.visibleDungeonChest(game),null);
+    assert.equal(q.replayCommand(game,{type:"chest",x,y}),null);
+    assert.equal(game.lootedSources.size,0);
+    go(q,game,"down");
+    assert.deepEqual(game.dungeon.chest,q.generateDungeon(seed,floor+1).chest);
+    if(seed===18)assert.ok(game.dungeon.chest,"B31 can still roll a chest");
+    q.restoreExpedition(game,q.serializeExpedition(game));
+    go(q,game,"up");
+    assert.equal(game.floor,floor);
+    assert.equal(game.dungeon.chest,null);
+    assert.equal(go(q,game,"up").at(-1).type,"return");
+  }
+});
+test("equipment bonuses cannot create a chest on the selected floor but still apply below it",async()=>{
+  const q=await engine,game=q.createGame();
+  // Seed 13 rolls below 8% on B30 and between 10% and 18% on B31.
+  q.setGearLoadout(game,{...starters,legs:{id:"legs",gearId:"legs-star",level:0,abilities:[{id:"chestChance",value:8}]}});
+  q.beginExpedition(game,13,30);
+  assert.equal(game.chestBonus,8);
+  assert.equal(game.dungeon.chest,null);
+  const saved=q.serializeExpedition(game);
+  q.restoreExpedition(game,{...saved,legacyChestFloor:30,discoveredChests:[30]});
+  assert.equal(game.dungeon.chest,null,"even an old discovery cannot restore a checkpoint chest");
+  go(q,game,"down");
+  assert.equal(q.generateDungeon(13,31).chest,null);
+  assert.ok(game.dungeon.chest);
+  go(q,game,"up");
+  assert.equal(game.dungeon.chest,null);
+});
+test("descending through B29 still yields the guaranteed B30 chest",async()=>{
+  const q=await engine,game=q.createGame();
+  q.beginExpedition(game,36552,20);
+  for(let floor=21;floor<=30;floor++) {
+    go(q,game,"down");
+    assert.equal(game.floor,floor);
+    assert.deepEqual(game.dungeon.chest,q.generateDungeon(36552,floor).chest);
+  }
+  const chest=game.dungeon.chest;
+  assert.ok(chest);
+  approachChest(q,game,chest);
+  const event=q.replayCommand(game,{type:"chest",x:chest.x,y:chest.y});
+  assert.deepEqual(event.loot,q.gearDrop(36552,30,"chest"));
 });
 test("chests are discovered by hand and present or absent consistently across reloads and floor changes",async()=>{
   const q=await engine;
