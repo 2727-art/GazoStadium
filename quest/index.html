@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#131b28">
   <title>貼り合いクエスト｜貼り合いスタジアム</title>
   <link rel="stylesheet" href="./quest.css?v=angler-relics-v1">
-  <link rel="stylesheet" href="./river.css?v=angler-relics-v1">
+  <link rel="stylesheet" href="./river.css?v=river-sfx-v1">
   <link rel="stylesheet" href="./wardrobe.css?v=wardrobe-v1">
   <link rel="stylesheet" href="./guild-tackle.css?v=angler-v1">
 </head>
@@ -276,6 +276,7 @@
       <div class="river-supplies">
         <button type="button" id="river-gear" aria-controls="river-kit" aria-expanded="false" disabled><canvas aria-hidden="true" hidden></canvas><span>餌</span> <b data-bait>—</b><b id="river-special-count" hidden></b></button>
         <button type="button" id="river-creel" aria-controls="river-creel-list" aria-expanded="false">魚籠 <b id="river-count">—</b></button>
+        <button type="button" id="river-sound" class="menu-button" data-sfx-toggle aria-label="効果音" aria-pressed="false"><canvas data-glyph="mute" aria-hidden="true"></canvas></button>
       </div>
       <button type="button" class="close" aria-label="川釣りを閉じる">×</button>
     </div>
@@ -716,10 +717,10 @@
       "./dungeon-sfx.mjs?v=rare-cave-v1": "./dungeon-sfx.mjs?v=wardrobe-v1",
       "./guild-blessings.mjs?v=rare-cave-v1": "./guild-blessings.mjs?v=wardrobe-v1",
       "./action-reply.mjs?v=facility-refresh-v1": "./action-reply.mjs?v=wardrobe-v1",
-      "./fishing.mjs?v=wallet-reads-v1": "./fishing.mjs?v=angler-relics-v1",
-      "./river-fishing.mjs?v=angler-v1": "./river-fishing.mjs?v=angler-relics-v1",
+      "./fishing.mjs?v=wallet-reads-v1": "./fishing.mjs?v=river-sfx-v1",
+      "./river-fishing.mjs?v=angler-v1": "./river-fishing.mjs?v=river-sfx-v1",
       "./river-renderer.mjs?v=angler-v1": "./river-renderer.mjs?v=angler-relics-v1",
-      "./river-winding.mjs?v=angler-v1": "./river-winding.mjs?v=spot-fish-v1",
+      "./river-winding.mjs?v=angler-v1": "./river-winding.mjs?v=river-sfx-v1",
       "./fish-journal.mjs?v=wallet-reads-v1": "./fish-journal.mjs?v=angler-relics-v1",
       "./fish-journal.mjs?v=rare-cave-v1": "./fish-journal.mjs?v=angler-relics-v1",
       "./accessories.mjs?v=leviathan-v1": "./accessories.mjs?v=angler-relics-v1",
@@ -732,6 +733,6 @@
     }
   }
   </script>
-  <script type="module" src="./game.mjs?v=wardrobe-v1"></script>
+  <script type="module" src="./game.mjs?v=river-sfx-v1"></script>
 </body>
 </html>

@@ -23,6 +23,12 @@
   letter-spacing: .12em;
 }
 #fishing-dialog .close { width:42px; height:42px; flex:none; border-radius:6px; }
+#river-sound {
+  width:42px; min-height:42px; justify-content:center;
+  border-radius:6px; padding:0; background:#203544; border-color:#516879;
+}
+#river-sound[aria-pressed="true"] { background:#354641; border-color:#cea966; }
+#river-sound canvas { width:20px; height:20px; }
 .river-supplies {
   display: flex;
   align-items: center;
@@ -88,6 +94,11 @@
 .kit-float::after { margin-top:28px; background:#ce9b49; }
 #river-kit-close { display:block; min-width:145px; margin:10px auto 3px; }
 @media (max-width:480px) {
+  #fishing-dialog .dialog-head > div:first-child { min-width:0; }
+  #river-sound { width:38px; min-height:40px; }
+  #fishing-title { white-space:nowrap; }
+  #river-rod-name { font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #fishing-dialog .river-supplies { font-size:12px; }
   #river-gear { gap:4px; padding:4px 7px; min-height:40px; }
   #river-gear canvas { width:20px; height:20px; }
   #kit-options button { grid-template-columns:33px minmax(0,1fr) auto; padding:7px; gap:7px; }
@@ -96,7 +107,7 @@
   .kit-rod canvas { flex:none; }
   #fishing-dialog .river-supplies { gap:6px; }
 }
-@media (max-width:370px) {
+@media (max-width:410px) {
   #river-gear canvas { display:none; }
   #river-gear { padding-inline:5px; }
   #fishing-dialog .river-heading { column-gap:4px; }
@@ -416,9 +427,12 @@
   .river-actions button { min-height:46px; }
 }
 @media (max-width:360px) {
-  .river-supplies { font-size:12px; }
-  #fishing-dialog .dialog-head .small-label { font-size:10px; }
-  #river-creel { padding-inline:5px; }
+  #fishing-dialog .dialog-head, #fishing-dialog .river-supplies { gap:4px; }
+  #fishing-dialog .dialog-head .small-label { font-size:10px; letter-spacing:0; }
+  #fishing-dialog .close, #river-sound { width:34px; }
+  #fishing-title { font-size:18px; }
+  #river-gear { gap:2px; }
+  #river-gear, #river-creel { padding-inline:4px; }
   #catch-sizes b { font-size:14px; }
 }
 @media (max-height:460px) {

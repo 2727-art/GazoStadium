@@ -1,7 +1,7 @@
 import {simulateFight,MAX_INPUTS} from './river-fight.mjs?v=angler-v1';
 
 // A fight uses one local input timeline. Only the final replay crosses the network.
-export function createWinding({dialog,wind,prompt,serverTime,land}){
+export function createWinding({dialog,wind,prompt,serverTime,land,audio}){
   const el=id=>dialog.querySelector('#'+id);
   const hud=el('river-fight'),callout=el('river-callout'),clock=el('river-time-left');
   const hp=el('river-hp'),stress=el('river-stress');
@@ -16,6 +16,7 @@ export function createWinding({dialog,wind,prompt,serverTime,land}){
     text(node.querySelector('b'),n+'%');
   }
   function display(s,remaining){
+    audio.fight(s);
     const {phase,perfect,bonus,warning,held}=s;
     const done=phase==='catch'||phase==='miss';
     const dash=phase==='dash',rest=phase==='rest',high=s.stress>=72;
@@ -41,6 +42,7 @@ export function createWinding({dialog,wind,prompt,serverTime,land}){
       !held&&s.hp<100?'魚が止まった。巻こう！':'魚が走ったら指を離そう。張り100%で糸切れ');
   }
   function clear(){
+    if(session)audio.fight(null);
     session=null;
     hud.hidden=wind.hidden=callout.hidden=true;
     wind.disabled=true;
