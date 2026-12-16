@@ -15,7 +15,8 @@ function player() {
   return state;
 }
 function catchFish(state,bossTicket,castId="leviathan-test-fish-1") {
-  const ctx={requestId:castId,now,receivedAt:now,roll:limit=>limit-1,bossTicket};
+  const start=Math.max(now,state.fishing.nextCastAt);
+  const ctx={requestId:castId,now:start,receivedAt:start,roll:limit=>limit-1,bossTicket};
   const shore={x:4,y:10,facing:"left"};
   rules.apply(state,{action:"castLine",shore},ctx);
   const {biteAt}=state.fishing.cast;
@@ -57,10 +58,33 @@ test("a first clear awards one pearl and a guild right independent of another pe
   assert.deepEqual(state.leviathan,{wins:1,encounter:null});assert.equal(state.accessories["leviathan-pearl"],1);
   assert.deepEqual(state.companions.pending,waiting);
   assert.ok(!state.companions.members.leviathan);
+  assert.equal(state.companions.leviathanRank,"SS");
   rules.apply(state,{action:"claimLeviathanCompanion"},{});
+  assert.equal(state.companions.leviathanRank,undefined);
+  assert.deepEqual(state.companions.members.leviathan,{wins:0,colors:[0],rank:"SS",bond:0});
   assert.deepEqual(state.companions.active,{kind:"leviathan",variant:0});
   assert.deepEqual(state.companions.pending,waiting);
   assert.throws(()=>rules.apply(state,{action:"claimLeviathanCompanion"},{}));
+});
+test("every repeat boss victory after recruitment rolls a rank independently from the LR reward",()=>{
+  const state=player();
+  state.fishing.bait=4;
+  state.leviathan={wins:1,encounter:null};
+  rules.apply(state,{action:"claimLeviathanCompanion"},{});
+  const member=state.companions.members.leviathan;
+  assert.equal(member.rank,"B");
+  for(const [ticket,rank,bond] of [[0,"B",1],[95,"S",0],[95,"S",1],[99,"SS",0]]) {
+    catchFish(state,0,"leviathan-repeat-"+state.leviathan.wins);
+    command(state,"challenge");
+    state.leviathan.encounter.battle.hp=1;
+    const event=command(state,"attack",limit=>limit===100?ticket:0);
+    assert.equal(event.outcome,"victory");
+    assert.equal(event.companionRank.rank,rank);
+    assert.equal(member.rank,rank);
+    assert.equal(member.bond,bond);
+    assert.equal(member.wins,state.leviathan.wins-1);
+    assert.equal(catalog.GEAR_CATALOG[event.loot.gearId].rank,"LR");
+  }
 });
 
 test("the fishing boss uses the guild support slot and settles its banked training point",()=>{

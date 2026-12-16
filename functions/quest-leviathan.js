@@ -1,7 +1,7 @@
 "use strict";
 
 const {randomInt}=require("node:crypto");
-const {trainActiveCompanion}=require("./quest-companions");
+const {recordLeviathanVictory}=require("./quest-companions");
 const {addAccessory}=require("./quest-accessory-inventory");
 const {activeShrinePrayer}=require("./quest-shrine");
 
@@ -18,7 +18,7 @@ function replayableBattleRoll(draws) {
 function parseLeviathan(data,requestPattern,invalid) {
   if(typeof data.encounterId!=="string" || !requestPattern.test(data.encounterId) ||
       !Number.isSafeInteger(data.revision) || data.revision<0 ||
-      !["challenge","release","attack","guard","herb"].includes(data.command))invalid();
+      !["challenge","release","attack","guard","herb","highHerb","antidote"].includes(data.command))invalid();
   return {action:"leviathanAction",encounterId:data.encounterId,revision:data.revision,command:data.command};
 }
 
@@ -45,9 +45,9 @@ function applyLeviathan(state,order,context,{core,catalog,townGame,wipe,requireS
   game.battle=encounter.battle;game.endureUsed=encounter.endureUsed;
   const prayer=activeShrinePrayer(state.shrinePrayer,context.receivedAt);
   game.challengeGrace=prayer?.kind==="challenge" || prayer?.kind==="dual";
-  if(command==="herb") {
-    requireState(state.inventory.herb>0 && game.hp<core.maxHp(game),"HPが減ったときに所持している薬草を使えます。");
-    state.inventory.herb--;
+  if(["herb","highHerb","antidote"].includes(command)) {
+    requireState(state.inventory[command]>0 && core.canUseQuestItem(game,command),"今はこの道具を使えません。");
+    state.inventory[command]--;
   }
   const roll=context.battleRoll ?? randomInt;
   const event=core.leviathanTurn(game,command,roll,roll);
@@ -64,13 +64,12 @@ function applyLeviathan(state,order,context,{core,catalog,townGame,wipe,requireS
       state.adventure.hp=1;
       event.messages.push("川辺で倒れ、通常の携行装備"+count+"個を失った。HP1で街に戻った。");
     } else if(event.outcome==="victory") {
-      trainActiveCompanion(state.companions,event);
       history.wins++;
       event.firstWin=history.wins===1;
       if(event.firstWin) {
         addAccessory(state.accessories,"leviathan-pearl",1,requireState);
         event.accessoryId="leviathan-pearl";
-        event.messages.push("海竜の真珠を手に入れた！ ギルドのなかま図鑑でリヴァイアサンを迎えられる。");
+        event.messages.push("海竜の真珠を手に入れた！");
       } else {
         const designs=catalog.LOOT_GEARS.filter(design=>design.rank==="LR");
         const gearId=designs[roll(designs.length)].id;
@@ -81,6 +80,7 @@ function applyLeviathan(state,order,context,{core,catalog,townGame,wipe,requireS
         event.loot={gearId,itemId:item.id,...(abilities.length?{abilities}:{})};
         event.messages.push("LRの"+catalog.GEAR_CATALOG[gearId].name+"を手に入れた！");
       }
+      recordLeviathanVictory(state.companions,event,roll(100));
     }
   }
   return {event};

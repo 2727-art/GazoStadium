@@ -274,7 +274,7 @@ function floorNotice(fallback) {
   const remaining=game.dungeon?.goldenRemaining;
   if(remaining==null)return fallback;
   if(!remaining)return '地下'+game.floor+'階に着いた。金色の群れは去り、辺りは静かだ。';
-  return '金色の魔物の群れだ！　残り'+remaining+'体。倒すと冒険者経験値が通常の3倍になる。';
+  return '金色の群れは残り'+remaining+'体。経験値3倍！ なかまになるとA以上、加入済みなら50%で再抽選。';
 }
 // The first square of the fire animation also serves as its still icon.
 function placeIcon(image) {
@@ -435,7 +435,7 @@ function act(event,previous,time) {
     location.assign(ranch.href);
     return;
   } else if(event.type==='heal') {
-    message('薬草でHPが'+event.amount+'回復した。','道具袋');
+    message((event.item==='highHerb'?'上薬草':'薬草')+'でHPが'+event.amount+'回復した。','道具袋');
     chime([440,587]);commerce.renderHealth();
   } else if(event.type==='fountain') {
     message('澄んだ水が石の縁をこぼれている。東の小道は洞窟へ続いている。','広場の噴水');

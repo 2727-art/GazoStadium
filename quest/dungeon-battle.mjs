@@ -1,6 +1,7 @@
 import {loadoutEffects,gearPower} from './gear-catalog.mjs?v=wardrobe-v1';
 import {isHpInPeril} from './health-state.mjs';
-import {companionAssist,companionCounter,companionGuard,companionHeal,hasCompanionPair,poisonBonus,resolveCompanionPair,swordSkill}
+import {companionAssist,companionCounter,companionFang,companionGuard,companionHeal,companionPrayer,
+  hasCompanionPair,poisonBonus,poisonTickPercent,resolveCompanionPair,swordSkill}
   from './companion-skills.mjs?v=companion-duo-v1';
 import {GRADES,MAX_GRADE,baseStats,gradeAt} from './grades.mjs?v=grades-v1';
 import {RARE_MONSTERS,rareEncounterKind} from './rare-monsters.mjs?v=rare-cave-v1';
@@ -54,8 +55,14 @@ export const MONSTERS={
   mage:{name:'洞窟魔導士',maxHp:7,attack:6,armor:0,pattern:['magic','attack','magic']},
   wyvern:{name:'飛竜',maxHp:11,attack:7,armor:1,pattern:['attack','heavy','magic'],dragon:true},
   dragon:{name:'古竜',maxHp:14,attack:8,armor:2,pattern:['heavy','magic','attack'],dragon:true},
+  viper:{name:'猛毒ヘビ',maxHp:10,attack:6,armor:1,pattern:['venom','attack','attack']},
+  fairy:{name:'癒しの妖精',maxHp:9,attack:6,armor:0,pattern:['attack','heal','magic'],repeat:['attack','magic']},
 };
 const families=Object.keys(MONSTERS), colors=['','蒼紋の','紅蓮の','宵闇の'];
+export function monsterIntentAt({pattern,repeat},turn) {
+  if(repeat && turn>=pattern.length)return repeat[(turn-pattern.length)%repeat.length];
+  return pattern[turn%pattern.length];
+}
 // This river encounter has a fixed rotation and never participates in the cave family pool.
 export const LEVIATHAN=Object.freeze({name:'リヴァイアサン',maxHp:1180,attack:172,armor:102,
   pattern:Object.freeze(['attack','magic','wave','attack']),dragon:true});
@@ -82,8 +89,8 @@ export function createEncounter(floor,roll,rareTicket,golden=false) {
     attack:family.attack+Math.floor(.72*depth)+2*variant,armor:family.armor+Math.floor(.21*depth)+variant,
     intent:family.pattern[0],turn:0,enemyPoison:0,playerPoison:0,riposte:false};
 }
-export function herbRecovery(game) {
-  const amount=game.challengeGrace?12:10;
+export function herbRecovery(game,item='herb') {
+  const amount=(game.challengeGrace?12:10)*(item==='highHerb'?3:1);
   return game.gearLoadout?.weapon?.gearId==='weapon-blood'?amount/2:amount;
 }
 export function maxHp(game,shield=loadoutEffects(game.gearLoadout)) {
@@ -175,7 +182,7 @@ function strikeEnemy(game,battle,roll,messages,effects) {
     }
     const critical=roll(100)<5+effects.critRate+grade.critical+(battle.asuraCrit ?? 0);
     const multiplier=critical?1.5+effects.critDamage/100:1;
-    const poisonBane=poisonBonus(battle.enemyPoison,effects.poisonBane,spore);
+    const poisonBane=poisonBonus(battle.enemyPoison || battle.fangTurns,effects.poisonBane,spore);
     const finish=isHpInPeril(battle.hp,battle.maxHp)?effects.finisher:0;
     let damage=Math.max(1,Math.round(base*(bonus+poisonBane+finish)/100*multiplier*(effects.twin?.65:1)));
     if(rare)damage=critical?Math.min(4,Math.round(2*multiplier)):1;
@@ -207,7 +214,7 @@ function enemyAttack(game,battle,action,roll,messages,effects) {
   const wave=battle.intent==='wave', magic=battle.intent==='magic', heavy=battle.intent==='heavy' || wave;
   const defense=defensePower(game,effects);
   const cap=maxHp(game,effects),inPeril=isHpInPeril(game.hp,cap);
-  const guard=action==='guard',hasShield=Boolean(item || game.shield);
+  const guard=action==='guard' || action==='antidote',hasShield=Boolean(item || game.shield);
   const protection=companionGuard(battle,game.activeCompanion,{guard,hasShield,inPeril,failedFlee:action==='flee'},messages);
   const dodged=effects.dodge && roll(100)<effects.dodge;
   const blocked=!dodged && hasShield && (roll(100)<5+effects.blockRate+grade.block || protection.block);
@@ -220,7 +227,7 @@ function enemyAttack(game,battle,action,roll,messages,effects) {
   if(inPeril)damage*=1-effects.lastStandDefense/100;
   damage*=1-protection.resist/100;
   damage=Math.max(1,Math.round(damage*(1-grade.directResist/100)));
-  const attackName={attack:'攻撃',heavy:'強打',magic:'魔法',poison:'毒攻撃',wave:'大波'}[battle.intent];
+  const attackName={attack:'攻撃',heavy:'強打',magic:'魔法',poison:'毒攻撃',venom:'猛毒攻撃',wave:'大波'}[battle.intent];
   if(dodged) {
     damage=0;
     messages.push(battle.name+'の'+attackName+'を回避！');
@@ -239,15 +246,21 @@ function enemyAttack(game,battle,action,roll,messages,effects) {
       messages.push('盾受けでHPが'+(game.hp-before)+'回復。');
     }
   }
-  if(!dodged && battle.intent==='poison' && roll(100)<65*(1-effects.poisonResist/100)*(1-grade.poisonResist/100)) {
-    battle.playerPoison=3;messages.push('毒を受けた。');
+  const venom=battle.intent==='venom';
+  if(!dodged && action!=='antidote' && (venom || battle.intent==='poison') &&
+      roll(100)<65*(1-effects.poisonResist/100)*(1-grade.poisonResist/100)) {
+    battle.venom=venom || Boolean(battle.playerPoison && battle.venom);
+    battle.playerPoison=3;
+    messages.push(battle.venom?'猛毒を受けた。':'毒を受けた。');
   }
   if(battle.playerPoison && !endured) {
     const resist=game.activeCompanion?.kind==='bat'?protection.resist:0;
-    const tick=Math.max(1,Math.round(Math.ceil(cap*.035)*(1-resist/100)));
-    messages.push('毒で'+tick+'ダメージ。');
+    const baseTick=battle.venom?Math.ceil(cap*7/100):Math.ceil(cap*.035);
+    const tick=Math.max(1,Math.round(baseTick*(1-resist/100)));
+    messages.push((battle.venom?'猛毒':'毒')+'で'+tick+'ダメージ。');
     surviveHit(game,tick,roll,messages,effects);
     battle.playerPoison--;
+    if(!battle.playerPoison)battle.venom=false;
   }
   return hit;
 }
@@ -256,13 +269,15 @@ function enemyAttack(game,battle,action,roll,messages,effects) {
 // service. A turn cannot continue after a kill or escape.
 export function battleTurn(game,action,roll,mealHp=0,assistRoll) {
   const battle=game.battle;
-  if(!battle || battle.kind==='leviathan' || !['attack','guard','herb','flee','meal','tideCall'].includes(action))return null;
+  if(!battle || battle.kind==='leviathan' || !['attack','guard','herb','highHerb','antidote','flee','meal','tideCall'].includes(action))return null;
+  if(action==='antidote' && !battle.playerPoison)return null;
   if(action==='tideCall' && (game.zone!=='dungeon' || game.tideCallUsed || !game.activeCompanion ||
       !game.equippedAccessories?.includes('leviathan-pearl') || !(game.gearLoadout?.weapon || game.weapon)))return null;
   return resolvePartyTurn(game,action,roll,mealHp,assistRoll,false);
 }
 export function leviathanTurn(game,action,roll,assistRoll=roll) {
-  if(game.battle?.kind!=='leviathan' || !['attack','guard','herb','release'].includes(action))return null;
+  if(game.battle?.kind!=='leviathan' || !['attack','guard','herb','highHerb','antidote','release'].includes(action))return null;
+  if(action==='antidote' && !game.battle.playerPoison)return null;
   return resolvePartyTurn(game,action,roll,0,assistRoll,true);
 }
 // The fishing boss supplies a transaction-local die and the dungeon supplies
@@ -316,13 +331,15 @@ function resolveTurn(game,action,roll,mealHp,assistRoll,boss,regularAlly) {
     if(event.attack)event.attack.hits.push(...strike.hits);
     else event.attack=strike;
   }
-  const healing=action==='herb' || action==='meal';
+  const healing=action==='herb' || action==='highHerb' || action==='meal';
+  const guard=action==='guard' || action==='antidote';
+  const hpBeforeAttack=game.hp;
   battle.turn++;
   if(battle.turn===1 && effects.wind && action!=='release' && roll(100)<20) {
     messages.push('疾風の脚甲で先制攻撃！');
     attack();
     // The service charges the selected item even if the opening strike kills.
-    if(!battle.hp && !healing)return victory(game,event,boss,effects);
+    if(!battle.hp && !healing && action!=='antidote')return victory(game,event,boss,effects);
   }
   if(action==='release') {
     game.battle=null;event.outcome='released';messages.push('竿をゆるめ、リヴァイアサンを川へ返した。');return event;
@@ -331,15 +348,29 @@ function resolveTurn(game,action,roll,mealHp,assistRoll,boss,regularAlly) {
       game.battle=null;event.outcome='escaped';messages.push('魔物から逃げ切った。');return event;
     }
     messages.push('回り込まれた！');
-  } else if(action==='guard')messages.push(game.shield?'盾を構えた。':'身を守った。');
-  else if(healing) {
-    const amount=companionHeal(battle,ally,action==='herb'?herbRecovery(game):mealHp,maxHp(game)-game.hp,messages);
-    game.hp+=amount;messages.push((action==='herb'?'薬草':'焼き魚')+'でHPを'+amount+'回復。');
+  } else if(guard) {
+    if(action==='antidote') {
+      messages.push('毒消し草で'+(battle.venom?'猛毒':'毒')+'を消した。このターンは毒を防ぐ。');
+      battle.playerPoison=0;
+      battle.venom=false;
+    }
+    messages.push(game.shield?'盾を構えた。':'身を守った。');
+  } else if(healing) {
+    const name={herb:'薬草',highHerb:'上薬草',meal:'焼き魚'}[action];
+    const amount=companionHeal(battle,ally,action==='meal'?mealHp:herbRecovery(game,action),maxHp(game)-game.hp,messages);
+    game.hp+=amount;messages.push(name+'でHPを'+amount+'回復。');
   } else {
     attack();
     if(battle.hp && effects.extraAction && roll(100)<effects.extraAction) {
       messages.push('再行動！ もう一度剣を振った。');
       attack();
+    }
+    if(ally?.kind==='fairy' && event.attack.weaponId) {
+      const restored=companionPrayer(battle,ally,hpBeforeAttack,game.hp,maxHp(game,effects),messages);
+      if(restored) {
+        game.hp+=restored;
+        event.companionHeal=restored;
+      }
     }
   }
   const base=ally && swordBase(game,battle,effects)*allyBoost;
@@ -351,22 +382,35 @@ function resolveTurn(game,action,roll,mealHp,assistRoll,boss,regularAlly) {
     }
     const assist=companionAssist(battle,ally,{
       hits:event.attack?.hits ?? [],regular:call || (event.attack && assistRoll?.(100)<25+effects.assistRate),
-      base,guard:action==='guard',limit:rare?1:battle.hp,rare,regularAlly,
+      base,guard,limit:rare?1:battle.hp,rare,regularAlly,
     },messages);
     if(assist) {
       battle.hp-=assist.damage;
       event.assist=assist;
+      if(battle.hp)companionFang(battle,ally,messages);
     }
   }
-  if(battle.hp && battle.enemyPoison) {
-    const damage=rare?1:Math.max(1,Math.ceil(.07*battle.maxHp));
-    battle.enemyPoison--;battle.hp=Math.max(0,battle.hp-damage);messages.push('毒で魔物に'+damage+'ダメージ。');
+  if(battle.hp && (battle.enemyPoison || battle.fangTurns)) {
+    const swordPoison=battle.enemyPoison;
+    const percent=poisonTickPercent(battle,'enemyPoison');
+    // Keep the exact rounding order of poison already applied by a sword.
+    const raw=swordPoison && percent===7 ? .07*battle.maxHp : battle.maxHp*percent/100;
+    const damage=rare?1:Math.max(1,Math.ceil(raw));
+    battle.hp=Math.max(0,battle.hp-damage);messages.push('毒で魔物に'+damage+'ダメージ。');
   }
   if(!battle.hp)return victory(game,event,boss,effects);
   if(rare && battle.turn>=2 && roll(100)<rare.escapePercent) {
     game.battle=null;
     event.outcome='enemyFled';
     messages.push(battle.name+'は逃げ出した！');
+    return event;
+  }
+  const nextIntent=monsterIntentAt(boss?LEVIATHAN:(rare ?? MONSTERS[battle.kind]),battle.turn);
+  if(battle.intent==='heal') {
+    event.enemyHeal=Math.min(battle.maxHp-battle.hp,Math.round(battle.maxHp*.2));
+    battle.hp+=event.enemyHeal;
+    messages.push(battle.name+'は回復を唱えた。HPが'+event.enemyHeal+'回復。');
+    battle.intent=nextIntent;
     return event;
   }
   event.enemyStrike={kind:battle.kind,variant:battle.variant,intent:battle.intent};
@@ -380,7 +424,7 @@ function resolveTurn(game,action,roll,mealHp,assistRoll,boss,regularAlly) {
       if(!battle.hp)return victory(game,event,boss,effects);
     }
   }
-  const reflect=effects.reflect+(effects.fudo && action==='guard'?200:0);
+  const reflect=effects.reflect+(effects.fudo && guard?200:0);
   if(game.hp && reflect && taken) {
     const dealt=Math.min(battle.hp,rare?1:Math.max(1,Math.round(taken*reflect/100)));
     battle.hp-=dealt;
@@ -391,13 +435,12 @@ function resolveTurn(game,action,roll,mealHp,assistRoll,boss,regularAlly) {
     if(!game.hp){
       game.battle=null;event.outcome='lost';return event;
     }
-    battle.opening=battle.intent==='wave' && action==='guard';
+    battle.opening=battle.intent==='wave' && guard;
     if(battle.opening)messages.push('大波をしのいだ！ 次の一手は開いた鱗を狙える。');
   }
   if(!game.hp)return {type:'return',reason:'exhausted',kind:battle.kind,name:battle.name,damage,messages,
     enemyStrike:event.enemyStrike,...(event.attack?{attack:event.attack}:{}),...(event.assist?{assist:event.assist}:{})};
-  const pattern=boss?LEVIATHAN.pattern:(rare ?? MONSTERS[battle.kind]).pattern;
-  battle.intent=pattern[battle.turn%pattern.length];
+  battle.intent=nextIntent;
   return event;
 }
 

@@ -23,7 +23,7 @@ function blade(game,...ids) {
   game.gearLoadout={weapon:{gearId:"dawn-brand",level:3,abilities:ids.map(id=>({id,value:25}))}};
 }
 
-test("all 16 skills grow in four stages; displayed color and duplicate colors never stack bonuses",()=>{
+test("all 18 skills grow in four stages; displayed color and duplicate colors never stack bonuses",()=>{
   for(const file of ["companion-skills.mjs","dungeon-battle.mjs"]) {
     assert.deepEqual(readFileSync(join(__dirname,"../../quest",file)),readFileSync(join(__dirname,"../quest-engine",file)));
   }
@@ -47,8 +47,96 @@ test("all 16 skills grow in four stages; displayed color and duplicate colors ne
       }
     }
   }
-  assert.equal(names.size,16);
+  assert.equal(names.size,18);
   assert.equal(companionSkill(null),null);
+});
+
+test("rank adds to registered color power and single-form power without multiplying either bonus",()=>{
+  for(const kind of ["fairy","viper","skeleton","leviathan","star-stag"]) {
+    const ally={kind,level:99,colors:[0,1,2,3]};
+    const base=companionSkill(ally);
+    assert.equal(base.rankBonus,0);
+    for(const [rank,bonus] of Object.entries({C:0,B:3,A:6,S:10,SS:15})) {
+      const skill=companionSkill({...ally,rank});
+      assert.equal(skill.rankBonus,bonus);
+      assert.equal(skill.colorBonus,base.colorBonus);
+      assert.ok(Math.abs(skill.percent-base.percent*(115+bonus)/115)<1e-8);
+    }
+  }
+});
+
+test("fang poison deals two ticks, enables poison bane and shares one damage tick with sword poison",()=>{
+  const game=fight("viper");
+  game.activeCompanion.rank="SS";
+  game.battle.attack=1;
+  blade(game,"poisonBane");
+  const first=turn(game,"attack",high,low);
+  const hit=first.attack.hits[0].damage;
+  const tick=Math.ceil(game.battle.maxHp*9.1/100);
+  assert.equal(game.battle.hp,4000-hit-first.assist.damage-tick);
+  assert.equal(game.battle.fangTurns,1);
+  assert.match(first.messages.join(""),/猛毒の牙/);
+  core.restoreExpedition(game,JSON.parse(JSON.stringify(core.serializeExpedition(game))));
+  const before=game.battle.hp;
+  const second=turn(game);
+  assert.equal(second.attack.hits[0].damage,Math.round(hit*1.25));
+  assert.equal(game.battle.hp,before-second.attack.hits[0].damage-tick);
+  assert.equal(game.battle.fangTurns,0);
+  assert.equal(turn(game).attack.hits[0].damage,hit);
+  game.battle.enemyPoison=3;
+  const both=turn(game,"attack",high,low);
+  assert.equal(both.messages.filter(line=>line.startsWith("毒で魔物に")).length,1);
+  const prior=game.battle.hp;
+  turn(game,"guard");
+  assert.equal(prior-game.battle.hp,tick);
+  turn(game,"guard");
+  assert.equal(prior-game.battle.hp,tick+Math.ceil(.07*4000));
+  const rare=fight("viper");
+  rare.battle=createEncounter(80,high,0);
+  assert.equal(turn(rare,"attack",high,low).assist.damage,1);
+  assert.equal(rare.battle.hp,rare.battle.maxHp-3); // One point each for sword, aid and poison.
+});
+
+test("prayer uses starting HP, works on a killing sword attack, and waits three turns across saves",()=>{
+  const game=fight("fairy");
+  game.battle.attack=1;
+  const half=game.hp/2,amount=Math.round(game.hp*percent(game)/100);
+  game.hp=half+1;
+  assert.equal(turn(game).companionHeal,undefined);
+  assert.equal(game.hp,half);
+  assert.equal(turn(game).companionHeal,amount);
+  assert.equal(game.hp,half+amount-1);
+  game.hp=30;
+  core.restoreExpedition(game,JSON.parse(JSON.stringify(core.serializeExpedition(game))));
+  assert.equal(turn(game).companionHeal,undefined);
+  assert.equal(turn(game).companionHeal,undefined);
+  assert.equal(turn(game).companionHeal,amount);
+  const finishing=fight("fairy");
+  finishing.hp=1;
+  assert.equal(turn(finishing,"guard").companionHeal,undefined);
+  assert.equal(finishing.hp,0);
+  const win=fight("fairy");
+  win.hp=1;
+  win.battle.hp=1;
+  assert.equal(turn(win).companionHeal,amount);
+  assert.equal(win.battle,null);
+  assert.equal(win.hp,1+amount+2);
+});
+
+test("the primary chooses between prayer and fang; a waiting support can act on a later turn",()=>{
+  for(const [primary,support] of [["fairy","viper"],["viper","fairy"]]) {
+    const game=withSupport(fight(primary),support);
+    game.battle.attack=1;
+    game.hp=50;
+    const first=turn(game,"attack",high,low);
+    assert.equal(game.battle.allySkillKind,primary);
+    assert.equal(Boolean(first.companionHeal),primary==="fairy");
+    assert.equal(Boolean(game.battle.fangTurns),primary==="viper");
+    const second=turn(game,"attack",high,support==="viper"?low:high);
+    assert.equal(game.battle.allySkillKind,support);
+    assert.equal(Boolean(second.companionHeal),support==="fairy");
+    assert.equal(Boolean(game.battle.fangTurns),support==="viper");
+  }
 });
 
 test("healing and failed retreat protection do not change healing caps or escape odds",()=>{

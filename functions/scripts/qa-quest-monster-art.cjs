@@ -14,7 +14,7 @@ assert.doesNotMatch(html,/<script(?! type="importmap")/);
 
 async function exercise(browser,mode) {
   const mobile = mode==="phone", pixel = mode==="pixel";
-  const missing = mode==="fallback" ? ["gel","leviathan","star-stag"] : [];
+  const missing = mode==="fallback" ? ["gel","leviathan","star-stag","viper","fairy"] : [];
   const page = await browser.newPage({
     viewport:mobile ? {width:390,height:844} : {width:1280,height:900},
     isMobile:mobile,hasTouch:mobile,deviceScaleFactor:mobile?3:2,reducedMotion:"reduce",
@@ -38,8 +38,8 @@ async function exercise(browser,mode) {
     await page.goto(origin+"/quest/"+(pixel?"?graphics=pixel":""));
     await page.evaluate(checkArt,{pixel,missing});
     assert.deepEqual(errors,[]);
-    assert.equal(requested.size,pixel?0:16,"illustrations requested");
-    console.log("PASS",mode,"16 battles, portraits, previews, variants and gold");
+    assert.equal(requested.size,pixel?0:18,"illustrations requested");
+    console.log("PASS",mode,"18 battles, portraits, previews, variants and gold");
   } finally {await page.close();}
 }
 
@@ -52,7 +52,7 @@ async function checkArt({pixel,missing}) {
   const $ = id=>document.getElementById(id);
   const tint = img=>getComputedStyle(img).filter;
   const colors = kind=>COMPANIONS[kind].source?[0]:[0,1,2,3];
-  check(kinds.length===16,"species count");
+  check(kinds.length===18,"species count");
 
   async function loaded(img,kind) {
     const legacy = pixel || missing.includes(kind);
@@ -108,8 +108,10 @@ async function checkArt({pixel,missing}) {
 
   // Enter consecutive encounters through the real controller to catch a leaked gold tint.
   const fight = {kind:"gel",name:COMPANIONS.gel.name,variant:0,turn:0,hp:10,maxHp:10,intent:"attack"};
-  const game = {battle:fight,floor:1,equippedAccessories:[]};
-  const battle = createBattle({game,sfx:{stopAttack(){}},open:dialog=>dialog.showModal()});
+  const game = {battle:fight,floor:1,hp:8,equippedAccessories:[]};
+  const orders=[];
+  const battle = createBattle({game,sfx:{stopAttack(){}},open:dialog=>dialog.showModal(),
+    trade:order=>orders.push(order),onSelect(){}});
   const run = {id:"local",snapshot:{encounterSerial:1}};
   battle.receive({run});
   await loaded(enemy,"gel");
@@ -120,11 +122,29 @@ async function checkArt({pixel,missing}) {
   battle.receive({leviathan:{encounter:{id:"river",phase:"battle",battle:fight}}});
   await loaded(enemy,"leviathan");
   check(!enemy.dataset.golden && tint(enemy)===normal,"gold tint leaked to river");
+  const supplies={run,inventory:{herb:0,highHerb:1,antidote:1}};
+  game.battle={...fight,kind:"viper",intent:"venom",playerPoison:2,venom:true,name:"金色の猛毒ヘビ"};
+  game.floor=23;
+  battle.receive(supplies);
+  battle.paint(false,supplies);
+  check($("battle-hero-status").textContent.includes("猛毒") && $("battle-intent").textContent.includes("猛毒攻撃"),"venom warning");
+  for(const id of ["antidote","highHerb"]) {
+    document.querySelector('[data-battle="'+id+'"]').click();
+    const order=orders.pop();
+    check(order?.action==="use" && order.item===id,id+" battle command");
+  }
+  game.battle=null;
+  battle.receive(supplies,{type:"battle",outcome:"victory",messages:[],companionRank:{previousRank:"S",rank:"SS"}});
+  check($("battle-turn").textContent.includes("S → SS"),"promotion badges");
+  battle.receive({...supplies,companionOffer:{id:"offer",kind:"fairy",variant:0,rank:"A"}});
+  check($("companion-recruit-hint").textContent.includes("個体ランク A"),"recruitment rank");
   $("battle-dialog").close();
 
   $("guild-dialog").showModal();
   $("guild-companions").hidden=false;
   const members = Object.fromEntries(kinds.map(kind=>[kind,{wins:0,colors:colors(kind)}]));
+  Object.assign(members.viper,{rank:"SS",bond:0});
+  Object.assign(members.fairy,{rank:"S",bond:22});
   const journal = createCompanionJournal(()=>{throw Error("unexpected trade");});
   journal.render({ownerUid:"local",companionBook:{members},sequence:1},false);
   const cards = document.querySelectorAll("#companion-species .companion-portrait");
@@ -135,6 +155,8 @@ async function checkArt({pixel,missing}) {
     card.scrollIntoView({block:"center"});
     card.closest("button").click();
     await Promise.all([loaded(card,kind),loaded(preview,kind)]);
+    if(kind==="viper")check($("companion-bond-meter").hidden && $("companion-skill-bonus").textContent.includes("＋30%"),"max rank");
+    if(kind==="fairy")check($("companion-bond-meter").value===22 && $("companion-bond-meter").max===50,"bond progress");
     for(const variant of colors(kind)) {
       swatches[variant].click();
       check(preview.dataset.variant===String(variant) && tint(card)===tint(preview),kind+" preview mismatch");

@@ -41,13 +41,18 @@ test("every monster and encounter color has four map-facing atlas frames",async(
   const {companionFrame}=await core,{MONSTERS}=await import("../../quest/dungeon-battle.mjs");
   const cells=new Set();
   for(const kind of Object.keys(MONSTERS))for(let variant=0;variant<4;variant++)for(const facing of ["down","left","right","up"]) {
-    const {sx,sy}=companionFrame({kind,variant},{facing});
-    assert.ok(sx>=0 && sx<512 && sy>=0 && sy<384);
-    cells.add(sx+","+sy);
+    const {sheet="companions",sx,sy}=companionFrame({kind,variant},{facing});
+    const groveRow=["viper","fairy"].indexOf(kind);
+    assert.equal(sheet,groveRow<0?"companions":"grove-companions");
+    assert.ok(sx>=0 && sx<512 && sy>=0 && sy<(groveRow<0?384:64));
+    if(groveRow>=0)assert.equal(sy,groveRow*32);
+    cells.add(sheet+","+sx+","+sy);
   }
-  assert.equal(cells.size,192);
+  assert.equal(cells.size,224);
   const png=require("node:fs").readFileSync(require("node:path").join(__dirname,"../../quest/assets/actors/companions.png"));
   assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],[512,384]);
+  const groveSheet=require("node:fs").readFileSync(require("node:path").join(__dirname,"../../quest/assets/actors/grove-companions.png"));
+  assert.deepEqual([groveSheet.readUInt32BE(16),groveSheet.readUInt32BE(20)],[512,64]);
   const bossSheet=require("node:fs").readFileSync(require("node:path").join(__dirname,"../../quest/assets/actors/leviathan.png"));
   assert.deepEqual([bossSheet.readUInt32BE(16),bossSheet.readUInt32BE(20)],[128,32]);
   for(const [i,facing] of ["down","left","right","up"].entries())

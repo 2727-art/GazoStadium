@@ -7,13 +7,13 @@ const {createQuestRules}=require("../quest-expedition");
 const core=require("../quest-engine/game-core.mjs");
 const battle=require("../quest-engine/dungeon-battle.mjs");
 const catalog=require("../quest-engine/gear-catalog.mjs");
-const {COMPANIONS,companionProgress}=require("../quest-engine/companions.mjs");
+const {COMPANIONS,companionProgress,companionRankBonus,rollCompanionRank}=require("../quest-engine/companions.mjs");
 const rules=createQuestRules(core,catalog,Error);
 const offerId="a".repeat(32), requestId="test-monster-companion";
 const requireState=(ok,message)=>assert.ok(ok,message);
-function victory(book,kind="gel",variant=0,roll=99) {
+function victory(book,kind="gel",variant=0,roll=99,rankRoll=0,golden=false) {
   const event={messages:[]};
-  recordCompanionVictory(book,{kind,variant},event,offerId,roll);
+  recordCompanionVictory(book,{kind,variant,golden},event,offerId,roll,rankRoll);
   return event;
 }
 function recruit(state,accept=true) {
@@ -23,11 +23,11 @@ function select(state,kind,variant=0) {
   return applyCompanionOrder(state,{action:"selectCompanion",kind,variant},requireState);
 }
 
-test("all twelve monster families have the agreed recruitment thresholds, independent of color",()=>{
+test("all fourteen monster families have the agreed recruitment thresholds, independent of color",()=>{
   const caveSpecies=Object.entries(COMPANIONS).filter(([,row])=>!row.source);
   assert.deepEqual(caveSpecies.map(([kind])=>kind),Object.keys(battle.MONSTERS));
   const chances=caveSpecies.map(([,row])=>row.chance);
-  assert.deepEqual(chances,[3,3,3,3,2,2,2,2,1,1,1,1]);
+  assert.deepEqual(chances,[3,3,3,3,2,2,2,2,1,1,1,1,2,1]);
   for(const [kind,{chance,name}] of caveSpecies) {
     assert.equal(name,battle.MONSTERS[kind].name);
     for(const variant of [0,1,2,3]) {
@@ -35,7 +35,7 @@ test("all twelve monster families have the agreed recruitment thresholds, indepe
       victory(book,kind,variant,chance);
       assert.equal(book.pending,null);
       victory(book,kind,variant,chance-1);
-      assert.deepEqual(book.pending,{id:offerId,kind,variant});
+      assert.deepEqual(book.pending,{id:offerId,kind,variant,rank:"C"});
     }
   }
 });
@@ -48,7 +48,7 @@ test("first offer is guaranteed on the tenth eligible victory and declining spen
   victory(book);
   assert.equal(book.pending.id,offerId);
   for(let i=0;i<15;i++)victory(book,"dragon",2,0);
-  assert.deepEqual(book.pending,{id:offerId,kind:"gel",variant:0});
+  assert.deepEqual(book.pending,{id:offerId,kind:"gel",variant:0,rank:"C"});
   recruit(state,false);
   assert.throws(()=>recruit(state));
   for(let i=0;i<15;i++)victory(book);
@@ -58,12 +58,95 @@ test("first offer is guaranteed on the tenth eligible victory and declining spen
   victory(book,"dragon",3,0);
   const enrolled=recruit(state).event;
   assert.match(enrolled.messages.join(" "),/宵闇の古竜.*＋0% → ＋5%.*あと2色/);
-  assert.deepEqual(activeCompanion(book),{kind:"dragon",variant:3,wins:0,level:1,colors:[3]});
+  assert.deepEqual(activeCompanion(book),{kind:"dragon",variant:3,wins:0,level:1,colors:[3],rank:"C"});
+});
+test("individual ranks use independent 100-way draws, including the first golden offer and queued recruits",()=>{
+  const counts=golden=>{
+    const result={};
+    for(let roll=0;roll<100;roll++) {
+      const rank=rollCompanionRank(roll,golden);
+      result[rank]=(result[rank] ?? 0)+1;
+    }
+    return result;
+  };
+  assert.deepEqual(counts(false),{C:50,B:30,A:15,S:4,SS:1});
+  assert.deepEqual(counts(true),{A:75,S:20,SS:5});
+  assert.deepEqual([undefined,"C","B","A","S","SS"].map(companionRankBonus),[0,0,3,6,10,15]);
+  const book=initialCompanions(),state={companions:book};
+  victory(book,"viper",2,1,75,true);
+  assert.equal(book.pending.rank,"S");
+  victory(book,"bell-crab",0,0,99);
+  assert.equal(book.queuedOffers[0].rank,"SS");
+  const order=rules.parse({action:"recruitCompanion",requestId,offerId,accept:true,rank:"SS",bond:50});
+  const accepted=applyCompanionOrder(state,order,requireState);
+  assert.equal(accepted.event.rank,"S");
+  assert.deepEqual(book.members.viper,{wins:0,colors:[2],rank:"S",bond:0});
+  assert.equal(book.pending.rank,"SS");
+  recruit(state);
+  assert.equal(book.members["bell-crab"].rank,"SS");
+});
+test("pre-rank companions and waiting offers receive B without changing team, colors or banked growth",()=>{
+  const companions={active:{kind:"dragon",variant:3},support:{kind:"rat",variant:0},firstWins:10,
+    members:{dragon:{wins:2400,colors:[1,2,3]},rat:{wins:220,colors:[0],supportHalf:true},
+      gel:{wins:1,rank:"S",bond:49,colors:[1]}},
+    pending:{id:offerId,kind:"bat",variant:0},queuedOffers:[{id:"c".repeat(32),kind:"mirror-moth",variant:0}]};
+  const state=rules.load({companions},false,null,1);
+  const book=state.companions;
+  assert.deepEqual(activeCompanion(book),{kind:"dragon",variant:3,rank:"B",wins:2400,level:99,colors:[1,2,3]});
+  assert.equal(activeCompanion(book,"support").rank,"B");
+  assert.deepEqual(book.members.rat,{wins:220,colors:[0],rank:"B",bond:0,supportHalf:true});
+  assert.equal(book.members.gel.bond,49);
+  assert.equal(book.members.gel.rank,"S");
+  assert.equal(book.pending.rank,"B");
+  recruit(state);
+  assert.equal(book.members.bat.rank,"B");
+  assert.equal(book.pending.rank,"B");
+});
+test("duplicates preserve training and team, register new colors and upgrade only on a better draw",()=>{
+  const book=initialCompanions(),state={companions:book};
+  victory(book,"gel",0,2);recruit(state);
+  victory(book,"fairy",1,0,50);recruit(state);
+  const member=book.members.fairy;
+  member.wins=220;
+  member.supportHalf=true;
+  assert.equal(victory(book,"fairy",2,10,99).companionRank,undefined);
+  assert.equal(victory(book,"fairy",1,50,99,true).companionRank,undefined);
+  assert.deepEqual(member,{wins:220,colors:[1,2],rank:"B",bond:0,supportHalf:true});
+  const lower=victory(book,"fairy",2,9,49);
+  assert.deepEqual(lower.companionRank,{kind:"fairy",previousRank:"B",rolledRank:"C",rank:"B",bond:1});
+  const better=victory(book,"fairy",3,49,75,true);
+  assert.deepEqual(better.companionColor,{kind:"fairy",variant:3});
+  assert.deepEqual(better.companionRank,{kind:"fairy",previousRank:"B",rolledRank:"S",rank:"S",bond:0});
+  assert.deepEqual(member,{wins:220,colors:[1,2,3],rank:"S",bond:0,supportHalf:true});
+  assert.equal(book.active.kind,"gel");
+  assert.equal(book.pending,null);
+  book.support={kind:"fairy",variant:1};
+  victory(book,"fairy",1,0,99);
+  assert.deepEqual(activeCompanion(book,"support"),{kind:"fairy",variant:1,wins:221,level:30,colors:[1,2,3],rank:"SS"});
+});
+test("equal or lower rolls build a species' bond through each threshold and stop at SS",()=>{
+  const book=initialCompanions(),state={companions:book};
+  victory(book,"dragon",0,0);recruit(state);
+  const member=book.members.dragon;
+  for(const [threshold,previousRank,rank] of [[5,"C","B"],[10,"B","A"],[20,"A","S"],[50,"S","SS"]]) {
+    for(let n=1;n<threshold;n++) {
+      victory(book,"dragon",0,0,0);
+      assert.equal(member.rank,previousRank);
+      assert.equal(member.bond,n);
+    }
+    const event=victory(book,"dragon",0,0,0);
+    assert.match(event.messages.join(" "),/絆の力で昇格/);
+    assert.equal(member.rank,rank);
+    assert.equal(member.bond,0);
+  }
+  const max=victory(book,"dragon",2,0,99);
+  assert.deepEqual(member,{wins:86,colors:[0,2],rank:"SS",bond:0});
+  assert.equal(max.companionRank,undefined);
 });
 test("rare cave species have independent 25% offers and a permanent guarantee from kill five",()=>{
   const kinds=Object.keys(COMPANIONS).filter(kind=>COMPANIONS[kind].source==="rareCave");
   assert.deepEqual(kinds,["bell-crab","mirror-moth","star-stag"]);
-  assert.equal(Object.keys(COMPANIONS).length,16);
+  assert.equal(Object.keys(COMPANIONS).length,18);
   for(const kind of kinds) {
     const book=initialCompanions(),state={companions:book};
     victory(book,kind,1,0);
@@ -79,9 +162,10 @@ test("rare cave species have independent 25% offers and a permanent guarantee fr
     recruit(state,false);
     victory(book,kind,0,99);
     recruit(state);
-    assert.deepEqual(activeCompanion(book),{kind,variant:0,level:1,wins:0,colors:[0]});
+    assert.deepEqual(activeCompanion(book),{kind,variant:0,level:1,wins:0,colors:[0],rank:"C"});
     assert.throws(()=>select(state,kind,1));
-    victory(book,kind,0,0);
+    victory(book,kind,0,99,99);
+    assert.equal(book.members[kind].rank,"SS");
     assert.equal(book.members[kind].wins,1);
     assert.equal(book.pending,null);
     assert.equal(book.firstWins,0);
@@ -131,7 +215,7 @@ test("only the follower grows; caught colors share a level and the guild can res
   assert.equal(book.active.kind,"gel");
   const event=victory(book,"dragon",2);
   assert.deepEqual(event.companionColor,{kind:"dragon",variant:2});
-  assert.deepEqual(book.members,{gel:{wins:2,colors:[1]},dragon:{wins:0,colors:[0,2]}});
+  assert.deepEqual(book.members,{gel:{wins:2,colors:[1],rank:"C",bond:0},dragon:{wins:0,colors:[0,2],rank:"C",bond:0}});
   assert.equal(victory(book,"gel",1).companionLevel.level,2);
   assert.equal(victory(book,"dragon",2).companionColor,undefined);
   assert.throws(()=>select(state,"dragon",1));
@@ -143,7 +227,7 @@ test("only the follower grows; caught colors share a level and the guild can res
   victory(book,"wolf",1,0);recruit(state);
   assert.equal(book.active,null,"a rested party is preserved on later recruits");
   select(state,"dragon",0);
-  assert.deepEqual(activeCompanion(book),{kind:"dragon",variant:0,wins:1,level:1,colors:[0,2]});
+  assert.deepEqual(activeCompanion(book),{kind:"dragon",variant:0,wins:1,level:1,colors:[0,2],rank:"C"});
   assert.match(victory(book,"dragon",1).messages.join(" "),/＋5% → ＋10%.*宵闇/);
   assert.match(victory(book,"dragon",3).messages.join(" "),/＋10% → ＋15%.*最大強化/);
   assert.equal(victory(book,"dragon",3).companionColor,undefined);
@@ -173,7 +257,7 @@ test("guild edits both slots atomically, accepting legacy selections without los
     rules.parse({action:"selectCompanion",requestId,kind,variant:2,support:second,...extra}),requireState);
   assert.equal(activeCompanion(state.companions,"support"),null);
   change("skeleton",support,{expectedSequence:7});
-  assert.deepEqual(activeCompanion(state.companions,"support"),{...support,level:1,wins:0,colors:[0,2]});
+  assert.deepEqual(activeCompanion(state.companions,"support"),{...support,level:1,wins:0,colors:[0,2],rank:"B"});
   const baseline=structuredClone(state);
   for(const args of [["skeleton",{kind:"skeleton",variant:0}],["rat",{kind:"gel",variant:1}],
     ["rat",{kind:"dragon",variant:0}],["rat",support,{expectedSequence:6}],[null,support]]) {
@@ -271,7 +355,7 @@ test("authoritative victory saves an offer, poison victory credits the follower 
   state.adventure.xp=battle.MAX_ADVENTURE_XP;
   rules.apply(state,{action:"startRun"},{requestId,seed:1234,balance:0});
   const command=action=>rules.apply(state,{action:"runTurn",runId:requestId,revision:state.run.revision,command:{type:"battle",action}},
-    {requestId,seed:0,balance:0,recruitRoll:0}).event;
+    {requestId,seed:0,balance:0,recruitRoll:0,rankRoll:95}).event;
   const enemy=()=>({...battle.createEncounter(1,()=>0),hp:1});
   state.run.snapshot.battle=enemy();
   assert.equal(command("attack").outcome,"victory");
@@ -289,6 +373,7 @@ test("authoritative victory saves an offer, poison victory credits the follower 
   state.run.snapshot.battle={...enemy(),attack:99};
   assert.equal(command("guard").reason,"exhausted");
   assert.equal(state.run,null);assert.equal(state.gear.length,0);
-  assert.deepEqual(activeCompanion(state.companions),{kind:"gel",variant:0,wins:1,level:1,colors:[0,2]});
+  assert.deepEqual(activeCompanion(state.companions),{kind:"gel",variant:0,wins:1,level:1,colors:[0,2],rank:"S"});
+  assert.equal(state.companions.members.gel.bond,1);
   assert.deepEqual(state.companions.members.gel.colors,[0,2]);
 });

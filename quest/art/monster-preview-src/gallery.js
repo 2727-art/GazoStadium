@@ -3,11 +3,11 @@ const {entries,colors,hall,river}=data;
 const scene=$('.scene'),gallery=$('#grid'),picture=$('.picture'),portrait=$('#monster');
 const article=$('article'),switcher=$('.switch'),dialog=$('dialog');
 const styleButtons=[...switcher.querySelectorAll('button')];
-const intents={attack:'攻撃',heavy:'強打',poison:'毒攻撃',magic:'魔法',wave:'大波'};
+const intents={attack:'攻撃',heavy:'強打',poison:'毒攻撃',venom:'猛毒攻撃',heal:'回復',magic:'魔法',wave:'大波'};
 const gems=['#f7efcf','#5cd3ff','#ff6041','#b181ed','#ffc13d'];
 // The original 80px sprites have different baselines. Artwork uses row 482/512.
 const pixelFeet={gel:71,bat:67,rat:67,toadstool:69,spider:71,beetle:68,wolf:70,skeleton:68,
-  golem:70,mage:67,wyvern:68,dragon:65,leviathan:74,'bell-crab':76,'mirror-moth':68,'star-stag':76};
+  golem:70,mage:67,wyvern:68,dragon:65,viper:73,fairy:68,leviathan:74,'bell-crab':76,'mirror-moth':68,'star-stag':76};
 const number=i=>String(i+1).padStart(2,'0');
 const illustrated=entries.filter(m=>m.art);
 let selected=entries.findIndex(m=>m.kind==='dragon' && (m.art || !illustrated.length));
@@ -81,7 +81,7 @@ function select(i) {
     $('#number').textContent=number(selected);
     const water=m.kind==='leviathan';
     scene.dataset.water=water;
-    scene.dataset.flying=['bat','mirror-moth','wyvern'].includes(m.kind);
+    scene.dataset.flying=['bat','mirror-moth','wyvern','fairy'].includes(m.kind);
     scene.style.setProperty('--pixel-bottom',(16-82*(1-pixelFeet[m.kind]/80))+'%');
     scene.style.setProperty('--backdrop','url("'+(water?river:hall)+'")');
     $('#moves').innerHTML=m.pattern.map(action=>intents[action]).join('<i aria-hidden="true">›</i>');

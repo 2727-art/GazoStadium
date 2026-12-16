@@ -212,6 +212,8 @@ function createQuestShopService({
     const signature=fingerprint(order);
     const seed=order.action==="startRun"?randomBytes(4).readUInt32LE():0;
     const recruitRoll=(order.command?.type==="battle" || order.action==="use")?randomInt(100):undefined;
+    // The rank must be independent of the successful recruitment roll and stable across retries.
+    const rankRoll=recruitRoll!==undefined?randomInt(100):undefined;
     const canLand=order.action==="landFish" || order.action==="reelLine";
     const bossTicket=canLand?randomInt(12000):undefined;
     // Re-use each draw when Firestore retries this turn's transaction.
@@ -332,7 +334,7 @@ function createQuestShopService({
           result={event:{type:"rankMarks",amount,awardIds:order.awardIds}};
         } else {
           result=engine.apply(state,order,{requestId:data.requestId,seed,balance:wallet?.balance,receivedAt,now:Date.now(),
-            relicUnlocked,proofProgress,recruitRoll,bossTicket,...(bossAction?{battleRoll:replayableBattleRoll(bossDraws)}:{})});
+            relicUnlocked,proofProgress,recruitRoll,rankRoll,bossTicket,...(bossAction?{battleRoll:replayableBattleRoll(bossDraws)}:{})});
         }
         recordDailyActivity(state,order,result,receivedAt);
         event=result.event;
@@ -421,7 +423,8 @@ function createQuestShopService({
       }
       if(state.companions.pending)view.companionOffer=state.companions.pending;
       if(!run && bookRequest)view.companionBook={members:state.companions.members,
-        ...(state.leviathan?.wins>0 && !state.companions.members.leviathan?{leviathanClaimable:true}:{})};
+        ...(state.leviathan?.wins>0 && !state.companions.members.leviathan
+          ?{leviathanClaimable:true,leviathanRank:state.companions.leviathanRank ?? "B"}:{})};
       if(hasAccessories)view.accessories=state.accessories;
       if(state.equippedAccessories.length)view.equippedAccessories=state.equippedAccessories;
       if(Object.keys(state.blessings).length)view.blessings=state.blessings;
@@ -436,12 +439,15 @@ function createQuestShopService({
         if(includeStorage)view.guildStorage=storageView(state.guildStorage);
         view.guildBlessings={balance:state.marks,ranks:state.blessings,...rankPage};
       }
-      // A tab opened before the rare species release cannot render these records.
+      // Older tabs cannot render a species that is missing from their bestiary.
       // Abort the transaction so a reload resumes at the same step or offer.
-      if(!(Number.isSafeInteger(data.bestiary) && data.bestiary>=2)) {
+      const bestiary=Number.isSafeInteger(data.bestiary)?data.bestiary:0;
+      if(bestiary<3) {
         const visibleKinds=[run?.snapshot.battle?.kind,view.companionOffer?.kind,follower?.kind,support?.kind,event?.kind,
           ...Object.keys(view.companionBook?.members ?? {})];
-        if(visibleKinds.some(kind=>Object.hasOwn(RARE_MONSTERS,kind)))
+        if(visibleKinds.some(kind=>kind==="viper" || kind==="fairy"))
+          throw new HttpsError("failed-precondition","新しい魔物に対応した画面が必要です。ページを再読み込みして冒険を続けてください。");
+        if(bestiary<2 && visibleKinds.some(kind=>Object.hasOwn(RARE_MONSTERS,kind)))
           throw new HttpsError("failed-precondition","希少な魔物に対応した画面が必要です。ページを再読み込みして冒険を続けてください。");
       }
       // A paid facility verifies the wallet even when a recently viewed inventory is unchanged.

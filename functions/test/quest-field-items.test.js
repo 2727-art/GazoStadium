@@ -341,6 +341,23 @@ test("old mined passages and crystal patches load as ordinary floor without movi
   assert.equal(q.tileAt(game,2,5),"floor");
 });
 
+test("high herbs heal outside combat in both locations and antidotes require active poison", async () => {
+  const q=await core, game=q.createGame({grade:1});
+  for(const zone of ["town","dungeon"]) {
+    if(zone==="dungeon")arrive(q,game,"gate");
+    assert.equal(game.zone,zone);
+    assert.equal(q.applyQuestItem(game,"antidote"),null);
+    game.hp=q.maxHp(game);
+    assert.equal(q.applyQuestItem(game,"highHerb"),null);
+    game.hp=5;
+    game.challengeGrace=false;
+    assert.deepEqual(q.applyQuestItem(game,"highHerb"),{type:"heal",amount:30,item:"highHerb"});
+    game.challengeGrace=true;
+    assert.equal(q.applyQuestItem(game,"highHerb").amount,36);
+    assert.equal(game.hp,71);
+  }
+});
+
 test("herbs, scrolls and equipped gear persist across the path back to town", async () => {
   const q=await core;
   const game=q.createGame({seed:42,avatar:"heroine"});

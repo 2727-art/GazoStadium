@@ -440,7 +440,8 @@ function returnToTown(game,exhausted=false) {
 }
 
 export function canUseQuestItem(game, item) {
-  if (item==='herb') return game.hp<maxHp(game);
+  if (item==='herb' || item==='highHerb') return game.hp<maxHp(game);
+  if (item==='antidote') return game.battle?.playerPoison>0;
   return item==='scroll' && game.zone==='dungeon' && !game.battle;
 }
 
@@ -450,10 +451,10 @@ export function applyQuestItem(game, item) {
     returnToTown(game);
     return {type:'return', reason:'scroll'};
   }
-  if(game.battle)return playBattleTurn(game,'herb');
-  const amount = Math.min(herbRecovery(game), maxHp(game) - game.hp);
+  if(game.battle)return playBattleTurn(game,item);
+  const amount = Math.min(herbRecovery(game,item), maxHp(game) - game.hp);
   game.hp += amount;
-  return {type:'heal', amount};
+  return {type:'heal', amount,...(item==='highHerb' && {item})};
 }
 
 export function setShield(game, shield) {

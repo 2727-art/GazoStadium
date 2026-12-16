@@ -1,5 +1,6 @@
 import {setMonsterArt} from './monster-art.mjs?v=ink-v1';
 import {canUseQuestItem,maxHp,MONSTERS,RARE_MONSTERS,LEVIATHAN} from './game-core.mjs?v=wardrobe-v1';
+import {monsterIntentAt} from './dungeon-battle.mjs?v=wardrobe-v1';
 import {GEAR_CATALOG,abilityText} from './gear-catalog.mjs?v=wardrobe-v1';
 import {COMPANIONS,COMPANION_COLORS} from './companions.mjs?v=rare-cave-v1';
 import {companionSkill} from './companion-skills.mjs?v=shield-counter-v1';
@@ -11,8 +12,22 @@ const intentText={
   heavy:'力をためている。次の強打に注意！',
   magic:'魔力が集まっている。',
   poison:'毒を使おうとしている。',
+  venom:'毒牙が光った。次は猛毒攻撃！ 最大HPの7%ずつ、3回の毒ダメージ。',
+  heal:'花に光が集まっている。次はHPを最大20%回復する。',
 };
-const intentNames={attack:'攻撃',heavy:'強打',magic:'魔法',poison:'毒攻撃',wave:'大波'};
+const intentNames={attack:'攻撃',heavy:'強打',magic:'魔法',poison:'毒攻撃',venom:'猛毒攻撃',heal:'回復',wave:'大波'};
+
+function rankBadge(rank) {
+  const badge=document.createElement('b');
+  badge.className='companion-rank';
+  badge.dataset.rank=rank;
+  badge.textContent=rank;
+  return badge;
+}
+function showRankGain(change) {
+  if(!change || change.rank===change.previousRank)return;
+  $('battle-turn').append('　',rankBadge(change.previousRank),' → ',rankBadge(change.rank));
+}
 
 // Foot position in the 80px sprite, contact-shadow width, and impact height on stage.
 // Flying monsters keep a gap above their smaller ground shadows.
@@ -21,6 +36,7 @@ const poses={
   spider:[71,48,.65],beetle:[68,40,.65],wolf:[70,37,.57],skeleton:[68,27,.54],
   golem:[70,47,.55],mage:[67,25,.52],wyvern:[68,24,.56],dragon:[65,43,.59],leviathan:[74,52,.55],
   'bell-crab':[76,49,.60],'mirror-moth':[68,24,.51],'star-stag':[76,33,.54],
+  viper:[73,47,.53],fairy:[68,24,.48],
 };
 export function placeBattleMonster(scene,image,kind,variant,src) {
   const [foot,shadow,impact]=poses[kind] || poses.gel;
@@ -54,6 +70,17 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
   function clearImpact() {
     effects.clear();sfx.stopAttack();
   }
+  function showStatus(fight,event) {
+    if(!fight && !dialog.open)return;
+    const enemyTurns=Math.max(fight?.enemyPoison || 0,fight?.fangTurns || 0);
+    $('battle-enemy-status').textContent=enemyTurns?'毒　あと'+enemyTurns+'回':'';
+    $('battle-hero-status').textContent=fight?.playerPoison?
+      (fight.venom?'猛毒':'毒')+'　あと'+fight.playerPoison+'回':'';
+    if(!(event?.enemyHeal || event?.companionHeal) || matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    for(const [id,healed] of [['battle-enemy-meter',event?.enemyHeal],['battle-hero-meter',event?.companionHeal]]) {
+      if(healed)$(id).animate([{boxShadow:'0 0 12px 2px #8df9b4'},{boxShadow:'0 0 0 transparent'}],700);
+    }
+  }
   function showAlly(fight,waterside=false) {
     const panel=$('battle-ally');
     panel.hidden=!fight || !game.activeCompanion;
@@ -72,8 +99,9 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
       else if(waterside && kind==='bat' || RARE_MONSTERS[fight.kind] && ['mage','toadstool'].includes(kind))status='この戦闘では発動しません';
       else if(kind==='rat' && fight.turn>=1)status='1ターン目終了';
       else if(kind==='dragon' && fight.turn>=4)status='4ターン目終了';
+      else if(kind==='fairy' && fight.nextPrayerTurn>fight.turn+1)status='再発動まであと'+(fight.nextPrayerTurn-fight.turn-1)+'ターン';
       else if(fight.allySkillTurn===fight.turn && fight.turn>0 && (!game.supportCompanion || fight.allySkillKind===kind))status='直前のターンに発動';
-      names.push(role+COMPANIONS[kind].name+'「'+skill.name+'」'+(status?'　'+status:''));
+      names.push(role+COMPANIONS[kind].name+(ally.rank?'【'+ally.rank+'】':'')+'「'+skill.name+'」'+(status?'　'+status:''));
       details.push(role+skill.condition+'と、'+skill.effect);
     }
     $('battle-ally-name').textContent=names.join('\n');
@@ -91,6 +119,7 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
     }
     const firstTurn=live && live.id!==previous?.id;
     showAlly(live?.battle,true);
+    showStatus(live?.battle,event);
     if(firstTurn || !dialog.open)clearImpact();
     pendingOffer=null;recruit.hidden=true;
     combatant={kind:'leviathan',finished:!live};
@@ -120,6 +149,7 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
       if(firstTurn)$('battle-log').textContent='リヴァイアサンが水面に身を起こした！';
     } else {
       $('battle-turn').textContent=event.outcome==='victory'?'討伐成功':'敗北';
+      showRankGain(event.companionRank);
     }
     if(!dialog.open)open(dialog);
     if(event?.type==='leviathan') {
@@ -141,6 +171,7 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
     delete scene.dataset.waterside;flee.textContent='逃げる';
     const battle=game.battle;
     showAlly(battle);
+    showStatus(battle,event);
     if(!battle && dialog.open && combatant && event?.type==='return' && event.enemyStrike){
       const defeated=combatant;
       defeated.finished=true;
@@ -155,12 +186,12 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
     let resolution='';
     if(previousOffer && command?.action==='recruitCompanion' && command.offerId===previousOffer.id) {
       const name=COMPANIONS[previousOffer.kind].name;
-      const notice=command.accept?name+'がなかまになった！':name+'を見送った。';
+      const notice=command.accept?name+'（個体ランク'+(previousOffer.rank ?? 'B')+'）がなかまになった！':name+'を見送った。';
       resolution=[notice,...(view.event?.messages ?? [])].join('\n');
     }
     recruit.hidden=!pendingOffer;
     if(pendingOffer) {
-      const {kind,variant,id}=pendingOffer;
+      const {kind,variant,id,rank='B'}=pendingOffer;
       const name=COMPANIONS[kind].name;
       if(!dialog.open || event?.type!=='battle' && previousOffer?.id!==id) {
         clearImpact();
@@ -176,9 +207,9 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
       }
       scene.dataset.finished='recruit';resume.hidden=true;
       $('companion-recruit-title').textContent=name+'が起き上がった！';
-      const skill=companionSkill({kind,variant,level:1});
-      $('companion-recruit-hint').textContent='「'+skill.name+'」'+skill.condition+'と、'+skill.effect
-        +'\nこちらを見ている。なかまにしますか？';
+      const skill=companionSkill({kind,variant,level:1,rank});
+      $('companion-recruit-hint').replaceChildren('個体ランク ',rankBadge(rank),'　固有特技 ＋'+skill.rankBonus+'%\n「'+skill.name+'」'+skill.condition+'と、'+skill.effect
+        +'\nこちらを見ている。なかまにしますか？');
       if(!dialog.open)open(dialog);
       if(previousOffer?.id!==id)queueMicrotask(()=>{if(pendingOffer?.id===id)$('companion-accept').focus();});
     } else if(previousOffer && !battle && dialog.open && event?.type!=='battle') {
@@ -201,7 +232,7 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
       encounterKey=key;
       combatant={...battle};
       $('battle-name').textContent=battle.name;
-      $('battle-location').textContent='鉱石の洞窟　地下'+game.floor+'階'+(battle.golden?'　冒険者経験値3倍':'');
+      $('battle-location').textContent='鉱石の洞窟　地下'+game.floor+'階'+(battle.golden?'　経験値3倍・個体A以上':'');
       $('battle-turn').textContent='第'+(battle.turn+1)+'ターン';
       targetY=placeBattleMonster(scene,image,battle.kind,battle.variant);
       image.dataset.golden=String(battle.golden===true);
@@ -216,8 +247,7 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
         $('battle-intent').textContent='次は強打！ 「防御」で、主力の特技が発動しなければ相棒の骸骨兵が盾受けと連携反撃を狙う。';
       }
       if(game.equippedAccessories.includes('scale-monocle')) {
-        const pattern=(rare ?? MONSTERS[battle.kind]).pattern;
-        const next=intentNames[pattern[(battle.turn+1)%pattern.length]];
+        const next=intentNames[monsterIntentAt(rare ?? MONSTERS[battle.kind],battle.turn+1)];
         $('battle-intent').textContent+='　銀鱗の片眼鏡：その次は'+(rare?'逃げるか、'+next:next)+'。';
       }
       $('battle-intent').hidden=false;
@@ -234,6 +264,7 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
       combatant.finished=true;
       commands.hidden=true;resume.hidden=Boolean(pendingOffer);
       $('battle-turn').textContent=event.outcome==='victory'?'勝利':event.outcome==='enemyFled'?'魔物が逃げた':'離脱';
+      showRankGain(event.companionRank);
       $('battle-intent').hidden=true;
       scene.dataset.finished=pendingOffer?'recruit':event.outcome==='enemyFled'?'retreating':event.outcome;
       if(event.outcome==='enemyFled')health.hidden=true;
@@ -251,11 +282,15 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
   function paint(disabled,view) {
     if(!dialog.open)return;
     $('companion-accept').disabled=$('companion-decline').disabled=disabled || !pendingOffer;
-    const herbs=view?.inventory.herb || 0;
+    const fight=boss?.battle ?? game.battle;
     for(const button of buttons) {
-      const herb=button.dataset.battle==='herb';
-      button.disabled=disabled || (!boss && !game.battle) || (herb && (!herbs || (boss?game.hp>=maxHp(game):!canUseQuestItem(game,'herb'))));
-      if(herb)button.querySelector('small').textContent=herbs+'個';
+      const item=button.dataset.battle;
+      button.disabled=disabled || !fight;
+      if(!button.hasAttribute('data-consumable'))continue;
+      const count=view?.inventory[item] ?? 0;
+      button.disabled ||= !count || !canUseQuestItem(boss?{...game,battle:fight}:game,item);
+      button.querySelector('small').textContent=count+'個';
+      if(item==='antidote')button.hidden=Boolean(boss && !fight?.playerPoison);
     }
     tideCall.hidden=Boolean(boss) || !game.battle || !game.activeCompanion || !game.equippedAccessories.includes('leviathan-pearl');
     tideCall.disabled=disabled || game.tideCallUsed;
@@ -282,7 +317,7 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
       return;
     }
     if(!game.battle)return;
-    if(trade(action==='herb'?{action:'use',item:'herb'}:{action:'runTurn',command:{type:'battle',action}}))onSelect();
+    if(trade(button.hasAttribute('data-consumable')?{action:'use',item:action}:{action:'runTurn',command:{type:'battle',action}}))onSelect();
   });
   tideCall.addEventListener('click',()=>{
     if(game.battle && trade({action:'runTurn',command:{type:'battle',action:'tideCall'}}))onSelect();

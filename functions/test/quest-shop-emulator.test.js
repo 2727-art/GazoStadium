@@ -34,7 +34,7 @@ async function createGuest(t,opening) {
   const legacy = rootDb + uid + ".json?ns=" + project + "-default-rtdb";
   const authHeaders = {Authorization: "Bearer " + idToken, "Content-Type": "application/json", "X-Firebase-AppCheck": emulatorToken()};
   async function act(data, auth = true, callable = "questShopAction") {
-    if(callable==="questShopAction")data={bestiary:2,gearVersion:2,riverVersion:2,...data};
+    if(callable==="questShopAction")data={bestiary:3,gearVersion:2,riverVersion:2,...data};
     const response = await fetch(functionsBase + callable, {
       method: "POST", headers: auth ? authHeaders : {...authHeaders, Authorization: ""}, body: JSON.stringify({data}),
     });
@@ -67,6 +67,41 @@ async function createGuest(t,opening) {
   assert.ok((await fetch(legacy, {method: "PUT", headers: adminHeaders, body: JSON.stringify({points: opening})})).ok);
   return {act,uid,idToken,inventory,wallet,legacy};
 }
+
+test("shop herbs and antidotes spend once, restore after reload and respect battle state",emulatorOnly,async t=>{
+  const {act,inventory,uid}=await createGuest(t,20);
+  const {createEncounter}=await import("../quest-engine/dungeon-battle.mjs");
+  const order=(action,fields={})=>({action,expectedUid:uid,requestId:randomUUID(),...fields});
+  const rejected={code:"FAILED_PRECONDITION"};
+  let view=await act({action:"state"});
+  for(const [item,price] of [["highHerb",15],["antidote",5]]) {
+    assert.equal(view.prices[item],price);
+    const buy=order("buy",{item});
+    const before=view.balance;
+    const replies=await Promise.all([act(buy),act(buy)]);
+    assert.ok(replies.every(r=>r.inventory[item]===1 && r.balance===before-price));
+    view=replies[0];
+    await assert.rejects(act(order("use",{item})),rejected);
+  }
+  view=await act(order("startRun"));
+  const inRun=()=>({runId:view.run.id,revision:view.run.revision});
+  const use=item=>order("use",{item,...inRun()});
+  const battle={...createEncounter(23,n=>n-1),attack:2,playerPoison:2,venom:true};
+  assert.equal(battle.kind,"viper");
+  await seedRunSnapshot(inventory,{...view.run.snapshot,hp:7,battle});
+  await assert.rejects(act({action:"state",bestiary:2}),rejected);
+  for(const item of ["antidote","highHerb"]) {
+    await assert.rejects(act(order("runTurn",{...inRun(),command:{type:"battle",action:item}})),{code:"INVALID_ARGUMENT"});
+    const command=use(item),revision=view.run.revision;
+    const replies=await Promise.all([act(command),act(command)]);
+    view=await act({action:"state"});
+    assert.ok(replies.every(r=>r.run.revision===revision+1 && r.inventory[item]===0));
+    assert.equal(view.inventory[item],0);
+    assert.equal(view.run.snapshot.battle.playerPoison,0);
+    if(item==="antidote")assert.equal(view.run.snapshot.hp,6);
+    else assert.ok(view.run.snapshot.hp>=18);
+  }
+});
 
 test("the two monthly shrine leaders grant one JST daily prayer per authenticated traveler",emulatorOnly,async t=>{
   const {uid,act}=await createGuest(t,0);
@@ -618,7 +653,7 @@ test("the guild promotes a legacy Lv.99 account exactly once per grade and keeps
   assert.equal(view.balance,55);
   assert.deepEqual(view.gear,gear);
   assert.deepEqual(view.equipped,original.equipped);
-  assert.deepEqual(view.inventory,{herb:2,scroll:1});
+  assert.deepEqual(view.inventory,{herb:2,highHerb:0,antidote:0,scroll:1});
   assert.equal(view.gearSale.quotes[deepItem.id],16);
   for(const sid of sessionIds)assert.equal(await (await fetch(sessionGrade(sid),{headers:adminHeaders})).json(),1);
   assert.ok((await fetch(sessionGrade(sessionIds[1]),{method:"DELETE",headers:adminHeaders})).ok);
@@ -688,12 +723,13 @@ test("a victory offer survives reload, recruits once, unlocks colors and keeps i
   assert.equal(first.event.outcome,"victory");
   const offer=first.companionOffer;
   assert.equal(offer.kind,"gel");
+  assert.ok(["C","B","A","S","SS"].includes(offer.rank));
   assert.deepEqual(retry.companionOffer,offer);
   assert.deepEqual((await act({action:"state"})).companionOffer,offer);
   const accept=order("recruitCompanion",{offerId:offer.id,accept:true});
   await assert.rejects(act({...accept,expectedUid:uid+"-other"}),rejected);
   const [a,b]=await Promise.all([act(accept),act(accept)]);
-  assert.deepEqual(a.activeCompanion,{kind:"gel",variant:0,level:1,wins:0,colors:[0]});
+  assert.deepEqual(a.activeCompanion,{kind:"gel",variant:0,level:1,wins:0,colors:[0],rank:offer.rank});
   assert.deepEqual(a.activeCompanion,b.activeCompanion);
   assert.ok(!a.companionOffer);
   await assert.rejects(act({...accept,requestId:randomUUID(),accept:false}),rejected);
@@ -703,13 +739,14 @@ test("a victory offer survives reload, recruits once, unlocks colors and keeps i
   view=await act(turn("attack"));
   assert.deepEqual(view.event.companionColor,{kind:"gel",variant:1});
   assert.equal(view.activeCompanion.wins,1);
+  const rank=view.event.companionRank?.rank ?? offer.rank,bond=view.event.companionRank?.bond ?? 0;
   await meet(createEncounter(100,()=>0),1);
   view=await act(turn("guard"));
   assert.equal(view.lastOutcome.kind,"lost");
   assert.ok(view.event.enemyStrike);
-  assert.deepEqual(view.activeCompanion,{kind:"gel",variant:0,level:1,wins:1,colors:[0,1]});
+  assert.deepEqual(view.activeCompanion,{kind:"gel",variant:0,level:1,wins:1,colors:[0,1],rank});
   const guild=await act({action:"guild",expectedUid:uid});
-  assert.deepEqual(guild.companionBook.members,{gel:{colors:[0,1],wins:1}});
+  assert.deepEqual(guild.companionBook.members,{gel:{colors:[0,1],wins:1,rank,bond}});
   await assert.rejects(act(order("selectCompanion",{kind:"gel",variant:2})),rejected);
   assert.equal((await act(order("selectCompanion",{kind:"gel",variant:1}))).activeCompanion.variant,1);
   assert.ok(!(await act(order("selectCompanion",{kind:null}))).activeCompanion);
@@ -752,6 +789,40 @@ test("a guild duo survives reload, concurrent victories train both slots once, a
     assert.equal(member.supportHalf?.booleanValue,win===1?true:undefined);
   }
 });
+test("a rare duplicate promotes the support once, including the compact reply and saved half victory",emulatorOnly,async t=>{
+  const {act,uid,inventory}=await createGuest(t,0);
+  const {createEncounter}=await import("../quest-engine/dungeon-battle.mjs");
+  const order=(action,fields={})=>({action,expectedUid:uid,requestId:randomUUID(),...fields});
+  await act({action:"state"});
+  const members={gel:{wins:30,colors:[0]},"bell-crab":{wins:220,colors:[0],rank:"S",bond:49}};
+  const companions={members,active:{kind:"gel",variant:0},support:{kind:"bell-crab",variant:0},firstWins:10,pending:null};
+  const seeded=await fetch(inventory+"?updateMask.fieldPaths=companions",{method:"PATCH",
+    headers:{...adminHeaders,"Content-Type":"application/json"},body:JSON.stringify({fields:{companions:firestoreValue(companions)}})});
+  assert.ok(seeded.ok);
+  const view=await act(order("startRun"));
+  assert.equal(view.activeCompanion.rank,"B");
+  assert.equal(view.supportCompanion.rank,"S");
+  const battle={...createEncounter(10,()=>0,0),hp:1};
+  await seedRunSnapshot(inventory,{...view.run.snapshot,battle,encounterSerial:1});
+  const kill=order("runTurn",{runId:view.run.id,revision:view.run.revision,command:{type:"battle",action:"attack"},
+    replyVersion:1,baseSequence:view.sequence});
+  const replies=await Promise.all([act(kill),act(kill)]);
+  assert.deepEqual(replies[0].event.companionRank,replies[1].event.companionRank);
+  const compact=replies.find(reply=>reply.replyVersion===1);
+  assert.equal(compact.event.companionRank.previousRank,"S");
+  assert.equal(compact.event.companionRank.bond,0);
+  assert.equal(compact.companionOffer,null);
+  assert.equal(compact.supportCompanion.rank,"SS");
+  const saved=await act({action:"state"});
+  assert.deepEqual(saved.supportCompanion,compact.supportCompanion);
+  assert.equal(saved.supportCompanion.wins,220);
+  assert.equal(saved.activeCompanion.wins,31);
+  const persisted=await (await fetch(inventory,{headers:adminHeaders})).json();
+  const member=persisted.fields.companions.mapValue.fields.members.mapValue.fields["bell-crab"].mapValue.fields;
+  assert.equal(member.supportHalf.booleanValue,true);
+  assert.equal(member.bond.integerValue,"0");
+  assert.equal(member.rank.stringValue,"SS");
+});
 test("an existing companion protects again on later turns after reload and applies once on a retried turn",emulatorOnly,async t=>{
   const {act,uid,inventory}=await createGuest(t,0);
   const {createEncounter}=await import("../quest-engine/dungeon-battle.mjs");
@@ -769,7 +840,7 @@ test("an existing companion protects again on later turns after reload and appli
   const command=turn(run.revision);
   const [first,retry]=await Promise.all([act(command),act(command)]);
   assert.deepEqual(retry.event,first.event);
-  assert.match(first.event.messages.join(" "),/20\.7%軽減/);
+  assert.match(first.event.messages.join(" "),/21\.24%軽減/);
   const resumed=(await act({action:"state"})).run;
   assert.equal(resumed.snapshot.battle.turn,2);
   assert.equal(resumed.revision,run.revision+1);
@@ -777,7 +848,7 @@ test("an existing companion protects again on later turns after reload and appli
   const again=turn(resumed.revision);
   const [second,duplicate]=await Promise.all([act(again),act(again)]);
   assert.deepEqual(duplicate.event,second.event);
-  assert.equal(second.event.messages.filter(text=>text.includes("20.7%軽減")).length,1);
+  assert.equal(second.event.messages.filter(text=>text.includes("21.24%軽減")).length,1);
   assert.equal(second.run.snapshot.battle.turn,3);
   const final=(await act({action:"state"})).run;
   assert.equal(final.revision,run.revision+2);
@@ -865,6 +936,7 @@ test("rare cave recruitment survives a defeat and promotion, and concurrent turn
   await meet(rare);
   view=await act(turn("attack"));
   assert.equal(view.companionOffer.kind,"bell-crab");
+  const rank=view.companionOffer.rank;
   const recruit=answer(true);
   const responses=await Promise.all([act(recruit),act(recruit)]);
   assert.ok(responses.every(result=>!result.companionOffer && result.activeCompanion.kind==="gel" && result.activeCompanion.wins===3));
@@ -874,8 +946,8 @@ test("rare cave recruitment survives a defeat and promotion, and concurrent turn
   view=await act(turn("guard"));
   assert.equal(view.lastOutcome.kind,"lost");
   const guild=await act({action:"guild",expectedUid:uid});
-  assert.deepEqual(guild.companionBook.members["bell-crab"],{wins:0,colors:[0]});
-  assert.deepEqual(guild.activeCompanion,{kind:"gel",variant:0,level:2,wins:3,colors:[0]});
+  assert.deepEqual(guild.companionBook.members["bell-crab"],{wins:0,colors:[0],rank,bond:0});
+  assert.deepEqual(guild.activeCompanion,{kind:"gel",variant:0,level:2,wins:3,colors:[0],rank:"B"});
   assert.equal((await act(order("selectCompanion",{kind:"bell-crab",variant:0}))).activeCompanion.kind,"bell-crab");
 });
 
@@ -1405,7 +1477,7 @@ test("AnjuPay shop commits purchases, shield tiers, inventory and retries once p
   const initial = await act({action: "state"});
   assert.equal(initial.ownerUid, uid);
   assert.equal(initial.balance, 250);
-  assert.deepEqual(initial.inventory, {herb: 0, scroll: 0});
+  assert.deepEqual(initial.inventory, {herb: 0, highHerb: 0, antidote: 0, scroll: 0});
   assert.deepEqual(initial.levels, {wood: 0, iron: 0});
   const starter = {shield: {wood: true, iron: false}, weapon: {wood: true, iron: false}};
   assert.deepEqual(initial.owned, starter);
@@ -1463,7 +1535,7 @@ test("AnjuPay shop commits purchases, shield tiers, inventory and retries once p
   const scrollUses = await Promise.allSettled([0, 1].map(() => act({...use, item:"scroll",revision:used[0].run.revision,requestId:randomUUID()})));
   assert.equal(scrollUses.filter(r => r.status === "fulfilled").length, 1);
   const final = await act({action: "state"});
-  assert.deepEqual(final.inventory, {herb: 1, scroll: 0});
+  assert.deepEqual(final.inventory, {herb: 1, highHerb: 0, antidote: 0, scroll: 0});
   assert.deepEqual(final.levels, {wood: 3, iron: 1});
   assert.deepEqual(final.owned, {shield: {wood: true, iron: true}, weapon: {wood: true, iron: true}});
   await assert.rejects(act(gear("weapon")), {code: "FAILED_PRECONDITION"});

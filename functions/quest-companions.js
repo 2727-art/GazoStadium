@@ -1,6 +1,8 @@
 "use strict";
 
-const {COMPANIONS,COMPANION_COLORS,companionProgress,MAX_COMPANION_WINS}=require("./quest-engine/companions.mjs");
+const {randomInt}=require("node:crypto");
+const {COMPANIONS,COMPANION_COLORS,COMPANION_RANKS,companionProgress,MAX_COMPANION_WINS,
+  companionRankBonus,rollCompanionRank}=require("./quest-engine/companions.mjs");
 const {companionSkill}=require("./quest-engine/companion-skills.mjs");
 const COMPANION_ACTIONS=new Set(["recruitCompanion","selectCompanion","claimLeviathanCompanion"]);
 const isKind=kind=>typeof kind==="string" && Object.hasOwn(COMPANIONS,kind);
@@ -9,11 +11,28 @@ const isVariant=variant=>Number.isInteger(variant) && variant>=0 && variant<COMP
 function initialCompanions() {
   return {members:{},active:null,support:null,pending:null,firstWins:0};
 }
+// Pre-rank saves, including offers waiting for an answer, always resume at B.
+function savedRank(rank) {
+  return typeof rank==="string" && Object.hasOwn(COMPANION_RANKS,rank)?rank:"B";
+}
+function loadCompanions(book) {
+  if(!book)return initialCompanions();
+  for(const member of Object.values(book.members)) {
+    member.rank=savedRank(member.rank);
+    const target=COMPANION_RANKS[member.rank].bond;
+    if(!Number.isInteger(member.bond) || member.bond<0 || member.bond>=target)member.bond=0;
+  }
+  if(book.pending)book.pending.rank=savedRank(book.pending.rank);
+  if(book.leviathanRank!=null)book.leviathanRank=savedRank(book.leviathanRank);
+  for(const offer of book.queuedOffers ?? [])offer.rank=savedRank(offer.rank);
+  return book;
+}
 function activeCompanion(book,slot="active") {
   if(!book[slot])return null;
   const {kind,variant}=book[slot];
-  const {level,wins}=companionProgress(book.members[kind].wins);
-  return {kind,variant,level,wins,colors:[...book.members[kind].colors]};
+  const member=book.members[kind];
+  const {level,wins}=companionProgress(member.wins);
+  return {kind,variant,level,wins,colors:[...member.colors],rank:savedRank(member.rank)};
 }
 function announceColor(event,kind,variant,member) {
   event.companionColor={kind,variant};
@@ -61,9 +80,11 @@ function applyCompanionOrder(state,order,requireState) {
     requireState(!state.run && state.leviathan?.wins>0 && !book.members.leviathan,
       "街のギルドで初討伐後にリヴァイアサンを迎えられます。");
     const first=!Object.keys(book.members).length;
-    book.members.leviathan={wins:0,colors:[0]};
+    const rank=savedRank(book.leviathanRank);
+    book.members.leviathan={wins:0,colors:[0],rank,bond:0};
+    delete book.leviathanRank;
     if(first)book.active={kind:"leviathan",variant:0};
-    return {event:{type:order.action,kind:"leviathan",variant:0}};
+    return {event:{type:order.action,kind:"leviathan",variant:0,rank}};
   }
   if(order.action==="selectCompanion") {
     requireState(!state.run,"なかまの同行と姿は街のギルドで選んでください。");
@@ -83,11 +104,13 @@ function applyCompanionOrder(state,order,requireState) {
   const offer=book.pending;
   requireState(offer && order.offerId===offer.id,"このなかまの申し出は解決済みです。");
   const {kind,variant}=offer;
-  const event={type:order.action,accepted:order.accept,kind,variant};
+  const rank=savedRank(offer.rank);
+  const event={type:order.action,accepted:order.accept,kind,variant,rank};
   if(order.accept) {
     const first=Object.keys(book.members).length===0;
     requireState(!first || !state.run?.snapshot?.battle,"戦闘を終えてから最初のなかまを迎えてください。");
-    book.members[kind]={wins:0,colors:[variant]};
+    requireState(!book.members[kind],"このなかまはすでに図鑑に登録されています。");
+    book.members[kind]={wins:0,colors:[variant],rank,bond:0};
     if(variant!==0)announceColor(event,kind,variant,book.members[kind]);
     if(first) {
       book.active={kind,variant};
@@ -119,7 +142,35 @@ function trainActiveCompanion(book,event) {
     }
   }
 }
-function recordCompanionVictory(book,battle,event,offerId,roll) {
+function updateCompanionRank(book,kind,event,rolledRank) {
+  const member=book.members[kind];
+  const previousRank=savedRank(member.rank);
+  const current=COMPANION_RANKS[previousRank];
+  if(!current.next)return;
+  const higher=companionRankBonus(rolledRank)>current.bonus;
+  const bond=(member.bond ?? 0)+1;
+  const name=COMPANIONS[kind].name;
+  if(higher || bond>=current.bond) {
+    member.rank=higher?rolledRank:current.next;
+    member.bond=0;
+    event.messages.push(name+(higher?"の個体ランクが上がった！":"が絆の力で昇格！")+" "+previousRank+" → "+member.rank+
+      "（特技＋"+companionRankBonus(member.rank)+"%）");
+  } else {
+    member.bond=bond;
+    event.messages.push(name+"（"+rolledRank+"）と出会い、絆＋1！ あと"+(current.bond-bond)+"ptで"+current.next+"に昇格。");
+  }
+  event.companionRank={kind,previousRank,rolledRank,rank:member.rank ?? previousRank,bond:member.bond};
+}
+function recordLeviathanVictory(book,event,rankRoll) {
+  trainActiveCompanion(book,event);
+  const rank=rollCompanionRank(rankRoll);
+  if(book.members.leviathan)updateCompanionRank(book,"leviathan",event,rank);
+  else if(event.firstWin) {
+    book.leviathanRank=rank;
+    event.messages.push("個体ランク"+rank+"のリヴァイアサンをギルドで迎えられる。");
+  }
+}
+function recordCompanionVictory(book,battle,event,offerId,roll=randomInt(100),rankRoll=randomInt(100)) {
   const {kind,variant}=battle;
   if(!isKind(kind) || !isVariant(variant))return;
   const species=COMPANIONS[kind];
@@ -131,6 +182,9 @@ function recordCompanionVictory(book,battle,event,offerId,roll) {
       owned.colors.push(variant);
       owned.colors.sort((a,b)=>a-b);
       announceColor(event,kind,variant,owned);
+    }
+    if(species.source==="rareCave" || roll<(battle.golden?50:10)) {
+      updateCompanionRank(book,kind,event,rollCompanionRank(rankRoll,battle.golden));
     }
     return;
   }
@@ -149,10 +203,11 @@ function recordCompanionVictory(book,battle,event,offerId,roll) {
     if(!(firstOffer && book.firstWins===10) && roll>=species.chance)return;
     book.firstWins=10;
   }
-  const offer={id:offerId,kind,variant};
+  const offer={id:offerId,kind,variant,rank:rollCompanionRank(rankRoll,battle.golden)};
   if(book.pending) {
     book.queuedOffers ??= [];
     book.queuedOffers.push(offer);
   } else book.pending=offer;
 }
-module.exports={COMPANION_ACTIONS,initialCompanions,activeCompanion,parseCompanionOrder,applyCompanionOrder,recordCompanionVictory,trainActiveCompanion};
+module.exports={COMPANION_ACTIONS,initialCompanions,loadCompanions,activeCompanion,parseCompanionOrder,applyCompanionOrder,
+  recordCompanionVictory,recordLeviathanVictory,trainActiveCompanion};

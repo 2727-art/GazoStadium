@@ -390,7 +390,7 @@ function historyDetail(entry) {
     parts.push(`${STADIUM_FACILITY_LABELS[details.facility]}${level}`);
   }
   if (details.mode === "quest") {
-    const items = {wood: "木の盾", iron: "鉄の盾", woodSword: "木の剣", ironSword: "鉄の剣", herb: "薬草", scroll: "帰還の巻物"};
+    const items = {wood: "木の盾", iron: "鉄の盾", woodSword: "木の剣", ironSword: "鉄の剣", herb: "薬草", highHerb: "上薬草", antidote: "毒消し草", scroll: "帰還の巻物"};
     const name=details.questGearName || (Object.hasOwn(items,details.questItem)?items[details.questItem]:"");
     if (name) {
       const level = Number.isSafeInteger(details.shieldLevel) ? ` +${details.shieldLevel}` : "";

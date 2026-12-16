@@ -1,9 +1,11 @@
-"""Render the 12 existing bestiary models into a direction and palette atlas.
+"""Render the bestiary models into a direction and palette atlas.
 
 Run with Blender in background mode. Rows follow dungeon-battle.mjs, columns
 are the four facing directions within each of the four encounter palettes.
+Pass -- --grove to render the viper and fairy from grove-companions.blend.
 """
 import math
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import struct
@@ -14,9 +16,11 @@ import numpy as np
 from mathutils import Vector
 
 HERE = Path(__file__).resolve().parent
-bpy.ops.wm.open_mainfile(filepath=str(HERE / "bestiary.blend"))
+grove = "--grove" in sys.argv
+sheet = "grove-companions" if grove else "companions"
+bpy.ops.wm.open_mainfile(filepath=str(HERE / ("grove-companions.blend" if grove else "bestiary.blend")))
 scene = bpy.context.scene
-names = ["01 Shizuku | springwater jelly", "02 Cavern bat | plumwing", "rat",
+names = ["viper", "fairy"] if grove else ["01 Shizuku | springwater jelly", "02 Cavern bat | plumwing", "rat",
          "toadstool", "spider", "beetle", "wolf", "skeleton", "golem", "mage", "wyvern", "dragon"]
 models = [bpy.data.objects[name] for name in names]
 for obj in scene.objects:
@@ -40,7 +44,7 @@ camera.rotation_euler = (-pitch).to_track_quat("-Z", "Y").to_euler()
 camera.data.ortho_scale = 3 * len(models)
 for i, model in enumerate(models):
     model.location = (i*3, 0, 0)
-    if i in (1, 10, 11):
+    if model.name in ("02 Cavern bat | plumwing", "wyvern", "dragon", "fairy"):
         model.scale *= .82
 
 
@@ -98,4 +102,4 @@ with TemporaryDirectory() as tmp:
                 colored = tint(sprite,variant)
                 colored[outline & ~mask] = (40,39,53,255)
                 atlas[32*i:32*(i+1),column:column+32] = colored
-png(HERE.parent/"assets"/"actors"/"companions.png", atlas)
+png(HERE.parent/"assets"/"actors"/(sheet+".png"), atlas)

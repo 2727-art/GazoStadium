@@ -65,18 +65,18 @@ test("guarding with an empty shield slot cannot trigger a shield block",async()=
   assert.equal(game.battle.riposte,false);
 });
 
-test("all twelve families have four visible tiers; deep monster power keeps growing",async()=>{
+test("all fourteen families have four visible tiers; deep monster power keeps growing",async()=>{
   const q=await core,{createEncounter}=await combat;
-  const families=Object.keys(q.MONSTERS);assert.equal(families.length,12);
+  const families=Object.keys(q.MONSTERS);assert.equal(families.length,14);
   const observed=new Set();
-  for(let floor=1;floor<=60;floor++)for(let family=0;family<12;family++)for(const tint of [0,1]) {
+  for(let floor=1;floor<=60;floor++)for(let family=0;family<families.length;family++)for(const tint of [0,1]) {
     let draws=0;
     const enemy=createEncounter(floor,max=>(draws++===0?family:tint)%max);
     observed.add(enemy.kind+":"+enemy.variant);
     assert.ok(enemy.name.includes(q.MONSTERS[enemy.kind].name));
     assert.ok(enemy.hp>0 && enemy.intent);
   }
-  assert.equal(observed.size,48);
+  assert.equal(observed.size,56);
   const shallow=createEncounter(50,()=>1),deep=createEncounter(500,()=>1);
   assert.ok(deep.hp>shallow.hp && deep.attack>shallow.attack);
 });

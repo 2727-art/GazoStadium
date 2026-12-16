@@ -1,8 +1,15 @@
 import {setMonsterArt} from './monster-art.mjs?v=ink-v1';
-import {COMPANIONS,COMPANION_COLORS,companionProgress} from './companions.mjs?v=rare-cave-v1';
+import {COMPANIONS,COMPANION_COLORS,COMPANION_RANKS,companionProgress} from './companions.mjs?v=rare-cave-v1';
 import {companionSkill} from './companion-skills.mjs?v=companion-skills-v1';
 
 const $=id=>document.getElementById(id);
+
+function showRank(badge,rank) {
+  badge.hidden=!rank;
+  badge.textContent=rank || '';
+  badge.dataset.rank=rank || '';
+  badge.title=rank?'個体ランク'+rank:'';
+}
 
 export function createCompanionJournal(trade) {
   const cards=new Map(), swatches=[];
@@ -15,7 +22,7 @@ export function createCompanionJournal(trade) {
     const button=document.createElement('button');
     button.type='button';
     button.setAttribute('aria-controls','companion-detail');
-    button.innerHTML='<img class="companion-portrait" width="44" height="44" alt="" loading="lazy"><span></span><small></small>';
+    button.innerHTML='<img class="companion-portrait" width="44" height="44" alt="" loading="lazy"><span></span><small></small><b class="companion-rank" hidden></b>';
     const image=button.querySelector('img'), name=button.querySelector('span'), level=button.querySelector('small');
     setMonsterArt(image,kind);
     button.addEventListener('click',()=>{
@@ -26,7 +33,7 @@ export function createCompanionJournal(trade) {
       $('companion-detail').scrollIntoView({block:'nearest'});
     });
     $('companion-species').append(button);
-    cards.set(kind,{button,image,name,level,species});
+    cards.set(kind,{button,image,name,level,species,badge:button.querySelector('b')});
   }
   for(const [variant,label] of COMPANION_COLORS.entries()) {
     const button=document.createElement('button');
@@ -66,7 +73,7 @@ export function createCompanionJournal(trade) {
     }
     if(members?.[chosen] && !members[chosen].colors.includes(color))color=members[chosen].colors[0];
     $('companion-count').textContent=members?'登録 '+owned.length+' / '+cards.size+' 種':'—';
-    const label=ally=>ally?COMPANIONS[ally.kind].name+'（'+COMPANION_COLORS[ally.variant]+'） Lv.'+ally.level:'空き';
+    const label=ally=>ally?COMPANIONS[ally.kind].name+'（'+COMPANION_COLORS[ally.variant]+'） '+(ally.rank ?? 'B')+' Lv.'+ally.level:'空き';
     $('companion-following').textContent='主力　'+label(active)+'\n相棒　'+label(support);
     $('companion-journal-hint').textContent=!members?'図鑑を読み込み中…':'異なる2種を編成できます。固有特技は1ターンにどちらか1回。条件が重なれば主力が優先されます。主力は1勝で、相棒は2勝で育成記録が1勝分進みます。';
     for(const [kind,card] of cards) {
@@ -76,6 +83,7 @@ export function createCompanionJournal(trade) {
       card.button.dataset.owned=String(Boolean(member));
       card.image.dataset.variant=String(chosen===kind?color:current?.variant ?? member?.colors[0] ?? 0);
       card.name.textContent=card.species.name;
+      showRank(card.badge,member?(member.rank ?? 'B'):null);
       card.level.textContent=member?(current?(current===active?'主力 · ':'相棒 · '):'')+'Lv.'+companionProgress(member.wins).level:'未登録';
     }
     const detail=members?.[chosen];
@@ -92,18 +100,30 @@ export function createCompanionJournal(trade) {
     preview.dataset.variant=String(color);
     $('companion-detail').dataset.owned=String(Boolean(detail));
     $('companion-detail-name').textContent=species.name+'　'+(detail?'Lv.'+progress.level:'未登録');
-    const ally={kind:chosen,level:progress.level,colors:detail?.colors ?? []};
+    const rank=detail?(detail.rank ?? 'B'):'C';
+    const ally={kind:chosen,level:progress.level,colors:detail?.colors ?? [],rank};
     const skill=companionSkill(ally);
+    $('companion-rank').hidden=!detail;
+    if(detail) {
+      const {next,bond:target}=COMPANION_RANKS[rank], bond=detail.bond ?? 0;
+      showRank($('companion-rank-badge'),rank);
+      $('companion-rank-bonus').textContent='固有特技 ＋'+skill.rankBonus+'%';
+      $('companion-bond').textContent=next?'絆 '+bond+' / '+target+' pt　あと'+(target-bond)+'ptで'+next+'に昇格':'最高ランクです。';
+      const meter=$('companion-bond-meter');
+      meter.hidden=!next;
+      if(next){meter.max=target;meter.value=bond;}
+    }
     $('companion-skill-name').textContent=skill.name;
     $('companion-skill-info').textContent=skill.condition+'と、'+skill.effect;
     $('companion-skill-next').textContent=skill.nextLevel
       ?'Lv.'+skill.nextLevel+'で強化　'+skill.percent+'% → '+companionSkill({...ally,level:skill.nextLevel}).percent+'%'
       :'Lv.99　レベルによる強化は最大です。';
-    $('companion-skill-bonus').textContent=species.source?'姿は1種類。初めから特技の効果が15%高くなっています。'
-      :'色違い '+skill.colorBonus/5+' / 3　＋'+skill.colorBonus+'% 反映済み\n色違い1色につき特技の効果が5%上がります。どの姿でも同じ効果です。';
+    const formBonus=species.source?15:skill.colorBonus;
+    const forms=species.source?'姿は1種類。初めから＋15%':'色違い '+skill.colorBonus/5+' / 3　＋'+formBonus+'%（各5%）';
+    $('companion-skill-bonus').textContent=forms+'\n合計強化 ＋'+(formBonus+skill.rankBonus)+'%（個体ランク＋姿）';
     mainButton.hidden=supportButton.hidden=$('companion-colors').hidden=!detail;
     if(!detail) {
-      $('companion-training').textContent='Lv.1の特技を表示中。'+(chosen==='leviathan'?'川辺で討伐すると、ギルドで迎えられます。':'洞窟で倒したあと、起き上がったら声をかけてみましょう。');
+      $('companion-training').textContent='Cランク・Lv.1の特技を表示中。'+(chosen==='leviathan'?'川辺で討伐すると、ギルドで迎えられます。':'洞窟で倒したあと、起き上がったら声をかけてみましょう。');
       return;
     }
     $('companion-training').textContent='育成記録 '+detail.wins.toLocaleString('ja-JP')+' 勝分\n'+(progress.nextWins==null?'最高レベル':'次のLv.まであと'+(progress.nextWins-detail.wins)+'勝分')
@@ -123,7 +143,11 @@ export function createCompanionJournal(trade) {
   }
   function receive(view) {
     if(view?.ownerUid!==owner){owner=view?.ownerUid;chosen=null;members=null;canClaim=false;}
-    if(view?.companionBook){members=view.companionBook.members;canClaim=Boolean(view.companionBook.leviathanClaimable);}
+    if(view?.companionBook) {
+      members=view.companionBook.members;
+      canClaim=Boolean(view.companionBook.leviathanClaimable);
+      if(canClaim)claim.textContent='リヴァイアサン（個体ランク'+(view.companionBook.leviathanRank ?? 'B')+'）を迎える';
+    }
   }
   function render(view,disabled) {
     receive(view);

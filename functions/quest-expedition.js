@@ -1,7 +1,7 @@
 "use strict";
 
-const {createHash,randomInt} = require("node:crypto");
-const {COMPANION_ACTIONS,initialCompanions,activeCompanion,parseCompanionOrder,applyCompanionOrder,recordCompanionVictory}=require("./quest-companions");
+const {createHash} = require("node:crypto");
+const {COMPANION_ACTIONS,loadCompanions,activeCompanion,parseCompanionOrder,applyCompanionOrder,recordCompanionVictory}=require("./quest-companions");
 const {parseLeviathan,applyLeviathan}=require("./quest-leviathan");
 const {FISHING_ACTIONS,baitPrices,parseFishing,applyFishing,cookingTiers} = require("./quest-fishing");
 const {DAILY_ACTIONS,parseDaily,applyDaily}=require("./quest-guild-daily");
@@ -15,7 +15,7 @@ const {WARDROBE_ACTIONS,wardrobeRules}=require("./quest-wardrobe");
 // Only these two are required for entry, purchased at the smith or restored by a starter kit.
 const slots = ["weapon", "shield"];
 const materials = ["wood", "iron"];
-const items = ["herb", "scroll"];
+const items = ["herb", "highHerb", "antidote", "scroll"];
 const relicGear={sword:"doll-liberator-sword",shield:"doll-liberator-shield"};
 const directions = ["up", "down", "left", "right"];
 // An encounter takes at most 23 traversable steps. Allow a final turn into a wall.
@@ -44,7 +44,8 @@ function createQuestRules(core, catalog, HttpsError) {
   const prices = {
     upgrade: priceRows["iron-shield"], shieldUpgrade: {wood: priceRows["wood-shield"], iron: priceRows["iron-shield"]},
     gear: {shield: {wood: 0, iron: 40}, weapon: {wood: 0, iron: 35}},
-    instanceUpgrade: priceRows, kit: 10, herb: herbPrice, scroll: 15, inn: 3 * herbPrice, ...baitPrices,
+    instanceUpgrade: priceRows, kit: 10, herb: herbPrice, highHerb: 15, antidote: 5,
+    scroll: 15, inn: 3 * herbPrice, ...baitPrices,
   };
   function requireState(value, message) {
     if (!value) throw new HttpsError("failed-precondition", message);
@@ -199,7 +200,7 @@ function createQuestRules(core, catalog, HttpsError) {
     return {guildStorageSummary:summary};
   }
   function load(raw, hasLegacyIron, preferences, initialStartedAt = Date.now()) {
-    const companions=raw.companions ?? initialCompanions();
+    const companions=loadCompanions(raw.companions);
     const blessings=loadBlessingRanks(raw.blessings);
     const accessoryState=loadAccessories(raw,requireState);
     const wardrobe=wardrobeOps.load(raw.wardrobe);
@@ -397,7 +398,7 @@ function createQuestRules(core, catalog, HttpsError) {
     state.recovery=hasKit(state)?null:{lossId,work:0};
     return count;
   }
-  function saveTurn(state, game, event, recruitRoll) {
+  function saveTurn(state, game, event, {recruitRoll,rankRoll}={}) {
     state.adventure.xp=game.xp;
     if(game.xpRemainder)state.adventure.xpRemainder=game.xpRemainder;
     else delete state.adventure.xpRemainder;
@@ -405,7 +406,7 @@ function createQuestRules(core, catalog, HttpsError) {
     const run=state.run;
     if(event?.outcome==="victory") {
       const offerId=fingerprint(["companion",run.id,game.encounterSerial]).slice(0,32);
-      recordCompanionVictory(state.companions,run.snapshot.battle,event,offerId,recruitRoll ?? randomInt(100));
+      recordCompanionVictory(state.companions,run.snapshot.battle,event,offerId,recruitRoll,rankRoll);
     }
     run.peakFloor=Math.max(run.peakFloor ?? 1,run.snapshot.floor,game.floor);
     if (event?.loot) {
@@ -486,7 +487,7 @@ function createQuestRules(core, catalog, HttpsError) {
           if(order.command.action==="tideCall")requireState(event,"海竜の真珠と同行中のなかまが必要です。潮呼びは探索中に1回使えます。");
         }
       }
-      if(state.run)event=saveTurn(state,game,event,context.recruitRoll);
+      if(state.run)event=saveTurn(state,game,event,context);
       else state.adventure.hp=game.hp;
     } else if (action==="equipAccessory" || action==="unequipAccessory") {
       if(state.run || order.runId)requireRun(state,order);

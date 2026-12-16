@@ -14,9 +14,10 @@ import {createFacilityCache,confirmedFacilityView} from './facility-cache.mjs?v=
 import {GEAR_CATALOG} from './gear-catalog.mjs?v=wardrobe-v1';
 
 const $=id=>document.getElementById(id);
-const herbHealing=10;
 const items={
-  herb:{name:'薬草',description:'街でも洞窟でもHPを最大'+herbHealing+'回復。'},
+  herb:{name:'薬草',description:'HPを最大10回復。'},
+  highHerb:{name:'上薬草',description:'HPを最大30回復。'},
+  antidote:{name:'毒消し草',description:'戦闘中に毒・猛毒を治し、そのターンは防御して毒も防ぐ。'},
   scroll:{name:'帰還の巻物',description:'装備を持ち帰り、街へ帰還。'},
 };
 const definitive=new Set(['invalid-argument','failed-precondition','already-exists','out-of-range']);
@@ -175,14 +176,14 @@ export function createQuestShop({game,assets,openDialog,legacyInfo,onSnapshot,on
     if(visible?.id==='shop-dialog')fishing.market(disabled);
     if(visible?.id==='shop-dialog' || visible?.id==='bag-dialog') {
       for(const label of visible.querySelectorAll('[data-herb-description]'))label.textContent=
-        (game.challengeGrace?'参拝の加護あり。':'')+'街でも洞窟でもHPを最大'+herbRecovery(game)+'回復。'+
+        (game.challengeGrace?'参拝の加護あり。':'')+'街でも洞窟でもHPを最大'+herbRecovery(game,label.dataset.herbDescription)+'回復。'+
         (game.gearLoadout?.weapon?.gearId==='weapon-blood'?'血喰いの魔剣で回復量が半減中。':'');
       for(const id of Object.keys(items)) {
         const count=view?.inventory[id],price=view?.prices[id];
         document.querySelectorAll('[data-count="'+id+'"]').forEach(el=>el.textContent=count??'—');
         const buy=$('shop-items').querySelector('[data-buy="'+id+'"]');
         buy.textContent=price==null?'確認中':formatAnjuPay(price)+'で買う';
-        buy.disabled=disabled || view.balance<price;
+        buy.disabled=disabled || price==null || view.balance<price;
         const use=$('bag-items').querySelector('[data-use="'+id+'"]');
         use.textContent='使う';use.disabled=disabled || !count || !canUseQuestItem(game,id);
       }
@@ -254,7 +255,7 @@ export function createQuestShop({game,assets,openDialog,legacyInfo,onSnapshot,on
       case 'withdrawGear':note='装備を道具袋に戻しました。';break;
       case 'expandStorage':note=snapshot.event?'倉庫が'+snapshot.event.capacity+'枠になりました。':'倉庫の拡張を確認しました。';break;
       case 'restInn': if(snapshot.event?.type==='inn')note='宿屋で休んでHPが'+snapshot.event.amount+'回復しました。';break;
-      case 'use': if(!snapshot.run && snapshot.event?.type==='heal')note='薬草でHPが'+snapshot.event.amount+'回復しました。';break;
+      case 'use': if(!snapshot.run && snapshot.event?.type==='heal')note=items[command.item].name+'でHPが'+snapshot.event.amount+'回復しました。';break;
       case 'buy': note=items[command.item].name+'を1個買いました。';break;
       case 'buyBait': note='基本の餌を'+(command.quantity || 5)+'個買いました。';break;
       case 'sellFish': note=(snapshot.event?.fish?fishLabel(snapshot.event.fish):'魚')+'を売却し、'+formatAnjuPay(command.expectedPrice)+'を受け取りました。';break;
@@ -427,7 +428,7 @@ export function createQuestShop({game,assets,openDialog,legacyInfo,onSnapshot,on
   for(const id of Object.keys(items)) {
     for(const [list,mode] of [[$('shop-items'),'buy'],[$('bag-items'),'use']]) {
       const row=itemRow(id,mode);
-      if(id==='herb')row.querySelector('.item-description').dataset.herbDescription='';
+      if(id==='herb' || id==='highHerb')row.querySelector('.item-description').dataset.herbDescription=id;
       row.querySelector('button').addEventListener('click',event=>{
         if(event.detail>1 || !view)return;
         const command={action:mode,item:id};

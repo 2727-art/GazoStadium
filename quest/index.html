@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#131b28">
   <title>貼り合いクエスト｜貼り合いスタジアム</title>
-  <link rel="stylesheet" href="./quest.css?v=angler-relics-v1">
+  <link rel="stylesheet" href="./quest.css?v=quest-ranks-v1">
   <link rel="stylesheet" href="./river.css?v=river-sfx-v1">
   <link rel="stylesheet" href="./wardrobe.css?v=wardrobe-v1">
   <link rel="stylesheet" href="./guild-tackle.css?v=angler-v1">
@@ -110,8 +110,8 @@
       <canvas id="battle-effect" aria-hidden="true"></canvas>
     </div>
     <div class="battle-health">
-      <div><span>魔物 HP</span><b id="battle-enemy-hp"></b><meter id="battle-enemy-meter" min="0" max="1" value="1" aria-label="魔物のHP"></meter></div>
-      <div class="battle-player-health"><span><span data-adventure-grade>冒険者</span> Lv.<b data-adventure-level>—</b> <span class="hp-peril-label">瀕死</span></span><b data-hp></b><meter id="battle-hero-meter" min="0" max="1" value="1" aria-label="冒険者のHP"></meter></div>
+      <div><span>魔物 HP</span><b id="battle-enemy-hp"></b><meter id="battle-enemy-meter" min="0" max="1" value="1" aria-label="魔物のHP"></meter><strong id="battle-enemy-status"></strong></div>
+      <div class="battle-player-health"><span><span data-adventure-grade>冒険者</span> Lv.<b data-adventure-level>—</b> <span class="hp-peril-label">瀕死</span></span><b data-hp></b><meter id="battle-hero-meter" min="0" max="1" value="1" aria-label="冒険者のHP"></meter><strong id="battle-hero-status"></strong></div>
     </div>
     <p id="battle-intent"></p>
     <div id="battle-log" role="status" aria-live="polite"></div>
@@ -125,7 +125,14 @@
       <p class="trade-status" data-trade-status role="status"></p>
       <button class="trade-retry" data-trade-retry type="button" hidden>再確認する</button>
     </section>
-    <div id="battle-actions"><button data-battle="attack" type="button">剣で攻撃</button><button data-battle="guard" type="button">防御</button><button data-battle="herb" type="button">薬草 <small></small></button><button data-battle="flee" type="button">逃げる</button></div>
+    <div id="battle-actions">
+      <button data-battle="attack" type="button">剣で攻撃</button>
+      <button data-battle="guard" type="button">防御</button>
+      <button data-battle="herb" data-consumable type="button">薬草 <small></small></button>
+      <button data-battle="flee" type="button">逃げる</button>
+      <button data-battle="highHerb" data-consumable type="button">上薬草 <small></small></button>
+      <button data-battle="antidote" data-consumable type="button" title="解毒しながら防御">毒消し草 <small></small></button>
+    </div>
     <button type="button" id="battle-tide-call" class="item-button" hidden>潮呼びで攻撃</button>
     <fieldset id="battle-meal-actions" hidden><legend>銀串のブローチ</legend>
       <p>焼き魚を1個食べると1ターン進みます。1探索につき1回。</p>
@@ -433,7 +440,7 @@
     <div class="dialog-head"><div><span class="small-label">お貢ぎ牧場の殿堂</span><h2 id="shrine-title">首位の銅像</h2></div><button type="button" class="close" aria-label="銘板を閉じる">×</button></div>
     <figure class="shrine-monument"><img id="shrine-image" width="92" height="92" alt=""><figcaption><small id="shrine-caption"></small><strong id="shrine-name"></strong></figcaption></figure>
     <h3 id="shrine-gift"></h3>
-    <p id="shrine-challenge">魔物から得る冒険経験値 ＋5%。薬草1個の回復量が10から12になります。</p>
+    <p id="shrine-challenge">魔物から得る冒険経験値 ＋5%。薬草の回復量が10から12に、上薬草は30から36になります。</p>
     <p id="shrine-harvest">釣り熟練度 ＋5%。竿を合わせる時間が1.5秒から1.7秒に延びます。</p>
     <p id="shrine-status" class="quest-rule"></p>
     <button type="button" id="shrine-worship" class="item-button" disabled>参拝する</button>
@@ -518,10 +525,22 @@
       <div class="guild-storage-head"><h3>なかま図鑑</h3><strong id="companion-count">—</strong></div>
       <p id="companion-following" class="quest-rule" aria-live="polite"></p>
       <p id="companion-journal-hint" class="quest-rule"></p>
+      <details class="grade-path companion-rules">
+        <summary>個体ランクと絆の上げ方</summary>
+        <p>なかまにした種族を倒すと、通常は10%、金色は50%、希少種とリヴァイアサンは毎回、個体ランクを抽選します。</p>
+        <p>今より上ならそのランクに昇格。同じか下なら絆が1pt増え、満タンになると1段階昇格します。昇格後は絆が0ptに戻り、レベル・姿・編成は引き継がれます。</p>
+        <p>初加入・再会時のランクはC 50%、B 30%、A 15%、S 4%、SS 1%。金色ならA 75%、S 20%、SS 5%です。</p>
+        <p>固有特技の強化量はC ＋0%、B ＋3%、A ＋6%、S ＋10%、SS ＋15%。色違いの強化量に加算されます。</p>
+      </details>
       <button type="button" id="claim-leviathan" class="item-button" hidden>海竜リヴァイアサンを迎える</button>
       <div id="companion-species" role="group" aria-label="特技を調べる種族を選ぶ"></div>
       <section id="companion-detail" aria-labelledby="companion-detail-name" hidden>
         <div class="companion-detail-head"><img id="companion-preview" class="companion-portrait" width="64" height="64" alt=""><div><h4 id="companion-detail-name"></h4><p id="companion-training"></p></div></div>
+        <div id="companion-rank" hidden>
+          <div>個体ランク <b class="companion-rank" id="companion-rank-badge"></b> <span id="companion-rank-bonus"></span></div>
+          <div id="companion-bond"></div>
+          <progress id="companion-bond-meter" aria-labelledby="companion-bond"></progress>
+        </div>
         <div class="companion-skill" aria-live="polite" aria-atomic="true">
           <div><strong id="companion-skill-name"></strong><small>固有特技</small></div>
           <p id="companion-skill-info"></p>
@@ -658,7 +677,7 @@
       <dt>装備室で着替える</dt><dd>「冒険者の装備」から装備室を開き、兜・鎧・腕・脚・武器・盾を選びます。試着中の品は「装備する」で身に着けます。ユニーク装備は同時に2点まで。シリーズ・ユニーク装備は倉庫に預けたり、鍛冶屋で取り置き・廃棄したりできます。売却・強化はできません。</dd>
       <dt>見た目とコーデ</dt><dd>シリーズ・ユニーク装備を持ち帰ると外見が登録されます。街の装備室で「見た目だけ変更」を選ぶと、登録した外見を能力値を変えずに使えます。未登録品は試着のみです。兜の表示も含め、外見をコーデに3組まで保存できます。実際の装備を変更した部位はその装備の姿に戻ります。</dd>
       <dt>戦利品を売る</dt><dd>洞窟から持ち帰った従来の剣や盾は初日から鍛冶屋で売れます。通常査定は1点1〜3 Pay、日本時間の1日につき合計15 Payまでです。冒険者Lv.、生還済みの階、拾った階がすべて50・70・90の各段階に届くと、通常枠を使わず深層価格で売れます。複数のランクを選んでまとめて売ることも、不要な1点を捨てることもできます。残したい品は取り置きしてください。</dd>
-      <dt>街でHPを回復する</dt><dd>階段や巻物で街に戻ると、残ったHPを引き継ぎます。薬草は1個5 PayでHPを最大10回復。血喰いの魔剣を装備中は、薬草の回復量が半分になります。広場北の宿屋は一泊15 Pay（薬草3個分）で全回復し、薬草の回復量が10ならHPが31以上、12なら37以上減っていれば宿の方が割安です。所持金が足りなければ手持ちの分で泊まれます。</dd>
+      <dt>街でHPを回復する</dt><dd>階段や巻物で街に戻ると、残ったHPを引き継ぎます。薬草は5 PayでHPを最大10、上薬草は15 Payで最大30回復します。血喰いの魔剣を装備中は、どちらも回復量が半分になります。広場北の宿屋は一泊15 Pay（薬草3個分）で全回復し、薬草の回復量が10ならHPが31以上、12なら37以上減っていれば宿の方が割安です。所持金が足りなければ手持ちの分で泊まれます。</dd>
       <dt>焚き火で魚を焼く</dt><dd>広場の南西、橋の北東にある焚き火では、一日中、釣った魚を焼けます。同じ魚種は2匹まで、炭火の串飾りを装備すると5匹まで一緒に焼けます。魚を選ぶと焼き上がりのランクと回復量がわかります。焼き魚はその場か道具袋から食べられ、洞窟でも戦闘の合間にHPを回復できます。日が暮れると川辺に火の明かりが広がります。</dd>
       <dt>川辺で釣る</dt><dd>街の川岸で水面に向かって歩くと、釣りを選べます。最初の餌は3個。ウキが沈んで「！」が出たら、「竿を引く！」か水面を一度だけ押します。早押し・連打・時間切れでは魚が逃げ、投げた餌は戻りません。道具屋で餌を買い、魚を売れます。累計54,000釣りEXPで最高Lv.99になります。</dd>
       <dt>魚との駆け引き</dt><dd>長押しで糸を巻き、制限時間内に魚の体力をゼロにすると釣り上げられます。魚が走ったら指を離し、糸が緩むまで待ちましょう。素早く離すと次の巻き始めは力が1.3倍。連打や押し続けで糸の張りが100%になると糸が切れます。途中で閉じると魚が逃げます。釣りレベルが上がるほど大物や高レベルの魚も巻きやすくなります。</dd>
@@ -670,16 +689,18 @@
       <dt>貼り合いの証と永久加護</dt><dd>ギルドの「証と加護」で、スタジアムの週間・月間ランキングの確定順位に応じた証を受け取れます。証は好きな加護に使えます。各加護の第1段階は2枚、第2段階は4枚。以降も1段階ごとに必要数が2枚増えます。段階に上限はなく、振り直しはできません。</dd>
       <dt>全ロストと再出発</dt><dd>死亡すると通常の携行装備とその強化値を失います。ユニーク装備、川辺で引き抜いた遺物、SSR・LRのアクセサリー、海竜の真珠、倉庫に預けた装備、AnjuPay、道具は残ります。手元や倉庫の剣と盾で再出発できます。鍛冶屋での木装備一式の買い直しは10 Payです。残高が0 Payなら、鍛冶屋を3工程手伝うと一式がもらえます。中断した探索は次に開くと再開します。</dd>
       <dt>音楽・効果音</dt><dd>BGMをオンにすると、街・洞窟・戦闘の曲がそれぞれループします。曲は初回利用時にこのブラウザに保存します。スピーカーボタンで効果音をオンにすると、魚を釣り上げたときや、洞窟でコマンドを選んだとき、剣が命中したときに音が鳴ります。</dd>
-      <dt>モンスターと戦う</dt><dd>洞窟を歩くと魔物に遭遇します。相手の構えを見て、剣で攻撃・防御・薬草・逃げるから選んでください。深い階の魔物ほど勝利時の経験値が多く、冒険者レベルに比べて浅い階では少なくなります。死亡しても経験値とレベルは残ります。</dd>
+      <dt>モンスターと戦う</dt><dd>洞窟を歩くと魔物に遭遇します。相手の構えを見て、剣で攻撃・防御・道具・逃げるから選んでください。深い階の魔物ほど勝利時の経験値が多く、冒険者レベルに比べて浅い階では少なくなります。死亡しても経験値とレベルは残ります。</dd>
+      <dt>猛毒ヘビと癒しの妖精</dt><dd>地下23階から猛毒ヘビが現れます。猛毒は最大HPの7%ずつ、かかったターンから3回のダメージ。道具屋の毒消し草（5 Pay）は毒・猛毒を治し、そのターンは防御して再び毒にかかるのを防ぎます。地下25階からは、2ターン目に一度だけ自分のHPを最大20%回復する癒しの妖精が現れます。</dd>
       <dt>冒険者の昇級</dt><dd>Lv.99に達したら街のギルドで昇級できます。新しい称号・衣装・専用能力を得て、正規冒険者から勇者候補までは育てた基礎能力を引き継いだLv.1で次の修練を始めます。5回目の昇級で勇者Lv.99に到達します。</dd>
       <dt>剣の連撃とダメージ吸収</dt><dd>SSR・LRの剣には、攻撃で削った敵HPの一部を回復する「ダメージ吸収」が付きます。連撃が2枠あると、両方の発動で最大3回攻撃。それぞれの一撃に会心判定があります。吸収が2枠なら、両方の割合を足して全ヒット分をまとめて回復します。</dd>
       <dt>なかまを連れ歩く</dt><dd>勝利後、起き上がった魔物をなかまにできます。最初の1匹はその場から同行します。街のギルドの「なかま図鑑」で、異なる種族から主力1匹と相棒1匹、それぞれの姿を選べます。固有特技はチームで1ターンに1回。条件が重なると主力が優先されます。登録済みの種族の色違いを倒すと、その姿も図鑑に加わります。なかまは剣で攻撃したときに加勢することがあり、主力は毎勝、相棒は2勝ごとに育成が1勝分進み、Lv.99まで育ちます。冒険者が倒れても登録と成長は残ります。</dd>
       <dt>なかまの固有特技</dt><dd>戦闘が終わるまで、なかまは種族ごとの条件を満たすたびに特技を使います。大ネズミの「先駆け」は1ターン目の剣攻撃、古竜の「灼熱の息」は4ターン目に発動します。なかまのLv.30・60・99で特技が強くなります。蒼紋・紅蓮・宵闇を図鑑に登録すると、1色につき特技の効果が5%ずつ上がり、3色で1.15倍になります。最初に迎えた姿や、これまでに集めた色違いも数えます。同じ種族なら、どの姿で連れ歩いても効果は同じです。姿が1種類のなかまは初めから1.15倍です。</dd>
+      <dt>個体ランクと絆</dt><dd>個体ランクはC・B・A・S・SSの5段階で、固有特技の強化は順に＋0・3・6・10・15%。色違いの強化と合計して最大＋30%です。抽選率は順に50・30・15・4・1%。登録済みの種族を倒すと10%で再抽選し、希少種とリヴァイアサンは毎回再抽選します。上位が出ればレベルや姿を引き継いで自動更新。同じか下位なら絆が1pt貯まり、Cで5、Bで10、Aで20、Sで50ptに達すると次のランクに昇格します。昇格時に絆は0に戻ります。</dd>
       <dt>援護と追撃</dt><dd>同じターンに通常の援護と特技の追撃・反撃が重なると、大きい方のダメージが適用されます。なかまが希少な魔物に与えられるのは1ターンに1ダメージまでです。毒胞子と鎧砕きの呪文は希少な魔物には効きません。</dd>
       <dt>盾と骸骨兵の連携反撃</dt><dd>骸骨兵を連れて盾受けに成功すると、冒険者の守備力に応じて反撃します。「次は強打」の予告に合わせて「防御」を選ぶと、盾受けが確定し、冒険者がその一撃をしのぐと、骸骨兵の強い反撃が必ず発動します。</dd>
       <dt>希少な魔物を探す</dt><dd>鈴殻ヤドカリは地下5〜29階、鏡羽の蛾は30〜79階、星環ジカは80階以降に現れます。遭遇1回あたりの出現率は順に1%・0.75%・0.5%です。通常打は1ダメージ、会心は3〜4ダメージ。2ターン目から逃げることがあるので、連撃やなかまの援護が役立ちます。倒すと同じ階の通常経験値の6倍・10倍・16倍を獲得します。各種25%で起き上がり、同じ種族の5回目の討伐からは加入するまで毎回申し出ます。</dd>
       <dt>深層への再入場</dt><dd>10階ごとの節目に到達して生還すると、次回はその階からも出発できます。街で指定した出発階には宝箱が出ません。次の階からは通常の確率で出現します。</dd>
-      <dt>金色の魔物の群れ</dt><dd>まれに、金色の魔物が3体だけ出る階があります。1体倒すごとにその階の通常の3倍の冒険者経験値を獲得します。深層、とくに地下59階・69階など末尾が9の階で見つかりやすく、同じ探索中に戻ると残った群れに出会えます。</dd>
+      <dt>金色の魔物の群れ</dt><dd>まれに、金色の魔物が3体だけ出る階があります。獲得経験値は通常の3倍。登録済みの種族は50%で個体ランクを再抽選します。初加入も再抽選もA以上確定で、Aが75%、Sが20%、SSが5%です。深層、とくに地下59階・69階など末尾が9の階で見つかりやすく、同じ探索中に戻ると残った群れに出会えます。</dd>
       <dt>ダンジョンを探索する</dt><dd>洞窟を歩くと魔物に遭遇します。宝箱は隣に立って調べると開きます。探索中は出発階の上り階段か、道具袋の帰還の巻物で街に戻れます。戦闘から退くときは「逃げる」を選んでください。</dd>
     </dl>
   </dialog>
@@ -689,33 +710,33 @@
   {
     "imports": {
       "./river-event.mjs": "./river-event.mjs?v=quest-golden-events-v1",
-      "./game-core.mjs?v=rare-cave-v1": "./game-core.mjs?v=checkpoint-chests-v1",
-      "./game-core.mjs?v=goddess-v1": "./game-core.mjs?v=checkpoint-chests-v1",
-      "./game-core.mjs?v=wardrobe-v1": "./game-core.mjs?v=checkpoint-chests-v1",
-      "./battle.mjs?v=shield-counter-v1": "./battle.mjs?v=wardrobe-v1",
+      "./game-core.mjs?v=rare-cave-v1": "./game-core.mjs?v=quest-ranks-v1",
+      "./game-core.mjs?v=goddess-v1": "./game-core.mjs?v=quest-ranks-v1",
+      "./game-core.mjs?v=wardrobe-v1": "./game-core.mjs?v=quest-ranks-v1",
+      "./battle.mjs?v=shield-counter-v1": "./battle.mjs?v=quest-ranks-v1",
       "./guild.mjs?v=rare-cave-v1": "./guild.mjs?v=guild-storage-v1",
       "./guild.mjs?v=wardrobe-v1": "./guild.mjs?v=guild-storage-v1",
-      "./companion-journal.mjs?v=rare-cave-v1": "./companion-journal.mjs?v=monster-art-v1",
-      "./companion-skills.mjs?v=companion-skills-v1": "./companion-skills.mjs?v=companion-duo-v1",
-      "./companion-skills.mjs?v=companion-skills-v2": "./companion-skills.mjs?v=companion-duo-v1",
-      "./companion-skills.mjs?v=shield-counter-v1": "./companion-skills.mjs?v=companion-duo-v1",
-      "./companion-trail.mjs?v=rare-cave-v1": "./companion-trail.mjs?v=companion-duo-v1",
-      "./companions.mjs?v=rare-cave-v1": "./companions.mjs?v=companion-duo-v1",
-      "./companions.mjs?v=duo-v1": "./companions.mjs?v=companion-duo-v1",
-      "./dungeon-battle.mjs?v=rare-cave-v1": "./dungeon-battle.mjs?v=wardrobe-v1",
-      "./dungeon-battle.mjs?v=shield-counter-v1": "./dungeon-battle.mjs?v=wardrobe-v1",
-      "./dungeon-battle.mjs?v=companion-duo-v1": "./dungeon-battle.mjs?v=wardrobe-v1",
+      "./companion-journal.mjs?v=rare-cave-v1": "./companion-journal.mjs?v=quest-ranks-v1",
+      "./companion-skills.mjs?v=companion-skills-v1": "./companion-skills.mjs?v=quest-ranks-v1",
+      "./companion-skills.mjs?v=companion-skills-v2": "./companion-skills.mjs?v=quest-ranks-v1",
+      "./companion-skills.mjs?v=shield-counter-v1": "./companion-skills.mjs?v=quest-ranks-v1",
+      "./companion-trail.mjs?v=rare-cave-v1": "./companion-trail.mjs?v=quest-ranks-v1",
+      "./companions.mjs?v=rare-cave-v1": "./companions.mjs?v=quest-ranks-v1",
+      "./companions.mjs?v=duo-v1": "./companions.mjs?v=quest-ranks-v1",
+      "./dungeon-battle.mjs?v=rare-cave-v1": "./dungeon-battle.mjs?v=quest-ranks-v1",
+      "./dungeon-battle.mjs?v=shield-counter-v1": "./dungeon-battle.mjs?v=quest-ranks-v1",
+      "./dungeon-battle.mjs?v=companion-duo-v1": "./dungeon-battle.mjs?v=quest-ranks-v1",
       "./dungeon-walk.mjs?v=dungeon-walk-events-v1": "./dungeon-walk.mjs?v=quest-golden-events-v1",
-      "./field.mjs?v=quest-facilities-v1": "./field.mjs?v=wardrobe-v1",
+      "./field.mjs?v=quest-facilities-v1": "./field.mjs?v=quest-ranks-v1",
       "./terrain.mjs?v=rare-cave-v1": "./terrain.mjs?v=limestone-v1",
-      "./goddess-combat.mjs": "./goddess-combat.mjs?v=wardrobe-v1",
-      "./goddess-ui.mjs?v=companion-skills-v2": "./goddess-ui.mjs?v=companion-duo-v1",
+      "./goddess-combat.mjs": "./goddess-combat.mjs?v=quest-ranks-v1",
+      "./goddess-ui.mjs?v=companion-skills-v2": "./goddess-ui.mjs?v=quest-ranks-v1",
       "./peer-walk.mjs?v=rare-cave-v1": "./peer-walk.mjs?v=companion-duo-v1",
-      "./quest-shop.mjs?v=dungeon-walk-events-v1": "./quest-shop.mjs?v=guild-storage-v1",
-      "./quest-shop.mjs?v=wardrobe-v1": "./quest-shop.mjs?v=guild-storage-v1",
+      "./quest-shop.mjs?v=dungeon-walk-events-v1": "./quest-shop.mjs?v=quest-ranks-v1",
+      "./quest-shop.mjs?v=wardrobe-v1": "./quest-shop.mjs?v=quest-ranks-v1",
       "./town-lobby.mjs?v=quest-facilities-v1": "./town-lobby.mjs?v=wardrobe-v1",
-      "./shop-network.mjs?v=rare-cave-v1": "./shop-network.mjs?v=mystery-v1",
-      "./shop-network.mjs?v=wardrobe-v1": "./shop-network.mjs?v=mystery-v1",
+      "./shop-network.mjs?v=rare-cave-v1": "./shop-network.mjs?v=quest-ranks-v1",
+      "./shop-network.mjs?v=wardrobe-v1": "./shop-network.mjs?v=quest-ranks-v1",
       "./battle-effects.mjs?v=rare-cave-v1": "./battle-effects.mjs?v=wardrobe-v1",
       "./dungeon-sfx.mjs?v=rare-cave-v1": "./dungeon-sfx.mjs?v=wardrobe-v1",
       "./guild-blessings.mjs?v=rare-cave-v1": "./guild-blessings.mjs?v=wardrobe-v1",
@@ -732,10 +753,16 @@
       "./gear-catalog.mjs?v=doll-relic-v1": "./gear-catalog.mjs?v=wardrobe-v1",
       "./gear-abilities.mjs?v=doll-relic-v1": "./gear-abilities.mjs?v=wardrobe-v1",
       "./forge.mjs?v=leviathan-v1": "./forge.mjs?v=wardrobe-v1",
-      "./field.mjs?v=quest-diorama-v1": "./field.mjs?v=wardrobe-v1"
+      "./field.mjs?v=quest-diorama-v1": "./field.mjs?v=quest-ranks-v1",
+      "./game-core.mjs?v=checkpoint-chests-v1": "./game-core.mjs?v=quest-ranks-v1",
+      "./battle.mjs?v=wardrobe-v1": "./battle.mjs?v=quest-ranks-v1",
+      "./field.mjs?v=wardrobe-v1": "./field.mjs?v=quest-ranks-v1",
+      "./dungeon-battle.mjs?v=wardrobe-v1": "./dungeon-battle.mjs?v=quest-ranks-v1",
+      "./companion-skills.mjs?v=companion-duo-v1": "./companion-skills.mjs?v=quest-ranks-v1",
+      "./monster-effects.mjs?v=rare-cave-v1": "./monster-effects.mjs?v=quest-ranks-v1"
     }
   }
   </script>
-  <script type="module" src="./game.mjs?v=checkpoint-chests-v1"></script>
+  <script type="module" src="./game.mjs?v=quest-ranks-v1"></script>
 </body>
 </html>

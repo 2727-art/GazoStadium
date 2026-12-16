@@ -1,14 +1,15 @@
-import {COMPANIONS} from './companions.mjs?v=rare-cave-v1';
+import {COMPANIONS,companionRankBonus} from './companions.mjs?v=rare-cave-v1';
 
 // Start with a new ranking week. Earlier raids keep their original combat rules.
 export const GODDESS_SKILLS_START=Date.parse('2026-12-07T00:00:00+09:00');
 export const GODDESS_REPEATING_SKILLS_START=Date.parse('2026-12-14T00:00:00+09:00');
+export const GODDESS_RANKS_START=Date.parse('2026-12-21T00:00:00+09:00');
 const levels=[1,30,60,99];
 const timedCounterMultiplier=2;
 const strike=percent=>'剣の基礎ダメージの'+percent+'%で追撃。';
 const reduce=percent=>'その一撃のダメージを'+percent+'%軽減。';
 const skills={
-  gel:{name:'癒しのしずく',condition:'戦闘中に薬草か焼き魚を使う',values:[20,30,40,50],
+  gel:{name:'癒しのしずく',condition:'戦闘中に薬草・上薬草・焼き魚を使う',values:[20,30,40,50],
     effect:p=>'道具の回復量を'+p+'%上乗せ。'},
   bat:{name:'目くらまし',condition:'「逃げる」に失敗する',values:[50,54,58,62],
     effect:p=>'そのターンに受けるダメージを'+p+'%軽減。'},
@@ -28,6 +29,10 @@ const skills={
     effect:p=>strike(p)+'3連撃なら追撃の威力がさらに1.25倍。'},
   dragon:{name:'灼熱の息',condition:'4ターン目を迎える',values:[32,38,44,50],
     effect:p=>'剣の基礎ダメージの'+p+'%のブレスを放つ。'},
+  viper:{name:'猛毒の牙',condition:'剣攻撃に通常援護が出る',values:[4,5,6,7],
+    effect:p=>'2ターン、敵の最大HPの'+p+'%ずつ毒ダメージ。剣の毒特効も効く。'},
+  fairy:{name:'癒しの祈り',condition:'HPが半分以下で剣攻撃する',values:[4,5,6,7],
+    effect:p=>'最大HPの'+p+'%を回復。3ターン後から再び使える。'},
   'bell-crab':{name:'鈴の余韻',condition:'「防御」した次のターンに攻撃を受ける',values:[28,32,36,40],effect:reduce},
   'mirror-moth':{name:'魔法返し',condition:'敵の魔法を受ける',values:[38,44,50,56],
     effect:p=>'魔法で失ったHPの'+p+'%をダメージとして返す。'},
@@ -43,8 +48,9 @@ export function companionSkill(ally) {
   const colors=ally.colors ?? [ally.variant];
   const singleForm=Boolean(COMPANIONS[ally.kind].source);
   const colorBonus=singleForm?0:5*[1,2,3].filter(color=>colors.includes(color)).length;
-  const percent=values[stage-1]*(singleForm?115:100+colorBonus)/100;
-  return {name,condition,percent,effect:effect(percent),colorBonus,stage,nextLevel:levels[stage] ?? null};
+  const rankBonus=companionRankBonus(ally.rank);
+  const percent=values[stage-1]*(100+(singleForm?15:colorBonus)+rankBonus)/100;
+  return {name,condition,percent,effect:effect(percent),colorBonus,rankBonus,stage,nextLevel:levels[stage] ?? null};
 }
 
 function announce(ally,messages,action) {
@@ -128,6 +134,40 @@ export function swordSkill(battle,ally,messages) {
 export function poisonBonus(poisoned,bane,spore) {
   if(spore)return (bane || 8)*spore/100;
   return poisoned?bane:0;
+}
+
+export function companionFang(battle,ally,messages) {
+  if(ally?.kind!=='viper' || skillSpent(battle))return;
+  battle.fangTurns=2;
+  battle.fangPercent=companionSkill(ally).percent;
+  useSkill(battle);
+  announce(ally,messages,'2ターン、毒が回る。');
+}
+
+// Sword and fang poisons expire independently. Only the stronger one deals
+// damage on a shared turn, and renewing either never extends the other.
+export function poisonTickPercent(battle,swordTurns) {
+  let percent=0;
+  if(battle[swordTurns]) {
+    battle[swordTurns]--;
+    percent=7;
+  }
+  if(battle.fangTurns) {
+    percent=Math.max(percent,battle.fangPercent);
+    battle.fangTurns--;
+    if(!battle.fangTurns)delete battle.fangPercent;
+  }
+  return percent;
+}
+
+export function companionPrayer(battle,ally,hpBeforeAttack,hp,cap,messages) {
+  if(ally?.kind!=='fairy' || hpBeforeAttack*2>cap || hp>=cap ||
+      battle.turn<(battle.nextPrayerTurn ?? 0) || skillSpent(battle))return 0;
+  const amount=Math.min(cap-hp,Math.max(1,Math.round(cap*companionSkill(ally).percent/100)));
+  useSkill(battle);
+  battle.nextPrayerTurn=battle.turn+3;
+  announce(ally,messages,'HPが'+amount+'回復。');
+  return amount;
 }
 
 export function companionHeal(battle,ally,amount,missing,messages) {

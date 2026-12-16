@@ -101,7 +101,7 @@ async function run() {
     await contains(page,"#location","こもれびの街");await contains(page,"[data-town-channel]","Ch."+channel);
     await page.locator('[data-place="guild"]').click();
     await page.locator('[data-guild-tab="companions"]').click();
-    await contains(page,"#companion-count","2 / 16");
+    await contains(page,"#companion-count","2 / 18");
     await page.locator("#companion-species button").filter({hasText:"鏡羽の蛾"}).click();
     await page.locator("#companion-select").click();await contains(page,"#companion-following","鏡羽の蛾");
     await page.locator("#guild-dialog .close").click();

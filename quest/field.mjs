@@ -710,7 +710,7 @@ export function makeField(canvas, images, {landmark}={}) {
         const sheet=spriteForDraw(images,'actors',item.frame.sheet ?? 'companions');
         if(!sheet)continue;
         const px=Math.round(item.x),py=Math.round(item.y);
-        const flying=['bat','wyvern','mirror-moth'].includes(item.species);
+        const flying=['bat','wyvern','mirror-moth','fairy'].includes(item.species);
         const bounce=reduceMotion?0:Math.abs(Math.sin(time/(item.walking?83:215)))*(item.walking?3:flying?2:0);
         const lift=Math.round(bounce)+(flying?3:0);
         const width=item.walking && item.species==='gel' && lift<2?34:32;

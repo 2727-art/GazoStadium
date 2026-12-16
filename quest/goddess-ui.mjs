@@ -1,4 +1,4 @@
-import {GODDESS_SKILLS_START,GODDESS_REPEATING_SKILLS_START} from './companion-skills.mjs?v=companion-skills-v2';
+import {GODDESS_SKILLS_START,GODDESS_REPEATING_SKILLS_START,GODDESS_RANKS_START} from './companion-skills.mjs?v=companion-skills-v2';
 
 const GODDESS_TURNS=10;
 
@@ -156,6 +156,12 @@ export function installGoddessUI({store,getPlayer,knownActive=()=>false,onScene=
       body.append(element('p','gd-note','今週の女神戦は主力のみ同行し、固有特技は1戦に1回です。'+start+'午前0時（日本時間）から相棒も参加でき、チームで毎ターン1回まで発動します。'));
     } else {
       notes.append(element('p','','主力と相棒の固有特技は、戦闘終了までチームで毎ターン1回まで発動します。条件が重なると主力を優先します。「先駆け」は1ターン目の剣攻撃、「灼熱の息」は4ターン目に発動します。'));
+      if(view.weekStart<GODDESS_RANKS_START) {
+        const start=new Date(GODDESS_RANKS_START).toLocaleDateString('ja-JP',{timeZone:'Asia/Tokyo',month:'long',day:'numeric',weekday:'short'});
+        body.append(element('p','gd-note','女神戦では'+start+'午前0時（日本時間）から、個体ランクによる強化と「猛毒の牙」「癒しの祈り」が有効になります。'));
+      } else {
+        notes.append(element('p','','個体ランクは挑戦開始時のものが反映されます。女神への毒ダメージは剣の基礎ダメージをもとに計算します。'));
+      }
     }
     notes.append(element('p','','女神戦では道具と「逃げる」が使えないため、「癒しのしずく」と「目くらまし」は発動しません。'));
     body.append(notes);

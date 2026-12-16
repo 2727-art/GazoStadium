@@ -3,7 +3,9 @@ import {loadoutEffects} from './gear-catalog.mjs?v=wardrobe-v1';
 import {gradeAt} from './grades.mjs?v=grades-v1';
 import {isHpInPeril} from './health-state.mjs';
 import {COMPANIONS} from './companions.mjs?v=rare-cave-v1';
-import {GODDESS_SKILLS_START,GODDESS_REPEATING_SKILLS_START,companionAssist,companionCounter,companionGuard,hasCompanionPair,poisonBonus,resolveCompanionPair,swordSkill}
+import {GODDESS_SKILLS_START,GODDESS_REPEATING_SKILLS_START,GODDESS_RANKS_START,
+  companionAssist,companionCounter,companionFang,companionGuard,companionPrayer,hasCompanionPair,
+  poisonBonus,poisonTickPercent,resolveCompanionPair,swordSkill}
   from './companion-skills.mjs?v=companion-duo-v1';
 
 // The goddess does not have a killable HP pool. Every player's challenge uses the
@@ -20,6 +22,7 @@ function freezeCompanion(ally,weekStart) {
   if(!ally || !Object.hasOwn(COMPANIONS,ally.kind))return null;
   const companion={kind:ally.kind,variant:ally.variant ?? 0,level:ally.level ?? 1};
   if(weekStart>=GODDESS_SKILLS_START)companion.colors=[...(ally.colors ?? [companion.variant])];
+  if(weekStart>=GODDESS_RANKS_START && ally.rank)companion.rank=ally.rank;
   return companion;
 }
 
@@ -39,11 +42,13 @@ export function createGoddessFight(game,seed,weekStart=0) {
   const loadout = {
     attack:stats.attack,defense:stats.defense,weapon:effects,shield:effects,multiHit:effects.multiHitRates,
     critical:grade.critical,block:grade.block,resist:grade.directResist,
-    hasShield:Boolean(shield || game.shield),companion,...(support?{supportCompanion:support}:{}),
+    hasWeapon:Boolean(weapon || game.weapon),hasShield:Boolean(shield || game.shield),
+    companion,...(support?{supportCompanion:support}:{}),
   };
   return {
     turn:1,hp:stats.hp,maxHp:stats.hp,score:0,status:'active',seed:seed >>> 0,loadout,
     singleUseCompanion:weekStart<GODDESS_REPEATING_SKILLS_START,
+    rankedCompanions:weekStart>=GODDESS_RANKS_START,
     intent:pattern[0][0],nextIntent:pattern[1][0],opening:false,
     canForecast:equipped.includes('scale-monocle'),
     pearlReady:Boolean(companion && (weapon || game.weapon) && equipped.includes('leviathan-pearl')),
@@ -72,7 +77,7 @@ function playerAttack(fight,base,multiplier,spore) {
       messages.push('修羅の籠手で会心率が上昇！ ＋'+fight.asuraCrit+'ポイント。');
     }
     const critical = chance(fight,5 + weapon.critRate + loadout.critical+(fight.asuraCrit ?? 0));
-    const poisonBane = poisonBonus(fight.poisonTurns,weapon.poisonBane,spore);
+    const poisonBane = poisonBonus(fight.poisonTurns || fight.fangTurns,weapon.poisonBane,spore);
     const bonus = lowHpBonus + riposteBonus + poisonBane;
     const criticalMultiplier = critical ? 1.5 + weapon.critDamage/100 : 1;
     const damage = Math.max(1,Math.round(base*(1+bonus/100)*criticalMultiplier*multiplier*(weapon.twin ? .65 : 1)));
@@ -102,6 +107,7 @@ function assist(fight,ally,guard,call,base,multiplier) {
   const regular = !guard && companion && (call || chance(fight,25+(weapon.assistRate ?? 0)));
   if(ally) {
     last.assist = companionAssist(fight,ally,{hits:last.attack,regular,base:base*multiplier,guard,regularAlly:companion},messages);
+    if(last.assist && fight.rankedCompanions)companionFang(fight,ally,messages);
   } else if(regular) {
     const {kind,variant,level} = companion;
     const damage = Math.max(1,Math.round(base*(.25+.15*(level-1)/98)*multiplier));
@@ -202,12 +208,20 @@ function resolveGoddessTurn(previous,command,ally) {
       messages.push('再行動！ もう一度剣を振った。');
       playerAttack(fight,base,multiplier,0);
     }
+    if(fight.rankedCompanions && loadout.hasWeapon && ally?.kind==='fairy') {
+      const restored=companionPrayer(fight,ally,previous.hp,fight.hp,fight.maxHp,messages);
+      if(restored) {
+        fight.hp+=restored;
+        last.companionHeal=restored;
+      }
+    }
   }
   assist(fight,ally,guard,command==='tideCall',base*allyBoost,multiplier);
-  if(fight.poisonTurns) {
-    last.poison = Math.max(1,Math.round(base*.25*multiplier));
+  if(fight.poisonTurns || fight.fangTurns) {
+    // The goddess has no HP pool. A 7% poison deals the existing quarter-strike damage.
+    const percent=poisonTickPercent(fight,'poisonTurns');
+    last.poison = Math.max(1,Math.round(base*.25*multiplier*(percent/7)));
     last.damage += last.poison;
-    fight.poisonTurns--;
     messages.push('毒で'+last.poison+'ダメージ。');
   }
   const {blocked,taken} = goddessAttack(fight,guard,ally);

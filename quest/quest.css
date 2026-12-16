@@ -298,6 +298,7 @@ dialog::backdrop { background: #101823ae; }
 .meal-row small { display:block; margin-top:3px; font-size:12px; color:#c3d3c8; }
 .meal-row .item-button { margin-left:auto; }
 #guild-dialog { width:min(455px,94vw); }
+#guild-dialog:has(#guild-companions:not([hidden])) .dialog-notices:not(:has(#town-offer:not([hidden]))) { position:static; }
 #guild-dialog .forge-categories { grid-template-columns:repeat(5,minmax(0,1fr)); }
 #guild-dialog .forge-categories button { min-height:40px; padding:5px 2px; }
 .stadium-modes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:16px 0; }
@@ -327,11 +328,21 @@ dialog::backdrop { background: #101823ae; }
 #guild-dialog .collection-gear:disabled .shield-status { color:var(--muted); }
 #companion-species { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; margin:9px 0; }
 #companion-species button, #companion-colors button { color:var(--cream); background:#263a40; border:1px solid #526368; border-radius:3px; }
-#companion-species button { display:grid; justify-items:center; align-content:start; padding:4px 1px; min-width:0; }
+#companion-species button { display:grid; justify-items:center; align-content:start; padding:4px 1px; min-width:0; position:relative; }
 #companion-species button[aria-pressed="true"], #companion-colors button[aria-pressed="true"] { color:var(--gold); background:#384146; border-color:#d6b980; }
 #companion-species button[data-owned="false"] { background:#202c34; color:var(--muted); }
 #companion-species span { font-size:12px; line-height:1.3; }
 #companion-species small { color:var(--muted); font-size:10px; margin-top:2px; }
+.companion-rank { display:inline-block; min-width:1.55em; padding:0 3px; text-align:center; border:1px solid currentColor; border-radius:3px; background:#192b31; color:#c7d2d9; font-size:12px; line-height:1.4; }
+.companion-rank[data-rank="B"] { color:#99dfbc; }
+.companion-rank[data-rank="A"] { color:#94c8ff; }
+.companion-rank[data-rank="S"] { color:#edb4ff; }
+.companion-rank[data-rank="SS"] { color:#362512; background:#ffda80; border-color:#ffeeb7; }
+#companion-species .companion-rank { position:absolute; top:3px; right:3px; font-size:11px; }
+#companion-rank { margin:4px 0 10px; font-size:13px; line-height:1.7; }
+#companion-rank-bonus, #companion-bond { color:var(--mint); }
+#companion-bond-meter { display:block; width:100%; height:8px; accent-color:var(--mint); }
+.companion-rules { line-height:1.6; }
 .companion-portrait { object-fit:contain; image-rendering:pixelated; filter:var(--tint,brightness(1)); }
 #companion-species button[data-owned="false"] img, #companion-detail[data-owned="false"] img { filter:brightness(0) invert(.55); }
 #companion-detail, #companion-recruit { padding:10px; background:#203239; border:1px solid #576c68; border-radius:4px; }
@@ -355,6 +366,8 @@ dialog::backdrop { background: #101823ae; }
 #companion-detail + .companion-actions { margin-top:8px; }
 #companion-following, #battle-ally-name, #battle-ally-skill { white-space:pre-line; }
 #companion-recruit { margin:8px 0; }
+#companion-recruit:has([data-rank="SS"]) { border-color:var(--gold); background:linear-gradient(115deg,#433a29,#203239 75%); }
+#companion-recruit:has([data-rank="S"]) { border-color:#c790da; }
 #companion-recruit .trade-status:empty { display:none; }
 #companion-accept { color:var(--gold); border-color:#bc9a5f; }
 @media(max-width:420px) {
@@ -477,6 +490,10 @@ dialog::backdrop { background: #101823ae; }
 #battle-dialog h2 { font-size:clamp(19px,4.5vw,25px); }
 #battle-turn { color:var(--mint); font-size:12px; white-space:nowrap; }
 .battle-tools { display:flex; align-items:center; gap:8px; flex-shrink:0; }
+@media (max-width:420px) {
+  .battle-tools:has(.companion-rank) { display:grid; grid-template-columns:auto auto; gap:4px; }
+  #battle-turn:has(.companion-rank) { grid-column:1/-1; }
+}
 .battle-tools .menu-button { min-width:32px; min-height:32px; padding:0 7px; justify-content:center; font-size:12px; }
 .battle-scene { position:relative; width:100%; aspect-ratio:12 / 5; isolation:isolate; overflow:hidden; border:1px solid #52605a; background:#14191f url('./assets/bestiary/ruined-hall.png') center / cover; image-rendering:pixelated; }
 .battle-scene[data-waterside] { background-image:url('./assets/fishing/river.png'); }
@@ -496,7 +513,7 @@ dialog::backdrop { background: #101823ae; }
 }
 .battle-subject { position:absolute; left:50%; top:0; height:100%; aspect-ratio:1; transform:translateX(-50%); }
 .battle-subject::before { content:''; position:absolute; top:81.5%; left:51%; width:var(--shadow-width,36%); height:5%; transform:translateX(-50%); border-radius:50%; background:radial-gradient(ellipse,#080b0de0 12%,#10131584 53%,transparent 73%); }
-.battle-subject:has([data-species="bat"],[data-species="wyvern"],[data-species="mirror-moth"])::before { opacity:.5; }
+.battle-subject:has([data-species="bat"],[data-species="wyvern"],[data-species="mirror-moth"],[data-species="fairy"])::before { opacity:.5; }
 #battle-monster { position:absolute; left:50%; bottom:var(--sprite-bottom,5%); height:82%; width:auto; transform:translateX(-50%); filter:var(--tint,brightness(1)) brightness(.92) saturate(.95); }
 #battle-effect { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
 :is(#battle-monster,.companion-portrait)[data-variant="1"] { --tint:sepia(.80) saturate(2.7) hue-rotate(158deg); }
@@ -514,7 +531,8 @@ img[data-illustrated="true"] { image-rendering:auto; }
 #battle-monster:is([data-species="rat"],[data-species="toadstool"],[data-species="bat"],[data-species="bell-crab"]) { --art-height:73%; }
 #battle-monster:is([data-species="beetle"],[data-species="spider"],[data-species="skeleton"],[data-species="wolf"],[data-species="mage"],[data-species="mirror-moth"]) { --art-height:80%; }
 #battle-monster[data-species="wyvern"] { --art-height:85%; }
-#battle-monster:is([data-species="bat"],[data-species="wyvern"],[data-species="mirror-moth"]) { --foot-gap:22%; }
+#battle-monster:is([data-species="bat"],[data-species="wyvern"],[data-species="mirror-moth"],[data-species="fairy"]) { --foot-gap:22%; }
+#battle-monster[data-species="fairy"] { --art-height:78%; }
 #companion-preview[data-illustrated="true"] { width:clamp(76px,21vw,112px); height:auto; flex:none; }
 .battle-scene[data-finished="victory"] #battle-monster { opacity:.48; }
 #battle-monster[data-golden="true"] { filter:sepia(1) saturate(3.2) brightness(1.3) drop-shadow(0 0 3px #f4cf66); }
@@ -522,6 +540,9 @@ img[data-illustrated="true"] { image-rendering:auto; }
 .battle-health { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:10px; }
 .battle-health>div { display:grid; grid-template-columns:1fr auto; gap:2px; font-size:12px; color:var(--cream); }
 .battle-health>div>span { color:var(--muted); min-height:18px; }
+.battle-health>div { align-content:start; }
+.battle-health strong { grid-column:1/-1; justify-self:start; padding:2px 7px; color:#f5ddff; background:#583a60; border-radius:3px; }
+.battle-health strong:empty { display:none; }
 @media (max-width:420px) {
   .battle-health { grid-template-columns:minmax(0,4fr) minmax(0,6fr); gap:8px; }
 }
@@ -532,6 +553,8 @@ img[data-illustrated="true"] { image-rendering:auto; }
 #battle-actions { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
 #battle-actions button { min-height:40px; border-radius:3px; border:1px solid #697c7d; background:#304348; color:var(--cream); font-weight:bold; }
 #battle-actions [data-battle="attack"] { color:var(--gold); border-color:#a58b60; background:#3c4141; }
+#battle-actions [data-battle="highHerb"]:enabled { color:var(--mint); border-color:#69ac86; }
+#battle-actions [data-battle="antidote"]:enabled { color:#f5ddff; border-color:#ca9edb; background:#493553; }
 #battle-actions button:disabled { opacity:.55; }
 #battle-actions small { font-weight:normal; color:var(--muted); }
 #battle-meal-actions { margin:.7rem 0; border:1px solid #697c7d; border-radius:4px; color:var(--cream); }

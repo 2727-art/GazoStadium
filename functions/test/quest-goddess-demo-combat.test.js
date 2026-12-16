@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const {createGoddessFight:start,playGoddessTurn:act,GODDESS_TURNS} = require('../../quest/goddess-combat.mjs');
 const {combatStats} = require('../../quest/dungeon-battle.mjs');
-const {GODDESS_SKILLS_START,GODDESS_REPEATING_SKILLS_START,companionSkill} = require('../../quest/companion-skills.mjs');
+const {GODDESS_SKILLS_START,GODDESS_REPEATING_SKILLS_START,GODDESS_RANKS_START,companionSkill} = require('../../quest/companion-skills.mjs');
 
 function hero(weaponAbilities=[],shieldAbilities=[]) {
   return {
@@ -72,6 +72,40 @@ test('the first eligible week enables skills, preserves legacy turns and snapsho
   assert.deepEqual(act(JSON.parse(JSON.stringify(fight)),'attack'),next);
   assert.equal(fight.allyUsed,undefined);
   assert.equal(next.allyUsed,true);
+});
+
+test('both ranks freeze on admission and new skills first apply on the December 21 ranking week',()=>{
+  const game=hero();
+  game.activeCompanion={kind:'viper',level:99,variant:0,colors:[0],rank:'SS'};
+  game.supportCompanion={kind:'fairy',level:99,variant:0,colors:[0],rank:'S'};
+  const old=start(game,0,GODDESS_REPEATING_SKILLS_START);
+  const fight=start(game,0,GODDESS_RANKS_START);
+  game.activeCompanion.rank='C';
+  game.supportCompanion.rank='SS';
+  assert.equal(old.loadout.companion.rank,undefined);
+  assert.equal(old.loadout.supportCompanion.rank,undefined);
+  assert.equal(fight.loadout.companion.rank,'SS');
+  assert.equal(fight.loadout.supportCompanion.rank,'S');
+  const legacy=act({...old,hp:75},'tideCall');
+  assert.equal(legacy.last.assist.kind,'viper');
+  assert.equal(legacy.last.poison,0);
+  assert.equal(legacy.last.companionHeal,undefined);
+  const first=act({...fight,hp:75},'tideCall');
+  assert.equal(first.allySkillKind,'viper');
+  const tick=Math.round((fight.loadout.attack-48)*.25*1.15);
+  assert.equal(first.last.poison,tick);
+  assert.equal(first.last.companionHeal,undefined);
+  assert.equal(first.score,first.last.attack[0].damage+first.last.assist.damage+tick);
+  const second=act(JSON.parse(JSON.stringify(first)),'guard');
+  assert.equal(second.last.poison,tick);
+  assert.equal(second.score,first.score+tick);
+  assert.equal(act(second,'guard').last.poison,0);
+  const prayer=act({...fight,hp:75},'attack');
+  assert.equal(prayer.allySkillKind,'fairy');
+  assert.equal(prayer.last.companionHeal,Math.round(fight.maxHp*.077));
+  assert.equal(prayer.hp,75+prayer.last.companionHeal-prayer.last.taken);
+  assert.equal(act(prayer,'attack').last.companionHeal,undefined);
+  assert.deepEqual(prayer,act(JSON.parse(JSON.stringify({...fight,hp:75})),'attack'));
 });
 
 test('both judgments can be restrained in the new week while old saved fights retain the first use only',()=>{

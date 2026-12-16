@@ -7,6 +7,7 @@ const palettes={
   wolf:['#3c5062','#94b4c9','#fff1d1'],skeleton:['#565165','#c7c2ad','#fff8cd'],
   golem:['#5a4940','#b48561','#e4c793'],mage:['#493867','#b47fe2','#f5d8ff'],
   wyvern:['#34575d','#74c7be','#d9fff0'],dragon:['#95372c','#f48c41','#fff0a0'],
+  viper:['#572368','#dd76e3','#fff0da'],fairy:['#327a67','#99e8bb','#fff29e'],
   leviathan:['#225572','#4fc3c7','#d7fff0'],
   'bell-crab':['#71452d','#e6ba64','#fff3c3'],
   'mirror-moth':['#63578e','#83d6dc','#effff9'],
@@ -32,6 +33,30 @@ function ringPoints(count,r,angle=0){
   return Array.from({length:count},(_,i)=>[r*Math.cos(angle+i*tau/count),r*Math.sin(angle+i*tau/count)]);
 }
 const motifs={
+  viper(c,[shade,mid,lit],p,intent){
+    const y=6*Math.sin(p*Math.PI);
+    for(const side of [-1,1]){
+      const x=side*9;
+      shape(c,[[x-6,y-14],[x+6,y-14],[x+4,y-4],[x,y+7],[x-4,y-4]],shade);
+      shape(c,[[x-4,y-12],[x+4,y-12],[x,y+5]],lit);
+      line(c,[[x+3,y-12],[x,y+3]],mid,2);
+      if(intent!=='attack'){
+        const drop=y+5+9*p;
+        oval(c,x,drop,3.5,4.5,shade);
+        oval(c,x,drop,2.5,3.5,'#c8fd56');
+        oval(c,x-1,drop-1,1,1,lit);
+      }
+    }
+  },
+  fairy(c,[shade,mid,lit],p){
+    const radius=4+13*p;
+    for(const [x,y] of ringPoints(5,radius,p*Math.PI)){
+      oval(c,x,y,5,4,shade);oval(c,x,y-1,4,3,mid);
+      line(c,[[x-2,y],[x+2,y-2]],lit);
+    }
+    const r=5+6*Math.sin(p*Math.PI);
+    shape(c,[[0,-r],[2,-2],[r,0],[2,2],[0,r],[-2,2],[-r,0],[-2,-2]],lit);
+  },
   'bell-crab'(c,[shade,mid,lit],p){
     for(let i=0;i<3;i++){
       const x=-18+i*12,r=5+i*2+4*p;
