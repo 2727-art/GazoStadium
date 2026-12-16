@@ -3,6 +3,7 @@ import {createBattle,lootText} from './battle.mjs?v=wardrobe-v1';
 import {GEAR_SLOTS} from './gear-catalog.mjs?v=wardrobe-v1';
 import {equippedLook,legacyHand} from './wardrobe-look.mjs?v=wardrobe-v1';
 import {createDungeonSfx} from './dungeon-sfx.mjs?v=rare-cave-v1';
+import {createRiverSfx} from './river-sfx.mjs?v=river-sfx-v1';
 import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=wardrobe-v1';
 import {drawStair} from './dungeon-scenery.mjs?v=limestone-v1';
 import {townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
@@ -62,6 +63,7 @@ const record = {forge:saved.forge===true,cave:saved.cave===true};
 let soundOn=saved.sound===true, audio, assets, field;
 const soundButtons=document.querySelectorAll('[data-sfx-toggle]');
 const dungeonSfx=createDungeonSfx({getContext:soundContext,isEnabled:()=>soundOn && !document.hidden});
+const riverSfx=createRiverSfx({getContext:soundContext,isEnabled:()=>soundOn && fishingDialog.open && !document.hidden,fallback:dungeonSfx});
 let bgmOn=saved.bgm!==false, bgmPlayback='idle';
 const bgmButtons=document.querySelectorAll('[data-bgm-toggle]');
 const bgmLibrary=createBgmLibrary(QUEST_MUSIC_TRACKS);
@@ -156,11 +158,6 @@ function selectDungeonCommand() {
   unlockSound();
   void dungeonSfx.prepare();
   dungeonSfx.select();
-}
-function prepareFishingSound() {
-  if(!soundOn || document.hidden)return;
-  unlockSound();
-  void dungeonSfx.prepareCatch();
 }
 function chime(notes) {
   if(!soundOn || audio?.state!=='running') return;
@@ -408,7 +405,7 @@ function act(event,previous,time) {
     motion=null;openDialog($('shop-dialog'));void commerce.refreshFacility();chime([392,494]);
     message('旅の道具と釣り餌を販売中。魚籠の魚はここで売れます。','道具屋');
   } else if(event.type==='fishing') {
-    motion=null;openDialog(fishingDialog);commerce.render();
+    motion=null;openDialog(fishingDialog);void riverSfx.prepare();commerce.render();
     void commerce.refreshFacility();lobby?.publish();
     message('ここで釣りながら対戦相手を待てます。','街の川辺');
   } else if(event.type==='campfire') {
@@ -579,7 +576,11 @@ battleDialog.addEventListener('close',syncMusicScene);
 updateSound();updateJournal();renderPlaces();updateAction();
 for(const button of soundButtons)button.addEventListener('click',()=>{
   soundOn=!soundOn;
-  if(soundOn)selectDungeonCommand();else dungeonSfx.stop();
+  if(soundOn){
+    selectDungeonCommand();
+    if(fishingDialog.open)void riverSfx.prepare();
+  }
+  else {dungeonSfx.stop();riverSfx.stop();}
   persist();updateSound();
 });
 $('help').addEventListener('click',()=>openDialog(helpDialog));
@@ -755,6 +756,7 @@ window.addEventListener('keyup',e=>held.delete(e.key.length===1?e.key.toLowerCas
 window.addEventListener('blur',clearInput);
 window.addEventListener('pagehide',event=>{
   dungeonSfx.stop();
+  riverSfx.stop();
   music.setVisible(false);
   if(!event.persisted)bgmLibrary.dispose();
   commerce?.flushWalk();
@@ -795,7 +797,7 @@ try {
   commerce=createQuestShop({game,openDialog,assets,legacyInfo:uid=>({legacyIron:localIron(uid),legacyLoadout:!armoryOwner || armoryOwner===uid?{shield:saved.shield==='iron'?'iron':'wood',weapon:saved.weapon==='iron'?'iron':'wood'}:{} }),
     statueArt:kind=>assets.village?.['statue-'+kind]?.src,
     updateShrines:()=>{renderPlaces();updateAction();},
-    fishingAudio:{prepare:prepareFishingSound,play:dungeonSfx.catchFish,stop:dungeonSfx.stopCatch},
+    fishingAudio:riverSfx,
     takeWalk:dungeonWalk.take,onSnapshot:adoptJourney,renderBattle:battle.paint,onBagChoice:selectDungeonCommand,onProblem:text=>{stopWalking();message(text);}});
   renderPlaces();updateAction();
   $('bag-button').disabled=false;

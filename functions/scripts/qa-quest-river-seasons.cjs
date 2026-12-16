@@ -21,6 +21,7 @@ async function openFishing({direction,goldenWater,bait=3,resume,legacy=false,sil
   // game.mjs normally wires the shared close button on all dialogs.
   dialog.querySelector(".close").addEventListener("click",()=>dialog.close());
   const log = window.riverOrders = resume?.orders ?? [];
+  const sounds = window.riverAudioLog = [];
   let busy=false, rejectNext=false;
   const state = resume?.state ?? {
     level:1, maxLevel:99, xp:0, levelStartXp:0, nextLevelXp:5, capacity:200,
@@ -30,7 +31,17 @@ async function openFishing({direction,goldenWater,bait=3,resume,legacy=false,sil
   window.riverView=()=>structuredClone(state);
   const fishing = createFishing({
     locked:()=>busy, waterAtShore:()=>null,
-    audio:{prepare(){},play(){},stop(){}},
+    audio:{
+      prepare(){},stop(){sounds.push("stop");},
+      cast(){sounds.push("cast");},entry(){sounds.push("entry");},
+      nibble(){sounds.push("nibble");},hit(special){sounds.push(special?"special-hit":"hit");},pull(){sounds.push("pull");},
+      fight(state){
+        if(!state)return;
+        const cue=state.phase==="reel" && state.held?"winding":state.phase;
+        if(["winding","dash","rest"].includes(cue) && sounds.at(-1)!==cue)sounds.push(cue);
+      },
+      play(event,reason){sounds.push(event.type==="miss"?"miss-"+(reason||event.reason):event.type);},
+    },
     trade(command) {
       if(busy)throw Error("duplicate trade while locked");
       if(rejectNext){rejectNext=false;return false;}
@@ -190,6 +201,7 @@ async function repeatCasts(page) {
   await page.evaluate(()=>window.rejectNextCast());
   await cast.click();
   assert.equal(await page.evaluate(()=>window.riverOrders.length),5,"rejected trade was sent");
+  assert.equal(await page.evaluate(()=>window.riverAudioLog.filter(s=>s==="cast").length),2,"rejected cast made a sound");
   await cast.click();
   await page.locator('#river-scene[data-phase="waiting"]').waitFor();
   await page.evaluate(()=>window.interruptCast());
@@ -255,6 +267,7 @@ async function earlyHooks(page,mobile,press,direction) {
   await page.clock.runFor(350);
   assert.equal((await orders()).length,8);
   assert.equal(await count.textContent(),"0","a hook alone cannot award a fish");
+  assert.equal(await page.evaluate(()=>window.riverAudioLog.includes("catch")),false,"early or repeated pulls played success");
   await page.clock.resume();
   await windToLand(page,0,mobile?"touch":"mouse");
   assert.equal((await orders()).length,9);
@@ -345,6 +358,7 @@ async function windMisses(page,mobile,press) {
       }
       await tick(2000);
     }
+    assert.equal(await page.evaluate(()=>window.riverAudioLog.includes("catch")),false,"failed fight played success");
   } finally {if(touch)await touch.detach();}
   console.log("PASS wind spam, held through dash, tapping while slack, refresh/timeout, abandon",mobile?"touch":"mouse");
 }
@@ -448,7 +462,8 @@ async function exercise(browser,width,method) {
       // and the server-issued golden flag belong to the cast, not the scene.
       await page.clock.runFor(100);
       await page.locator('#river-scene[data-golden="true"]').waitFor();
-      await page.clock.fastForward(920);
+      // Run the cast animation through water entry even across the date change.
+      await page.clock.runFor(920);
       await view("autumn","night");
       assert.equal(await page.locator("#river-scene").getAttribute("data-phase"),"waiting");
       assert.equal(await page.locator("#river-scene").getAttribute("data-golden"),"true");
@@ -469,6 +484,9 @@ async function exercise(browser,width,method) {
     await page.locator("#river-fight").waitFor();
     await fits("wind");
     await assertMystery(page,legacy?generic:gobySilhouette);
+    const cues=await page.evaluate(()=>window.riverAudioLog);
+    assert.deepEqual(cues.filter(s=>["cast","entry","hit","special-hit","pull","catch"].includes(s)),
+      ["cast","entry",method===2?"special-hit":"hit","pull"]);
     if(method===1) {
       const resume=await page.evaluate(()=>({state:window.riverView(),orders:window.riverOrders}));
       assert.ok(!Object.hasOwn(resume.state.cast.fight,"fish"));
@@ -492,6 +510,10 @@ async function exercise(browser,width,method) {
     assert.match(await page.locator("#river-trophy").innerText(),/ハゼ.*15 cm/);
     assert.match(await page.locator("#catch-image").getAttribute("src"),/goby\.webp$/);
     assert.match(await page.locator("#catch-title").textContent(),/ハゼ.*15 cm/);
+    const sounds=await page.evaluate(()=>window.riverAudioLog);
+    if(method===1)assert.ok(!sounds.some(s=>["cast","entry","hit","special-hit"].includes(s)),"reloaded fight replayed cast sounds");
+    for(const cue of ["winding","dash","rest"])assert.ok(sounds.includes(cue),"missing sound cue "+cue);
+    assert.equal(sounds.filter(s=>s==="catch").length,1,"play success once after confirmed landing");
     const orders=await page.evaluate(()=>window.riverOrders);
     assert.deepEqual(orders.map(row=>row.action),["castLine","reelLine","landFish"]);
     assert.equal(orders[0].spot,spot);

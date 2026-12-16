@@ -42,7 +42,7 @@ function setIllustration(image,fish) {
   image.src=fishImage(fish.speciesId);
 }
 
-export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel,serverTime,land}) {
+export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel,serverTime,land,audio}) {
   const el=id=>dialog.querySelector('#'+id);
   const renderer=createRiverRenderer(scene);
   const views=createViews(scene,renderer,el('river-time'));
@@ -51,11 +51,12 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
   const wind=el('river-wind'),strike=el('river-hook'),castButton=el('cast-line');
   const creel=el('river-creel'),list=el('river-creel-list'),result=el('catch-result');
   const prompt=el('rod-prompt'),calm=matchMedia('(prefers-reduced-motion:reduce)');
-  const winding=createWinding({dialog,wind,prompt,serverTime,land});
+  const winding=createWinding({dialog,wind,prompt,serverTime,land,audio});
   const pts=[[199,291],[411,404],[630,259]];
   const frame={phase:'aim',clock:0,age:0,drawn:0,dash:1,grab:0,spot:0,aimX:199,aimY:291,
     fishX:199,fishY:291,pts,blossom:-1,bonus:false,golden:false};
   let raf=0,prev=0,castId='',chosen=false,fish=null,bag=[],outcome=false;
+  let localThrow=false,bitePlayed=false;
   let tug=0,travel=0;
   function place(node,x,y) {
     node.style.left=x/9+'%';node.style.top=y/6+'%';
@@ -76,6 +77,8 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
     if(phase==='catch')renderer.splash(frame.fishX,frame.fishY,frame.spot?62:30,frame.spot?1.6:1.13,fish?.golden);
   }
   function clearCast() {
+    if(castId)audio.stop();
+    localThrow=false;
     castId='';chosen=false;travel=tug=0;winding.clear();
     frame.drawn=frame.grab=0;frame.bonus=false;frame.reveal=null;
     change('aim');
@@ -140,8 +143,15 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
     if(!dialog.open||document.hidden||!list.hidden)return;
     const dt=Math.min(.055,(now-prev)/1000);prev=now;
     frame.clock+=dt;frame.age+=dt;
-    if(frame.phase==='throw'&&frame.age>=.63)change('wait');
-    if(frame.phase==='wait'&&now>=frame.nibbleAt)change('nibble');
+    if(frame.phase==='throw'&&frame.age>=.63){
+      change('wait');
+      if(localThrow)void audio.entry();
+    }
+    if(frame.phase==='wait'&&now>=frame.nibbleAt){
+      // On a short cast the float can land just as the fish nibbles.
+      if(localThrow && frame.age>=.20 && now-frame.nibbleAt<150)void audio.nibble();
+      change('nibble');
+    }
     if(frame.phase==='hook'&&Math.floor(frame.age*1.7)!==Math.floor((frame.age-dt)*1.7))renderer.ripple(frame.fishX,frame.fishY,.88);
     if(!wind.hidden)move(dt);
     renderer.render(frame);
@@ -149,6 +159,7 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
   }
   function stop() {
     cancelAnimationFrame(raf);raf=0;
+    localThrow=chosen=false;
     winding.releaseActive();
   }
   function sync({state,now,sceneNow,phase,hasOffer,golden,baitChoice,ready,pulling,promptText,equippedAccessories=[]}) {
@@ -172,6 +183,8 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
     }else if(cast){
       if(castId!==cast.id) {
         frame.reveal=null;
+        localThrow=chosen && !cast.fight && phase==='waiting' && !document.hidden;
+        bitePlayed=false;
         if(!chosen || frame.spot!==cast.spot)pointAt(cast.spot??0);
         castId=cast.id;chosen=false;outcome=false;fish=null;
         frame.drawn=frame.grab=tug=travel=0;frame.bonus=!!cast.bonus;
@@ -180,6 +193,7 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
         frame.bite=Math.max(.1,remaining-1.04);
         frame.nibbleAt=performance.now()+1000*(remaining-.42);
         change(remaining>.8?'throw':'wait');
+        if(localThrow && frame.phase==='throw')void audio.cast();
       }
       if(cast.fight) {
         if(wind.hidden){
@@ -198,6 +212,11 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
     creel.setAttribute('aria-expanded',String(!list.hidden));
     el('river-count').textContent=state?String(bag.length):'—';
     cue.hidden=phase!=='bite'||!ready||pulling;
+    if(!cue.hidden && localThrow && !bitePlayed){
+      bitePlayed=true;
+      // Use only visible water/charge bonuses, never the hidden opponent.
+      void audio.hit(Boolean(cast.goldenWater || cast.blessing));
+    }
     strike.disabled=!ready||phase==='ended'||!!cast?.fight;
     strike.classList.toggle('is-biting',!cue.hidden);
     strike.textContent=strike.disabled?'引き上げ中…':pulling?'引いた！':phase==='bite'?'竿を引く！':'竿を引く';
