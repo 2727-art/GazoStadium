@@ -1,8 +1,11 @@
 "use strict";
 
 const {loadAccessoryCounts,accessoryCount,addAccessory}=require("./quest-accessory-inventory");
-const FIRST_CAPACITY=2;
-const MAX_CAPACITY=30;
+const STORAGE_VERSION=2;
+const LEGACY_FIRST_CAPACITY=2;
+const LEGACY_MAX_CAPACITY=30;
+const FIRST_CAPACITY=10;
+const MAX_CAPACITY=100;
 const SLOT_PRICE_STEP=500;
 const STORAGE_ACTIONS=new Set(["depositGear","withdrawGear","depositAccessory","withdrawAccessory","expandStorage"]);
 
@@ -11,8 +14,13 @@ function nextPrice(capacity) {
 }
 
 function loadStorage(raw,carried,validGear,requireState) {
-  if(raw===undefined)return {capacity:FIRST_CAPACITY,gear:[]};
-  requireState(Number.isInteger(raw?.capacity) && raw.capacity>=FIRST_CAPACITY && raw.capacity<=MAX_CAPACITY
+  if(raw===undefined)return {version:STORAGE_VERSION,capacity:FIRST_CAPACITY,gear:[]};
+  // Unversioned saves included two free slots. Validate the original limits
+  // before carrying paid slots over to the new allowance on the next write.
+  const legacy=raw?.version===undefined;
+  const base=legacy?LEGACY_FIRST_CAPACITY:FIRST_CAPACITY;
+  requireState((legacy || raw.version===STORAGE_VERSION) && Number.isInteger(raw?.capacity)
+    && raw.capacity>=base && raw.capacity<=(legacy?LEGACY_MAX_CAPACITY:MAX_CAPACITY)
     && Array.isArray(raw.gear) && raw.gear.length<=raw.capacity && raw.gear.every(validGear),
     "倉庫の保存状態を確認できません。");
   const ids=new Set(carried.map(item=>item.id));
@@ -22,7 +30,8 @@ function loadStorage(raw,carried,validGear,requireState) {
   }
   const accessories=loadAccessoryCounts(raw.accessories,requireState);
   requireState(raw.gear.length+accessoryCount(accessories)<=raw.capacity,"倉庫の保管数を確認できません。");
-  return {capacity:raw.capacity,gear:raw.gear,...(Object.keys(accessories).length?{accessories}:{})};
+  const capacity=FIRST_CAPACITY+(raw.capacity-base);
+  return {version:STORAGE_VERSION,capacity,gear:raw.gear,...(Object.keys(accessories).length?{accessories}:{})};
 }
 
 function storageView({capacity,gear,accessories}) {

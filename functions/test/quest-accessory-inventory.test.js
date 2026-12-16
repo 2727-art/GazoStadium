@@ -236,7 +236,14 @@ test("three unique designs can be worn; spare copies share guild capacity with g
   assert.equal(state.accessories[ids[0]],1);assert.ok(state.equippedAccessories.includes(ids[0]));
   act("depositAccessory",{accessoryId:ids[3]});
   assert.equal(storageView(state.guildStorage).used,2);
+  for(let i=0;i<8;i++) {
+    const itemId="reserve-"+i;
+    state.gear.push({id:itemId,gearId:"wood-sword",level:0});
+    act("depositGear",{itemId});
+  }
+  assert.equal(storageView(state.guildStorage).used,10);
   assert.throws(()=>act("depositGear",{itemId:state.gear[0].id}),/failed-precondition/);
+  assert.throws(()=>act("depositAccessory",{accessoryId:ids[0]}),/failed-precondition/);
   const reloaded=rules.load({...state,equipmentVersion:1},false,{});
   assert.deepEqual(reloaded.guildStorage,state.guildStorage);
   act("startRun");

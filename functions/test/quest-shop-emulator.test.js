@@ -241,7 +241,7 @@ test("guild warehouse transfers and paid expansion commit once under concurrent 
   const order=(action,data={})=>({action,requestId:randomUUID(),...data});
   const rejected={code:"FAILED_PRECONDITION"};
   const first=await act({action:"guild"});
-  assert.deepEqual(first.guildStorage,{capacity:2,maxCapacity:30,nextCost:500,gear:[]});
+  assert.deepEqual(first.guildStorage,{capacity:10,maxCapacity:100,nextCost:500,gear:[]});
   const {weapon,shield}=first.equipped;
   const deposit=order("depositGear",{itemId:weapon});
   const copies=await Promise.all([act(deposit),act(deposit)]);
@@ -259,7 +259,7 @@ test("guild warehouse transfers and paid expansion commit once under concurrent 
   assert.ok(expansions.some(x=>x.reason?.code===rejected.code));
   const latest=await act({action:"guild"});
   assert.equal(latest.balance,999);
-  assert.equal(latest.guildStorage.capacity,3);
+  assert.equal(latest.guildStorage.capacity,11);
   assert.equal(latest.guildStorage.nextCost,1000);
   await assert.rejects(act(order("expandStorage",{expectedCost:1000})),rejected);
   const history=await act({action:"get_anju_pay_wallet"},true,"economyAction");
@@ -291,13 +291,49 @@ test("guild warehouse transfers and paid expansion commit once under concurrent 
   assert.equal(wiped.lastOutcome.kind,"lost");assert.equal(wiped.lastOutcome.count,2);
   assert.deepEqual(wiped.gear,[]);
   const preserved=await act({action:"guild"});
-  assert.equal(preserved.guildStorage.capacity,3);
+  assert.equal(preserved.guildStorage.capacity,11);
   assert.deepEqual(preserved.guildStorage.gear.map(item=>item.id).sort(),[weapon,shield].sort());
   for(const itemId of [weapon,shield]) {
     await act(order("withdrawGear",{itemId}));
     await act(order("equipGear",{itemId}));
   }
   assert.ok((await act(order("startRun"))).run);
+});
+
+test("a legacy full-size guild warehouse keeps all 28 paid slots and charges once for the next one",emulatorOnly,async t=>{
+  const {act,inventory}=await createGuest(t,30000);
+  await act({action:"state"});
+  const legacy={capacity:30,gear:[],accessories:{"ebb-bracelet":2}};
+  const seeded=await fetch(inventory+"?updateMask.fieldPaths=guildStorage",{
+    method:"PATCH",headers:{...adminHeaders,"Content-Type":"application/json"},
+    body:JSON.stringify({fields:{guildStorage:firestoreValue(legacy)}})});
+  assert.ok(seeded.ok,await seeded.text());
+  const before=await act({action:"guild"});
+  assert.deepEqual(before.guildStorage,{...legacy,capacity:38,maxCapacity:100,used:2,nextCost:14500});
+  assert.equal(before.balance,30000);
+
+  // A pending confirmation from the old 30th slot must show today's capacity.
+  const {fingerprint}=require("../quest-expedition");
+  const requestId=randomUUID(),order={action:"expandStorage",expectedCost:14000};
+  const event={type:"storageExpansion",capacity:30,cost:14000};
+  const receipt={fingerprint:fingerprint(order),sequence:before.sequence,event,at:Date.now()};
+  const written=await fetch(inventory+"/operations/"+requestId,{method:"PATCH",headers:{...adminHeaders,"Content-Type":"application/json"},
+    body:JSON.stringify({fields:firestoreValue(receipt).mapValue.fields})});
+  assert.ok(written.ok,await written.text());
+  const previous=await act({...order,requestId});
+  assert.equal(previous.replayed,true);
+  assert.deepEqual(previous.event,{...event,capacity:38});
+  assert.equal(previous.balance,30000);
+
+  const expand={action:"expandStorage",expectedCost:14500,requestId:randomUUID()};
+  const paid=await act(expand);
+  const retry=await act(expand);
+  assert.equal(paid.replayed,false);
+  assert.equal(retry.replayed,true);
+  for(const view of [paid,retry,await act({action:"guild"})]) {
+    assert.deepEqual(view.guildStorage,{...before.guildStorage,capacity:39,nextCost:15000});
+    assert.equal(view.balance,15500);
+  }
 });
 
 async function catchOne(act) {
@@ -874,8 +910,13 @@ test("fishing accessories share three slots and warehouse space, cook in batches
   assert.equal(copies[0].guildStorage.accessories["ebb-bracelet"],1);
   assert.equal(copies[0].accessories["ebb-bracelet"],1);
   assert.ok(copies[0].equippedAccessories.includes("ebb-bracelet"));
+  const gear=Array.from({length:8},(_,i)=>({id:"stored-"+i,gearId:"wood-sword",level:0}));
+  const stocked=await fetch(inventory+"?updateMask.fieldPaths=guildStorage.gear",{
+    method:"PATCH",headers:{...adminHeaders,"Content-Type":"application/json"},
+    body:JSON.stringify({fields:{guildStorage:firestoreValue({gear})}})});
+  assert.ok(stocked.ok,await stocked.text());
   const saved=await act(command("depositAccessory",{accessoryId:"tide-earring"}));
-  assert.equal(saved.guildStorage.used,2);
+  assert.equal(saved.guildStorage.used,10);
   await assert.rejects(act(command("depositGear",{itemId:saved.equipped.shield})),rejected);
   const {run}=await act(command("startRun"));
   await assert.rejects(act(command("withdrawAccessory",{accessoryId:"ebb-bracelet"})),rejected);

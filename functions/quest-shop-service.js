@@ -295,6 +295,8 @@ function createQuestShopService({
           throw new HttpsError("already-exists","この操作番号は別の取引に使用されています。");
         }
         if (prior.sequence===state.sequence || (canLand && prior.event?.type==="catch")) event=prior.event ?? null;
+        // A pre-upgrade receipt includes the old free allowance.
+        if (event?.type==="storageExpansion") event={...event,capacity:state.guildStorage.capacity};
       } else if (!readOnly) {
         // Replays of old casts still resolve above, but never start a new one without a fight.
         if(order.action==="castLine" && order.spot===undefined)
