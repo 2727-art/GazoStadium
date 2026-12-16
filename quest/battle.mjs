@@ -1,6 +1,6 @@
 import {setMonsterArt} from './monster-art.mjs?v=ink-v1';
-import {canUseQuestItem,maxHp,MONSTERS,RARE_MONSTERS,LEVIATHAN} from './game-core.mjs?v=rare-cave-v1';
-import {GEAR_CATALOG,abilityText} from './gear-catalog.mjs?v=doll-relic-v1';
+import {canUseQuestItem,maxHp,MONSTERS,RARE_MONSTERS,LEVIATHAN} from './game-core.mjs?v=wardrobe-v1';
+import {GEAR_CATALOG,abilityText} from './gear-catalog.mjs?v=wardrobe-v1';
 import {COMPANIONS,COMPANION_COLORS} from './companions.mjs?v=rare-cave-v1';
 import {companionSkill} from './companion-skills.mjs?v=shield-counter-v1';
 import {createBattleEffects} from './battle-effects.mjs?v=rare-cave-v1';
@@ -36,7 +36,9 @@ export function placeBattleMonster(scene,image,kind,variant,src) {
 export function lootText(loot) {
   const gear=GEAR_CATALOG[loot.gearId];
   const abilities=(loot.abilities || []).map(abilityText);
-  return '【'+gear.rank+'】'+gear.name+'を入手！'+(abilities.length?'　'+abilities.join(' ／ '):'');
+  const rank=gear.unique?'ユニーク':gear.rank;
+  const extra=gear.origin==='wardrobe'?(gear.unique?'（死亡時も保持）':'')+'　生還すると外見を登録。':'';
+  return '【'+rank+'】'+gear.name+'を入手！'+extra+(abilities.length?'　'+abilities.join(' ／ '):'');
 }
 
 export function createBattle({game,trade,open,sfx,onSelect}) {
@@ -123,7 +125,7 @@ export function createBattle({game,trade,open,sfx,onSelect}) {
     if(event?.type==='leviathan') {
       const lines=[...(event.messages || [])];
       if(event.loot?.abilities?.length)lines.push(event.loot.abilities.map(abilityText).join(' ／ '));
-      if(event.outcome==='lost')lines.push('倉庫の品と永久装備は残っている。');
+      if(event.outcome==='lost')lines.push('ユニーク装備、倉庫の品と永久装備は残っている。');
       if(lines.length)$('battle-log').textContent=lines.join('\n');
       effects.playTurn(event,{targetY});
       if(event.attack?.weaponId)sfx.attack(event.attack.hits);

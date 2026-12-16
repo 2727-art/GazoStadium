@@ -30,7 +30,74 @@ export const GEAR_ABILITIES=Object.freeze(Object.fromEntries([
   define('shield','blockHeal','盾受け回復','盾受け成功時に最大HPに応じて回復する。',v=>'最大HPの'+v+'%',[null,null,null,[3,6]]),
   define('shield','endure','踏みとどまり','探索中に1回、致死ダメージを受けてもHP1で耐える。',()=>'探索中1回',[null,null,null,[1,1]]),
   define('shield','maxHpPercent','最大HPアップ（割合）','冒険者レベルで決まる基礎HPの一定割合を最大HPに加える。端数は切り捨て。装備しても現在HPは回復しない。',increase,[null,[5,7],[8,10],[11,15]]),
+  define('wardrobe','victoryHeal','戦闘後回復','勝利後にHPを回復する。',flat,[]),
+  define('wardrobe','escape','逃走率アップ','逃げる成功率が上がる。',points,[]),
+  define('wardrobe','dodge','回避率アップ','敵の直接攻撃を回避する。毒の継続ダメージは対象外。',chance,[]),
+  define('wardrobe','allyPower','なかまの威力','なかまの援護・反撃ダメージが増える。',increase,[]),
+  define('wardrobe','chestChance','宝箱発見率','入った階に宝箱が出現する確率が上がる。',points,[]),
+  define('wardrobe','criticalHeal','会心時のHP回復','会心の一撃が出るたびにHPを回復する。',flat,[]),
+  define('wardrobe','assistRate','援護発動率','なかまの通常援護の発動率が上がる。',points,[]),
+  define('wardrobe','survival','致死時の生存率','致死ダメージを受けたとき、確率でHP1で耐える。',chance,[]),
+  define('wardrobe','finisher','瀕死の敵への威力','残りHPが3割以下の敵に剣で与えるダメージが増える。',increase,[]),
+  define('wardrobe','reflect','被ダメージ反射','直接攻撃に耐えると、受けたダメージの一部を返す。',chance,[]),
+  define('wardrobe','extraAction','再行動率','剣攻撃後、確率でもう一度剣を振る。再行動から再発動しない。',chance,[]),
 ]));
+
+// Keep the old weapon/shield roll order and ranges independent of the six new slots.
+const wardrobePools={
+  head:['magicResist','critRate','allyPower','maxHp','poisonResist','defense'],
+  body:['maxHp','defense','heavyResist','poisonResist','magicResist','dodge'],
+  arms:['multiHit','critDamage','attack','critRate','pierce','allyPower'],
+  legs:['dodge','victoryHeal','escape','chestChance','maxHp','defense'],
+  weapon:['attack','critRate','lifeSteal','multiHit','critDamage','pierce'],
+  shield:['blockRate','defense','heavyResist','maxHp','magicResist','poisonResist'],
+};
+const wardrobeRanges={
+  maxHp:[8,18],attack:[3,7],defense:[3,7],critRate:[3,7],critDamage:[20,50],
+  blockRate:[6,14],magicResist:[12,25],poisonResist:[20,60],victoryHeal:[1,4],
+  multiHit:[8,18],lifeSteal:[6,12],heavyResist:[15,35],escape:[5,15],
+  dodge:[1,5],allyPower:[8,20],chestChance:[3,8],pierce:[20,40],
+  criticalHeal:[3,8,100],assistRate:[3,7,100],survival:[2,6,200],
+  finisher:[10,25,200],reflect:[4,12,300],extraAction:[2,5,300],
+};
+const depthRates=[
+  // Floor, total LR percentage, chance of optional abilities, maximum slots.
+  [20,10,35,3],[50,12,50,3],[80,15,65,4],[100,18,80,4],
+  [150,20,90,5],[200,25,100,5],[300,30,100,6],
+];
+export function gearDropRates(floor) {
+  const row=depthRates.findLast(([from])=>floor>=from);
+  if(!row)return {lr:floor>=6?Math.min(9,(floor-5)*.8):0,op:25,maxOps:3};
+  const [,lr,op,maxOps]=row;
+  return {lr,op,maxOps};
+}
+function wardrobePool(slot,floor) {
+  const deep=Object.keys(wardrobeRanges).filter(id=>floor>=wardrobeRanges[id][2]);
+  return [...wardrobePools[slot],...deep];
+}
+function rollWardrobe(design,roll,floor) {
+  const rates=gearDropRates(floor);
+  if(!design.unique && roll(100)>=rates.op)return [];
+  const count=design.unique?rollRange(1,2,roll):rollRange(3,rates.maxOps,roll);
+  const pool=wardrobePool(design.slot,floor);
+  return Array.from({length:count},()=>{
+    const [id]=pool.splice(roll(pool.length),1);
+    const [min,max]=wardrobeRanges[id];
+    return {id,value:rollRange(min,max,roll)};
+  });
+}
+function validWardrobe(design,abilities,floor) {
+  if(!Array.isArray(abilities) || !Number.isSafeInteger(floor) || floor<20)return false;
+  if(design.unique ? abilities.length<1 || abilities.length>2 :
+    abilities.length!==0 && (abilities.length<3 || abilities.length>gearDropRates(floor).maxOps))return false;
+  const available=new Set(wardrobePool(design.slot,floor));
+  for(const ability of abilities) {
+    if(!available.delete(ability?.id))return false;
+    const [min,max]=wardrobeRanges[ability.id];
+    if(!Number.isSafeInteger(ability.value) || ability.value<min || ability.value>max)return false;
+  }
+  return true;
+}
 
 const tiers={
   R:{index:0,chance:3,min:1,max:1},
@@ -43,7 +110,8 @@ const rollRange=(min,max,roll)=>min===max?min:min+roll(max-min+1);
 
 // Both lookups receive the equipment design from gear-catalog. Fishing rewards and
 // purchases never use the dungeon roll, even when a fishing reward has a rank.
-export function rollAbilitiesForDesign(design,roll) {
+export function rollAbilitiesForDesign(design,roll,floor=20) {
+  if(design?.origin==='wardrobe')return rollWardrobe(design,roll,floor);
   const tier=tiers[design?.rank];
   if(!tier || design.origin==='fishing' || roll(100)>=tier.chance)return [];
   const pool=Object.entries(GEAR_ABILITIES)
@@ -60,7 +128,8 @@ export function rollAbilitiesForDesign(design,roll) {
   return result;
 }
 
-export function validAbilitiesForDesign(design,abilities) {
+export function validAbilitiesForDesign(design,abilities,floor=300) {
+  if(design?.origin==='wardrobe')return validWardrobe(design,abilities===undefined?[]:abilities,floor);
   if(abilities===undefined)return true;
   if(!Array.isArray(abilities))return false;
   if(abilities.length===0)return true;

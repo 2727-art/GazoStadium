@@ -15,7 +15,7 @@ test("browser and server use the same eleven weapon and eleven shield abilities"
   const file=dir=>fs.readFileSync(path.join(__dirname,dir,"gear-abilities.mjs"),"utf8").replaceAll("\r\n","\n");
   assert.equal(file("../quest-engine"),file("../../quest"));
   const defs=Object.values(GEAR_ABILITIES);
-  assert.equal(defs.length,22);
+  assert.equal(defs.filter(a=>a.slot==="weapon" || a.slot==="shield").length,22);
   for(const slot of ["weapon","shield"]) {
     const pool=defs.filter(a=>a.slot===slot);
     assert.deepEqual([0,1,2,3].map(tier=>pool.filter(a=>a.ranges[tier]).length),slot==="weapon"?[2,5,9,11]:[2,6,9,11]);

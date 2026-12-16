@@ -11,8 +11,9 @@ const blessings={
   loot:{name:'戦利品の加護',stat:'通常装備の当選オッズ',step:5},
 };
 
-function dropRate(rank) {
-  const percent=monsterDropChance(rank)*100;
+function dropRate(rank,gold) {
+  const percent=monsterDropChance(rank,gold)*100;
+  if(percent===100)return '100%';
   if(percent>99.99)return '99.99%超';
   return (rank?'約':'')+percent.toLocaleString('ja-JP',{maximumFractionDigits:2})+'%';
 }
@@ -141,7 +142,8 @@ export function createGuildBlessings({trade,redraw,readRankPage}) {
     if(!account)return;
     $('guild-blessing-title').textContent=def.name+'　'+levelLabel(current)+' → '+levelLabel(next);
     $('guild-blessing-effect').textContent=def.stat+'　＋'+number(current*def.step)+'% → ＋'+number(next*def.step)+'%';
-    $('guild-blessing-detail').textContent=selected==='loot'?'魔物討伐時の装備ドロップ率　'+dropRate(current)+' → '+dropRate(next):def.detail;
+    const gold=snapshot.gear?.some(g=>g.id===snapshot.equipped?.arms && g.gearId==='arms-gold');
+    $('guild-blessing-detail').textContent=selected==='loot'?'魔物討伐時の装備ドロップ率　'+dropRate(current,gold)+' → '+dropRate(next,gold)+(gold?'（黄金の籠手込み）':''):def.detail;
     $('guild-blessing-shortage').hidden=account.balance>=cost;
     if(account.balance<cost)$('guild-blessing-shortage').textContent='あと'+number(cost-account.balance)+'枚で'+(current?'強化':'解放')+'できます。';
     const review=$('guild-blessing-review');

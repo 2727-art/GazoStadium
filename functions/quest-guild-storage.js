@@ -65,13 +65,16 @@ function applyStorage(state,order,{balance,requireState,catalog,townMaxHp}) {
   if(depositing) {
     storage.gear.push(item);
     if(state.equipped[slot]===item.id) {
-      state.equipped[slot]=null;
+      if(slot==="weapon" || slot==="shield")state.equipped[slot]=null;
+      else delete state.equipped[slot];
+      if(state.wardrobe)delete state.wardrobe.skins[slot];
       state.adventure.hp=Math.min(state.adventure.hp,townMaxHp(state));
     }
   } else {
     state.gear.push(item);
     // Returning a complete loadout replaces the smith's recovery kit after a wipe.
-    if(state.recovery && state.gear.some(other=>catalog[other.gearId].slot!==slot))state.recovery=null;
+    if(state.recovery && ["weapon","shield"].every(required=>
+      state.gear.some(other=>catalog[other.gearId].slot===required)))state.recovery=null;
   }
   return {event:{type:order.action,itemId:item.id,gearId:item.gearId}};
 }

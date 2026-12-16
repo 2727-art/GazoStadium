@@ -1,0 +1,26 @@
+#town-talk:has(.town-outfit[open]) { width:min(510px,94vw); }
+.town-outfit { border-block:1px solid var(--line); background:#202e38; padding:0 10px; }
+.town-outfit summary { padding:11px 0; color:var(--gold); font-size:14px; font-weight:bold; cursor:pointer; }
+.town-outfit-grid { display:grid; grid-template-columns:minmax(112px,2fr) 3fr; align-items:center; gap:12px; }
+.town-outfit-stage { text-align:center; overflow:hidden; background:radial-gradient(ellipse at 48% 36%,#375957,#172833 85%); border:1px solid #55746e; padding:5px; }
+.town-outfit-stage b { display:block; color:var(--mint); font-size:12px; }
+.town-outfit button { background:#2d454b; color:var(--cream); border:1px solid #617971; border-radius:3px; padding:6px 9px; }
+.town-outfit button:hover { background:#3a5456; }
+.town-outfit [data-zoom] { background:none; display:block; width:100%; padding:0; border:0; position:relative; }
+.town-outfit canvas { display:block; width:100%; margin:auto; image-rendering:pixelated; max-width:144px; }
+.town-outfit [data-zoom] small { position:absolute; right:0; bottom:2px; color:var(--mint); font-size:11px; }
+.town-outfit-stage div { display:flex; align-items:center; justify-content:space-between; font-size:12px; }
+.town-outfit [data-turn] { font-size:20px; line-height:1; min-width:32px; }
+.town-outfit dl { display:grid; grid-template-columns:auto 1fr; margin:0; font-size:13px; }
+.town-outfit :is(dt,dd) { margin:0; padding:5px 0; border-bottom:1px solid #44545a; }
+.town-outfit dt { color:var(--muted); margin-right:8px; }
+.town-outfit dd.unique { color:#ffcb71; }
+.town-outfit dd small { display:block; font-size:11px; color:var(--mint); }
+.town-outfit p { font-size:12px; color:var(--muted); line-height:1.5; }
+.town-outfit [data-copy] { width:100%; font-size:13px; margin-bottom:10px; color:var(--mint); }
+.town-outfit.zoomed .town-outfit-grid { grid-template-columns:1fr; }
+.town-outfit.zoomed canvas { max-width:240px; }
+@media(max-width:430px) {
+  .town-outfit-grid { gap:7px; grid-template-columns:112px 1fr; }
+  .town-outfit dl { font-size:12px; }
+}

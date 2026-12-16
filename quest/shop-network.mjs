@@ -8,7 +8,7 @@ export async function shopOwner() {
 }
 export async function requestShop(uid,data) {
   if(assertHariaiUser().uid!==uid) throw new Error('アカウントが切り替わりました。お店を開き直してください。');
-  const request={...data,expectedUid:uid,bestiary:2};
+  const request={...data,expectedUid:uid,bestiary:2,gearVersion:2};
   if(data.action==='state')request.facilityView=1;
   const {data:view}=await callable(request);
   if(view.ownerUid!==uid || assertHariaiUser().uid!==uid) throw new Error('アカウントが切り替わりました。再読み込みしてください。');

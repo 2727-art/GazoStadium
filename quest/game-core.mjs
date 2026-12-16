@@ -1,9 +1,9 @@
-import {GEAR_CATALOG,LOOT_GEARS,gearPower,rollGearAbilities} from './gear-catalog.mjs?v=doll-relic-v1';
-import {MAX_HP,MONSTERS,adventureProgress,baseMaxHp,battleTurn,combatStats,createEncounter,herbRecovery,maxAdventureXp,maxHp} from './dungeon-battle.mjs?v=companion-duo-v1';
+import {GEAR_CATALOG,GEAR_SLOTS,LOOT_GEARS,WARDROBE_GEARS,gearDropRates,gearPower,loadoutEffects,rollGearAbilities} from './gear-catalog.mjs?v=wardrobe-v1';
+import {MAX_HP,MONSTERS,adventureProgress,baseMaxHp,battleTurn,combatStats,createEncounter,herbRecovery,maxAdventureXp,maxHp} from './dungeon-battle.mjs?v=wardrobe-v1';
 import {RARE_MONSTERS} from './rare-monsters.mjs?v=rare-cave-v1';
 import {gradeAt} from './grades.mjs?v=grades-v1';
 export {MAX_HP,MONSTERS,RARE_MONSTERS,adventureProgress,combatStats,herbRecovery,maxAdventureXp,maxHp};
-export {LEVIATHAN,createLeviathanBattle,leviathanTurn} from './dungeon-battle.mjs?v=companion-duo-v1';
+export {LEVIATHAN,createLeviathanBattle,leviathanTurn} from './dungeon-battle.mjs?v=wardrobe-v1';
 
 export const COLS = 24;
 export const ROWS = 16;
@@ -262,6 +262,8 @@ function carveChestNiche(grid,up,down,alcoves,random) {
   return best;
 }
 
+const newSeries=WARDROBE_GEARS.filter(item=>!item.unique);
+const uniqueGear=WARDROBE_GEARS.filter(item=>item.unique);
 // The same seed, floor and source always yield the same item on retries or re-entry.
 export function gearDrop(seed,floor,source) {
   let salt=103;
@@ -269,6 +271,15 @@ export function gearDrop(seed,floor,source) {
   const random=numberGenerator(seed^Math.imul(salt,0x85ebca6b),floor);
   const roll=random(1000);
   const lr=floor>=6?Math.min(90,(floor-5)*8):0;
+  // Keep all four classic LR items and their original tickets intact. New LR
+  // rolls replace low-tier tickets at the other end of the same 1000 faces.
+  const extra=floor>=20?gearDropRates(floor).lr*10-lr:0;
+  if(roll>=1000-extra) {
+    const pool=random(100)<15?uniqueGear:newSeries;
+    const gearId=pool[random(pool.length)].id;
+    const abilities=rollGearAbilities(gearId,random,floor);
+    return {source:floor+':'+source,gearId,...(abilities.length?{abilities}:{})};
+  }
   const ssr=floor>=3?Math.min(200,35+floor*6):0;
   const sr=Math.min(350,150+floor*10);
   const rank=roll<lr?'LR':roll<lr+ssr?'SSR':roll<lr+ssr+sr?'SR':'R';
@@ -287,12 +298,12 @@ export function goldenSwarmChance(floor) {
   return floor%10===9?4*percent:percent;
 }
 
-export function monsterDropChance(lootRank=0) {
+export function monsterDropChance(lootRank=0,gold=false) {
   // Baseline odds of 8:92. Each rank adds 5% of the original winning weight.
-  return (20+lootRank)/(250+lootRank);
+  return Math.min(1,(20+lootRank)/(250+lootRank)*(gold?1.5:1));
 }
 
-export function generateDungeon(seed, floor, preserveChest=false) {
+export function generateDungeon(seed, floor, preserveChest=false, chestBonus=0) {
   const random = numberGenerator(seed, floor);
   const grid = Array.from({ length: ROWS }, () => Array(COLS).fill('wall'));
   const rooms = [];
@@ -341,7 +352,7 @@ export function generateDungeon(seed, floor, preserveChest=false) {
   const niche=carveChestNiche(grid,up,down,alcoves,random);
   const chestRoll=numberGenerator(seed^0x6a09e667,floor)(100);
   let chest=null;
-  if(preserveChest || chestRoll<chestSpawnChance(floor)) {
+  if(preserveChest || chestRoll<chestSpawnChance(floor)+chestBonus) {
     chest=niche;
     if(!chest) {
       // If no new niche fits, use a leaf of the walkable BFS tree. The other
@@ -384,14 +395,15 @@ export function setShieldLevels(game, levels) {
   game.shieldLevels = {wood:upgradeLevel(levels?.wood), iron:upgradeLevel(levels?.iron)};
 }
 
-export function setGearLoadout(game,{weapon,shield}) {
+export function setGearLoadout(game,loadout) {
   game.gearLoadout={weapon:null,shield:null};
-  for(const [slot,item] of [['weapon',weapon],['shield',shield]]) {
+  for(const slot of GEAR_SLOTS) {
+    const item=loadout[slot];
     const definition=GEAR_CATALOG[item?.gearId];
     if(definition?.slot===slot) {
       game.gearLoadout[slot]={id:item.id,gearId:item.gearId,level:upgradeLevel(item.level),...(item.abilities?.length?{abilities:item.abilities}:{})};
-      game[slot]=definition.material;
-    } else game[slot]=null;
+    }
+    if(slot==='weapon' || slot==='shield')game[slot]=game.gearLoadout[slot]?definition.material:null;
   }
   game.hp=Math.min(game.hp,maxHp(game));
 }
@@ -569,7 +581,7 @@ function playBattleTurn(game,action,mealHp=0) {
   const golden=game.battle.golden;
   const event=battleTurn(game,action,roll,mealHp,assistRoll);
   if(event?.type==='return')returnToTown(game,true);
-  else if(event?.outcome==='victory' && !RARE_MONSTERS[event.kind] && roll(0x100000000)/0x100000000<monsterDropChance(game.blessings?.loot)) {
+  else if(event?.outcome==='victory' && !RARE_MONSTERS[event.kind] && roll(0x100000000)/0x100000000<monsterDropChance(game.blessings?.loot,game.gearLoadout?.arms?.gearId==='arms-gold')) {
     // A new encounter always has a unique serial, even when walking back to a
     // previously cleared floor. Only chests need a persistent claimed set.
     event.loot=gearDrop(game.seed,game.floor,'battle-'+game.encounterSerial);
@@ -595,9 +607,12 @@ export function useBattleMeal(game,healHp) {
   return playBattleTurn(game,'meal',healHp);
 }
 
-function loadFloor(game) {
+function loadFloor(game,chestBonus=loadoutEffects(game.gearLoadout).chestChance) {
+  // Freeze the chest roll at entry. A mid-floor equipment swap or reload must
+  // not create or remove a solid tile under the adventurer.
+  game.chestBonus=chestBonus;
   const opened=game.lootedSources.has(game.floor+':chest');
-  game.dungeon=generateDungeon(game.seed,game.floor,opened || game.legacyChestFloor===game.floor);
+  game.dungeon=generateDungeon(game.seed,game.floor,opened || game.legacyChestFloor===game.floor,chestBonus);
   // An independent draw preserves the existing cave, chest and encounter rolls.
   const roll=numberGenerator(game.seed^0x3c6ef372,game.floor)(1000);
   game.dungeon.goldenRemaining=game.goldenVictories && roll<10*goldenSwarmChance(game.floor)
@@ -617,6 +632,8 @@ export function serializeExpedition(game) {
     ...(game.arrivalStair==='down'?{arrivalStair:'down'}:{}),
     ...(game.recallUsed?{recallUsed:true}:{}),...(game.battleMealUsed?{battleMealUsed:true}:{}),
     ...(game.tideCallUsed?{tideCallUsed:true}:{}),
+    ...(game.phoenixUsed?{phoenixUsed:true}:{}),
+    ...(game.chestBonus?{chestBonus:game.chestBonus}:{}),
     ...(game.discoveredChests.size?{discoveredChests:[...game.discoveredChests]}:{})};
 }
 
@@ -649,7 +666,8 @@ export function restoreExpedition(game,snapshot) {
   game.discoveredChests=new Set(snapshot.discoveredChests || []);
   // Expeditions already in progress at launch keep their original encounters.
   game.goldenVictories=snapshot.goldenVictories?{...snapshot.goldenVictories}:null;
-  loadFloor(game);
+  game.phoenixUsed=snapshot.phoenixUsed===true;
+  loadFloor(game,snapshot.chestBonus ?? 0);
   return game;
 }
 
@@ -693,6 +711,7 @@ function perform(game, id, startFloor=1) {
   if(entering) {
     game.entryFloor=startFloor;game.legacyChestFloor=0;game.encounterSerial=0;game.endureUsed=false;game.battle=null;
     game.goldenVictories={};
+    game.phoenixUsed=false;
     game.recallUsed=false;game.battleMealUsed=false;game.tideCallUsed=false;
     resetDistance(game);
   }

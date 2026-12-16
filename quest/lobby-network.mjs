@@ -1,5 +1,6 @@
 import {createAudienceWalkSender} from './walk-sender.mjs?v=town-solo-v1';
 import {questHeartbeat} from './town-heartbeat.mjs?v=town-heartbeat-v1';
+import {readTownLook} from './wardrobe-look.mjs?v=wardrobe-v1';
 import {onDisconnect, onValue, orderByKey, query, ref, remove, serverTimestamp, startAt, update as updateDatabase}
   from "../assets/firebase/firebase-database-W4EXZUO6.js";
 import {httpsCallable} from "../assets/firebase/firebase-functions-TFNFZUKR.js";
@@ -36,6 +37,7 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
   let stopHeartbeat,walkSender=null,walkSequence=0;
   let legacyNotice=null,legacyRetry;
   let desiredCompanion=self.companion,publishedCompanion='',companionJob=0;
+  let desiredOutfit=self.outfit,publishedOutfit;
   const emitPeers=()=>{if(!closed)onPeers([...visitors.values()]);};
   const requireOwner=()=>{
     if(closed || assertHariaiUser().uid!==uid) throw new Error("街への接続が変わりました。");
@@ -86,8 +88,10 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
     ready=false;resetWalk();
   }
   function update(patch) {
-    if(patch.companion!==undefined && patch.companion!==desiredCompanion) {
-      desiredCompanion=patch.companion;
+    const changedOutfit=patch.outfit!==undefined && patch.outfit!==desiredOutfit;
+    if(changedOutfit || (patch.companion!==undefined && patch.companion!==desiredCompanion)) {
+      if(changedOutfit)desiredOutfit=patch.outfit;
+      if(patch.companion!==undefined)desiredCompanion=patch.companion;
       void syncCompanion();
     }
     let changed=false;
@@ -107,18 +111,19 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
     if(ready && !closed && changed)walkSender?.update(local);
   }
   async function syncCompanion() {
-    if(closed || !ready || desiredCompanion===undefined || companionJob===generation || publishedCompanion===desiredCompanion)return;
-    const expected=generation,requested=desiredCompanion;
+    if(closed || !ready || companionJob===generation ||
+       ((desiredCompanion===undefined || publishedCompanion===desiredCompanion) && publishedOutfit===desiredOutfit))return;
+    const expected=generation,requested=desiredCompanion,outfit=desiredOutfit;
     companionJob=expected;
     try {
       // The server reads the actual guild selection. The walk sender never carries it.
       await call({action:'companion',sid});
-      if(generation===expected)publishedCompanion=requested;
+      if(generation===expected){publishedCompanion=requested;publishedOutfit=outfit;}
     } catch {
       if(generation===expected && !closed)rejoin();
     } finally {
       if(companionJob===expected)companionJob=0;
-      if(generation===expected && ready && !closed && requested!==desiredCompanion)void syncCompanion();
+      if(generation===expected && ready && !closed && (requested!==desiredCompanion || outfit!==desiredOutfit))void syncCompanion();
     }
   }
   function forgetPeer(id) {
@@ -161,7 +166,8 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
       }
       visitors.set(id,{id,name:row.name,x:row.x,y:row.y,facing:row.facing,walk:row.walk,shield:row.shield,weapon:row.weapon || 'wood',
         shieldLevel:gearLevel(row.shield,row.shieldLevel),weaponLevel:gearLevel(row.weapon,row.weaponLevel),
-        companion:row.companion || '',grade:row.grade ?? 0,fishing:row.fishing===true,leviathan:row.leviathan===true,avatar:avatarKind(row.avatar)});emitPeers();
+        ...readTownLook(row.outfit),companion:row.companion || '',grade:row.grade ?? 0,
+        fishing:row.fishing===true,leviathan:row.leviathan===true,avatar:avatarKind(row.avatar)});emitPeers();
       if(!stopStamp)stopStamp=onValue(town("sessions/"+id+"/stamp"),s=>{
         if(!closed && watchers.get(id)===stop)receiveStamp(id,s.val());
       },()=>{if(!closed && watchers.get(id)===stop)onStamp(id,null,0);});
@@ -255,7 +261,7 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
   async function enter(expected) {
     try {
       const choice=channel || preferredChannel;
-      const admitted={...local};
+      const admitted={...local},admittedOutfit=desiredOutfit;
       const result=await call({action:"join",sid,...admitted,returning,soloWalk:true,
         ...(choice?{preferredChannel:choice}:{})});
       const claimed=town('channelSeats/ch'+result.channel+'/'+uid+'/'+sid);
@@ -294,6 +300,7 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
       // admission local and publish only cosmetics until a neighbor appears.
       walkSender.update(local);
       publishedCompanion=result.companion || '';
+      publishedOutfit=admittedOutfit;
       void syncCompanion();
       onChannel(result);
       stopChannel?.();

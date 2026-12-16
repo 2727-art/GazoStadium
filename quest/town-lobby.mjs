@@ -1,8 +1,9 @@
-import {approachPlayer, isWalkable, TOWN_TARGETS} from './game-core.mjs?v=rare-cave-v1';
+import {approachPlayer, isWalkable, TOWN_TARGETS} from './game-core.mjs?v=wardrobe-v1';
 import {createTownStamps} from './town-stamps.mjs?v=town-stamps-v1';
 import {companionAppearance} from './companions.mjs?v=duo-v1';
 import {createTownMatchList} from './town-match-list.mjs?v=town-channels-v1';
-import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
+import {GEAR_CATALOG} from './gear-catalog.mjs?v=wardrobe-v1';
+import {createTownOutfit} from './town-outfit.mjs?v=wardrobe-v1';
 
 const $ = id => document.getElementById(id);
 const nameKey='hariai.quest.town-name';
@@ -30,6 +31,7 @@ const activeInvite=i=>i && (i.state==='pending' || i.state==='accepted');
 function appearanceKey(peer) {
   if(!peer)return '';
   const parts=[peer.avatar,peer.shield,peer.weapon];
+  if(peer.outfit)parts.push(peer.outfit);
   if(peer.grade)parts.push('grade'+peer.grade);
   if(peer.shieldLevel || peer.weaponLevel)parts.push(peer.shieldLevel || 0,peer.weaponLevel || 0);
   return parts.join('-');
@@ -40,7 +42,7 @@ function describeGear(id,kind,level) {
   return design.name+(level?' +'+level:'');
 }
 
-export function createTownLobby({game, message, openDialog, stopWalking, showPeers, showStamp, clearStamps, onChange, onSafetyChange, portrait,equipment}) {
+export function createTownLobby({game, message, openDialog, stopWalking, showPeers, showStamp, clearStamps, onChange, onSafetyChange, portrait,equipment,preview,copyAppearance}) {
   let name=initialName(), network=null, generation=0, joining=false, status='connecting';
   let peers=new Map(), target=null, talking=null, invite=null, sending=false, leaving=false;
   let running=false, retryTimer, lastSent='', previousRoster='';
@@ -209,9 +211,13 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
     }
     paintRoster();
   }
+  let details;
   function paintTalkGear(peer) {
     portrait($('town-talk-portrait'),peer);
-    $('town-talk-gear').textContent=describeGear(peer.weapon,'sword',peer.weaponLevel)+' ／ '+describeGear(peer.shield,'shield',peer.shieldLevel);
+    const worn=peer.worn ?? peer;
+    $('town-talk-gear').textContent=describeGear(worn.weapon,'sword',peer.levels?.weapon ?? peer.weaponLevel)+' ／ '+describeGear(worn.shield,'shield',peer.levels?.shield ?? peer.shieldLevel);
+    if(preview && peer.outfit)details??=createTownOutfit(talk,game,preview,copyAppearance);
+    details?.render(peer);
   }
   function displayTalk(id) {
     const peer=peers.get(id);
@@ -240,6 +246,7 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
   }
   function publish() {
     if(!network || !inTown() || !running)return;
+    if(talk.open)details?.refresh();
     const pose=self(), key=JSON.stringify(pose);
     if(key===lastSent)return;
     lastSent=key;
@@ -257,7 +264,7 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
     const token=++generation;
     joining=true;status='connecting';paintRoster();
     try {
-      const {connectTownLobby}=await import('./lobby-network.mjs?v=quest-facilities-v1');
+      const {connectTownLobby}=await import('./lobby-network.mjs?v=wardrobe-v1');
       if(token!==generation)return;
       const connection=await connectTownLobby({self:self(),resumeDuelId:stored(handoffKey,true),returning,preferredChannel,
         onSafetyChange:version=>{

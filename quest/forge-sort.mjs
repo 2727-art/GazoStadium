@@ -1,12 +1,15 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
-import {GEAR_CATALOG,abilityText} from './gear-catalog.mjs?v=doll-relic-v1';
+import {GEAR_CATALOG,abilityText} from './gear-catalog.mjs?v=wardrobe-v1';
 
 const $=id=>document.getElementById(id);
 function slotCounts(view) {
   const counts={shield:0,weapon:0};
-  for(const item of view.gear)counts[GEAR_CATALOG[item.gearId].slot]++;
+  for(const item of view.gear) {
+    const slot=GEAR_CATALOG[item.gearId].slot;
+    if(Object.hasOwn(counts,slot))counts[slot]++;
+  }
   // One stored spare suffices to recover the slot after clearing carried items.
-  for(const slot of view.gearSale?.storedSlots || [])counts[slot]++;
+  for(const slot of view.gearSale?.storedSlots || [])if(Object.hasOwn(counts,slot))counts[slot]++;
   return counts;
 }
 
@@ -21,7 +24,7 @@ export function previewGearSale(view,ranks) {
   let remaining=sale.remaining;
   for(const item of view.gear) {
     const design=GEAR_CATALOG[item.gearId];
-    if(!ranks.has(design.rank) || design.permanent || design.origin==='fishing' ||
+    if(!ranks.has(design.rank) || design.permanent || design.origin==='fishing' || design.origin==='wardrobe' ||
       item.reserved || item.id===view.equipped[design.slot])continue;
     if(counts[design.slot]===1) {result.lastInSlot++;continue;}
     const ordinary=sale.ordinaryQuotes[item.id] || 0;
@@ -98,7 +101,7 @@ export function createForgeSorting({trade,redraw,describe,closeSale}) {
     $('gear-bulk-review').setAttribute('aria-expanded',String(Boolean(batch)));
     $('gear-bulk-confirmation').hidden=!batch;
     $('gear-bulk-confirm').disabled=locked;
-    const design=GEAR_CATALOG[item?.gearId],editable=Boolean(item && !design.permanent);
+    const design=GEAR_CATALOG[item?.gearId],editable=Boolean(item && (!design.permanent || design.origin==='wardrobe'));
     $('gear-sort-item').hidden=!editable;
     if(!editable)return;
     const worn=view.equipped[design.slot]===item.id;
