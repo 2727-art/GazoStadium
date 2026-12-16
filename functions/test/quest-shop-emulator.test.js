@@ -831,7 +831,7 @@ test("rare cave recruitment survives a defeat and promotion, and concurrent turn
   assert.equal((await act(order("selectCompanion",{kind:"bell-crab",variant:0}))).activeCompanion.kind,"bell-crab");
 });
 
-test("fishing accessories share three slots and warehouse space, cook in batches, and only stored copies survive death",emulatorOnly,async t=>{
+test("fishing accessories share three slots and warehouse space, cook in batches, and permanent or stored copies survive death",emulatorOnly,async t=>{
   const {act,uid,inventory}=await createGuest(t,0);
   const command=(action,data={})=>({action,expectedUid:uid,requestId:randomUUID(),...data});
   const wear=accessoryId=>act(command("equipAccessory",{accessoryId}));
@@ -883,13 +883,15 @@ test("fishing accessories share three slots and warehouse space, cook in batches
   await seedRunSnapshot(inventory,{...run.snapshot,hp:1,battle:createEncounter(100,()=>0)});
   const loss=await act(command("runTurn",{runId:run.id,revision:run.revision,command:{type:"battle",action:"attack"}}));
   assert.equal(loss.lastOutcome.kind,"lost");
-  assert.deepEqual(loss.accessories ?? {},{});assert.deepEqual(loss.equippedAccessories ?? [],[]);
+  const kept={"ebb-bracelet":1,"skewer-brooch":1};
+  assert.deepEqual(loss.accessories,kept);
+  assert.deepEqual(loss.equippedAccessories,worn.filter(id=>kept[id]));
   assert.equal(loss.balance,0);assert.deepEqual(loss.fishing.journal,journal);
   const after=await act({action:"guild"});
   assert.deepEqual(after.guildStorage.accessories,{"ebb-bracelet":1,"tide-earring":1});
   const withdrawal=command("withdrawAccessory",{accessoryId:"ebb-bracelet"});
   const restored=await act(withdrawal);
-  assert.deepEqual(restored.accessories,{"ebb-bracelet":1});
+  assert.deepEqual(restored.accessories,{"ebb-bracelet":2,"skewer-brooch":1});
   assert.deepEqual((await act(withdrawal)).accessories,restored.accessories);
 });
 

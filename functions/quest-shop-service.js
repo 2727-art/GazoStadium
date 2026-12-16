@@ -24,7 +24,7 @@ const ACTIVITY_ACTIONS=new Set(["startRun","runTurn","castLine","reelLine","land
 // These operations neither change Pay nor use its balance to decide eligibility.
 // Guild views include the zero-balance starter grant, even after a free guild action.
 const WALLET_INDEPENDENT_ACTIONS=new Set([...ACTIVITY_ACTIONS,"state","fishJournal","relics","pullRelic","worship","recruitCompanion",
-  "use","eatMeal","cookFish","cookFishBatch","setFishReserved","equipGear","unequipShield","unequipGear",...WARDROBE_ACTIONS,
+  "use","eatMeal","cookFish","cookFishBatch","setFishReserved","setFishingTarget","equipGear","unequipShield","unequipGear",...WARDROBE_ACTIONS,
   "equipAccessory","unequipAccessory","reserveGear","discardGear"]);
 
 function expeditionDelta(previous,run) {

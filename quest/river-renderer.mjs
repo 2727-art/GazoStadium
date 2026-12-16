@@ -60,7 +60,7 @@ export function createRiverRenderer(scene) {
     return rgba
   }
 
-  let river=null;
+  let river=null,gilt=null;
   function buildRiver(){
     const gl=flow.getContext('webgl',{antialias:false,alpha:true,depth:false,stencil:false,premultipliedAlpha:false,powerPreference:'low-power'});
     if(!gl)return null;
@@ -89,7 +89,7 @@ export function createRiverRenderer(scene) {
      precision highp float;
      varying vec2 uv;
      uniform sampler2D field,mask,scene;
-     uniform float t;
+     uniform float t,crown;
      uniform vec2 sky;
      uniform vec4 hit[6];
      float sq(float x){return x*x;}
@@ -163,6 +163,15 @@ export function createRiverRenderer(scene) {
        water+=vec3(.19,.67,.64)*nearBank*(veins*(.084+.15*v)+.037)*(.87+day*.58);
        water+=vec3(.35,.74,.88)*flashes;
        water+=vec3(.42,.79,.87)*glint*(.18+.07*normal.y);
+       if(crown>.5){
+         // Follow the rippled surface, retaining the riverbed and reflections.
+         float band=exp(-sq((x-455.+89.*sin(d*6.+t*.29))/(98.+d*150.)));
+         float light=dot(water,vec3(.25,.6,.15))+.14*band+.08*shine;
+         vec3 amber=mix(vec3(.08,.23,.29),vec3(1.,.62,.15),smoothstep(.09,.67,light));
+         amber+=vec3(.40,.48,.72)*smoothstep(.55,1.,light);
+         water=mix(water,amber,.58+.32*band);
+         water+=vec3(1.,.81,.36)*(glint*.52+band*(shine*.28+flashes));
+       }
        gl_FragColor=vec4(water,wet);
      }`);
     gl.linkProgram(prog);
@@ -171,7 +180,7 @@ export function createRiverRenderer(scene) {
     gl.bindBuffer(gl.ARRAY_BUFFER,quad);
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
     const attr=gl.getAttribLocation(prog,'a');gl.enableVertexAttribArray(attr);gl.vertexAttribPointer(attr,2,gl.FLOAT,false,0,0);
-    const get=name=>gl.getUniformLocation(prog,name),timeLoc=get('t'),waveLoc=get('hit[0]'),skyLoc=get('sky');
+    const get=name=>gl.getUniformLocation(prog,name),timeLoc=get('t'),waveLoc=get('hit[0]'),skyLoc=get('sky'),crownLoc=get('crown');
     function texture(index,name,src){
       if(!textures[index])textures[index]=gl.createTexture();
       gl.activeTexture(gl.TEXTURE0+index);gl.bindTexture(gl.TEXTURE_2D,textures[index]);
@@ -186,8 +195,12 @@ export function createRiverRenderer(scene) {
     const pen=mask.getContext('2d');
     texture(0,'field',makeNormals());
     const values=new Float32Array(24);
-    let drawnAt=-1,fixed=false,prior=null,priorPeriod=-1,priorSeason=-1,priorSrc;
-    return (t)=>{
+    let drawnAt=-1,fixed=false,prior=null,priorPeriod=-1,priorSeason=-1,priorSrc,priorCrown;
+    return (t,crown)=>{
+      if(crown!==priorCrown){
+        gl.uniform1f(crownLoc,crown?1:0);
+        priorCrown=crown;fixed=false;drawnAt=-1;
+      }
       const source=scenery.currentSrc||scenery.src;
       if(scenery!==prior || source!==priorSrc || priorPeriod!==daytime || priorSeason!==season){
         pen.clearRect(0,0,900,600);pen.filter='blur(6px)';pen.fill(shore);
@@ -245,6 +258,7 @@ export function createRiverRenderer(scene) {
 
   function setView(img,s,t) {
     if(disposed || !img?.naturalWidth)return;
+    gilt=null;
     scenery=img;
     season=s;
     if(daytime!==t)shore=shoreline(t);
@@ -447,23 +461,60 @@ export function createRiverRenderer(scene) {
     g.restore()
   }
 
-  function drawBreeze(t){
+  // Cache the tinted riverbed once per scene on devices without WebGL.
+  function gildedWater(){
+    if(gilt)return gilt;
+    gilt=document.createElement('canvas');gilt.width=900;gilt.height=600;
+    const pen=gilt.getContext('2d');
+    pen.drawImage(scenery,0,0,900,600);
+    pen.globalCompositeOperation='color';
+    const tint=pen.createRadialGradient(415,335,40,415,335,366);
+    tint.addColorStop(0,'#ff9d2af0');tint.addColorStop(.62,'#ffa730af');tint.addColorStop(1,'#ffb64000');
+    pen.fillStyle=tint;pen.fillRect(0,140,900,460);
+    return gilt;
+  }
+
+  function drawBreeze(t,blessing){
+    const gold=blessing==='crown';
     if(river){
-      try {river(t)} catch {stopWater()}
+      try {river(t,gold)} catch {stopWater()}
     }
     g.save();g.clip(shore);
+    if(gold && !river && scenery){
+      g.drawImage(gildedWater(),0,0);
+      g.save();g.globalCompositeOperation='screen';gleam(430,350,339,'#ffb41d8a');
+      g.restore();
+    }else if(blessing==='abyss'){
+      g.save();g.translate(450,350);g.scale(1,.68);
+      gleam(0,0,570,'#7a58ff9c');
+      g.restore();
+    }
     const limit=river?166:surface.width<1100?256:410;
     for(let i=0;i<limit;i++){
       const y=147+(i*72.3491)%401,d=(y-120)/469;
       const x=((i*113.13+1906-(3+d*14)*t+sin(t*1.68+i*7)*7)%978+978)%978-32;
       const b=pow(.5+.5*sin(t*(1.78+sin(i)*.51)+i*74),2);
       const warm=x<289&&y<314,moon=abs(x-781)<42+29*d;
-      const a=moon?.59:warm?.43:river?.105:.17;
-      const c=warm?'#ffd388':moon?'#b9ffff':'#7bddf1';
+      const a=gold?.48:moon?.59:warm?.43:river?.105:.17;
+      const c=gold?'#fff4ae':warm?'#ffd388':moon?'#b9ffff':'#7bddf1';
       g.globalAlpha=a*b;
       const size=2.6+12*d+(i%7)*.69;
       oval(x,y,size,.48+d*.63,c,.046*sin(i*77+t));
       if(moon||warm)oval(x-6,y+2.36,size*.38,.82,c)
+      if(gold && !river){
+        const reflected=455-89*sin(d*6+t*.29)+(x-450)*(.14+.25*d)+32*sin(i*61.6+t*1.4);
+        oval(reflected,y,size*1.45,.9+d,'#fffaa4',.066*sin(i*37+t));
+      }
+    }
+    if(blessing){
+      for(let i=0;i<(gold?44:24);i++){
+        const u=(i*.618+t*(.16+.024*(i%4)))%1;
+        const x=35+i*193%790+sin(5*u+i)*17,y=260+i*89%302-93*u;
+        const light=sin(u*PI);
+        g.globalAlpha=light;
+        if(i%3===0)star(x,y,light*(5+i%5),gold);
+        else oval(x,y,1.1+i%2,2.1,gold?'#fff5b4':'#cefdff');
+      }
     }
     g.restore()
   }
@@ -489,6 +540,56 @@ export function createRiverRenderer(scene) {
     gleam(0,0,2.3,gold?'#ffb129ed':'#81efffa3');
     g.fillStyle=gold?'#fff7ba':'#edfcff';g.beginPath();g.moveTo(0,-1.4);
     g.quadraticCurveTo(.1,-.1,1,0);g.quadraticCurveTo(.1,.1,0,1.4);g.quadraticCurveTo(-.1,.1,-1,0);g.quadraticCurveTo(-.1,-.1,0,-1.4);g.fill();g.restore()
+  }
+
+  // Above the trophy, clear of the tallest fish. Stars fan out once on
+  // landing, then settle into an arc around the illustration.
+  const diadem=new Path2D('M-43 22L-57 -22Q-23 15 -29 -24Q-18 -5 0 -39Q18 -5 29 -24Q23 15 57 -22L43 22Q0 33 -43 22Z');
+  function blessingReveal(t,age,gold){
+    const u=calm.matches?1:ease(clamp(age/1.05)),rise=1-(1-u)**3;
+    const light=gold?'#fff5c0':'#c8f6ff',glow=gold?'#ffb31cde':'#8864ffcf';
+    g.save();g.translate(450,265);
+    g.globalAlpha=rise;
+    for(let j=0;j<28;j++){
+      const a=PI*(j/27*1.23-.115),r=rise*(320+sin(j*39)*43);
+      const x=r*cos(a),y=-(r*.63-44*(1-rise))*sin(a)+6*cos(t+j);
+      star(x,y,3+3*sin(2*t+j*7)+7*(1-u)+(j%4===0?5:0),gold);
+    }
+    g.translate(0,-201+39*(1-rise));
+    const scale=.56+.44*rise+.075*sin(u*PI);
+    g.scale(scale,scale);
+    gleam(0,0,100,'#001237ef');
+    g.lineJoin='round';
+    for(const side of [-1,1]){
+      g.save();g.scale(side,1);
+      const edge=gold?55:31;
+      g.beginPath();g.moveTo(edge,13);g.quadraticCurveTo(103,28,151,0);
+      g.quadraticCurveTo(103,20,edge,8);
+      g.fillStyle=light;g.fill();
+      star(158,0,9,gold);star(180,-5,4,gold);
+      g.restore();
+    }
+    gleam(0,0,73,glow);
+    if(gold){
+      const metal=g.createLinearGradient(0,-30,0,30);
+      metal.addColorStop(0,'#fffbd1');metal.addColorStop(.47,'#ffe076');
+      metal.addColorStop(.76,'#e27e08');metal.addColorStop(1,'#fffda8');
+      g.lineWidth=9;g.strokeStyle='#693007';g.stroke(diadem);
+      g.fillStyle=metal;g.fill(diadem);
+      g.lineWidth=3;g.strokeStyle=light;g.stroke(diadem);
+      g.beginPath();g.moveTo(-42,11);g.quadraticCurveTo(0,20,42,11);g.stroke();
+      for(const x of [-57,0,57])star(x,x?-24:-40,x?8:11,true);
+    }
+    // A sapphire set into the crown, or the larger violet abyss pearl.
+    const r=gold?13:26;
+    oval(0,5,r+4,r+5,'#542a31');
+    oval(0,4,r+3,r+3,light);
+    const gem=g.createRadialGradient(-r*.3,4-r*.4,1,0,4,r);
+    gem.addColorStop(0,'#eaffff');gem.addColorStop(.29,gold?'#00e8f5':'#bc94ff');
+    gem.addColorStop(.8,'#0c276e');gem.addColorStop(1,'#4ce3ff');
+    oval(0,4,r,r,gem);
+    star(-r*.57,4-r*.67,6+sin(t*3),false);
+    g.restore();
   }
 
   function maple(x,y,s,angle,tilt,variant){
@@ -735,7 +836,7 @@ export function createRiverRenderer(scene) {
     const t=calm.matches?1:clock;
     g.setTransform(surface.width/900,0,0,surface.height/600,0,0);
     g.clearRect(0,0,900,600);
-    drawBreeze(t);
+    drawBreeze(t,frame.blessing);
     ambient(t);
     const atRest=phase==='catch'||phase==='leviathan'||phase==='miss';
     if(phase==='aim'){
@@ -753,6 +854,7 @@ export function createRiverRenderer(scene) {
     }
     impactPass(t);
     if(!atRest)tackle(t,frame);
+    if(phase==='catch'&&frame.reveal)blessingReveal(t,age,frame.reveal==='crown');
   }
 
   function render(frame) {
@@ -768,7 +870,7 @@ export function createRiverRenderer(scene) {
       dirty=true;
     }
     const still=idle&&calm.matches&&!rings.length&&!crowns.length&&!grain.length&&!froth.length&&!wakeTrail.length;
-    const key=still?[frame.phase,frame.golden,frame.blossom,frame.pts,frame.rodIndex,frame.specialBait].join(':'):'';
+    const key=still?[frame.phase,frame.golden,frame.blessing,frame.reveal,frame.blossom,frame.pts,frame.rodIndex,frame.specialBait].join(':'):'';
     if(!dirty&&frame.phase===lastPhase&&lastCalm===calm.matches){
       if(still&&lastStatic===key)return;
       if(clock-lastPaint<(idle?.031:.015))return;
@@ -797,7 +899,7 @@ export function createRiverRenderer(scene) {
     flow?.removeEventListener('webglcontextrestored',bootRiver);
     reset();
     stopWater();
-    scenery=null;
+    scenery=gilt=null;
   }
 
   return {setView,render,splash,ripple,reset,dispose};
