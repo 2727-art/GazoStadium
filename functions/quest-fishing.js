@@ -203,9 +203,14 @@ function fishingProgress(fishing) {
   const level=levelFor(fishing.xp);
   return {xp:fishing.xp,level,levelStartXp:XP_THRESHOLDS[level-1],nextLevelXp:XP_THRESHOLDS[level]??null};
 }
+// The candidate stays in the saved cast until landFish succeeds. Only replay
+// parameters are needed for winding, including when resuming on another device.
+function publicFight({spot,durationMs,power,runs,relief=0,quick=0,startedAt,expiresAt}) {
+  return {spot,durationMs,power,runs,relief,quick,startedAt,expiresAt};
+}
 function publicCast(cast) {
   return cast?{id:cast.id,biteAt:cast.biteAt,endsAt:cast.endsAt,direction:cast.direction,
-    ...(cast.spot!==undefined?{spot:cast.spot}:{}),...(cast.fight?{fight:cast.fight}:{}),
+    ...(cast.spot!==undefined?{spot:cast.spot}:{}),...(cast.fight?{fight:publicFight(cast.fight)}:{}),
     ...(cast.bonus?{bonus:true}:{}),...(cast.specialBait?{specialBait:cast.specialBait}:{}),
     ...(cast.goldenWater?{goldenWater:true}:{}),...(cast.shore?{shore:cast.shore}:{})}:null;
 }

@@ -28,7 +28,7 @@ test("fishing writes omit unchanged baskets and preserve catches, refunds and jo
   })};
   const walletRef=id=>db.doc("wallets/"+id);
   const service=createQuestShopService({firestore,HttpsError,walletRef,readWallet:s=>s.data()});
-  const act=(action,data={})=>service.performAction(uid,{action,expectedUid:uid,bestiary:2,requestId:randomUUID(),...data});
+  const act=(action,data={})=>service.performAction(uid,{action,expectedUid:uid,bestiary:2,riverVersion:2,requestId:randomUUID(),...data});
   await walletRef(uid).set({balance:10});
   await act("state");
   assert.deepEqual(writes.at(-1).fishing.fish,[]);
@@ -36,6 +36,8 @@ test("fishing writes omit unchanged baskets and preserve catches, refunds and jo
   await ref.update({"fishing.fish":basket});
   const expectPaths=(...fields)=>assert.deepEqual(Object.keys(writes.at(-1)).sort(),fields.sort());
   await assert.rejects(act("castLine"),{code:"failed-precondition"});
+  await assert.rejects(act("castLine",{spot:0,riverVersion:undefined}),{code:"failed-precondition"});
+  assert.equal((await ref.get()).get("fishing.bait"),3);
   const cast=await act("castLine",{spot:0});
   assert.equal(cast.fishing.bait,2);
   expectPaths("fishing.bait","fishing.cast","fishing.nextCastAt","sequence","updatedAt");
@@ -62,9 +64,16 @@ test("fishing writes omit unchanged baskets and preserve catches, refunds and jo
   const hooked=await act("reelLine",{castId:success.fishing.cast.id,direction:success.fishing.cast.direction==="left"?"right":"left"});
   assert.equal(hooked.event.type,"hook");
   expectPaths("fishing.cast","sequence","updatedAt");
+  const {fish,...publicFight}=(await ref.get()).get("fishing.cast.fight");
+  assert.ok(fish.speciesId && fish.lengthMm);
+  assert.deepEqual(hooked.fishing.cast.fight,publicFight);
+  assert.deepEqual((await act("state")).fishing.cast.fight,publicFight);
+  await assert.rejects(act("state",{riverVersion:1}),{code:"failed-precondition"});
   const landing=await afterWinding(hooked.fishing.cast);
   const caught=await act("landFish",landing);
   assert.equal(caught.event.type,"catch");
+  assert.equal(caught.event.fish.speciesId,fish.speciesId);
+  assert.equal(caught.event.fish.lengthMm,fish.lengthMm);
   assert.deepEqual(writes.at(-1)["fishing.fish"],[...basket,caught.event.fish]);
   assert.equal((await ref.get()).get("fishing.xp"),caught.event.fish.golden?5:1);
   const beforeLandingReplay=writes.length;

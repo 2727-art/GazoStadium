@@ -337,6 +337,12 @@ function createQuestShopService({
         if (receipt) tx.create(receipt,{...completed,at:Date.now()});
         else state.lastTurn={...completed,requestId:data.requestId};
       }
+      // Older screens dereference fight.fish. Abort before a new cast can spend
+      // bait or an old tab can receive a fight that it cannot render.
+      if(((!prior && order.action==="castLine") || state.fishing.cast?.fight) &&
+          !(Number.isSafeInteger(data.riverVersion) && data.riverVersion>=2)) {
+        throw new HttpsError("failed-precondition","川釣りが新しくなりました。ページを再読み込みしてください。");
+      }
       const {gear,equipped,inventory,adventure,run,recovery,lastOutcome,sequence,lastTurn}=state;
       // Roll back a first deep drop for stale clients. Retrying the same turn
       // after a refresh uses the same seed, chest or encounter serial.
