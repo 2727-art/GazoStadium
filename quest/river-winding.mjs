@@ -1,5 +1,4 @@
 import {simulateFight,MAX_INPUTS} from './river-fight.mjs?v=angler-v1';
-import {lengthText,fishImage} from './fish-journal.mjs?v=wallet-reads-v1';
 
 // A fight uses one local input timeline. Only the final replay crosses the network.
 export function createWinding({dialog,wind,prompt,serverTime,land}){
@@ -49,10 +48,6 @@ export function createWinding({dialog,wind,prompt,serverTime,land}){
     if(session?.id===cast.id)return;
     const spec=cast.fight;
     session={id:cast.id,spec,inputs:[],start:null,held:null,submitted:false};
-    const {fish}=spec;
-    hud.querySelector('img').src=fishImage(fish.speciesId);
-    text(el('river-fish-name'),fish.name+' Lv.'+fish.level);
-    text(el('river-fish-size'),lengthText(fish.lengthMm));
     hud.hidden=wind.hidden=false;
     display(simulateFight(spec,[],0),spec.durationMs);
   }

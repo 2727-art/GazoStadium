@@ -34,7 +34,7 @@ async function createGuest(t,opening) {
   const legacy = rootDb + uid + ".json?ns=" + project + "-default-rtdb";
   const authHeaders = {Authorization: "Bearer " + idToken, "Content-Type": "application/json", "X-Firebase-AppCheck": emulatorToken()};
   async function act(data, auth = true, callable = "questShopAction") {
-    if(callable==="questShopAction")data={bestiary:2,gearVersion:2,...data};
+    if(callable==="questShopAction")data={bestiary:2,gearVersion:2,riverVersion:2,...data};
     const response = await fetch(functionsBase + callable, {
       method: "POST", headers: auth ? authHeaders : {...authHeaders, Authorization: ""}, body: JSON.stringify({data}),
     });
@@ -2225,6 +2225,7 @@ test("compact fishing appends once, keeps recipes and journals, and skips a full
   const reel={action:"reelLine",requestId:randomUUID(),castId:cast.id,direction:cast.direction==="right"?"left":"right"};
   view=await compactAction(t,act,view,reel,"199 fish - hooked");
   assert.equal(view.event.type,"hook");
+  assert.equal(Object.hasOwn(view.fishing.cast.fight,"fish"),false);
   assert.equal(view.fishing.fish.length,199);
   view=await compactAction(t,act,view,await afterWinding(view.fishing.cast),"200th fish - catch");
   assert.equal(view.event.type,"catch");
@@ -2301,7 +2302,7 @@ test("Pay-independent quest actions skip exactly the wallet read for a synchroni
     async function measure(action,fields,gameReads,expectWallet=!reuse) {
       const baseline=view.sequence;
       reads.length=0;
-      const data={action,expectedUid:uid,bestiary:2,...(reuse?{reuseBalance:true,baseSequence:baseline}:{}),...fields};
+      const data={action,expectedUid:uid,bestiary:2,riverVersion:2,...(reuse?{reuseBalance:true,baseSequence:baseline}:{}),...fields};
       view=await service.performAction(uid,data);
       assert.equal(reads.filter(path=>path==="wallets/"+uid).length,Number(expectWallet),action);
       assert.equal(reads.length,gameReads+Number(expectWallet),action);

@@ -17,7 +17,7 @@ test("marks, permanent rod, bait, cast replay and duel refund stay atomic across
   const uid="angler",ref=firestore.doc("questInventories/"+uid),walletRef=id=>firestore.doc("wallets/"+id);
   const service=createQuestShopService({firestore,HttpsError,walletRef,readWallet:s=>s.data(),
     crownCircuitRunRef:id=>firestore.doc("proof/"+id)});
-  const act=(data)=>service.performAction(uid,{expectedUid:uid,bestiary:2,requestId:randomUUID(),...data});
+  const act=(data)=>service.performAction(uid,{expectedUid:uid,bestiary:2,riverVersion:2,requestId:randomUUID(),...data});
   const exchange=(kind,item,expectedRank,expectedCost)=>({action:"exchangeTackle",kind,item,expectedRank,expectedCost});
   const failure={code:"failed-precondition"};
   await walletRef(uid).set({balance:0});

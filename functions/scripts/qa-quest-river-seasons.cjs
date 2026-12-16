@@ -13,15 +13,15 @@ const html = fs.readFileSync(path.join(root,"quest/index.html"),"utf8")
   .replace(/<script type="module" src="\.\/game\.mjs[^"]*"><\/script>/,"");
 assert.doesNotMatch(html,/<script(?! type="importmap")/);
 
-async function openFishing({direction,goldenWater,bait=3}) {
+async function openFishing({direction,goldenWater,bait=3,resume,legacy=false}) {
   const {createFishing} = await import("./fishing.mjs?v=wallet-reads-v1");
   const {makeFight,simulateFight,MAX_INPUTS} = await import("./river-fight.mjs");
   const dialog = document.querySelector("#fishing-dialog");
   // game.mjs normally wires the shared close button on all dialogs.
   dialog.querySelector(".close").addEventListener("click",()=>dialog.close());
-  const log = window.riverOrders = [];
+  const log = window.riverOrders = resume?.orders ?? [];
   let busy=false, rejectNext=false;
-  const state = {
+  const state = resume?.state ?? {
     level:1, maxLevel:99, xp:0, levelStartXp:0, nextLevelXp:5, capacity:200,
     fish:[], best:null, bait, nextCastAt:0, cast:null, journal:{}, journalReady:true,
     speciesGuide:[{speciesId:"goby",name:"ハゼ",basePrice:1,level:1}],
@@ -55,10 +55,9 @@ async function openFishing({direction,goldenWater,bait=3}) {
             state.cast=null;
             event={type:"miss",reason:miss};
           } else {
-            const fish={speciesId:"goby",name:"ハゼ",level:1,lengthMm:150};
-            const fight=makeFight({spot:cast.spot,level:state.level,fishLevel:fish.level,size:.75,roll:n=>Math.floor(n/2)});
+            const fight=makeFight({spot:cast.spot,level:state.level,fishLevel:1,size:.75,roll:n=>Math.floor(n/2)});
             cast.endsAt=now+5000+fight.durationMs;
-            cast.fight={...fight,fish,startedAt:now,expiresAt:cast.endsAt};
+            cast.fight={...fight,startedAt:now,expiresAt:cast.endsAt};
             event={type:"hook"};
           }
         } else if(command.action==="landFish"){
@@ -93,8 +92,11 @@ async function openFishing({direction,goldenWater,bait=3}) {
     },
   });
   function update(command,event) {
-    fishing.receive({ownerUid:"local",sequence:log.length,balance:0,prices:{},event,
-      fishing:{...structuredClone(state),serverNow:Date.now()}},command);
+    const fishingView={...structuredClone(state),serverNow:Date.now()};
+    // The new controls must ignore fish details from an older server as well.
+    if(legacy && fishingView.cast?.fight)
+      fishingView.cast.fight.fish={speciesId:"goby",name:"ハゼ",level:1,lengthMm:150};
+    fishing.receive({ownerUid:"local",sequence:log.length,balance:0,prices:{},event,fishing:fishingView},command);
     fishing.paint();
   }
   window.rejectNextCast=()=>{rejectNext=true;};
@@ -123,6 +125,16 @@ async function openFishing({direction,goldenWater,bait=3}) {
   fishing.paint();
   if(!document.querySelector("#river-creel").disabled)throw Error("empty state must not open the creel");
   update(null,null);
+}
+
+async function assertMystery(page) {
+  const opponent=page.locator("#river-fight .river-opponent");
+  assert.ok(await opponent.locator("svg.river-silhouette").isVisible(),"missing mystery silhouette");
+  assert.match(await opponent.innerText(),/？？？/);
+  assert.doesNotMatch(await opponent.innerHTML(),/ハゼ|goby|Lv\.|\d\s*cm|<img\b/);
+  assert.ok(await opponent.locator("#river-time-left").isVisible());
+  assert.ok(await page.locator("#river-trophy").isHidden());
+  assert.ok(await page.locator("#catch-result").isHidden());
 }
 
 // Share the same hands-on controls with the local Firebase browser suites.
@@ -268,6 +280,7 @@ async function windMisses(page,mobile,press) {
       await press("#river-hook");
       await tick(230);
       assert.ok(await fight.isVisible(),"expected a hooked fish");
+      await assertMystery(page);
       assert.equal(await wind.getAttribute("data-state"),"reel");
       assert.equal(await page.locator("#river-count").textContent(),"0");
       assert.ok(await page.locator("#catch-result").isHidden());
@@ -297,6 +310,7 @@ async function windMisses(page,mobile,press) {
         await down();await tick(440);await up();
         // A refresh while the same fight is active must never award a fish.
         await page.evaluate(()=>window.refreshFishing());
+        await assertMystery(page);
         assert.equal(await page.locator("#river-count").textContent(),"0");
         await tick(10000);
       }else{
@@ -318,6 +332,9 @@ async function windMisses(page,mobile,press) {
       assert.ok(await fight.isHidden());
       if(reason!=="abandon"){
         assert.ok(await page.locator("#catch-result").isVisible());
+        assert.ok(await page.locator("#river-trophy").isHidden());
+        assert.ok(await page.locator("#catch-image").isHidden());
+        assert.doesNotMatch(await page.locator("#catch-result").innerText(),/ハゼ|\d\s*cm/);
         const feedback={spam:/連打/,snap:/糸が切れ/,timeout:/時間切れ/};
         assert.match(await page.locator("#catch-title").innerText(),feedback[reason]);
       }
@@ -355,7 +372,8 @@ async function exercise(browser,width,method) {
     await page.clock.pauseAt(new Date(start));
     if(width===320)await page.locator(".river-flow").evaluate(canvas=>{canvas.getContext=()=>null;});
     const direction=method===0 || (method==="spam" && mobile)?"right":"left";
-    await page.evaluate(openFishing,{direction,goldenWater:method===2,bait:method==="wind-miss"?5:method==="spam"?4:3});
+    await page.evaluate(openFishing,{direction,goldenWater:method===2,legacy:method==="key",
+      bait:method==="wind-miss"?5:method==="spam"?4:3});
     const dialog=page.locator("#fishing-dialog");
     const press=selector=>mobile?page.locator(selector).tap():page.locator(selector).click();
     assert.deepEqual(await dialog.locator("[data-river-spot] small").allTextContents(),["食材集め","大物狙い","希少種狙い"]);
@@ -442,8 +460,14 @@ async function exercise(browser,width,method) {
     const spot=method==="key"?0:method;
     await page.locator("#river-fight").waitFor();
     await fits("wind");
-    assert.match(await page.locator("#river-fish-name").innerText(),/ハゼ/);
-    assert.match(await page.locator("#river-fish-size").innerText(),/15\s*cm/);
+    await assertMystery(page);
+    if(method===1) {
+      const resume=await page.evaluate(()=>({state:window.riverView(),orders:window.riverOrders}));
+      assert.ok(!Object.hasOwn(resume.state.cast.fight,"fish"));
+      await page.reload();
+      await page.evaluate(openFishing,{direction,resume});
+      await assertMystery(page);
+    }
     assert.ok(await page.locator("#rod-controls").isHidden());
     assert.ok(await page.locator("#cast-line").isHidden());
     assert.equal(await page.locator("#river-hp").getAttribute("aria-valuenow"),"100");
@@ -455,6 +479,9 @@ async function exercise(browser,width,method) {
     assert.equal(await page.locator("#river-count").textContent(),"0");
     await windToLand(page,spot,mobile?"touch":"key");
     await page.locator("#river-trophy img").evaluate(img=>img.decode());
+    assert.ok(await page.locator("#river-fight").isHidden());
+    assert.match(await page.locator("#river-trophy").innerText(),/ハゼ.*15 cm/);
+    assert.match(await page.locator("#catch-image").getAttribute("src"),/goby\.webp$/);
     assert.match(await page.locator("#catch-title").textContent(),/ハゼ.*15 cm/);
     const orders=await page.evaluate(()=>window.riverOrders);
     assert.deepEqual(orders.map(row=>row.action),["castLine","reelLine","landFish"]);

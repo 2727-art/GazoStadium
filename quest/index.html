@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#131b28">
   <title>貼り合いクエスト｜貼り合いスタジアム</title>
   <link rel="stylesheet" href="./quest.css?v=single-rod-v1">
-  <link rel="stylesheet" href="./river.css?v=angler-v1">
+  <link rel="stylesheet" href="./river.css?v=mystery-v1">
   <link rel="stylesheet" href="./wardrobe.css?v=wardrobe-v1">
   <link rel="stylesheet" href="./guild-tackle.css?v=angler-v1">
 </head>
@@ -298,8 +298,11 @@
       <b id="river-cue" aria-hidden="true" hidden>!</b>
       <section id="river-fight" aria-label="魚との駆け引き" hidden>
         <div class="river-opponent">
-          <img alt="" draggable="false">
-          <b id="river-fish-name"></b><span id="river-fish-size"></span>
+          <svg class="river-silhouette" viewBox="0 0 96 42" aria-hidden="true" focusable="false">
+            <path d="M10 23Q20 12 36 10L50 3L48 10Q60 11 73 19Q78 19 91 9Q86 21 92 34Q80 29 73 24Q64 28 55 30L58 36L44 32L33 32L25 38L26 31Q16 29 10 23Z"/>
+            <circle cx="10" cy="12" r="2.4"/><circle cx="4" cy="5" r="1.5"/>
+          </svg>
+          <b aria-label="正体不明の魚">？？？</b>
           <span id="river-time-left"></span>
         </div>
         <div class="river-gauges">
@@ -678,12 +681,14 @@
       "./peer-walk.mjs?v=rare-cave-v1": "./peer-walk.mjs?v=companion-duo-v1",
       "./quest-shop.mjs?v=dungeon-walk-events-v1": "./quest-shop.mjs?v=wardrobe-v1",
       "./town-lobby.mjs?v=quest-facilities-v1": "./town-lobby.mjs?v=wardrobe-v1",
-      "./shop-network.mjs?v=rare-cave-v1": "./shop-network.mjs?v=wardrobe-v1",
+      "./shop-network.mjs?v=rare-cave-v1": "./shop-network.mjs?v=mystery-v1",
+      "./shop-network.mjs?v=wardrobe-v1": "./shop-network.mjs?v=mystery-v1",
       "./battle-effects.mjs?v=rare-cave-v1": "./battle-effects.mjs?v=wardrobe-v1",
       "./dungeon-sfx.mjs?v=rare-cave-v1": "./dungeon-sfx.mjs?v=wardrobe-v1",
       "./guild-blessings.mjs?v=rare-cave-v1": "./guild-blessings.mjs?v=wardrobe-v1",
       "./action-reply.mjs?v=facility-refresh-v1": "./action-reply.mjs?v=wardrobe-v1",
       "./fishing.mjs?v=wallet-reads-v1": "./fishing.mjs?v=angler-v1",
+      "./river-winding.mjs?v=angler-v1": "./river-winding.mjs?v=mystery-v1",
       "./fish-journal.mjs?v=wallet-reads-v1": "./fish-journal.mjs?v=river-seasons-v1",
       "./accessories.mjs?v=leviathan-v1": "./accessories.mjs?v=campfire-batch-v2",
       "./gear-catalog.mjs?v=doll-relic-v1": "./gear-catalog.mjs?v=wardrobe-v1",

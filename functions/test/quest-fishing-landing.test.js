@@ -31,6 +31,8 @@ function hooked(spot,{xp=0,bonusSpot,roll=max}={}) {
   assert.deepEqual(act(reel,hit,roll),{type:"hook"});
   const cast=fishingView(f,hit).cast;
   assert.deepEqual(fishingActivityView(f,reel).cast,cast);
+  const {fish:candidate,...visible}=f.cast.fight;
+  assert.deepEqual(cast.fight,visible);
   assert.equal(cast.id,castId);
   assert.equal(cast.spot,spot);
   assert.equal(cast.fight.startedAt,hit);
@@ -44,13 +46,13 @@ function hooked(spot,{xp=0,bonusSpot,roll=max}={}) {
   assert.equal(f.best,null);
   assert.ok(!state.leviathan?.encounter);
   assert.ok(!state.guildDaily);
-  return {act,cast,hit,f,state,reel};
+  return {act,cast,hit,f,state,reel,candidate};
 }
 
 test("landing uses only the hooked fish and pays XP, loot, daily progress and the sea dragon once",()=>{
   for(const spot of [0,1,2]) {
     const {act,cast,hit,f,state,reel}=hooked(spot,{xp:54000});
-    const fish=cast.fight.fish,gearCount=state.gear.length;
+    const fish=f.cast.fight.fish,gearCount=state.gear.length;
     assert.equal(fish.speciesId,"star-sovereign");
     assert.equal(fish.level,99);
     assert.equal(cast.fight.runs.length,spot+1);
@@ -60,7 +62,7 @@ test("landing uses only the hooked fish and pays XP, loot, daily progress and th
     assert.throws(()=>act(land,hit+100),"impossible elapsed time");
     assert.throws(()=>act({...land,inputs:[0],elapsedMs:10},hit+100),"fight still in progress");
     assert.throws(()=>act({...land,castId:randomUUID()},hit+land.elapsedMs));
-    assert.deepEqual(f.cast.fight,cast.fight);
+    assert.deepEqual(f.cast.fight,{...cast.fight,fish});
     const caught=act(land,hit+land.elapsedMs,()=>0);
     assert.equal(caught.type,"catch");
     assert.equal(caught.fish.id,cast.id);
@@ -124,10 +126,10 @@ test("the marker survives an interrupted fight, accelerates its marked spot and 
 });
 
 test("spots favor food, larger draws, and rarer species while respecting the level gate",()=>{
-  for(const spot of [0,1,2])assert.equal(hooked(spot).cast.fight.fish.level,1);
+  for(const spot of [0,1,2])assert.equal(hooked(spot).candidate.level,1);
   const sample=spot=>Array.from({length:100},(_,i)=>{
     const roll=n=>Math.floor(n*(i+.5)/100);
-    return hooked(spot,{xp:54000,roll}).cast.fight.fish;
+    return hooked(spot,{xp:54000,roll}).candidate;
   });
   const [shallow,deep,rapids]=[0,1,2].map(sample);
   const food=fish=>fish.filter(item=>item.level===1).length;
@@ -137,7 +139,7 @@ test("spots favor food, larger draws, and rarer species while respecting the lev
   // Force the first length roll to minimum and the second to maximum.
   const length=spot=>{
     let draw=0;
-    return hooked(spot,{roll:n=>++draw===3?n-1:0}).cast.fight.fish.lengthMm;
+    return hooked(spot,{roll:n=>++draw===3?n-1:0}).candidate.lengthMm;
   };
   assert.ok(length(1)>length(0));
 });
