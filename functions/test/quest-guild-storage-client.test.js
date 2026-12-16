@@ -33,6 +33,9 @@ function fixture(t) {
     tabs[name].dataset.guildTab=name;
   }
   const dialog=$("guild-dialog"),retry=new Element();
+  const species=[];
+  $("companion-species").append=button=>species.push(button);
+  $("companion-detail").scrollIntoView=()=>{};
   dialog.querySelectorAll=()=>Object.values(tabs);
   const document=Object.assign(new Element(),{
     hidden:true,documentElement:new Element(),getElementById:$,
@@ -57,7 +60,7 @@ function fixture(t) {
   const snapshot={ownerUid:"guest",gear:[],equipped:{},balance:500,sequence:0,fishing:{serverNow:0},
     guildDaily:{quests:{fishing:{},dungeon:{}},serverNow:0,resetsAt:1e7},guildBlessings:{balance:0,ranks:{}}};
   const storage={...snapshot,guildStorage:{capacity:10,maxCapacity:100,gear:[],nextCost:500}};
-  return {$,shop,open,close,sent,replies,retry,tabs,snapshot,storage};
+  return {$,shop,open,close,sent,replies,retry,tabs,snapshot,storage,species};
 }
 
 test("only opening storage requests its contents, including when the first guild read is still in flight",async t=>{
@@ -119,4 +122,91 @@ test("a late ranking response cannot hide storage and a storage transaction need
   await tick();
   assert.equal($("guild-capacity").textContent,"0 / 11 枠");
   assert.deepEqual(sent,["guild","rankRewards","guildStorage","expandStorage"]);
+});
+
+function guildView(snapshot) {
+  return {...snapshot,gearSale:{resetsAt:1e7},fishing:{serverNow:0,journalReady:true,speciesGuide:[],fish:[]},
+    activeCompanion:{kind:"gel",variant:0,level:10,rank:"B"},
+    supportCompanion:{kind:"bat",variant:0,level:10,rank:"B"},
+    companionBook:{members:{
+      gel:{wins:30,colors:[0],rank:"B",bond:9},
+      bat:{wins:30,colors:[0],rank:"B",bond:3},
+      rat:{wins:30,colors:[0],rank:"S",bond:17},
+    }}};
+}
+
+test("a newer guild reward without a book cannot mix a promoted lead with an older rank, bond or bench",async t=>{
+  const {open,replies,sent,tabs,$,shop,snapshot,species}=fixture(t);
+  const first=guildView(snapshot);
+  const initial=open();await tick();
+  replies.shift().resolve(first);await initial;
+  tabs.companions.click();await tick();
+  assert.deepEqual(sent,["guild"]);
+  assert.equal($("companion-rank-badge").textContent,"B");
+  assert.match($("companion-bond").textContent,/9 \/ 10/);
+  tabs.daily.click();
+  assert.ok(shop.send({action:"guildBait"}));await tick();
+  const latest={...snapshot,sequence:9,activeCompanion:{...first.activeCompanion,rank:"A"},supportCompanion:first.supportCompanion};
+  replies.shift().resolve(latest);await tick();
+  assert.deepEqual(sent,["guild","guildBait"]);
+  tabs.companions.click();await tick();
+  assert.deepEqual(sent,["guild","guildBait","guild"]);
+  assert.equal($("companion-detail").hidden,true);
+  assert.ok(species.every(button=>button.disabled));
+  const members=structuredClone(first.companionBook.members);
+  Object.assign(members.gel,{rank:"A",bond:0});
+  members.bat.bond=4;
+  members.rat.bond=18;
+  replies.shift().resolve({...latest,companionBook:{members}});await tick();
+  assert.equal($("companion-detail").hidden,false);
+  assert.match($("companion-following").textContent,/主力.* A Lv/);
+  assert.equal($("companion-rank-badge").textContent,"A");
+  assert.match($("companion-bond").textContent,/0 \/ 20/);
+  species[1].click();
+  assert.match($("companion-bond").textContent,/4 \/ 10/);
+  species[2].click();
+  assert.match($("companion-bond").textContent,/18 \/ 50/);
+});
+
+test("switching to the journal during a trade refreshes a bond-only change once and a missing book can be retried",async t=>{
+  const {open,replies,sent,tabs,$,shop,snapshot,retry}=fixture(t);
+  const first=guildView(snapshot);
+  first.companionBook.members.gel.bond=8;
+  const initial=open();await tick();
+  replies.shift().resolve(first);await initial;
+  assert.ok(shop.send({action:"guildBait"}));await tick();
+  tabs.companions.click();
+  const latest={...snapshot,sequence:6,activeCompanion:first.activeCompanion,supportCompanion:first.supportCompanion};
+  replies.shift().resolve(latest);await tick();
+  assert.deepEqual(sent,["guild","guildBait","guild"]);
+  replies.shift().resolve(latest);await tick();
+  assert.equal(retry.hidden,false);
+  assert.equal(replies.length,0);
+  assert.equal($("companion-detail").hidden,true);
+  retry.click();await tick();
+  const book=structuredClone(first.companionBook);
+  book.members.gel.bond=9;
+  replies.shift().resolve({...latest,companionBook:book});await tick();
+  assert.equal(retry.hidden,true);
+  assert.match($("companion-bond").textContent,/9 \/ 10/);
+  assert.deepEqual(sent,["guild","guildBait","guild","guild"]);
+});
+
+test("returning to an open journal reloads the selected companion after another device played",async t=>{
+  const {open,close,replies,sent,tabs,$,snapshot,species}=fixture(t);
+  const first=guildView(snapshot);
+  const initial=open();await tick();
+  replies.shift().resolve(first);await initial;
+  tabs.companions.click();species[2].click();
+  assert.match($("companion-bond").textContent,/17 \/ 50/);
+  document.hidden=false;
+  window.dispatchEvent(Object.assign(new Event("pageshow"),{persisted:true}));await tick();
+  document.hidden=true;
+  assert.deepEqual(sent,["guild","guild"]);
+  const latest=structuredClone(first);
+  latest.sequence=5;
+  latest.companionBook.members.rat.bond=18;
+  replies.shift().resolve(latest);await tick();
+  assert.match($("companion-bond").textContent,/18 \/ 50/);
+  close();
 });

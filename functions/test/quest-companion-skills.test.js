@@ -97,6 +97,24 @@ test("fang poison deals two ticks, enables poison bane and shares one damage tic
   assert.equal(rare.battle.hp,rare.battle.maxHp-3); // One point each for sword, aid and poison.
 });
 
+test("fang rounds up only fractional damage, retaining the old sword poison rounding",()=>{
+  for(const [maxHp,tick] of [[749,33],[750,33],[751,34]]) {
+    const game=fight("viper");
+    Object.assign(game.activeCompanion,{level:1,rank:"S",colors:[0]});
+    assert.equal(percent(game),4.4);
+    Object.assign(game.battle,{hp:maxHp,maxHp,attack:1});
+    const first=turn(game,"attack",high,low);
+    const remaining=maxHp-first.attack.hits[0].damage-first.assist.damage;
+    assert.equal(game.battle.hp,remaining-tick);
+    turn(game,"guard");
+    assert.equal(game.battle.hp,remaining-2*tick);
+  }
+  const sword=fight("viper");
+  Object.assign(sword.battle,{hp:100,maxHp:100,enemyPoison:1});
+  turn(sword,"guard");
+  assert.equal(sword.battle.hp,100-Math.ceil(.07*100));
+});
+
 test("prayer uses starting HP, works on a killing sword attack, and waits three turns across saves",()=>{
   const game=fight("fairy");
   game.battle.attack=1;
@@ -121,6 +139,25 @@ test("prayer uses starting HP, works on a killing sword attack, and waits three 
   assert.equal(turn(win).companionHeal,amount);
   assert.equal(win.battle,null);
   assert.equal(win.hp,1+amount+2);
+});
+
+test("lethal Wind openers apply prayer once for sword commands without a second strike",()=>{
+  const actions=[["attack",true],["tideCall",true],["guard",false],["flee",false],["herb",false]];
+  for(const support of [false,true])for(const [action,prays] of actions) {
+    const game=support?withSupport(fight("gel"),"fairy"):fight("fairy");
+    game.equippedAccessories=["leviathan-pearl"];
+    game.gearLoadout={legs:{gearId:"legs-wind"}};
+    const amount=Math.round(game.hp*companionSkill(game.supportCompanion ?? game.activeCompanion).percent/100);
+    game.hp=1;
+    game.battle.hp=1;
+    let draws=0;
+    const event=turn(game,action,()=>draws++===0?0:99);
+    assert.equal(event.outcome,"victory",action);
+    assert.equal(event.attack.hits.length,1);
+    assert.equal(draws,3); // Wind, multi-hit and critical. No second swing or escape check.
+    assert.equal(event.companionHeal,prays?amount:undefined,action);
+    if(prays)assert.equal(game.hp,1+amount+2); // Includes grade victory healing.
+  }
 });
 
 test("the primary chooses between prayer and fang; a waiting support can act on a later turn",()=>{
@@ -251,6 +288,48 @@ test("four defensive species distinguish block, low health, heavy attacks and th
   beetle.shield=null;
   turn(beetle,"guard");
   assert.equal(beetle.battle.allySkillTurn,undefined);
+});
+
+test("a healing enemy expires the crab's previous guard and remembers only this turn's guard",()=>{
+  const actions=["guard","attack","antidote"];
+  for(const support of [false,true])for(const opening of ["guard","attack"])for(const action of actions) {
+    const game=support?withSupport(fight("fairy"),"bell-crab"):fight("bell-crab");
+    game.battle={...createEncounter(25,n=>n-1),hp:4000,maxHp:4000,attack:combatStats(game).defense+20};
+    turn(game,opening);
+    assert.equal(game.battle.intent,"heal");
+    game.hp=Math.floor(combatStats(game).hp/2);
+    if(action==="antidote")game.battle.playerPoison=1;
+    const guarded=action==="guard" || action==="antidote";
+    const healing=turn(game,action);
+    assert.ok(healing.enemyHeal>=0); // Guarding twice leaves the enemy at full HP.
+    assert.doesNotMatch(healing.messages.join(""),/軽減/);
+    if(support && action==="attack")assert.ok(healing.companionHeal);
+    core.restoreExpedition(game,JSON.parse(JSON.stringify(core.serializeExpedition(game))));
+    const flag=support?"supportPrimed":"allyPrimed";
+    assert.equal(Boolean(game.battle[flag]),guarded);
+    game.hp=combatStats(game).hp; // Let the crab respond without another prayer taking priority.
+    const control=structuredClone(game);
+    control.activeCompanion=control.supportCompanion=null;
+    turn(control);
+    const magic=turn(game);
+    assert.equal(magic.enemyStrike.intent,"magic");
+    assert.equal(game.hp>control.hp,guarded);
+    assert.equal(game.battle[flag],undefined);
+  }
+});
+
+test("a guard on the fairy's heal turn expires even when a primary skill wins the next turn",()=>{
+  const game=withSupport(fight("fairy"),"bell-crab");
+  game.battle={...createEncounter(25,n=>n-1),hp:3000,maxHp:4000,attack:1};
+  turn(game,"attack");
+  assert.ok(turn(game,"guard").enemyHeal>0);
+  assert.equal(game.battle.supportPrimed,true);
+  game.hp=Math.floor(combatStats(game).hp/2);
+  const magic=turn(game,"attack");
+  assert.ok(magic.companionHeal);
+  assert.doesNotMatch(magic.messages.join(""),/鈴の余韻/);
+  assert.equal(game.battle.supportPrimed,undefined);
+  assert.doesNotMatch(turn(game,"attack").messages.join(""),/鈴の余韻/);
 });
 
 test("counters resolve after the enemy, override assistance by the difference, and can end a battle once",()=>{

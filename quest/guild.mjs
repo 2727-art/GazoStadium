@@ -14,7 +14,7 @@ const quests={
   dungeon:{name:'洞窟の討伐依頼',monster:'gel',goal:n=>'魔物に'+n+'回勝利する',unit:'勝',supply:'薬草'},
 };
 
-export function createGuild({game,trade,redraw,refresh,readRankPage}) {
+export function createGuild({game,trade,redraw,refresh,readRankPage,fresh}) {
   const dialog=$('guild-dialog');
   const tabs=[...dialog.querySelectorAll('[data-guild-tab]')];
   const cards={};
@@ -41,8 +41,9 @@ export function createGuild({game,trade,redraw,refresh,readRankPage}) {
   }
   for(const button of tabs)button.addEventListener('click',()=>{
     const openStorage=tab!=='storage' && button.dataset.guildTab==='storage';
+    const openJournal=tab!=='companions' && button.dataset.guildTab==='companions';
     tab=button.dataset.guildTab;quote=null;blessings.cancelReview();tackle.cancelReview();grade.reset();redraw();
-    if(openStorage)void refresh();
+    if(openStorage || (openJournal && (!view?.companionBook || !fresh(view))))void refresh();
   });
   $('guild-get-bait').addEventListener('click',()=>{
     if(view?.guildDaily)trade({action:'guildBait',day:view.guildDaily.day});
@@ -71,7 +72,6 @@ export function createGuild({game,trade,redraw,refresh,readRankPage}) {
     },Math.max(0,deadline-performance.now()+100));
   }
   function receive(snapshot,command) {
-    journal.receive(snapshot);
     if(command?.action==='claimRankMarks')blessings.receivedClaim(snapshot);
     const daily=snapshot.guildDaily;
     // Storage and other guild transactions do not read the separate stadium record.
@@ -181,6 +181,7 @@ export function createGuild({game,trade,redraw,refresh,readRankPage}) {
   return {
     open(){tab='daily';quote=null;blessings.reset();tackle.reset();grade.reset();journal.open();},
     readAction:()=>tab==='storage'?'guildStorage':'guild',
+    showingJournal:()=>tab==='companions',
     receive,render,invalidateRewards:blessings.invalidateRewards,
   };
 }

@@ -84,15 +84,15 @@ export function createCompanionJournal(trade) {
       card.image.dataset.variant=String(chosen===kind?color:current?.variant ?? member?.colors[0] ?? 0);
       card.name.textContent=card.species.name;
       showRank(card.badge,member?(member.rank ?? 'B'):null);
-      card.level.textContent=member?(current?(current===active?'主力 · ':'相棒 · '):'')+'Lv.'+companionProgress(member.wins).level:'未登録';
+      card.level.textContent=member?(current?(current===active?'主力 · ':'相棒 · '):'')+'Lv.'+companionProgress(member.wins).level:members?'未登録':'—';
     }
     const detail=members?.[chosen];
-    $('companion-detail').hidden=!chosen;
+    $('companion-detail').hidden=!chosen || !members;
     restMain.hidden=!active;
     restSupport.hidden=!support;
     restMain.textContent=support?'主力を休ませて相棒を主力に':'主力を休ませる';
     restMain.disabled=restSupport.disabled=locked || !members;
-    if(!chosen)return;
+    if(!chosen || !members)return;
     const species=COMPANIONS[chosen], progress=companionProgress(detail?.wins);
     const isMain=active?.kind===chosen, isSupport=support?.kind===chosen;
     const preview=$('companion-preview');
@@ -141,19 +141,15 @@ export function createCompanionJournal(trade) {
     supportButton.disabled=locked || !active || (isMain && !support) || supportSet;
     supportButton.textContent=supportSet?'相棒に編成中':isMain && support?'相棒と交代する':isSupport?'相棒の姿を変更':'相棒にする';
   }
-  function receive(view) {
-    if(view?.ownerUid!==owner){owner=view?.ownerUid;chosen=null;members=null;canClaim=false;}
-    if(view?.companionBook) {
-      members=view.companionBook.members;
-      canClaim=Boolean(view.companionBook.leviathanClaimable);
-      if(canClaim)claim.textContent='リヴァイアサン（個体ランク'+(view.companionBook.leviathanRank ?? 'B')+'）を迎える';
-    }
-  }
   function render(view,disabled) {
-    receive(view);
+    if(view?.ownerUid!==owner){owner=view?.ownerUid;chosen=null;}
+    // The party and all journal entries must describe the same inventory revision.
+    members=view?.companionBook?.members;
+    canClaim=Boolean(view?.companionBook?.leviathanClaimable);
+    if(canClaim)claim.textContent='リヴァイアサン（個体ランク'+(view.companionBook.leviathanRank ?? 'B')+'）を迎える';
     active=view?.activeCompanion;support=view?.supportCompanion;sequence=view?.sequence;
     locked=disabled || Boolean(view?.run || view?.goddessActive || view?.leviathan?.encounter);
     paint();
   }
-  return {render,receive,open(){members=null;chosen=null;canClaim=false;}};
+  return {render,open(){members=null;chosen=null;canClaim=false;}};
 }

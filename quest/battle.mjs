@@ -2,7 +2,7 @@ import {setMonsterArt} from './monster-art.mjs?v=ink-v1';
 import {canUseQuestItem,maxHp,MONSTERS,RARE_MONSTERS,LEVIATHAN} from './game-core.mjs?v=wardrobe-v1';
 import {monsterIntentAt} from './dungeon-battle.mjs?v=wardrobe-v1';
 import {GEAR_CATALOG,abilityText} from './gear-catalog.mjs?v=wardrobe-v1';
-import {COMPANIONS,COMPANION_COLORS} from './companions.mjs?v=rare-cave-v1';
+import {COMPANIONS,COMPANION_COLORS,COMPANION_RANKS} from './companions.mjs?v=rare-cave-v1';
 import {companionSkill} from './companion-skills.mjs?v=shield-counter-v1';
 import {createBattleEffects} from './battle-effects.mjs?v=rare-cave-v1';
 
@@ -27,6 +27,20 @@ function rankBadge(rank) {
 function showRankGain(change) {
   if(!change || change.rank===change.previousRank)return;
   $('battle-turn').append('　',rankBadge(change.previousRank),' → ',rankBadge(change.rank));
+}
+
+// A reload can finish a pending victory without an open battle dialog. Report
+// only the matching server result, without replaying the turn or its effects.
+export function restoredCompanionNotice({run,event},prior,command) {
+  if(prior || !command?.runId || run?.id!==command.runId || run.revision!==command.revision+1)return '';
+  if(command.action!=='use' && !(command.action==='runTurn' && command.command?.type==='battle'))return '';
+  const change=event?.companionRank;
+  if(event?.type!=='battle' || event.outcome!=='victory' || !change || change.kind!==event.kind)return '';
+  const {kind,previousRank,rank,bond}=change;
+  const name=COMPANIONS[kind].name;
+  if(previousRank!==rank)return name+'が昇格！ 個体ランク '+previousRank+' → '+rank;
+  const {bond:target,next}=COMPANION_RANKS[rank];
+  return name+'の絆＋1！ '+bond+' / '+target+' pt　あと'+(target-bond)+'ptで'+next+'に昇格。';
 }
 
 // Foot position in the 80px sprite, contact-shadow width, and impact height on stage.

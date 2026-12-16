@@ -58,3 +58,34 @@ test("a cancelled wall turn clears its draft and non-walk orders remain private 
   assert.deepEqual(tab.pendingOrder("user"),trade);
   assert.equal(createShopOrders({...stores,sessionStorage:storage()}).pendingOrder("user",true),null);
 });
+
+test("reloading during a victory restores its promotion or bond notice only for the saved turn",async()=>{
+  const {createShopOrders}=await import("../../quest/shop-orders.mjs");
+  const {restoredCompanionNotice}=await import("../../quest/battle.mjs");
+  const {recordCompanionVictory}=require("../quest-companions");
+  for(const [order,bond,expected] of [
+    [{action:"runTurn",command:{type:"battle",action:"attack"}},49,/鈴殻ヤドカリ.*S → SS/],
+    [{action:"use",item:"herb"},47,/鈴殻ヤドカリ.*絆＋1.*48 \/ 50/],
+  ]) {
+    const stores={sessionStorage:storage(),localStorage:storage()};
+    const saved=createShopOrders(stores).saveOrder("user",{...order,runId:run.id,revision:run.revision});
+    const tab=createShopOrders(stores),pending=tab.pendingOrder("user",true);
+    assert.deepEqual(pending,saved);
+    const kind="bell-crab",event={type:"battle",kind,outcome:"victory",messages:[]};
+    const book={members:{[kind]:{wins:12,rank:"S",bond,colors:[0]}}};
+    recordCompanionVictory(book,{kind,variant:0},event,"unused",99,0);
+    const view={run:{...run,revision:6},event,replayed:true};
+    const notice=(changes={},cmd=pending.data,prior=null)=>restoredCompanionNotice({...view,...changes},prior,cmd);
+    assert.match(notice(),expected);
+    assert.match(notice({replayed:false}),expected); // Reload occurred before the original request committed.
+    assert.equal(notice({},pending.data,{run}),""); // Normal victory dialog already handles this.
+    assert.equal(notice({run:{id:"another",revision:6}}),"");
+    assert.equal(notice({run:{...run,revision:7}}),"");
+    assert.equal(notice({event:null}),"");
+    assert.equal(notice({event:{...event,companionRank:undefined}}),"");
+    assert.equal(notice({event:{...event,outcome:"ongoing"}}),"");
+    assert.equal(notice({},{...pending.data,action:"runTurn",command:walk("up")}),"");
+    tab.clearOrder(pending);
+    assert.equal(notice({},tab.pendingOrder("user",true)?.data ?? null),"");
+  }
+});

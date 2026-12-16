@@ -40,14 +40,17 @@ export function createQuestShop({game,assets,openDialog,legacyInfo,onSnapshot,on
   const facilityCache=createFacilityCache();
   const changes=typeof BroadcastChannel==='function'?new BroadcastChannel('hariai-quest-inventory'):null;
   changes?.addEventListener('message',({data})=>{
-    if(view && data?.uid===view.ownerUid && Number.isSafeInteger(data.sequence) && data.sequence>view.sequence)
+    if(view && data?.uid===view.ownerUid && Number.isSafeInteger(data.sequence) && data.sequence>view.sequence) {
       facilityCache.invalidate();
+      if(!document.hidden && journalOpen() && !failed)void refreshDetails();
+    }
   });
   const ordinaryFacility=()=>document.querySelector('#shop-dialog[open], #forge-dialog[open], #inn-dialog[open], #fishing-dialog[open], #campfire-dialog[open], #bag-dialog[open], #wardrobe-dialog[open]');
   function resumeFacility() {
     facilityCache.invalidate();
     const needsRecovery=failed && (!view || pending?.data.command?.type==='walk');
-    if(!document.hidden && (ordinaryFacility() || needsRecovery))void refresh();
+    if(!document.hidden && journalOpen() && !failed)void refreshDetails();
+    else if(!document.hidden && (ordinaryFacility() || needsRecovery))void refresh();
   }
   window.addEventListener('offline',facilityCache.invalidate);
   window.addEventListener('online',resumeFacility);
@@ -116,7 +119,9 @@ export function createQuestShop({game,assets,openDialog,legacyInfo,onSnapshot,on
     detailReadNeeded=true;
     return refresh();
   }
-  const guild=createGuild({game,trade:send,redraw:render,refresh:refreshDetails,readRankPage});
+  const guild=createGuild({game,trade:send,redraw:render,refresh:refreshDetails,readRankPage,
+    fresh:snapshot=>facilityCache.fresh(snapshot,snapshot.ownerUid)});
+  const journalOpen=()=>guildDialog.open && guild.showingJournal();
   for(const panel of [guildDialog,relicDialog])panel.addEventListener('close',()=>{
     if(!guildDialog.open && !relicDialog.open)detailReadNeeded=false;
   });
@@ -211,8 +216,9 @@ export function createQuestShop({game,assets,openDialog,legacyInfo,onSnapshot,on
   function adopt(snapshot,command=null) {
     if(!Array.isArray(snapshot?.gear) || !snapshot.equipped)throw new Error('探索記録を読み取れません。');
     const previous=view;view=snapshot;
-    // A guild or ranking read can finish after the player has switched to storage.
-    if(guildDialog.open && snapshot.guildDaily)detailReadNeeded=guild.readAction()==='guildStorage' && !snapshot.guildStorage;
+    // A guild action can finish after the player has switched to another tab.
+    if(guildDialog.open && snapshot.guildDaily)detailReadNeeded=guild.readAction()==='guildStorage'
+      ?!snapshot.guildStorage:guild.showingJournal() && !snapshot.companionBook;
     if(relicDialog.open && snapshot.relics)detailReadNeeded=false;
     guild.receive(snapshot,command);
     fishing.receive(snapshot,command);
@@ -326,6 +332,8 @@ export function createQuestShop({game,assets,openDialog,legacyInfo,onSnapshot,on
       },reuseBalance);
       if(request.action==='guildStorage' && !snapshot.guildStorage && !snapshot.run)
         throw new Error('倉庫の保管記録を読み取れません。');
+      if(request.action==='guild' && journalOpen() && !snapshot.companionBook && !snapshot.run)
+        throw new Error('なかま図鑑を読み取れません。');
       adopt(snapshot,entry?.data);
       facilityCache.remember(snapshot,check);
       finish(entry?.data,snapshot);

@@ -1,5 +1,5 @@
 import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest,activeStatueTargets} from './game-core.mjs?v=checkpoint-chests-v1';
-import {createBattle,lootText} from './battle.mjs?v=wardrobe-v1';
+import {createBattle,lootText,restoredCompanionNotice} from './battle.mjs?v=wardrobe-v1';
 import {GEAR_SLOTS} from './gear-catalog.mjs?v=wardrobe-v1';
 import {equippedLook,legacyHand} from './wardrobe-look.mjs?v=wardrobe-v1';
 import {createDungeonSfx} from './dungeon-sfx.mjs?v=rare-cave-v1';
@@ -689,7 +689,11 @@ function adoptJourney(view,prior,command) {
     before.x===game.player.x && before.y===game.player.y && before.facing===game.player.facing;
   if(event && !alreadyShown){act(event,before,time);finishStep(event,time);}
   else if(run && (!sameRun || floor!==game.floor)) {
-    renderPlaces();message(floorNotice('地下'+game.floor+'階で中断した探索を再開した。'));lobby?.syncZone();
+    renderPlaces();
+    const notice=restoredCompanionNotice(view,prior,command);
+    if(notice)message(notice,'なかま');
+    else message(floorNotice('地下'+game.floor+'階で中断した探索を再開した。'));
+    lobby?.syncZone();
   } else if(!run && (zone==='dungeon' || !prior && view.recovery)) {
     renderPlaces();message(view.lastOutcome?.kind==='lost'?'HP1で街に戻った。ユニーク装備は残っている。道具袋を確認しよう。':'街へ生還した。');lobby?.syncZone();
   } else if(sameRun && !nextTurn && prior.run.revision!==run.revision)renderPlaces();

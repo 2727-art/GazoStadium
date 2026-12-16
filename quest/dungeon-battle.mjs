@@ -1,7 +1,7 @@
 import {loadoutEffects,gearPower} from './gear-catalog.mjs?v=wardrobe-v1';
 import {isHpInPeril} from './health-state.mjs';
 import {companionAssist,companionCounter,companionFang,companionGuard,companionHeal,companionPrayer,
-  hasCompanionPair,poisonBonus,poisonTickPercent,resolveCompanionPair,swordSkill}
+  hasCompanionPair,poisonBonus,poisonTickPercent,rememberBellGuard,resolveCompanionPair,swordSkill}
   from './companion-skills.mjs?v=companion-duo-v1';
 import {GRADES,MAX_GRADE,baseStats,gradeAt} from './grades.mjs?v=grades-v1';
 import {RARE_MONSTERS,rareEncounterKind} from './rare-monsters.mjs?v=rare-cave-v1';
@@ -273,7 +273,18 @@ export function battleTurn(game,action,roll,mealHp=0,assistRoll) {
   if(action==='antidote' && !battle.playerPoison)return null;
   if(action==='tideCall' && (game.zone!=='dungeon' || game.tideCallUsed || !game.activeCompanion ||
       !game.equippedAccessories?.includes('leviathan-pearl') || !(game.gearLoadout?.weapon || game.weapon)))return null;
-  return resolvePartyTurn(game,action,roll,mealHp,assistRoll,false);
+  const event=resolvePartyTurn(game,action,roll,mealHp,assistRoll,false);
+  if(!game.battle)return event;
+  // A guard lasts exactly one turn. Healing skips the enemy strike, and a
+  // primary skill can skip the support's entire turn, including its guard check.
+  const guard=action==='guard' || action==='antidote';
+  const healed=event.enemyHeal!==undefined;
+  const primaryUsed=battle.allySkillTurn===battle.turn && battle.allySkillKind===game.activeCompanion?.kind;
+  if(healed)rememberBellGuard(battle,game.activeCompanion,guard,event.messages);
+  if(healed || primaryUsed) {
+    rememberBellGuard(battle,game.supportCompanion,guard,event.messages,'supportPrimed');
+  }
+  return event;
 }
 export function leviathanTurn(game,action,roll,assistRoll=roll) {
   if(game.battle?.kind!=='leviathan' || !['attack','guard','herb','highHerb','antidote','release'].includes(action))return null;
@@ -338,8 +349,8 @@ function resolveTurn(game,action,roll,mealHp,assistRoll,boss,regularAlly) {
   if(battle.turn===1 && effects.wind && action!=='release' && roll(100)<20) {
     messages.push('疾風の脚甲で先制攻撃！');
     attack();
-    // The service charges the selected item even if the opening strike kills.
-    if(!battle.hp && !healing && action!=='antidote')return victory(game,event,boss,effects);
+    // A lethal opener still resolves committed items and sword-triggered prayer.
+    if(!battle.hp && (action==='guard' || action==='flee'))return victory(game,event,boss,effects);
   }
   if(action==='release') {
     game.battle=null;event.outcome='released';messages.push('竿をゆるめ、リヴァイアサンを川へ返した。');return event;
@@ -360,7 +371,7 @@ function resolveTurn(game,action,roll,mealHp,assistRoll,boss,regularAlly) {
     const amount=companionHeal(battle,ally,action==='meal'?mealHp:herbRecovery(game,action),maxHp(game)-game.hp,messages);
     game.hp+=amount;messages.push(name+'でHPを'+amount+'回復。');
   } else {
-    attack();
+    if(battle.hp)attack();
     if(battle.hp && effects.extraAction && roll(100)<effects.extraAction) {
       messages.push('再行動！ もう一度剣を振った。');
       attack();
@@ -393,8 +404,9 @@ function resolveTurn(game,action,roll,mealHp,assistRoll,boss,regularAlly) {
   if(battle.hp && (battle.enemyPoison || battle.fangTurns)) {
     const swordPoison=battle.enemyPoison;
     const percent=poisonTickPercent(battle,'enemyPoison');
-    // Keep the exact rounding order of poison already applied by a sword.
-    const raw=swordPoison && percent===7 ? .07*battle.maxHp : battle.maxHp*percent/100;
+    // Fang percentages have two decimal places. Scale to whole basis points
+    // before multiplying so that exact hits stay exact. Preserve sword rounding.
+    const raw=swordPoison && percent===7 ? .07*battle.maxHp : battle.maxHp*Math.round(percent*100)/10000;
     const damage=rare?1:Math.max(1,Math.ceil(raw));
     battle.hp=Math.max(0,battle.hp-damage);messages.push('毒で魔物に'+damage+'ダメージ。');
   }

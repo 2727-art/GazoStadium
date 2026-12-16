@@ -225,6 +225,14 @@ export function companionAssist(battle,ally,{hits,regular,base,guard,limit=Infin
   return {kind:actor.kind,variant:actor.variant,damage};
 }
 
+export function rememberBellGuard(battle,ally,guard,messages,slot='allyPrimed') {
+  if(ally?.kind!=='bell-crab')return;
+  if(guard) {
+    battle[slot]=true;
+    announce(ally,messages,'次の一撃に防御の余韻が残る。');
+  } else delete battle[slot];
+}
+
 export function companionGuard(battle,ally,{guard,failedFlee,inPeril,hasShield},messages) {
   const protection={block:false,resist:0};
   if(!ally || skillSpent(battle))return protection;
@@ -243,10 +251,7 @@ export function companionGuard(battle,ally,{guard,failedFlee,inPeril,hasShield},
   if(kind==='golem' && inPeril)reason='瀕死の冒険者をかばった';
   if(kind==='bell-crab') {
     if(battle.allyPrimed)reason='前のターンの防御が響いた';
-    else if(guard) {
-      battle.allyPrimed=true;
-      announce(ally,messages,'次の一撃に防御の余韻が残る。');
-    }
+    else if(guard)rememberBellGuard(battle,ally,guard,messages);
   }
   if(reason) {
     protection.resist=companionSkill(ally).percent;
