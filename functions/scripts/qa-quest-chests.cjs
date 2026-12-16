@@ -13,11 +13,13 @@ function observeChests() {
   CanvasRenderingContext2D.prototype.drawImage=function(image,...args) {
     const paint=window.qaChestPaint;
     if(this.canvas.id==="field") {
-      if(image instanceof HTMLCanvasElement && image.width===768 && image.height===512 && args.length===2 && args[0]===0 && args[1]===0) {
+      if(image instanceof HTMLCanvasElement && args.length===2 && args[0]===0 && args[1]===0) {
+        paint.camera=this.getTransform();
+        paint.fullWidth=image.width*paint.camera.a===this.canvas.width;
         paint.chest=null;paint.frames++;
       } else if(image.currentSrc?.includes("/gear/coffer.png") && args.length===8) {
         const point=new DOMPoint(args[4]+16,args[5]+18).matrixTransform(this.getTransform());
-        paint.chest={x:point.x,y:point.y,open:args[0]===32,width:this.canvas.width};
+        paint.chest={x:point.x,y:point.y,open:args[0]===32};
       }
     }
     return draw.call(this,image,...args);
@@ -30,12 +32,13 @@ async function enterChestScenario(page) {
   await enterTerrainScenario(page,6);
 }
 
-async function tapCoffer(page) {
+async function tapField(page,tile) {
   const canvas=page.locator("#field");
-  const pos=await canvas.evaluate(el=>{
-    const {x,y}=window.qaChestPaint.chest,box=el.getBoundingClientRect();
+  const pos=await canvas.evaluate((el,tile)=>{
+    const paint=window.qaChestPaint,box=el.getBoundingClientRect();
+    const {x,y}=tile?new DOMPoint(tile.x,tile.y).matrixTransform(paint.camera):paint.chest;
     return {x:x*box.width/el.width,y:y*box.height/el.height};
-  });
+  },tile);
   await canvas.tap({position:pos});
 }
 
@@ -53,12 +56,10 @@ async function checkBoard(page) {
 async function openChestByHand(page,method="interact") {
   await checkBoard(page);
   const originalViewport=page.viewportSize();
-  // Observe the full map at a fixed scale before and after manual discovery.
+  // The field can use a double-resolution backing canvas. Use the drawn camera.
   await page.setViewportSize({width:1280,height:900});
-  const field=page.locator("#field");
-  await page.waitForFunction(()=>document.getElementById("field").width===768);
   const before=await page.evaluate(()=>window.qaChestPaint.frames);
-  await page.waitForFunction(n=>window.qaChestPaint.frames>n+1,before);
+  await page.waitForFunction(n=>window.qaChestPaint.fullWidth && window.qaChestPaint.frames>n+1,before);
   assert.equal(await page.evaluate(()=>window.qaChestPaint.chest),null,"an undiscovered coffer is not painted");
   assert.equal(await page.locator("#interact").filter({hasText:"宝箱を開ける"}).isVisible(),false);
   const initial=await questView(page),core=await corePromise;
@@ -71,27 +72,27 @@ async function openChestByHand(page,method="interact") {
     if(!route || game.path.length<route.length)route=game.path.slice();
   }
   assert.ok(route?.length,"manual route to a tile beside the chest");
-  await field.focus();
-  const walk=direction=>takeTurn(page,()=>page.keyboard.press("Arrow"+direction[0].toUpperCase()+direction.slice(1)));
+  // Manual steps are saved together on discovery, not once for every arrow key.
   for(const step of route) {
     const expected=core.step(game,step);
     assert.equal(expected?.type,"move");
-    const view=await walk(step);
-    assert.deepEqual(view.run.snapshot.player,game.player);
+    if(expected.discoveredChest)break;
   }
-  await page.waitForFunction(()=>window.qaChestPaint.chest?.width===768 && !window.qaChestPaint.chest.open);
-  const discovered=await questView(page);
+  assert.ok(core.visibleDungeonChest(game));
+  const tile={x:(game.player.x+.5)*core.TILE,y:(game.player.y+.5)*core.TILE};
+  const discovered=await takeTurn(page,()=>tapField(page,tile));
+  assert.ok(discovered.event?.discoveredChest);
+  assert.deepEqual(discovered.run.snapshot.player,game.player);
+  await page.waitForFunction(()=>window.qaChestPaint.chest?.open===false);
   assert.deepEqual(discovered.gear,initial.gear,"approaching reveals the chest without opening it");
   assert.deepEqual(discovered.run.finds,initial.run.finds);
-  const facing=directions.find(([,dx,dy])=>game.player.x+dx===x && game.player.y+dy===y)[0];
-  if(core.getInteraction(game)?.id!=="chest")await walk(facing);
   await page.locator("#interact").filter({hasText:"宝箱を開ける"}).waitFor();
-  const view=await takeTurn(page,()=>method==="sprite"?tapCoffer(page):page.keyboard.press("Enter"));
+  const view=await takeTurn(page,()=>method==="sprite"?tapField(page):page.keyboard.press("Enter"));
   assert.equal(view.event?.type,"loot");
   const item=view.gear.find(g=>g.id===view.event.loot.itemId);
   assert.ok(item && view.run.finds.includes(item.id));
   await page.waitForFunction(()=>window.qaChestPaint.chest?.open===true);
-  await tapCoffer(page);
+  await tapField(page);
   await page.locator("#message").filter({hasText:"この宝箱は空だ。"}).waitFor();
   assert.deepEqual((await questView(page)).run.finds,view.run.finds);
   await page.setViewportSize(originalViewport);
@@ -101,14 +102,13 @@ async function openChestByHand(page,method="interact") {
 async function checkEmptyFloor(page) {
   const originalViewport=page.viewportSize();
   await page.setViewportSize({width:1280,height:900});
-  await page.waitForFunction(()=>document.querySelector("#field").width===768);
   const core=await corePromise;
   for(let i=0;i<2;i++) {
     const {run}=await questView(page),game=core.restoreExpedition(core.createGame(),run.snapshot);
     assert.equal(game.dungeon.chest,null);
     await checkBoard(page);
     const frames=await page.evaluate(()=>window.qaChestPaint.frames);
-    await page.waitForFunction(n=>window.qaChestPaint.frames>n+1,frames);
+    await page.waitForFunction(n=>window.qaChestPaint.fullWidth && window.qaChestPaint.frames>n+1,frames);
     assert.equal(await page.evaluate(()=>window.qaChestPaint.chest),null,"no sprite on the empty floor");
     if(!i) {
       await page.reload();await page.locator("#location").filter({hasText:"地下"+run.snapshot.floor+"階"}).waitFor();
