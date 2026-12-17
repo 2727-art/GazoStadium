@@ -5,9 +5,21 @@ const assert=require("node:assert/strict");
 const {randomBytes}=require("node:crypto");
 const {initializeApp,deleteApp}=require("firebase-admin/app");
 const {getFirestore}=require("firebase-admin/firestore");
-const {goddessCalendar,stageGoddessStart,stageGoddessResult,readGoddessRanking}=require("../quest-goddess-ranking");
+const {goddessCalendar,stageGoddessStart,stageGoddessResult,readGoddessRanking,
+  damageShards,sealProgress,sealShards}=require("../quest-goddess-ranking");
 
 const monday=Date.parse("2026-12-07T00:00:00+09:00"), dayMs=86_400_000;
+test("damage shards round only above 1000, have no cap and seal awards use unequal milestones",()=>{
+  for(const [damage,amount] of [[0,0],[1,1],[999,999],[1000,1000],[1004,1000],[1005,1001],[10000,2800],[1000000,200800]]) {
+    assert.equal(damageShards(damage),amount);
+  }
+  for(const bad of [-1,1.5,"500",NaN,Infinity])assert.throws(()=>damageShards(bad));
+  for(const [damage,rings,shards] of [[9999,0,0],[10000,1,500],[29999,1,500],[30000,2,1500],[59999,2,1500],
+    [60000,3,3000],[120000,3,3000]]) {
+    assert.deepEqual(sealProgress(damage),{damage,rings,goal:60000,maxRings:3,goals:[10000,30000,60000],rewards:[500,1000,1500]});
+    assert.equal(sealShards(damage),shards);
+  }
+});
 test("goddess calendar starts a new ranking week on Monday 00:00 JST",()=>{
   const before=goddessCalendar(monday-1),after=goddessCalendar(monday);
   assert.equal(before.day,"2026-12-06");assert.equal(before.nextResetAt,monday);
@@ -69,7 +81,7 @@ test("weekly raid scores settle exactly once, use best for rank, sum days for se
   await Promise.all([readGoddessRanking(db,"first",now),record(result)]);
   const sealed=await readGoddessRanking(db,"last",now,{includeBoard:true});
   assert.equal(sealed.community.damage,board.community.damage+520);
-  assert.equal(sealed.community.rings,3);
+  assert.equal(sealed.community.rings,0);
   assert.equal(sealed.board[0].id,"last");assert.equal(sealed.best.rank,1);
   await record(make("after-seal",now-1200,100));
   assert.equal((await readGoddessRanking(db,"after-seal",now)).community.damage,sealed.community.damage+100);

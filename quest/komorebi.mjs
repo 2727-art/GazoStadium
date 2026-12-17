@@ -1,4 +1,4 @@
-import {COLS,ROWS,TILE} from './game-core.mjs?v=goddess-v1';
+import {COLS,ROWS,TILE} from './game-core.mjs?v=quest-altar-1';
 
 const width=COLS*TILE, height=ROWS*TILE;
 

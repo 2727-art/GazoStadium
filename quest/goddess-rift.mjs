@@ -1,5 +1,5 @@
 import {drawSanctuary,sanctuaryLift} from './sanctuary.mjs?v=komorebi-v1';
-import {TILE,TOWN_TARGETS} from './game-core.mjs?v=goddess-v1';
+import {TILE,TOWN_TARGETS} from './game-core.mjs?v=quest-altar-1';
 
 // The opening hangs between the two northern trees. Visitors stand on its south bank.
 export function createGoddessRift(getLitRings) {

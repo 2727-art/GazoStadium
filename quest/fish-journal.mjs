@@ -99,7 +99,7 @@ export function createFishJournal(dialog,trade,locked) {
     const uid=owner;
     loading=true;
     try {
-      const {requestShop}=await import('./shop-network.mjs?v=wardrobe-v1');
+      const {requestShop}=await import('./shop-network.mjs?v=quest-altar-1');
       const view=await requestShop(uid,{action:'fishJournal',baseSequence:sequence,reuseBalance:true});
       if(uid===owner)merge(view.fishing);
     } catch {

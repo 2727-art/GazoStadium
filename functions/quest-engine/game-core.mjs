@@ -1,9 +1,9 @@
-import {GEAR_CATALOG,GEAR_SLOTS,LOOT_GEARS,WARDROBE_GEARS,gearDropRates,gearPower,loadoutEffects,rollGearAbilities} from './gear-catalog.mjs?v=wardrobe-v1';
-import {MAX_HP,MONSTERS,adventureProgress,baseMaxHp,battleTurn,combatStats,createEncounter,herbRecovery,maxAdventureXp,maxHp} from './dungeon-battle.mjs?v=wardrobe-v1';
+import {GEAR_CATALOG,GEAR_SLOTS,LOOT_GEARS,WARDROBE_GEARS,gearDropRates,equippedPower,loadoutEffects,rollGearAbilities} from './gear-catalog.mjs?v=quest-altar-1';
+import {MAX_HP,MONSTERS,adventureProgress,baseMaxHp,battleTurn,combatStats,createEncounter,herbRecovery,maxAdventureXp,maxHp} from './dungeon-battle.mjs?v=quest-altar-1';
 import {RARE_MONSTERS} from './rare-monsters.mjs?v=rare-cave-v1';
 import {gradeAt} from './grades.mjs?v=grades-v1';
 export {MAX_HP,MONSTERS,RARE_MONSTERS,adventureProgress,combatStats,herbRecovery,maxAdventureXp,maxHp};
-export {LEVIATHAN,createLeviathanBattle,leviathanTurn} from './dungeon-battle.mjs?v=wardrobe-v1';
+export {LEVIATHAN,createLeviathanBattle,leviathanTurn} from './dungeon-battle.mjs?v=quest-altar-1';
 
 export const COLS = 24;
 export const ROWS = 16;
@@ -404,7 +404,9 @@ export function setGearLoadout(game,loadout) {
     const item=loadout[slot];
     const definition=GEAR_CATALOG[item?.gearId];
     if(definition?.slot===slot) {
-      game.gearLoadout[slot]={id:item.id,gearId:item.gearId,level:upgradeLevel(item.level),...(item.abilities?.length?{abilities:item.abilities}:{})};
+      const raid=definition.origin==='nameless';
+      game.gearLoadout[slot]={id:item.id,gearId:item.gearId,level:raid?item.level:upgradeLevel(item.level),
+        ...(raid && {nameless:{...item.nameless}}),...(item.abilities?.length?{abilities:item.abilities}:{})};
     }
     if(slot==='weapon' || slot==='shield')game[slot]=game.gearLoadout[slot]?definition.material:null;
   }
@@ -416,7 +418,7 @@ export function getEquippedGear(game,slot) {
 }
 
 function mitigation(shield,level) {
-  if(shield && typeof shield==='object')return gearPower(shield.gearId,shield.level);
+  if(shield && typeof shield==='object')return equippedPower(shield);
   return (shield==='iron'?1:0)+upgradeLevel(level);
 }
 
@@ -470,7 +472,7 @@ export function setWeapon(game, weapon) {
 }
 
 export function weaponAttack(weapon) {
-  if(weapon && typeof weapon==='object')return gearPower(weapon.gearId,weapon.level);
+  if(weapon && typeof weapon==='object')return equippedPower(weapon);
   if(!weapon)return 0;
   return weapon === 'iron' ? 4 : 2;
 }

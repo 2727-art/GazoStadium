@@ -1,14 +1,14 @@
-import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, activeStatueTargets, getFishingWater, isWalkable, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=wardrobe-v1';
-import {GEAR_CATALOG,GEAR_SLOTS} from './gear-catalog.mjs?v=wardrobe-v1';
-import {WardrobeActor} from './wardrobe-actors.mjs?v=wardrobe-v1';
-import {buildGround, drawGoldenWater, drawWaterGlints} from './terrain.mjs?v=limestone-v1';
-import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=limestone-v1';
+import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, activeStatueTargets, getFishingWater, isWalkable, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=quest-altar-1';
+import {GEAR_CATALOG,GEAR_SLOTS} from './gear-catalog.mjs?v=quest-altar-1';
+import {WardrobeActor} from './wardrobe-actors.mjs?v=quest-altar-1';
+import {buildGround, drawGoldenWater, drawWaterGlints} from './terrain.mjs?v=quest-altar-1';
+import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=quest-altar-1';
 import {makeTownLight} from './town-light.mjs?v=campfire-v1';
 import {makeTownShadowLayer,drawTownActorShadow} from './town-shadows.mjs?v=guild-v1';
-import {receivePeerWalk,samplePeerWalk,samplePeerCompanion} from './peer-walk.mjs?v=rare-cave-v1';
+import {receivePeerWalk,samplePeerWalk,samplePeerCompanion} from './peer-walk.mjs?v=quest-altar-1';
 import {companionFrame,companionStep,localCompanionTrail} from './companion-trail.mjs?v=rare-cave-v1';
-import {loadScenery,townGround,occlude,footShadow,townAtmosphere} from './komorebi.mjs?v=landmarks-v1';
-import {goldenRipple,drawHearth,drawBronze,stadiumExit,drawStadiumExit} from './town-landmarks.mjs?v=landmarks-v1';
+import {loadScenery,townGround,occlude,footShadow,townAtmosphere} from './komorebi.mjs?v=quest-altar-1';
+import {goldenRipple,drawHearth,drawBronze,stadiumExit,drawStadiumExit} from './town-landmarks.mjs?v=quest-altar-1';
 import {getStamp} from '../stamps.js';
 
 const mapWidth = COLS * TILE;
@@ -33,7 +33,8 @@ const relicShields=['oak-round','rim-buckler','silver-wing','ore-kite','drake-sc
 
 async function loadSprite(images,directory,name) {
   const version={weapons:'?v=fishing-v1',shields:'?v=fishing-v1',cavern:'?v=cavern-ruins-v2','town-shadows':'?v=guild-v1'}[name] || '';
-  const url=(images.resolveAsset ?? assetURL)(directory+'/'+name+'.png'+version);
+  const ext=directory==='relics'?'.webp':'.png';
+  const url=(images.resolveAsset ?? assetURL)(directory+'/'+name+ext+version);
   const img = new Image();
   img.src=url;
   try {await img.decode();}
@@ -104,28 +105,60 @@ function wardrobeLook(outfit) {
     if(design?.slot===slot && design.origin==='wardrobe'){
       look[slot]=design.style;dressed=true;
     }
+    const art=outfit.art?.[slot];
+    if(design?.slot===slot && design.origin==='nameless' && !(slot==='head' && look.hideHead) &&
+       typeof art==='string' && /^[a-f0-9]{32}(?:[a-f0-9]{32})?$/.test(art)) {
+      (look.art??={})[slot]=art.slice(0,32);
+      if(slot==='head' && art.length===64)look.aura=art.slice(32);
+      dressed=true;
+    }
   }
   if(!dressed)return null;
-  look.legacyShield=Boolean(outfit.shield && outfit.shield!=='none' && !look.shield);
+  if(look.art && outfit.glow)look.glow=outfit.glow;
+  look.legacyShield=Boolean(outfit.shield && outfit.shield!=='none' && !look.shield && !look.art?.shield);
   return look;
 }
 
 // Compose on an integer grid before scaling. Reuse idle sprites across players
 // and redraw particle animations at 10 fps, independently of map scrolling.
-function wardrobeSprite(images,style,gearRow,grade,frame,weapon) {
+function wardrobeSprite(images,style,gearRow,grade,frame,weapon,waiting) {
   let cache=wardrobeFrames.get(images);
   if(!cache){cache=new Map();wardrobeFrames.set(images,cache);}
   const look={...style,grade,frame,avatar:gearRow>=4?'heroine':'hero',facing:facingNames[gearRow%4]};
   if(!weapon)look.weapon='';
-  const animated=look.effects && (look.weapon || look.head || ['asura','gold'].includes(look.arms) ||
+  const layers={};
+  if(look.art) {
+    // A sheet is one piece, never an atlas of future finishes. Missing layers
+    // can be drawn later, including on a paused inspect/portrait canvas.
+    for(const [slot,id] of Object.entries(look.art)) {
+      if(slot==='weapon' && !weapon)continue;
+      const image=spriteForDraw(images,'relics',id,waiting);
+      if(image)layers[slot]=image;
+    }
+    // Substitute the same traveler's plain clothes only where a slot is
+    // empty. Keep selected skins and a visible promotion headdress intact.
+    for(const slot of ['head','body','arms','legs']) {
+      if(look[slot] || look.art[slot] || (slot==='head' && grade && !look.hideHead))continue;
+      const image=spriteForDraw(images,'relics','traveler-'+slot,waiting);
+      if(image)layers[slot]=image;
+    }
+    if(look.aura && weapon && Object.keys(look.art).length===GEAR_SLOTS.length) {
+      const image=spriteForDraw(images,'relics',look.aura,waiting);
+      if(image && Object.keys(layers).length===GEAR_SLOTS.length)layers.aura=image;
+    }
+  }
+  const animated=look.effects && (layers.aura || look.glow || look.weapon || look.head || ['asura','gold'].includes(look.arms) ||
     ['ghost','wind'].includes(look.legs) || look.body==='phoenix' || look.shield==='fudo');
   look.t=!look.effects?0:animated?Math.floor(look.t*10)/10:(look.t+.7*(gearRow>=4))%4.8>4.66?(gearRow>=4?4:4.7):0;
   const grades=images['grade-travelers'];
-  const key=JSON.stringify([look,Boolean(grades)]);
+  const key=JSON.stringify([look,Boolean(grades),Object.keys(layers)]);
   if(cache.has(key))return cache.get(key);
   const canvas=document.createElement('canvas');
-  canvas.width=48;canvas.height=52;
-  WardrobeActor.draw(canvas.getContext('2d'),look,{grades,traveler:images.traveler});
+  const scale=look.art?4:1;
+  canvas.width=48*scale;canvas.height=52*scale;
+  const ctx=canvas.getContext('2d');
+  if(scale>1)ctx.scale(scale,scale);
+  WardrobeActor.draw(ctx,look,{grades,traveler:images.traveler,layers});
   if(cache.size>=96)cache.delete(cache.keys().next().value);
   cache.set(key,canvas);
   return canvas;
@@ -152,9 +185,12 @@ function drawAdventurer(c,images,appearance,weapon,frame,x,y,width,height,shield
   const shieldColumn=relicShields.indexOf(shield);
   const swordColumn=relicBlades.indexOf(weapon);
   if(appearance.style) {
-    const sprite=wardrobeSprite(images,appearance.style,gearRow,appearance.grade,frame,weapon);
+    const sprite=wardrobeSprite(images,appearance.style,gearRow,appearance.grade,frame,weapon,waiting);
     const scale=width/48;
+    const smoothing=c.imageSmoothingEnabled;
+    if(appearance.style.art)c.imageSmoothingEnabled=true;
     c.drawImage(sprite,x,y,width,height);
+    if(appearance.style.art)c.imageSmoothingEnabled=smoothing;
     x+=Math.round(6*scale);y+=Math.round(8*scale);
     width=Math.round(36*scale);height=Math.round(40*scale);
   }else c.drawImage(body,frame*36,bodyRow*40,36,40,x,y,width,height);

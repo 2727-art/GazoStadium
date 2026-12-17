@@ -1,4 +1,4 @@
-import {loadoutEffects,gearPower} from './gear-catalog.mjs?v=wardrobe-v1';
+import {loadoutEffects,equippedPower} from './gear-catalog.mjs?v=quest-altar-1';
 import {isHpInPeril} from './health-state.mjs';
 import {companionAssist,companionCounter,companionFang,companionGuard,companionHeal,companionPrayer,
   hasCompanionPair,poisonBonus,poisonTickPercent,rememberBellGuard,resolveCompanionPair,swordSkill}
@@ -100,14 +100,14 @@ export function maxHp(game,shield=loadoutEffects(game.gearLoadout)) {
 }
 function attackPower(game,effects) {
   const gear=game.gearLoadout?.weapon;
-  const blade=gear?gearPower(gear.gearId,gear.level):game.weapon==='iron'?4:game.weapon==='wood'?2:0;
+  const blade=gear?equippedPower(gear):game.weapon==='iron'?4:game.weapon==='wood'?2:0;
   const equipped=blade+baseStats(adventureProgress(game.xp,game.grade).level,game.grade).attack+effects.attack;
   const power=equipped*(100+(game.blessings?.attack ?? 0))/100;
   return effects.gold?Math.floor(power*.9):power;
 }
 function defensePower(game,effects) {
   const gear=game.gearLoadout?.shield;
-  const armor=gear?gearPower(gear.gearId,gear.level):(game.shield==='iron'?1:0)+(game.shieldLevels?.[game.shield] || 0);
+  const armor=gear?equippedPower(gear):(game.shield==='iron'?1:0)+(game.shieldLevels?.[game.shield] || 0);
   const equipped=armor+baseStats(adventureProgress(game.xp,game.grade).level,game.grade).defense+effects.defense;
   return equipped*(100+(game.blessings?.defense ?? 0))/100;
 }
@@ -207,6 +207,17 @@ function strikeEnemy(game,battle,roll,messages,effects) {
     }
   }
   return attack;
+}
+// A sequence of sword blows, including the one possible extra action, consumes
+// a single step. Never append the bonus to hits: it cannot trigger another skill.
+export function triggerJudgment(owner,effect,hits,messages,remaining=Infinity) {
+  if(!effect || !hits?.length || !remaining)return 0;
+  owner.judgmentCount=((owner.judgmentCount ?? 0)+1)%effect.interval;
+  if(owner.judgmentCount)return 0;
+  const base=hits.reduce((total,hit)=>total+hit.damage,0);
+  const damage=Math.min(remaining,Math.max(1,Math.round(base*effect.percent/100)));
+  messages.push(effect.title+'！ '+damage+'ダメージ。');
+  return damage;
 }
 function enemyAttack(game,battle,action,roll,messages,effects) {
   const item=game.gearLoadout?.shield;
@@ -375,6 +386,11 @@ function resolveTurn(game,action,roll,mealHp,assistRoll,boss,regularAlly) {
     if(battle.hp && effects.extraAction && roll(100)<effects.extraAction) {
       messages.push('再行動！ もう一度剣を振った。');
       attack();
+    }
+    const judgment=triggerJudgment(battle,effects.judgment,event.attack?.hits,messages,battle.hp);
+    if(judgment) {
+      battle.hp-=judgment;
+      event.judgment=judgment;
     }
     if(ally?.kind==='fairy' && event.attack.weaponId) {
       const restored=companionPrayer(battle,ally,hpBeforeAttack,game.hp,maxHp(game,effects),messages);

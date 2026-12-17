@@ -5,7 +5,8 @@ const {isDeepStrictEqual}=require("node:util");
 const {COMPANION_ACTIONS,activeCompanion}=require("./quest-companions");
 const {RARE_MONSTERS}=require("./quest-engine/rare-monsters.mjs");
 const {replayableBattleRoll}=require("./quest-leviathan");
-const {GODDESS_ACTIONS,activeGoddess,createGoddessService}=require("./quest-goddess");
+const {GODDESS_ACTIONS,activeGoddess,createGoddessService,stageGoddessSeals}=require("./quest-goddess");
+const {NAMELESS_ACTIONS,isNameless,storedGear,showGear,altarView}=require("./quest-nameless");
 const {FieldPath,FieldValue} = require("firebase-admin/firestore");
 const {createQuestRules, fingerprint} = require("./quest-expedition");
 const {WARDROBE_ACTIONS}=require("./quest-wardrobe");
@@ -25,7 +26,7 @@ const ACTIVITY_ACTIONS=new Set(["startRun","runTurn","castLine","reelLine","land
 // Guild views include the zero-balance starter grant, even after a free guild action.
 const WALLET_INDEPENDENT_ACTIONS=new Set([...ACTIVITY_ACTIONS,"state","fishJournal","relics","pullRelic","worship","recruitCompanion",
   "use","eatMeal","cookFish","cookFishBatch","setFishReserved","setFishingTarget","equipGear","unequipShield","unequipGear",...WARDROBE_ACTIONS,
-  "equipAccessory","unequipAccessory","reserveGear","discardGear"]);
+  "equipAccessory","unequipAccessory","reserveGear","discardGear",...NAMELESS_ACTIONS]);
 
 function expeditionDelta(previous,run) {
   const delta={id:run.id,baseRevision:previous.revision,revision:run.revision,snapshot:{}};
@@ -75,6 +76,7 @@ function activityReply(view,order,raw,gearChanged,previousRun,previousSupport) {
   if(!isDeepStrictEqual(raw.adventure,view.adventure))patch.adventure=view.adventure;
   if(!isDeepStrictEqual(raw.inventory,view.inventory))patch.inventory=view.inventory;
   if(gearChanged)Object.assign(patch,{gear:view.gear,owned:view.owned,levels:view.levels});
+  if(gearChanged && view.nameless)patch.nameless=view.nameless;
   if(lost || order.action==="equipGear" || order.action==="unequipShield" || order.action==="unequipGear")patch.equipped=view.equipped;
   if(!isDeepStrictEqual(raw.wardrobe,view.wardrobe))patch.wardrobe=view.wardrobe;
   if(lost || event?.accessoryId)patch.accessories=view.accessories ?? {};
@@ -180,8 +182,9 @@ function createQuestShopService({
     const shrineRequest=order.action==="shrines" || order.action==="worship";
     const companionAction=COMPANION_ACTIONS.has(order.action);
     const promotion=order.action==="promote";
+    const namelessAction=NAMELESS_ACTIONS.has(order.action);
     const bossAction=order.action==="leviathanAction";
-    if ((relicRequest || rankPageRequest || markAction || shrineRequest || companionAction || promotion || bossAction || WARDROBE_ACTIONS.has(order.action) || order.action==="claimProofSupplies" || data.expectedUid !== undefined) && data.expectedUid !== uid) {
+    if ((namelessAction || relicRequest || rankPageRequest || markAction || shrineRequest || companionAction || promotion || bossAction || WARDROBE_ACTIONS.has(order.action) || order.action==="claimProofSupplies" || data.expectedUid !== undefined) && data.expectedUid !== uid) {
       throw new HttpsError("failed-precondition", "アカウントが切り替わりました。お店を開き直してください。");
     }
     const walletDoc=walletRef(uid);
@@ -270,7 +273,10 @@ function createQuestShopService({
       // empty warehouse if a previously saved document is missing.
       const stored=includeStorage && separateStorage && !raw.run ? await tx.get(storageDoc) : null;
       if(stored && !stored.exists)throw new HttpsError("failed-precondition","倉庫の保存状態を確認できません。");
+      const seals=(stateRequest || namelessAction) && !prior ? await stageGoddessSeals(tx,firestore,uid,raw,receivedAt) : null;
       const state=engine.load(stored?{...raw,guildStorage:stored.data()}:raw,legacyIron,data.legacyLoadout,initialStartedAt);
+      state.namelessShards=seals?.namelessShards ?? raw.namelessShards ?? 0;
+      if(seals && stateRequest)state.sequence++;
       state.shrinePrayer=raw.shrinePrayer;
       state.marks=raw.marks ?? 0;
       const rankPage=rankPageRequest?await readRankRewards(tx,firestore,questDoc,uid,order.cursor):null;
@@ -360,6 +366,10 @@ function createQuestShopService({
         throw new HttpsError("failed-precondition","川釣りが新しくなりました。ページを再読み込みしてください。");
       }
       const {gear,equipped,inventory,adventure,run,recovery,lastOutcome,sequence,lastTurn}=state;
+      const hasSeries=gear.some(isNameless) || engine.storageSummary(state).relics.some(id=>isNameless({gearId:id}));
+      if(hasSeries && !(Number.isSafeInteger(data.gearVersion) && data.gearVersion>=3))
+        throw new HttpsError("failed-precondition","新しい装備に対応するため、ページを再読み込みしてください。");
+      if(hasSeries)engine.loadout(state);
       // Roll back a first deep drop for stale clients. Retrying the same turn
       // after a refresh uses the same seed, chest or encounter serial.
       if(!(Number.isSafeInteger(data.gearVersion) && data.gearVersion>=2) && engine.needsWardrobe(state)) {
@@ -374,11 +384,13 @@ function createQuestShopService({
       const battleMeal=turn && order.command.type==="battle" && order.command.action==="meal";
       const fishingChanged=!raw.fishing || initializedJournal || restoringJournal || finishExpired ||
         (!prior && (FISHING_ACTIONS.has(order.action) || battleMeal || order.action==="guildBait" || order.action==="claimProofSupplies"));
-      const persistState=migrating || moveStorage || raw.adventure?.startedAt==null || raw.adventure?.hp!==adventure.hp ||
+      const persistState=migrating || moveStorage || Boolean(seals) || raw.adventure?.startedAt==null || raw.adventure?.hp!==adventure.hp ||
         grantLateLegacy || fishingChanged || recordImproved || (!readOnly && !prior);
       if (persistState) {
-        const fields={equipmentVersion:1,gear,equipped,wardrobe:state.wardrobe,inventory,adventure,run,recovery,lastOutcome,sequence,lastTurn,
+        const fields={equipmentVersion:1,gear:hasSeries?storedGear(gear):gear,equipped,wardrobe:state.wardrobe,inventory,adventure,run,recovery,lastOutcome,sequence,lastTurn,
           owned,levels,updatedAt:Date.now()};
+        if(seals)fields.namelessSeals=seals.namelessSeals;
+        if(seals || namelessAction)fields.namelessShards=state.namelessShards;
         if (lastOutcome?.kind==="lost" && !raw.originalKitLost)fields.originalKitLost=true;
         if(!prior && event?.type==="gearDiscard" && event.gearId==="iron-shield")fields.legacyIronRetired=true;
         if (fishingChanged)fields.fishing=state.fishing;
@@ -396,8 +408,9 @@ function createQuestShopService({
           if(moveStorage)fields.guildStorage=FieldValue.delete();
           const summary=engine.storageSummary(state);
           if(!isDeepStrictEqual(summary,raw.guildStorageSummary))fields.guildStorageSummary=summary;
-          if(separateStorage)tx.set(storageDoc,state.guildStorage);
-          else tx.create(storageDoc,state.guildStorage);
+          const savedStorage={...state.guildStorage,gear:storedGear(state.guildStorage.gear)};
+          if(separateStorage)tx.set(storageDoc,savedStorage);
+          else tx.create(storageDoc,savedStorage);
         }
         if (recordImproved) {
           fields.questRecords=stageQuestRecords(tx,firestore,uid,{records,name:raw.questDisplayName,floor,
@@ -406,13 +419,17 @@ function createQuestShopService({
         saveInventory(tx,questDoc,questSnapshot,fields);
       }
       const includeFishingGuide=activityRequest || (!turn && !(bossAction && state.leviathan?.encounter?.phase==="battle"));
-      const gearChanged=gear.length!==previousGearCount;
+      const gearChanged=gear.length!==previousGearCount || (hasSeries && ["equipGear","unequipGear","unequipShield"].includes(order.action));
       const refreshSale=!compact || gearChanged || order.action==="startRun" || event?.type==="return";
       const view={ownerUid:uid,...(wallet?{balance:wallet.balance}:{}),gear,equipped,wardrobe:state.wardrobe,inventory,adventure,run,recovery,lastOutcome,
         ...(refreshSale?{gearSale:engine.gearSale(state,receivedAt)}:{}),
         sequence,owned,levels,prices:engine.prices,event,replayed:Boolean(prior),
         fishing:compact?fishingActivityView(state.fishing,order,event):fishingView(state.fishing,Date.now(),includeFishingGuide)};
       const follower=activeCompanion(state.companions);
+      if(!compact || gearChanged) {
+        if(hasSeries)view.gear=showGear(gear);
+        if(hasSeries || stateRequest || namelessAction)view.nameless=altarView(state,engine.storageSummary(state));
+      }
       const support=activeCompanion(state.companions,"support");
       if(follower)view.activeCompanion=follower;
       if(support)view.supportCompanion=support;
@@ -436,7 +453,7 @@ function createQuestShopService({
       if (guildResponse && !run) {
         const now=Date.now();
         view.guildDaily=dailyView(state,wallet.balance,now,proofRequest && jstDay(now)!==proofDay?0:proofProgress);
-        if(includeStorage)view.guildStorage=storageView(state.guildStorage);
+        if(includeStorage)view.guildStorage=storageView({...state.guildStorage,gear:showGear(state.guildStorage.gear)});
         view.guildBlessings={balance:state.marks,ranks:state.blessings,...rankPage};
       }
       // Older tabs cannot render a species that is missing from their bestiary.

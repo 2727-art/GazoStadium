@@ -1,4 +1,4 @@
-import {GEAR_CATALOG} from './gear-catalog.mjs?v=wardrobe-v1';
+import {GEAR_CATALOG} from './gear-catalog.mjs?v=quest-altar-1';
 
 export const slotNames=Object.freeze({head:'兜',body:'鎧',legs:'脚',weapon:'武器',shield:'盾',arms:'腕'});
 export const slots=Object.keys(slotNames);

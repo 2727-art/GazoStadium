@@ -1,25 +1,25 @@
-import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest,activeStatueTargets} from './game-core.mjs?v=checkpoint-chests-v1';
-import {createBattle,lootText,restoredCompanionNotice} from './battle.mjs?v=wardrobe-v1';
-import {GEAR_SLOTS} from './gear-catalog.mjs?v=wardrobe-v1';
-import {equippedLook,legacyHand} from './wardrobe-look.mjs?v=wardrobe-v1';
-import {createDungeonSfx} from './dungeon-sfx.mjs?v=rare-cave-v1';
+import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest,activeStatueTargets} from './game-core.mjs?v=quest-altar-1';
+import {createBattle,lootText,restoredCompanionNotice} from './battle.mjs?v=quest-altar-1';
+import {GEAR_SLOTS} from './gear-catalog.mjs?v=quest-altar-1';
+import {equippedLook,legacyHand} from './wardrobe-look.mjs?v=quest-altar-1';
+import {createDungeonSfx} from './dungeon-sfx.mjs?v=quest-altar-1';
 import {createRiverSfx} from './river-sfx.mjs?v=river-sfx-v1';
-import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=wardrobe-v1';
-import {drawStair} from './dungeon-scenery.mjs?v=limestone-v1';
+import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=quest-altar-1';
+import {drawStair} from './dungeon-scenery.mjs?v=quest-altar-1';
 import {townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
 import {getRiverEvent} from './river-event.mjs';
 import {paintGlyph} from './glyphs.mjs?v=quest-music-v1';
 import {createBgmLibrary} from './bgm-cache.mjs';
 import {createDungeonMusic} from './dungeon-music.mjs?v=goddess-v1';
 import {QUEST_MUSIC_TRACKS} from './quest-music-tracks.mjs?v=goddess-v1';
-import {createTownLobby} from './town-lobby.mjs?v=wardrobe-v1';
-import {createQuestShop} from './quest-shop.mjs?v=wardrobe-v1';
-import {createDungeonWalk} from './dungeon-walk.mjs?v=dungeon-walk-events-v1';
-import {displayGear,visualGear} from './forge.mjs?v=wardrobe-v1';
-import {installTownNotices} from './noticeboard.mjs?v=quest-facilities-v1';
-import {createGoddessRift} from './goddess-rift.mjs?v=komorebi-v1';
-import {installGoddessUI} from './goddess-ui.mjs?v=companion-skills-v2';
-import {createGoddessStore} from './goddess-network.mjs?v=goddess-v1';
+import {createTownLobby} from './town-lobby.mjs?v=quest-altar-1';
+import {createQuestShop} from './quest-shop.mjs?v=quest-altar-1';
+import {createDungeonWalk} from './dungeon-walk.mjs?v=quest-altar-1';
+import {displayGear,visualGear} from './forge.mjs?v=quest-altar-1';
+import {installTownNotices} from './noticeboard.mjs?v=quest-altar-1';
+import {createGoddessRift} from './goddess-rift.mjs?v=quest-altar-1';
+import {installGoddessUI} from './goddess-ui.mjs?v=quest-altar-1';
+import {createGoddessStore} from './goddess-network.mjs?v=quest-altar-1';
 
 const $ = id => document.getElementById(id);
 const canvas = $('field');
@@ -86,6 +86,7 @@ function setGoddessActivity(active) {
   lobby?.refreshActivity();lobby?.syncZone();syncTownOffer();syncMusicScene();
 }
 const goddess=installGoddessUI({store:goddessStore,getPlayer:()=>({id:commerce?.current()?.ownerUid}),openDialog,
+  visitAltar:command=>commerce.atAltar(command),
   knownActive:()=>Boolean(game.goddessBattle),onScene:scene=>setGoddessActivity(scene==='battle'),
   onRender(view){if(view){rememberSeal(view);setGoddessActivity(Boolean(view.active));}syncTownOffer();},
   onReturn(){openDialogs=openDialogs.filter(other=>other.open);syncTownOffer();}});

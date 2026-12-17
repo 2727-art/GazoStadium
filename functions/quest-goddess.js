@@ -5,7 +5,8 @@ const {FieldValue} = require("firebase-admin/firestore");
 const {createGoddessFight,playGoddessTurn} = require("./quest-engine/goddess-combat.mjs");
 const {expireCast} = require("./quest-fishing");
 const {cleanName,updateQuestZone} = require("./quest-civic");
-const {goddessCalendar,stageGoddessStart,stageGoddessResult,readGoddessRanking} = require("./quest-goddess-ranking");
+const {goddessCalendar,stageGoddessStart,stageGoddessResult,readGoddessRanking,
+  stageGoddessSeals,sealShards,drainOverdueSeals} = require("./quest-goddess-ranking");
 
 const GODDESS_ACTIONS = new Set(["goddessPortal","goddessStart","goddessTurn"]);
 const ATTEMPT_MS = 10 * 60_000;
@@ -19,9 +20,9 @@ function activeGoddess(raw,at) {
 // Keep the RNG cursor, rolled equipment stats and internal account IDs on the server.
 function visibleAttempt(attempt) {
   if(!attempt)return null;
-  const {id,revision,day,weekStart,startedAt,expiresAt,finishedAt,score,status,mode,combat}=attempt;
+  const {id,revision,day,weekStart,startedAt,expiresAt,finishedAt,score,status,mode,combat,shards}=attempt;
   const {turn,hp,maxHp,intent,nextIntent,canForecast,opening,pearlReady,messages,last}=combat;
-  return {id,revision,day,weekStart,startedAt,expiresAt,finishedAt,score,status,mode,
+  return {id,revision,day,weekStart,startedAt,expiresAt,finishedAt,score,status,mode,...(shards!=null?{shards}:{}),
     combat:{turn,hp,maxHp,intent,nextIntent:canForecast?nextIntent:null,canForecast,opening,pearlReady,messages,last,score,status}};
 }
 
@@ -109,15 +110,21 @@ function createGoddessService({firestore,realtime,HttpsError,getRules,now=Date.n
       }
 
       // Award and inventory transitions share a commit. All ranking reads must precede writes.
-      if(finished)await stageGoddessResult(tx,firestore,uid,finished);
+      const reward=finished?await stageGoddessResult(tx,firestore,uid,finished,{raw,time}):null;
+      if(reward)finished.shards=reward.shards;
+      const grants=reward?reward.fields:portal || start || !history.active?
+        await stageGoddessSeals(tx,firestore,uid,raw,time):null;
+      const namelessShards=grants?.namelessShards ?? raw.namelessShards ?? 0;
+      const credited=grants?.namelessSeals ?? raw.namelessSeals;
+      const sealAward=namelessShards-(raw.namelessShards ?? 0)-(reward?.personalAward ?? 0);
       if(created) {
         stageGoddessStart(tx,firestore,uid,created);
         tx.create(receipt,{day:created.day,encounterId:created.id});
       }
-      if(changed) {
+      if(changed || grants) {
         sequence++;
         if(created || finished)history.zoneSequence=sequence;
-        const fields={goddess:history,sequence,updatedAt:time};
+        const fields={goddess:history,sequence,updatedAt:time,...grants};
         if(created && raw.goddessDuel)fields.goddessDuel=FieldValue.delete();
         tx.update(ref,fields);
       }
@@ -125,7 +132,8 @@ function createGoddessService({firestore,realtime,HttpsError,getRules,now=Date.n
       const zone=raw.run || history.active?"dungeon":"town";
       const pendingZone=history.zoneSequence>(raw.goddessZonePublished || 0)?history.zoneSequence:0;
       // Keep rank reads out of ongoing combat and standard shop calls.
-      return {sequence,zone,pendingZone,goddess:{...calendar,serverNow:time,unlocked:unlock,
+      return {sequence,zone,pendingZone,credited,goddess:{...calendar,serverNow:time,unlocked:unlock,
+        namelessShards,sealAward,sealShards:credited?.[calendar.weekStart]?.paid ?? 0,
         available:history.active?.day!==calendar.day && !todayResult,active:visibleAttempt(history.active),
         todayResult:visibleAttempt(todayResult),lastResult:visibleAttempt(history.lastResult)}};
     });
@@ -141,10 +149,33 @@ function createGoddessService({firestore,realtime,HttpsError,getRules,now=Date.n
     }
     if(repairOnly)return result.sequence;
     const goddess=result.goddess;
-    if(!goddess.active)Object.assign(goddess,await readGoddessRanking(firestore,uid,goddess.serverNow));
+    if(!goddess.active) {
+      Object.assign(goddess,await readGoddessRanking(firestore,uid,goddess.serverNow));
+      // Opening the board can itself settle another player's timeout across a threshold.
+      // Recheck the cursor under lock only if this participant has just become eligible.
+      const overdue=await drainOverdueSeals(firestore,result.credited,goddess.serverNow);
+      if(overdue || (goddess.best && goddess.sealShards<sealShards(goddess.community.damage))) {
+        const extra=await firestore.runTransaction(async tx=>{
+          const raw=(await tx.get(ref)).data();
+          if(raw.sequence!==result.sequence)return null;
+          const fields=await stageGoddessSeals(tx,firestore,uid,raw,goddess.serverNow);
+          if(!fields)return null;
+          const sequence=raw.sequence+1;
+          tx.update(ref,{...fields,sequence,updatedAt:now()});
+          return {sequence,namelessShards:fields.namelessShards,sealShards:fields.namelessSeals[goddess.weekStart]?.paid ?? 0,
+            sealAward:goddess.sealAward+fields.namelessShards-(raw.namelessShards ?? 0)};
+        });
+        if(extra) {
+          result.sequence=extra.sequence;
+          goddess.namelessShards=extra.namelessShards;
+          goddess.sealShards=extra.sealShards;
+          goddess.sealAward=extra.sealAward;
+        }
+      }
+    }
     return {ownerUid:uid,sequence:result.sequence,serverNow:goddess.serverNow,goddess};
   }
   return {perform:(uid,data)=>transact(uid,data),repair:uid=>transact(uid,{},true)};
 }
 
-module.exports={GODDESS_ACTIONS,activeGoddess,createGoddessService};
+module.exports={GODDESS_ACTIONS,activeGoddess,createGoddessService,stageGoddessSeals};

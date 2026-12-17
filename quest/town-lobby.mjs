@@ -1,9 +1,9 @@
-import {approachPlayer, isWalkable, TOWN_TARGETS} from './game-core.mjs?v=wardrobe-v1';
+import {approachPlayer, isWalkable, TOWN_TARGETS} from './game-core.mjs?v=quest-altar-1';
 import {createTownStamps} from './town-stamps.mjs?v=town-stamps-v1';
 import {companionAppearance} from './companions.mjs?v=duo-v1';
 import {createTownMatchList} from './town-match-list.mjs?v=town-channels-v1';
-import {GEAR_CATALOG} from './gear-catalog.mjs?v=wardrobe-v1';
-import {createTownOutfit} from './town-outfit.mjs?v=wardrobe-v1';
+import {GEAR_CATALOG} from './gear-catalog.mjs?v=quest-altar-1';
+import {createTownOutfit} from './town-outfit.mjs?v=quest-altar-1';
 
 const $ = id => document.getElementById(id);
 const nameKey='hariai.quest.town-name';
@@ -264,7 +264,7 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
     const token=++generation;
     joining=true;status='connecting';paintRoster();
     try {
-      const {connectTownLobby}=await import('./lobby-network.mjs?v=wardrobe-v1');
+      const {connectTownLobby}=await import('./lobby-network.mjs?v=quest-altar-1');
       if(token!==generation)return;
       const connection=await connectTownLobby({self:self(),resumeDuelId:stored(handoffKey,true),returning,preferredChannel,
         onSafetyChange:version=>{

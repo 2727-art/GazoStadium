@@ -1,12 +1,12 @@
 import {setMonsterArt} from './monster-art.mjs?v=ink-v1';
 import {formatAnjuPay} from '../anju-pay-format.mjs';
-import {gearCard} from './forge.mjs?v=wardrobe-v1';
-import {createGuildBlessings} from './guild-blessings.mjs?v=rare-cave-v1';
+import {gearCard} from './forge.mjs?v=quest-altar-1';
+import {createGuildBlessings} from './guild-blessings.mjs?v=quest-altar-1';
 import {createGuildTackle} from './guild-tackle.mjs?v=angler-v1';
 import {ACCESSORIES} from './accessories.mjs?v=leviathan-v1';
 import {accessoryCard} from './accessory-ui.mjs?v=leviathan-v1';
 import {createCompanionJournal} from './companion-journal.mjs?v=rare-cave-v1';
-import {createGuildGrade} from './guild-grade.mjs?v=rare-cave-v1';
+import {createGuildGrade} from './guild-grade.mjs?v=quest-altar-1';
 
 const $=id=>document.getElementById(id);
 const quests={

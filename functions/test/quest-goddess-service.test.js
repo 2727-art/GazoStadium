@@ -8,7 +8,7 @@ const {initializeApp,deleteApp}=require("firebase-admin/app");
 const {getFirestore}=require("firebase-admin/firestore");
 const {HttpsError}=require("firebase-functions/v2/https");
 const {createGoddessService}=require("../quest-goddess");
-const {goddessCalendar}=require("../quest-goddess-ranking");
+const {goddessCalendar,stageGoddessStart,stageGoddessResult,damageShards}=require("../quest-goddess-ranking");
 const {createQuestShopService}=require("../quest-shop-service");
 const {createQuestRules}=require("../quest-expedition");
 const core=require("../quest-engine/game-core.mjs"), catalog=require("../quest-engine/gear-catalog.mjs");
@@ -38,6 +38,114 @@ function fixture(t) {
   return {db,uid,ref,call,initial,setTime:value=>{time=value;},start:(data={})=>call("goddessStart",{expectedDay:goddessCalendar(time).day,...data}),
     act:(active,command)=>call("goddessTurn",{encounterId:active.id,revision:active.revision,command})};
 }
+async function otherScore(f,uid,startedAt,score) {
+  const {day,weekStart}=goddessCalendar(startedAt);
+  const attempt={id:randomUUID(),playerId:uid,name:uid,mode:"ranked",status:"complete",
+    startedAt,finishedAt:startedAt+1,day,weekStart,score};
+  await f.db.runTransaction(tx=>stageGoddessResult(tx,f.db,uid,attempt));
+}
+test("late participation earns reached seals, retries are free, and lower scores still pay after the reset",emulated,async t=>{
+  const f=fixture(t),monday=Date.parse("2027-03-08T00:00:00+09:00");
+  await f.ref.set({...f.initial,namelessShards:7});
+  f.setTime(monday+1_000_000);
+  await otherScore(f,"peer",monday+1,10000);
+  const visitor=(await f.call("goddessPortal",{namelessShards:9999999,sealShards:500})).goddess;
+  assert.equal(visitor.community.rings,1);
+  assert.equal(visitor.namelessShards,7);
+  assert.equal(visitor.sealShards,0);
+  const active=(await f.start()).goddess.active;
+  await f.ref.update({"goddess.active.score":1005,"goddess.active.combat.score":1005});
+  const [first,duplicate]=await Promise.all([f.act(active,"retreat"),f.act(active,"retreat")]);
+  for(const {goddess} of [first,duplicate]) {
+    assert.equal(goddess.namelessShards,1508);
+    assert.equal(goddess.sealShards,500);
+    assert.equal(goddess.todayResult.shards,1001);
+    assert.equal(goddess.best.rank,2);
+  }
+  assert.equal(first.goddess.sealAward+duplicate.goddess.sealAward,500);
+  f.setTime(monday+86_400_000+1_000_000);
+  await otherScore(f,"peer",monday+86_400_000+1,18995);
+  const portals=await Promise.all([f.call("goddessPortal"),f.call("goddessPortal")]);
+  assert.equal(portals[0].goddess.sealAward+portals[1].goddess.sealAward,1000);
+  const next=(await f.start()).goddess.active;
+  await f.ref.update({"goddess.active.score":25,"goddess.active.combat.score":25});
+  const second=(await f.act(next,"retreat")).goddess;
+  assert.equal(second.community.rings,2);assert.equal(second.community.damage,30025);
+  assert.equal(second.best.score,1005);assert.equal(second.lastResult.shards,25);
+  assert.equal(second.namelessShards,2533);
+  await otherScore(f,"peer2",monday+86_400_000+2,29975);
+  f.setTime(monday+21*86_400_000+1_000_000);
+  const back=(await f.call("goddessPortal")).goddess;
+  assert.equal(back.community.damage,0);assert.equal(back.sealShards,0);
+  assert.equal(back.sealAward,1500);assert.equal(back.namelessShards,4033);
+  assert.equal((await f.call("goddessPortal")).goddess.sealAward,0);
+  assert.equal((await f.ref.get()).get("namelessShards"),4033);
+});
+test("a finishing hit can break a seal and subsequent weekly shards are credited to the shop on login",emulated,async t=>{
+  const f=fixture(t),{weekStart}=goddessCalendar(Date.now());
+  await f.ref.set(f.initial);
+  await otherScore(f,"first",weekStart,9999);
+  const active=(await f.start()).goddess.active;
+  await f.ref.update({"goddess.active.score":1,"goddess.active.combat.score":1,"goddess.active.combat.hp":1});
+  const {goddess}=await f.act(active,"guard");
+  assert.equal(goddess.lastResult.status,"defeated");
+  assert.equal(goddess.namelessShards,501);
+  assert.equal(goddess.sealAward,500);
+  await otherScore(f,"second",weekStart,50000);
+  const walletRef=uid=>f.db.collection("wallets").doc(uid);
+  await walletRef(f.uid).set({balance:42});
+  const shop=createQuestShopService({firestore:f.db,HttpsError,walletRef,readWallet:s=>s.data()});
+  for(let i=0;i<2;i++) {
+    const view=await shop.performAction(f.uid,{action:"state",gearVersion:3});
+    assert.equal(view.nameless.shards,3001);
+    assert.equal(view.balance,42);
+  }
+  assert.equal((await f.ref.get()).get("namelessShards"),3001);
+});
+test("the previous week's grace period cannot lose a participant's pending seal when a new fight finishes",emulated,async t=>{
+  const f=fixture(t),monday=Date.parse("2027-03-08T00:00:00+09:00");
+  await f.ref.set(f.initial);
+  f.setTime(monday-180_000);
+  const sun=(await f.start()).goddess.active;
+  await f.act(sun,"retreat");
+  f.setTime(monday+1000);
+  const mon=(await f.start()).goddess.active;
+  await f.act(mon,"retreat");
+  await otherScore(f,"finishing",monday-1000,10000);
+  f.setTime(monday+600_000);
+  const {goddess}=await f.call("goddessPortal");
+  assert.equal(goddess.namelessShards,500);
+  assert.equal(goddess.sealShards,0);
+  assert.equal(goddess.sealAward,500);
+  assert.deepEqual(Object.keys((await f.ref.get()).get("namelessSeals")),[String(monday)]);
+});
+test("a portal that repairs an abandoned attempt pays the resulting seal immediately, even weeks later",emulated,async t=>{
+  const f=fixture(t),monday=Date.parse("2027-03-08T00:00:00+09:00");
+  await f.ref.set(f.initial);
+  f.setTime(monday+1_000_000);
+  const active=(await f.start()).goddess.active;
+  await f.act(active,"retreat");
+  const startedAt=monday+1_010_000,day=goddessCalendar(startedAt).day;
+  const pending={id:randomUUID(),playerId:"peer",name:"peer",mode:"ranked",score:10000,status:"active",combat:{},
+    weekStart:monday,day,startedAt,expiresAt:startedAt+600_000};
+  const peer=f.db.collection("questInventories").doc("peer");
+  await f.db.runTransaction(async tx=>{
+    tx.set(peer,{sequence:1,goddess:{active:pending}});
+    stageGoddessStart(tx,f.db,"peer",pending);
+  });
+  const now=monday+21*86_400_000+1_000_000;
+  f.setTime(now);
+  const paid=await f.call("goddessPortal");
+  assert.equal(paid.goddess.namelessShards,500);
+  assert.equal(paid.goddess.sealAward,500);
+  assert.equal((await f.call("goddessPortal")).goddess.sealAward,0);
+  const visitor=createGoddessService({firestore:f.db,HttpsError,getRules:()=>rules,now:()=>now});
+  for(let i=0;i<2;i++) {
+    const reply=await visitor.perform("peer",{action:"goddessPortal",expectedUid:"peer"});
+    assert.equal(reply.goddess.lastResult.shards,2800);
+    assert.equal(reply.goddess.namelessShards,3300);
+  }
+});
 test("eligibility and conflicts are checked against the stored account without consuming a daily attempt",emulated,async t=>{
   const f=fixture(t);
   await assert.rejects(f.call("goddessPortal",{expectedUid:"another"}),{code:"failed-precondition"});
@@ -155,8 +263,11 @@ test("midnight retry, previous week expiry and visitor settlement retain start d
   const other=createGoddessService({firestore:f.db,HttpsError,getRules:()=>rules,now:()=>monday+600_000});
   const board=await other.perform("someone",{action:"goddessPortal",expectedUid:"someone"});
   assert.equal(board.goddess.previousChampion.score,scored);
+  assert.equal((await f.ref.get()).get("namelessShards"),damageShards(scored));
   const expired=(await f.start(submit)).goddess;
   assert.equal(expired.available,true);assert.equal(expired.active,null);
+  assert.equal(expired.namelessShards,damageShards(scored));
+  assert.equal(expired.lastResult.shards,damageShards(scored));
   assert.equal(expired.community.damage,0);assert.equal(expired.lastResult.status,"expired");
   assert.equal((await f.start()).goddess.active.day,"2027-03-08");
 });

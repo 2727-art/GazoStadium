@@ -1,10 +1,10 @@
-import {adventureProgress,combatStats} from './game-core.mjs?v=wardrobe-v1';
+import {adventureProgress,combatStats} from './game-core.mjs?v=quest-altar-1';
 import {gradeAt} from './grades.mjs?v=grades-v1';
-import {GEAR_CATALOG,gearAbilities,abilityText,GEAR_ABILITIES} from './gear-catalog.mjs?v=wardrobe-v1';
-import {paintAvatarPreview} from './field.mjs?v=wardrobe-v1';
-import {displayGear,gearIcon,stats} from './forge.mjs?v=wardrobe-v1';
+import {GEAR_CATALOG,gearAbilities,abilityText,GEAR_ABILITIES} from './gear-catalog.mjs?v=quest-altar-1';
+import {paintAvatarPreview} from './field.mjs?v=quest-altar-1';
+import {displayGear,gearIcon,stats} from './forge.mjs?v=quest-altar-1';
 import {drawGrove} from './wardrobe-grove.mjs?v=wardrobe-v1';
-import {slots,slotNames,series,seriesSkins,choices,wornItems,appearanceOrder,gearOrder,uniqueLimitReached} from './wardrobe-state.mjs?v=wardrobe-v1';
+import {slots,slotNames,series,seriesSkins,choices,wornItems,appearanceOrder,gearOrder,uniqueLimitReached} from './wardrobe-state.mjs?v=quest-altar-1';
 
 const $=id=>document.getElementById('wr-'+id);
 const directions=['down','right','up','left'],labels=['正面','右向き','背面','左向き'];
@@ -39,9 +39,9 @@ function glyph(key) {
   el.setAttribute('viewBox','0 0 24 24');el.setAttribute('aria-hidden','true');
   path.setAttribute('d',paths[key]);el.append(path);return el;
 }
-function token(slot,id) {
+function token(slot,id,item) {
   if(!id)return glyph(slot);
-  const el=node('img');el.alt='';el.src=gearIcon(id);return el;
+  const el=node('img');el.alt='';el.src=item?.nameless?.icon || gearIcon(id);return el;
 }
 const pressed=(el,on)=>el.setAttribute('aria-pressed',String(Boolean(on)));
 const optionId=entry=>entry.item?.id ?? entry.gearId;
@@ -57,9 +57,16 @@ export function createWardrobe({game,assets,trade}) {
     return {...view.wardrobe.skins};
   }
   function look(skins,hideHead,effects) {
-    const visual={avatar:game.avatar,grade:game.grade,hideHead,effects};
-    for(const s of slots)visual[s]=skins[s] || gear[s]?.gearId || null;
-    for(const s of ['shield','weapon'])visual[s+'Level']=skins[s]?0:gear[s]?.level || 0;
+    const visual={avatar:game.avatar,grade:game.grade,hideHead,effects,art:{}};
+    for(const s of slots) {
+      visual[s]=skins[s] || gear[s]?.gearId || null;
+      if(GEAR_CATALOG[visual[s]]?.origin==='nameless') {
+        const piece=view.gear.find(item=>item.gearId===visual[s]);
+        if(piece?.nameless?.look)visual.art[s]=piece.nameless.look;
+        if(!trial && piece?.nameless?.rings?.hp)visual.glow=piece.nameless.rings.combat?2:1;
+      }
+    }
+    for(const s of ['shield','weapon'])visual[s+'Level']=skins[s] || gear[s]?.nameless?0:gear[s]?.level || 0;
     return visual;
   }
   function draw(t) {
@@ -114,7 +121,7 @@ export function createWardrobe({game,assets,trade}) {
     $('slots').replaceChildren(...slots.map(s=>{
       const id=appearance[s],def=GEAR_CATALOG[id];
       const b=button('wrSlot',s,slotNames[s]+'　'+(def?.name || '装備なし'));
-      b.append(token(s,id),node('small',slotNames[s]));
+      b.append(token(s,id,view.gear.find(item=>item.gearId===id)),node('small',slotNames[s]));
       if(view.wardrobe.skins[s] && view.wardrobe.skins[s]!==gear[s]?.gearId && !trial)b.append(node('b','✦'));
       b.classList.toggle('wr-unique',Boolean(def?.unique));
       b.classList.toggle('wr-hidden',s==='head' && appearance.hideHead);
@@ -136,7 +143,7 @@ export function createWardrobe({game,assets,trade}) {
     const title=node('div',null,'wr-id');
     const icon=node('div',null,'wr-icon');
     icon.classList.toggle('wr-unique',Boolean(def?.unique));
-    icon.append(token(slot,current?.gearId));
+    icon.append(token(slot,current?.gearId,current?.item));
     const copy=node('div');
     const badges=node('div',null,'wr-badges');
     if(def?.rank)badges.append(node('em',def.unique?'UNIQUE':def.rank,def.unique?'wr-special':''));
@@ -163,6 +170,11 @@ export function createWardrobe({game,assets,trade}) {
       info.append(descriptions);
     }
     if(!skin && trial?.item && trial.item.id!==gear[slot]?.id) {
+      // Set thresholds are private. A hypothetical trial must not carry the
+      // active loadout's set bonuses into an unrelated combination.
+      if(trial.item.nameless || gear[slot]?.nameless) {
+        info.append(node('p','組み合わせによる効果は、装備後に確認できます。','wr-hint'));
+      } else {
       const before=combatStats(game);
       const after=combatStats({...game,gearLoadout:{...gear,[slot]:trial.item}});
       const comparison=node('div',null,'wr-comparison');
@@ -185,11 +197,13 @@ export function createWardrobe({game,assets,trade}) {
         comparison.append(summary);
       }
       info.append(comparison);
+      }
     }
     let hint='';
     if(skin)hint='性能は変更しません。実際の装備　'+displayGear(gear[slot]);
     else if(!trial && w.skins[slot] && w.skins[slot]!==gear[slot]?.gearId)hint='外見は「'+GEAR_CATALOG[w.skins[slot]].name+'」。装備を替えると元の姿に戻ります。';
-    else if(!def)hint='持っていない品も、絵を選ぶと試着できます。';
+    else if(!def)hint='絵を選ぶと試着できます。';
+    else if(def.origin==='nameless')hint='死亡時も保持。ユニークの装備制限には含まれません。';
     else if(def.unique)hint='死亡時も保持。ユニークは2点まで装備できます。';
     else if(!trial && !abilities.length)hint='装備の絵を選ぶと、変更前に試着できます。';
     if(trial?.series) {
@@ -214,7 +228,7 @@ export function createWardrobe({game,assets,trade}) {
       b.classList.toggle('wr-unique',Boolean(def.unique));
       b.classList.toggle('wr-locked',!available);
       const tile=node('span',null,'wr-icon');
-      tile.append(token(slot,gearId));
+      tile.append(token(slot,gearId,item));
       const flag=active?'✓':!available?'未':item?.id===view.equipped[slot]?'装':def.unique?'U':'';
       if(flag)tile.append(node('b',flag));
       const count=item?.abilities?.length;

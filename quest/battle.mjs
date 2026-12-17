@@ -1,10 +1,10 @@
 import {setMonsterArt} from './monster-art.mjs?v=ink-v1';
-import {canUseQuestItem,maxHp,MONSTERS,RARE_MONSTERS,LEVIATHAN} from './game-core.mjs?v=wardrobe-v1';
-import {monsterIntentAt} from './dungeon-battle.mjs?v=wardrobe-v1';
-import {GEAR_CATALOG,abilityText} from './gear-catalog.mjs?v=wardrobe-v1';
+import {canUseQuestItem,maxHp,MONSTERS,RARE_MONSTERS,LEVIATHAN} from './game-core.mjs?v=quest-altar-1';
+import {monsterIntentAt} from './dungeon-battle.mjs?v=quest-altar-1';
+import {GEAR_CATALOG,abilityText} from './gear-catalog.mjs?v=quest-altar-1';
 import {COMPANIONS,COMPANION_COLORS,COMPANION_RANKS} from './companions.mjs?v=rare-cave-v1';
 import {companionSkill} from './companion-skills.mjs?v=shield-counter-v1';
-import {createBattleEffects} from './battle-effects.mjs?v=rare-cave-v1';
+import {createBattleEffects} from './battle-effects.mjs?v=quest-altar-1';
 
 const $=id=>document.getElementById(id);
 const intentText={

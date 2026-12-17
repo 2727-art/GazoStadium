@@ -1,5 +1,5 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
-import {GEAR_CATALOG,abilityText} from './gear-catalog.mjs?v=wardrobe-v1';
+import {GEAR_CATALOG,abilityText} from './gear-catalog.mjs?v=quest-altar-1';
 
 const $=id=>document.getElementById(id);
 function slotCounts(view) {

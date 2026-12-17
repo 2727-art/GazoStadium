@@ -16,6 +16,7 @@ const palettes={
   'dawn-brand':['#af5535','#ee8e48','#ffcf75','#fff9cc'],
   'marlin-sword':['#266586','#429aa9','#8cddd2','#e1fff1'],
   'doll-liberator-sword':['#683d66','#cc9b59','#f9deac','#fff5ec'],
+  'weapon-nameless':['#352048','#8950c6','#dea9ff','#fffce6'],
 };
 // Reuse the blade paths with each deep weapon's actual sprite colours.
 const deepPaths={
@@ -219,6 +220,15 @@ function slash(ctx,id,age,critical){
         }
       }
       break;
+    case 'weapon-nameless': {
+      ribbon(ctx,paths.moon,4.5,colors,age);
+      ribbon(ctx,paths.moonEcho,2.4,colors,(age-.12)*1.15);
+      if(impact>0 && impact<1) {
+        facet(ctx,0,-2,0,16*envelope,5.4*envelope,colors);
+        gleam(ctx,0,-2,8*envelope,palettes['dawn-brand']);
+      }
+      break;
+    }
     case 'doll-liberator-sword': {
       ribbon(ctx,paths.dollBlade,5.4,colors,age);
       ribbon(ctx,paths.dollHalo,2,colors,(age-.1)*1.1);

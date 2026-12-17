@@ -1,5 +1,5 @@
-import {combatStats,reviveWithGear} from './dungeon-battle.mjs?v=wardrobe-v1';
-import {loadoutEffects} from './gear-catalog.mjs?v=wardrobe-v1';
+import {combatStats,reviveWithGear,triggerJudgment} from './dungeon-battle.mjs?v=quest-altar-1';
+import {loadoutEffects} from './gear-catalog.mjs?v=quest-altar-1';
 import {gradeAt} from './grades.mjs?v=grades-v1';
 import {isHpInPeril} from './health-state.mjs';
 import {COMPANIONS} from './companions.mjs?v=rare-cave-v1';
@@ -207,6 +207,11 @@ function resolveGoddessTurn(previous,command,ally) {
     if(loadout.weapon.extraAction && chance(fight,loadout.weapon.extraAction)) {
       messages.push('再行動！ もう一度剣を振った。');
       playerAttack(fight,base,multiplier,0);
+    }
+    const judgment=triggerJudgment(fight,loadout.weapon.judgment,last.attack,messages);
+    if(judgment) {
+      last.damage+=judgment;
+      last.judgment=judgment;
     }
     if(fight.rankedCompanions && loadout.hasWeapon && ally?.kind==='fairy') {
       const restored=companionPrayer(fight,ally,previous.hp,fight.hp,fight.maxHp,messages);

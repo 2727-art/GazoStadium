@@ -1,6 +1,6 @@
 import {createAudienceWalkSender} from './walk-sender.mjs?v=town-solo-v1';
 import {questHeartbeat} from './town-heartbeat.mjs?v=town-heartbeat-v1';
-import {readTownLook} from './wardrobe-look.mjs?v=wardrobe-v1';
+import {readTownLook} from './wardrobe-look.mjs?v=quest-altar-1';
 import {onDisconnect, onValue, orderByKey, query, ref, remove, serverTimestamp, startAt, update as updateDatabase}
   from "../assets/firebase/firebase-database-W4EXZUO6.js";
 import {httpsCallable} from "../assets/firebase/firebase-functions-TFNFZUKR.js";

@@ -1,4 +1,4 @@
-import {COLS, ROWS, TILE, tileAt} from './game-core.mjs?v=rare-cave-v1';
+import {COLS, ROWS, TILE, tileAt} from './game-core.mjs?v=quest-altar-1';
 
 const WIDTH=COLS*TILE, HEIGHT=ROWS*TILE;
 const AZURE='#3ad9ff', FIRE='#ff8c32';

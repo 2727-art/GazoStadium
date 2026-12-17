@@ -3,6 +3,8 @@
 const crypto = require("node:crypto");
 const {companionAppearance}=require("./quest-engine/companions.mjs");
 const {GEAR_CATALOG,GEAR_SLOTS}=require("./quest-engine/gear-catalog.mjs");
+const {namelessArt}=require("./quest-nameless-art");
+const {applyNamelessSet}=require("./quest-nameless-effects");
 const PRODUCTS = require("./product-catalog");
 const {cleanName,renameQuestRecords,readQuestBoard,registerAttendance,syncSessionGrade,syncSessionLeviathan}=require("./quest-civic");
 const {readGoddessRanking}=require("./quest-goddess-ranking");
@@ -20,17 +22,35 @@ function publicOutfit(snapshot) {
   const equipped=snapshot.get("equipped"),gear=snapshot.get("gear");
   if(!equipped || !Array.isArray(gear))return null;
   const wardrobe=snapshot.get("wardrobe"),known=new Set(wardrobe?.unlocked || []);
-  const worn={},skins={},levels={};
+  const worn={},skins={},levels={},art={};
   for(const slot of GEAR_SLOTS) {
     const item=gear.find(g=>g.id===equipped[slot]);
     if(item && GEAR_CATALOG[item.gearId]?.slot===slot) {
       worn[slot]=item.gearId;
-      if(Number.isInteger(item.level) && item.level>0 && item.level<=3)levels[slot]=item.level;
+      if(GEAR_CATALOG[item.gearId].origin==="nameless") {
+        const {look}=namelessArt(slot,item.level,gear);
+        if(look) {
+          art[slot]=look;
+          if(item.level)levels[slot]=item.level;
+        }
+      } else if(Number.isInteger(item.level) && item.level>0 && item.level<=3)levels[slot]=item.level;
     }
     const skin=wardrobe?.skins?.[slot],design=GEAR_CATALOG[skin];
     if(known.has(skin) && design?.origin==="wardrobe" && design.slot===slot)skins[slot]=skin;
   }
-  return JSON.stringify({worn,levels,skins,hideHead:wardrobe?.hideHead===true,effects:wardrobe?.effects!==false});
+  const hideHead=wardrobe?.hideHead===true;
+  for(const slot of Object.keys(art))if(skins[slot] || (slot==="head" && hideHead))delete art[slot];
+  if(art.head && Object.keys(art).length!==GEAR_SLOTS.length)art.head=art.head.slice(0,32);
+  const outfit={worn,levels,skins,hideHead,effects:wardrobe?.effects!==false};
+  if(Object.keys(art).length) {
+    outfit.art=art;
+    // Compute from the server's worn slots, never from the join payload.
+    const parts=Object.fromEntries(GEAR_SLOTS.filter(slot=>GEAR_CATALOG[worn[slot]]?.origin==="nameless")
+      .map(slot=>[slot,{gearId:worn[slot],level:levels[slot] || 0,nameless:{}}]));
+    const rings=Object.values(applyNamelessSet(parts))[0]?.nameless.rings;
+    if(rings?.hp)outfit.glow=rings.combat?2:1;
+  }
+  return JSON.stringify(outfit);
 }
 
 function createQuestLobbyService({realtime, firestore, playerSafety, ownedProductIds, onDuelAccepted, HttpsError, now = Date.now}) {
@@ -176,6 +196,7 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
       const value=data[slot];
       if (value==="iron" || value==="none") return value;
       const gear=typeof value==="string" && GEAR_CATALOG[value];
+      if(gear?.origin==="nameless")return "iron";
       return gear?.origin!=="wardrobe" && (gear?.rank || gear?.permanent) && gear.slot===slot ? value : "wood";
     };
     const presence = {name, x:data.x,y:data.y, fishing:data.fishing===true,

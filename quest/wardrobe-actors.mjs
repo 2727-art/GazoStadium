@@ -545,14 +545,45 @@ export const WardrobeActor=(() => {
     const bladeY=34+stride, shieldY=34-stride;
     const nearX=20+stride*3, farX=17-stride*2;
     const withTwin=weapon==='twin';
+    // The rendered equipment already has four distinct camera angles, a
+    // walking pose and both genders. Undo the pixel rig's mirror and bob.
+    const layers=images.layers || {};
+    function relic(slot,dy=0) {
+      const sheet=layers[slot];
+      if(!sheet)return;
+      const aura=slot==='aura';
+      const row=(back?3:right?2:side?1:0)+(girl && !aura?4:0);
+      const w=sheet.width/(aura?1:3),h=sheet.height/(aura?4:8);
+      ctx.save();
+      if(right){ctx.translate(48,0);ctx.scale(-1,1);}
+      ctx.imageSmoothingEnabled=true;
+      ctx.drawImage(sheet,aura?0:frame*w,row*h,w,h,0,dy,48,52);
+      ctx.restore();
+    }
     function bladeHand(x,y,flip) {
+      if(layers.weapon)return relic('weapon',side && !right?0:-bob);
       if(!weapon)return;
-      if(withTwin && (shield || look.legacyShield))sword(x-1,y+1,flip,true);
+      if(withTwin && (shield || layers.shield || look.legacyShield))sword(x-1,y+1,flip,true);
       sword(x,y,flip);
     }
     function guardHand(x,y,flip) {
+      if(layers.shield)return relic('shield',right?0:-bob);
       if(shield)shieldAt(x,y,back);
       else if(withTwin && !look.legacyShield)sword(x,y,flip);
+    }
+    if(layers.aura)relic('aura',effects?Math.sin(t*2)*.65:0);
+    else if(look.glow===2 && effects) {
+      ctx.save();
+      const y=22+Math.sin(t*1.8)*.5;
+      ctx.lineWidth=.24;ctx.strokeStyle='#ffda8dd9';
+      ctx.beginPath();ctx.arc(24,y,15.6,0,2*Math.PI);ctx.stroke();
+      for(let i=0;i<8;i++) {
+        const theta=t*.19+i*Math.PI/4;
+        const x=24+Math.cos(theta)*15.6,dy=y+Math.sin(theta)*15.6;
+        box(x-.53,dy-.1,1.06,.2,'#ffdc86');
+        box(x-.1,dy-.82,.2,1.64,'#fff2c2');
+      }
+      ctx.restore();
     }
     footsteps();
     if(body==='phoenix')wings();
@@ -561,7 +592,8 @@ export const WardrobeActor=(() => {
       else bladeHand(farX,34,false);
     }
     if(body && !back)mantle();
-    if(!legs)base(30,40);
+    if(layers.legs)relic('legs');
+    else if(!legs)base(30,40);
     else if(side) {
       leg(20-4*stride,stride<0?-1:0,false);
       leg(20+4*stride,stride>0?-1:0,false);
@@ -570,22 +602,28 @@ export const WardrobeActor=(() => {
       leg(32+Math.abs(stride),stride<0?-1:0,true);
     }
     at(0,bob,false,()=>{
-      if(!body || !arms)base(19,32,true);
-      if(girl && !back)braid();
+      if(!(body || layers.body) || !(arms || layers.arms))base(19,32,true);
+      if(girl && !back && !layers.head)braid();
       if(back){
         bladeHand(47-swordHand,bladeY,true);
         guardHand(47-shieldHand,shieldY,false);
       }
-      if(body)cuirass();
-      if(arms){
+      if(layers.body && !back)relic('body',-bob);
+      else if(body)cuirass();
+      if(layers.arms)relic('arms',-bob);
+      else if(arms){
         if(side)arm(nearX-1,27,false);
         else {
           arm(10-stride,27+stride,false);
           arm(38-stride,27-stride,true);
         }
       }
-      if(girl && back)braid();
-      drawHead();
+      if(layers.body && back)relic('body',-bob);
+      if(layers.head)relic('head',-bob);
+      else {
+        if(girl && back)braid();
+        drawHead();
+      }
       if(side) {
         if(right)bladeHand(nearX,34,false);
         else guardHand(nearX+1,34,false);
@@ -595,6 +633,17 @@ export const WardrobeActor=(() => {
       }
     });
     if(effects) {
+      if(layers.aura || look.glow) {
+        ctx.save();
+        for(let i=0;i<10;i++){
+          const u=(i*.618+t*.38)%1, dx=(i%2?1:-1)*((side?8:14)+3*Math.sin(i*1.2+u*2));
+          const x=24+dx*(layers.aura?1:.72), y=46-u*(layers.aura?33:10), size=.28+.22*Math.sin(u*9+i);
+          ctx.globalAlpha=Math.sin(Math.PI*u);
+          box(x-size,y-.11,2*size,.22,'#ffeeb7');
+          box(x-.11,y-size*1.6,.22,3.2*size,'#fff9ee');
+        }
+        ctx.restore();
+      }
       if(arms==='asura' || arms==='gold')swirl(arms,24,39,6,side?6:14,12);
       if(head==='king'||head==='rage')swirl(head,24,21,6,15,17);
       if(shield==='fudo')swirl(shield,side?21:back?13:34,32,6,7,13);

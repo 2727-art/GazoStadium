@@ -1,5 +1,5 @@
-import {COLS, ROWS, TILE} from './game-core.mjs?v=rare-cave-v1';
-import {paintLimestone} from './cave-light.mjs?v=limestone-v1';
+import {COLS, ROWS, TILE} from './game-core.mjs?v=quest-altar-1';
+import {paintLimestone} from './cave-light.mjs?v=quest-altar-1';
 
 const WIDTH = COLS * TILE, HEIGHT = ROWS * TILE;
 // The silhouette and lighting are sampled on the same two-pixel grid as the town.

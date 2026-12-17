@@ -1,12 +1,12 @@
 import {setMonsterArt} from './monster-art.mjs?v=ink-v1';
 import {formatAnjuPay} from '../anju-pay-format.mjs';
-import {GEAR_CATALOG} from './gear-catalog.mjs?v=doll-relic-v1';
-import {createFishJournal,fishImage,fishUnlockName,lengthText} from './fish-journal.mjs?v=wallet-reads-v1';
+import {GEAR_CATALOG} from './gear-catalog.mjs?v=quest-altar-1';
+import {createFishJournal,fishImage,fishUnlockName,lengthText} from './fish-journal.mjs?v=quest-altar-1';
 import {ACCESSORIES,campfireBatchLimit} from './accessories.mjs?v=campfire-batch-v2';
 import {accessoryCard,createAccessoryGuide} from './accessory-ui.mjs?v=leviathan-v1';
-import {createSkewerCooking} from './campfire-skewer.mjs?v=campfire-batch-v2';
+import {createSkewerCooking} from './campfire-skewer.mjs?v=quest-altar-1';
 import {isGoldenWater} from './river-event.mjs';
-import {createRiverFishing} from './river-fishing.mjs?v=angler-v1';
+import {createRiverFishing} from './river-fishing.mjs?v=quest-altar-1';
 import {createRiverKit} from './river-kit.mjs?v=angler-v1';
 import {BAITS} from './tackle.mjs?v=angler-v1';
 export {lengthText};

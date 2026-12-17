@@ -1,4 +1,4 @@
-import {GEAR_CATALOG,GEAR_SLOTS} from './gear-catalog.mjs?v=wardrobe-v1';
+import {GEAR_CATALOG,GEAR_SLOTS} from './gear-catalog.mjs?v=quest-altar-1';
 import {gradeAt} from './grades.mjs?v=grades-v1';
 
 const order=['head','body','arms','legs','weapon','shield'];
@@ -93,7 +93,7 @@ export function createTownOutfit(talk,game,preview,copyAppearance) {
       const term=document.createElement('dt'),name=document.createElement('dd');
       term.textContent=labels[slot];
       const design=GEAR_CATALOG[peer.worn[slot]],level=peer.levels[slot];
-      name.textContent=(design?.name ?? 'なし')+(level?' +'+level:'');
+      name.textContent=(design?.name ?? 'なし')+(level || design?.origin==='nameless'?' +'+(level || 0):'');
       if(design?.unique)name.className='unique';
       const skin=GEAR_CATALOG[peer.skins[slot]];
       const hidden=slot==='head' && peer.hideHead;

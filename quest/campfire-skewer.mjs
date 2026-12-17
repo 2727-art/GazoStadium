@@ -1,4 +1,4 @@
-import {lengthText} from './fish-journal.mjs?v=rare-cave-v1';
+import {lengthText} from './fish-journal.mjs?v=quest-altar-1';
 import {formatAnjuPay} from '../anju-pay-format.mjs';
 
 const $=id=>document.getElementById(id);

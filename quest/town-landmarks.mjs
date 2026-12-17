@@ -1,4 +1,4 @@
-import {TILE,TOWN_TARGETS} from './game-core.mjs?v=goddess-v1';
+import {TILE,TOWN_TARGETS} from './game-core.mjs?v=quest-altar-1';
 
 // Each patch is shifted slightly toward midstream, inside its own clickable cell.
 // The water surface is lower than the banks, especially at the eastern bends.

@@ -64,13 +64,21 @@ export const WARDROBE_GEARS=Object.freeze([
   ...uniqueGear.map(entry=>wardrobeGear(...entry)),
 ]);
 
+// Raid pieces are neither random drops nor wardrobe trial designs. Their current
+// values travel with the owned instance, never as a public progression table.
+const namelessGear=Object.entries({weapon:'剣',shield:'盾',head:'兜',body:'鎧',arms:'籠手',legs:'脚甲'})
+  .map(([slot,label])=>({id:slot+'-nameless',slot,name:'無名の'+label,origin:'nameless',style:'nameless',
+    material:'iron',rank:null,permanent:true,base:0}));
 export const GEAR_CATALOG = Object.freeze(Object.assign(Object.create(null),
-  Object.fromEntries([...starterGear,...LOOT_GEARS,...fishingGear,...dollRelics,...WARDROBE_GEARS].map(gear=>[gear.id,Object.freeze(gear)]))));
+  Object.fromEntries([...starterGear,...LOOT_GEARS,...fishingGear,...dollRelics,...WARDROBE_GEARS,...namelessGear].map(gear=>[gear.id,Object.freeze(gear)]))));
 
 export function gearPower(gearId,level=0) {
   const gear=GEAR_CATALOG[gearId];
   if(!gear)return 0;
   return gear.base + (gear.upgradeUnit && Number.isInteger(level)?Math.min(3,Math.max(0,level)):0);
+}
+export function equippedPower(item) {
+  return GEAR_CATALOG[item?.gearId]?.origin==='nameless' ? item.nameless?.power ?? 0 : gearPower(item?.gearId,item?.level);
 }
 export function gearAbilities(item) {
   return GEAR_CATALOG[item?.gearId]?.fixedAbilities ?? item?.abilities ?? [];
@@ -83,13 +91,22 @@ export function loadoutEffects(loadout) {
   const abilities=GEAR_SLOTS.flatMap(slot=>gearAbilities(loadout?.[slot]));
   const effects=sumAbilities(abilities);
   effects.multiHitRates=abilities.filter(({id})=>id==='multiHit').map(({value})=>value);
+  let rings;
   for(const slot of GEAR_SLOTS) {
-    const design=GEAR_CATALOG[loadout?.[slot]?.gearId];
-    if(design?.origin!=='wardrobe')continue;
-    if(slot==='head' || slot==='legs')effects.maxHp+=design.base;
-    if(slot==='body')effects.defense+=design.base;
-    if(slot==='arms')effects.attack+=design.base;
+    const item=loadout?.[slot],design=GEAR_CATALOG[item?.gearId];
+    if(design?.origin==='nameless')rings ??= item.nameless?.rings;
+    else if(design?.origin!=='wardrobe')continue;
+    if(slot==='head' || slot==='legs')effects.maxHp+=equippedPower(item);
+    if(slot==='body')effects.defense+=equippedPower(item);
+    if(slot==='arms')effects.attack+=equippedPower(item);
     if(design.unique)effects[design.style]=true;
+  }
+  // All worn pieces carry the same server-calculated set. Apply it only once.
+  if(rings) {
+    effects.maxHp+=rings.hp ?? 0;
+    effects.attack+=rings.combat ?? 0;
+    effects.defense+=rings.combat ?? 0;
+    if(rings.judgment)effects.judgment={percent:rings.judgment,interval:rings.interval,title:rings.title};
   }
   if(effects.blood)effects.lifeSteal+=30;
   if(effects.king)effects.assistRate+=25;

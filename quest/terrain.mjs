@@ -1,5 +1,5 @@
-import { COLS, ROWS, TILE, TOWN_OBJECTS, tileAt } from './game-core.mjs?v=rare-cave-v1';
-import {buildDungeonGround} from './dungeon-scenery.mjs?v=limestone-v1';
+import { COLS, ROWS, TILE, TOWN_OBJECTS, tileAt } from './game-core.mjs?v=quest-altar-1';
+import {buildDungeonGround} from './dungeon-scenery.mjs?v=quest-altar-1';
 
 const WIDTH = COLS * TILE;
 const HEIGHT = ROWS * TILE;

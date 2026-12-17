@@ -1,0 +1,97 @@
+[
+  {
+    "icons": {
+      "weapon": "36dc6f08c8348c0cbd6f92711322a189",
+      "shield": "4b835ec0bbabe20d1c7d921a1a895f3b",
+      "head": "0fa0f396e554795c482e8625c9e2ef68",
+      "body": "fb5fe525bca09d4babf1364fcf2ca36e",
+      "arms": "e700f2c6cf3afda28979588ff74bc5b5",
+      "legs": "2ee3c7d4f5e57107f7e28222a10d89cc"
+    },
+    "looks": {
+      "weapon": "46603056cfddf8892b755880f4e93cf1",
+      "shield": "73f33c136ca1c179cfb8a8caddefa955",
+      "head": "0ba29a554e06b13071afac85e7dd4eee",
+      "body": "9e4a3cc2d5c6d82cd3a45aa176b3d2fe",
+      "arms": "2146c6201bc8a86cddd334293e4d6fed",
+      "legs": "8801704a78fae2a48d3f0a3c7fa825bc"
+    },
+    "aura": ""
+  },
+  {
+    "icons": {
+      "weapon": "f235e8989686df7ed854f90dacd3985a",
+      "shield": "b1475bed5cf1551815e3ba50e43b1445",
+      "head": "17fb8c5956584afe4e577b1e40a9c897",
+      "body": "f60f8af11fabdcc54ab64d94cd5e6650",
+      "arms": "f762a45df94297bf3ed5fab356347b3e",
+      "legs": "1d015a6bb11fbf688671255372ca9b7d"
+    },
+    "looks": {
+      "weapon": "168e7fb766095e52a0abc260c4fe8343",
+      "shield": "a47ee297332ed94300035d22a70ca4a4",
+      "head": "2c48da3e46fc2626abd20423c6debdde",
+      "body": "9bd27cda28432c935e0eb39198fcc1c9",
+      "arms": "9b89532871da51d82c5e36b2950f6498",
+      "legs": "d1b456043b6b159dd15bfa78173981d9"
+    },
+    "aura": ""
+  },
+  {
+    "icons": {
+      "weapon": "bfaf8ed489649d1788f42a84d032e623",
+      "shield": "a1ea1a5515018ab85889b40f70ea513a",
+      "head": "b39b97a7098abb90e70be606d4459437",
+      "body": "ac882a93bbf617959e1c4034a4baa564",
+      "arms": "a04153631c91ebd140449a05d0a0b48e",
+      "legs": "215cd151adf0e890721584621b7bec03"
+    },
+    "looks": {
+      "weapon": "846888bb36fd2fcf45c58655346b4e17",
+      "shield": "163959ccd74d926d89ac62c7ca52ca33",
+      "head": "2a22a03d8db5c0f9cf02799ca7b8ee90",
+      "body": "2acbeaf2a9ce72458877edeb71a9da94",
+      "arms": "87b84057328bcbd0bd6141ef3ef0b7fb",
+      "legs": "eb6f367e744922a61073eacaf47db2a8"
+    },
+    "aura": "9b5043fac1546997f23f90b6c8c23ee0"
+  },
+  {
+    "icons": {
+      "weapon": "a301f06b7c35dec0aeae68cb2791ef4a",
+      "shield": "1066ff4a7ae9baa758542295ca01932e",
+      "head": "1948a7a6a077211ad75e5702cfc4eb02",
+      "body": "fee29782020045970ccca6bf96dad2d8",
+      "arms": "3caf52ae87658b5b7284d415cf4cd9d2",
+      "legs": "1446274db958cc83481029c66524ab91"
+    },
+    "looks": {
+      "weapon": "05b8deb9f6afc457bd1a132cbafd3968",
+      "shield": "c7e72ef8a2582fba957cd92ceb5c7f6d",
+      "head": "9f1fce47800ed880bb70efd2bddf34d0",
+      "body": "9de18b83e14c9e95fb51664f25d5f829",
+      "arms": "3d1678c83d58295c56617bc98a0b5ce8",
+      "legs": "f1dfb7d29d10c3a36dc889a918ecf6d2"
+    },
+    "aura": "8e0eac5b87bd6b66ad414d8641630ed7"
+  },
+  {
+    "icons": {
+      "weapon": "2c1df4f32e0773db6f499eb66c756ca8",
+      "shield": "569f883d495c379261fd6b640e736899",
+      "head": "a7685f0a443977defc3db34d3a70d553",
+      "body": "3f2935ebb215680596ef696ca4f33c10",
+      "arms": "208de9c4eac0de6fdd762ee367ecd918",
+      "legs": "bed15b81182827ac63ef69cbde8625e0"
+    },
+    "looks": {
+      "weapon": "8a5780beb71da77606c6b908b271cc78",
+      "shield": "a8019ee1651171469e20f0fb55e33092",
+      "head": "abaae7c2d547923eb61a9bf1001ba44b",
+      "body": "0baae695611154fd31272fb48f24595b",
+      "arms": "84ffebec3a1347a3269cd07e7ef964bc",
+      "legs": "1fc163e6c788ff0ec20e16580d4cccd6"
+    },
+    "aura": "d7c949da1c5563b3b66c4603342dd390"
+  }
+]

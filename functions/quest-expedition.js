@@ -12,6 +12,7 @@ const {ACCESSORIES,ACCESSORY_SLOTS}=require("./quest-engine/accessories.mjs");
 const {MAX_GRADE}=require("./quest-engine/grades.mjs");
 const {loadAccessories}=require("./quest-accessory-inventory");
 const {WARDROBE_ACTIONS,wardrobeRules}=require("./quest-wardrobe");
+const {NAMELESS_ACTIONS,isNameless,parseNameless,validPiece,restorePiece,actualLoadout,applyNameless}=require("./quest-nameless");
 // Only these two are required for entry, purchased at the smith or restored by a starter kit.
 const slots = ["weapon", "shield"];
 const materials = ["wood", "iron"];
@@ -39,7 +40,7 @@ const baseTarget = (slot, material) => slot === "weapon" ? material + "Sword" : 
 function createQuestRules(core, catalog, HttpsError) {
   const {GEAR_CATALOG, GEAR_SLOTS, gearUpgradeCost} = catalog;
   const wardrobeOps=wardrobeRules(catalog,requireState,invalid);
-  const priceRows = Object.fromEntries(Object.keys(GEAR_CATALOG).filter(id=>GEAR_CATALOG[id].origin!=="wardrobe").map(id =>
+  const priceRows = Object.fromEntries(Object.keys(GEAR_CATALOG).filter(id=>!["wardrobe","nameless"].includes(GEAR_CATALOG[id].origin)).map(id =>
     [id, [0, 1, 2].map(level => gearUpgradeCost(id, level))]));
   const prices = {
     upgrade: priceRows["iron-shield"], shieldUpgrade: {wood: priceRows["wood-shield"], iron: priceRows["iron-shield"]},
@@ -84,6 +85,7 @@ function createQuestRules(core, catalog, HttpsError) {
     if (["state","fishJournal","guild","guildStorage","relics","shrines"].includes(data?.action)) return {action:data.action};
     if (typeof data?.requestId !== "string" || !requestPattern.test(data.requestId)) invalid();
     const action=data.action;
+    if(NAMELESS_ACTIONS.has(action))return parseNameless(data,invalid);
     if(WARDROBE_ACTIONS.has(action))return wardrobeOps.parse(data);
     if(action==="leviathanAction")return parseLeviathan(data,requestPattern,invalid);
     if(COMPANION_ACTIONS.has(action))return parseCompanionOrder(data,invalid);
@@ -167,7 +169,9 @@ function createQuestRules(core, catalog, HttpsError) {
     }));
   }
   function validGear(g) {
+    if(isNameless(g))return validPiece(g);
     return g && typeof g.id === "string" && instancePattern.test(g.id)
+      && !Object.hasOwn(g,"nameless")
       && Object.hasOwn(GEAR_CATALOG,g.gearId) && Number.isInteger(g.level) && g.level>=0 && g.level<=3
       && (!GEAR_CATALOG[g.gearId].permanent || (g.level===0 && g.id===g.gearId))
       && (g.reserved===undefined || typeof g.reserved==="boolean")
@@ -191,7 +195,9 @@ function createQuestRules(core, catalog, HttpsError) {
   function loadGuildStorage(raw,gear) {
     const summary=raw.guildStorageSummary;
     if(raw.guildStorage!==undefined || summary===undefined) {
-      return {guildStorage:loadStorage(raw.guildStorage,gear,validGear,requireState)};
+      const guildStorage=loadStorage(raw.guildStorage,gear,validGear,requireState);
+      guildStorage.gear=guildStorage.gear.map(restorePiece);
+      return {guildStorage};
     }
     requireState(Array.isArray(summary?.slots) && summary.slots.every(slot=>GEAR_SLOTS.includes(slot)) &&
       Array.isArray(summary.relics) && summary.relics.every(id=>GEAR_CATALOG[id]?.permanent && !gear.some(item=>item.id===id)) &&
@@ -232,7 +238,7 @@ function createQuestRules(core, catalog, HttpsError) {
         && Number.isSafeInteger(sequence) && sequence>=0,"装備の保存状態を確認できません。");
       wardrobeOps.checkUniqueLimit(gear,equipped);
       const storage=loadGuildStorage(raw,gear);
-      return restoreHealth({gear,equipped,wardrobe,...accessoryState,inventory,adventure,blessings,companions,leviathan:raw.leviathan ?? null,run,recovery,lastOutcome,sequence,lastTurn:lastTurn??null,...storage},raw.adventure?.hp);
+      return restoreHealth({gear:gear.map(restorePiece),equipped,wardrobe,...accessoryState,inventory,adventure,blessings,companions,leviathan:raw.leviathan ?? null,run,recovery,lastOutcome,sequence,lastTurn:lastTurn??null,...storage},raw.adventure?.hp);
     }
     requireState(raw.equipmentVersion == null,"新しいクエストの保存形式です。更新してから開いてください。");
     const levels=readCounts(raw.levels,materials,3);
@@ -259,8 +265,8 @@ function createQuestRules(core, catalog, HttpsError) {
     return {owned,levels};
   }
   function loadout(state) {
-    return Object.fromEntries(GEAR_SLOTS.filter(slot=>slots.includes(slot)||state.equipped[slot])
-      .map(slot=>[slot,state.gear.find(g=>g.id===state.equipped[slot])??null]));
+    return actualLoadout(state,Object.fromEntries(GEAR_SLOTS.filter(slot=>slots.includes(slot)||state.equipped[slot])
+      .map(slot=>[slot,state.gear.find(g=>g.id===state.equipped[slot])??null])));
   }
   function townMaxHp(state) {
     return core.maxHp({grade:state.adventure.grade,xp:state.adventure.xp,gearLoadout:loadout(state),blessings:state.blessings});
@@ -449,6 +455,12 @@ function createQuestRules(core, catalog, HttpsError) {
     if(action==="leviathanAction")return applyLeviathan(state,order,context,{core,catalog,townGame,wipe,requireState});
     requireState(!state.leviathan?.encounter,"川でリヴァイアサンに挑むか、リリースしてから利用してください。");
     if(WARDROBE_ACTIONS.has(action))return wardrobeOps.apply(state,order);
+    if(NAMELESS_ACTIONS.has(action)) {
+      const result=applyNameless(state,order,storageSummary(state),requireState);
+      if(state.recovery && hasKit(state))state.recovery=null;
+      loadout(state);
+      return result;
+    }
     if(COMPANION_ACTIONS.has(action))return applyCompanionOrder(state,order,requireState);
     if(action==="upgradeBlessing")return applyUpgrade(state,order,requireState);
     if (DAILY_ACTIONS.has(action))return applyDaily(state,order,context,requireState);
@@ -637,7 +649,7 @@ function createQuestRules(core, catalog, HttpsError) {
     const isDeepGear=item=>GEAR_CATALOG[item.gearId].origin==="wardrobe";
     return state.gear.some(isDeepGear) || storageSummary(state).wardrobe;
   }
-  return {prices,parse,load,townGame,projection,gearSale,relicClaims,storageSummary,apply,matchesLegacy,lossCount,needsWardrobe};
+  return {prices,parse,load,loadout,townGame,projection,gearSale,relicClaims,storageSummary,apply,matchesLegacy,lossCount,needsWardrobe};
 }
 const fingerprint=order=>createHash("sha256").update(JSON.stringify(order)).digest("hex");
 module.exports={createQuestRules,fingerprint};

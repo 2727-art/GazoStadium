@@ -1,4 +1,4 @@
-import {createGoddessFight, playGoddessTurn} from './goddess-combat.mjs';
+import {createGoddessFight, playGoddessTurn} from './goddess-combat.mjs?v=quest-altar-1';
 
 const STORAGE_KEY = 'hariai-quest:goddess-demo:v1';
 const DAY = 86_400_000;

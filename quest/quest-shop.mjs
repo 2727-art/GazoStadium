@@ -1,17 +1,17 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
 import {gradeAt,MAX_GRADE} from './grades.mjs?v=grades-v1';
 import {isHpInPeril} from './health-state.mjs';
-import {adventureProgress,maxHp,canUseQuestItem,herbRecovery,canRecall,getFishingWater} from './game-core.mjs?v=wardrobe-v1';
+import {adventureProgress,maxHp,canUseQuestItem,herbRecovery,canRecall,getFishingWater} from './game-core.mjs?v=quest-altar-1';
 import {renderBagAccessories} from './accessory-ui.mjs?v=leviathan-v1';
-import {createForge,displayGear,renderBagGear} from './forge.mjs?v=wardrobe-v1';
-import {createFishing,fishLabel} from './fishing.mjs?v=wallet-reads-v1';
-import {createGuild} from './guild.mjs?v=guild-storage-v1';
+import {createForge,displayGear,renderBagGear} from './forge.mjs?v=quest-altar-1';
+import {createFishing,fishLabel} from './fishing.mjs?v=quest-altar-1';
+import {createGuild} from './guild.mjs?v=quest-altar-1';
 import {RODS,BAITS,BAIT_PACK,UPGRADES} from './tackle.mjs?v=angler-v1';
 import {createTownShrines} from './town-shrines.mjs?v=komorebi-shrines-v1';
 import {requestActionView} from './action-reply.mjs?v=wardrobe-v1';
 import {createShopOrders} from './shop-orders.mjs?v=dungeon-walk-events-v1';
 import {createFacilityCache,confirmedFacilityView} from './facility-cache.mjs?v=facility-refresh-v1';
-import {GEAR_CATALOG} from './gear-catalog.mjs?v=wardrobe-v1';
+import {GEAR_CATALOG} from './gear-catalog.mjs?v=quest-altar-1';
 
 const $=id=>document.getElementById(id);
 const items={
@@ -82,7 +82,7 @@ export function createQuestShop({game,assets,openDialog,legacyInfo,onSnapshot,on
     void refresh(true);
     try {
       if(!dressingRoom) {
-        const {createWardrobe}=await import('./wardrobe-ui.mjs?v=wardrobe-v1');
+        const {createWardrobe}=await import('./wardrobe-ui.mjs?v=quest-altar-1');
         dressingRoom??=createWardrobe({game,assets,trade:send});
       }
       if(wardrobeDialog.open) {
@@ -97,7 +97,7 @@ export function createQuestShop({game,assets,openDialog,legacyInfo,onSnapshot,on
   }
   $('wardrobe-button').addEventListener('click',openWardrobe);
   const shrines=createTownShrines({game,statueArt,trade:send,locked,redraw:render,updateMap:updateShrines,async read(uid){
-    const {requestShop}=await import('./shop-network.mjs?v=wardrobe-v1');
+    const {requestShop}=await import('./shop-network.mjs?v=quest-altar-1');
     return requestShop(uid,{action:'shrines'});
   }});
   const fishing=createFishing({trade:send,locked,audio:fishingAudio,waterAtShore:()=>getFishingWater(game.player)});
@@ -304,7 +304,7 @@ export function createQuestShop({game,assets,openDialog,legacyInfo,onSnapshot,on
     let network,uid,entry,walletOmitted=false;
     const query=()=>pageRequest?.expectedUid===uid?pageRequest:{action:relicDialog.open?'relics':guildDialog.open?guild.readAction():'state',...legacyInfo(uid)};
     try {
-      network=await import('./shop-network.mjs?v=wardrobe-v1');
+      network=await import('./shop-network.mjs?v=quest-altar-1');
       uid=await network.shopOwner();
       if(view && view.ownerUid!==uid){view=null;pending=null;command=null;}
       entry=pending?.uid===uid?pending:orders.pendingOrder(uid,!view && !command && !pageRequest);
@@ -447,6 +447,14 @@ export function createQuestShop({game,assets,openDialog,legacyInfo,onSnapshot,on
     }
   }
   for(const button of retryButtons)button.addEventListener('click',()=>void synchronize());
-  return {refresh,refreshFacility:()=>refresh(true),send,flushWalk,stageWalk,locked,current:()=>view,fishingNow:fishing.serverTime,openForge:forge.open,openGuild(){guild.open();return refreshDetails();},openRelics:refreshDetails,
+  async function atAltar(command=null) {
+    while(busy)await shopReady;
+    if(command && locked())throw new Error(note || '欠片の記録を確認し直してください。');
+    const snapshot=await synchronize(command);
+    if(!snapshot?.nameless || snapshot.run || snapshot.goddessActive)
+      throw new Error(note || '街で欠片の記録を確認し直してください。');
+    return snapshot;
+  }
+  return {atAltar,refresh,refreshFacility:()=>refresh(true),send,flushWalk,stageWalk,locked,current:()=>view,fishingNow:fishing.serverTime,openForge:forge.open,openGuild(){guild.open();return refreshDetails();},openRelics:refreshDetails,
     openShrine(kind){if(!failed && !pending)note='';shrines.open(kind);render();},refreshShrines:shrines.invalidate,render,renderHealth};
 }

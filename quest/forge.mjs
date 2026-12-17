@@ -1,7 +1,7 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
-import {GEAR_CATALOG,GEAR_ABILITIES,abilityText,gearAbilities,gearPower} from './gear-catalog.mjs?v=wardrobe-v1';
-import {createForgeSorting,isLastOwnedInSlot} from './forge-sort.mjs?v=wardrobe-v1';
-import {slotNames,uniqueLimitReached} from './wardrobe-state.mjs?v=wardrobe-v1';
+import {GEAR_CATALOG,GEAR_ABILITIES,abilityText,gearAbilities,equippedPower} from './gear-catalog.mjs?v=quest-altar-1';
+import {createForgeSorting,isLastOwnedInSlot} from './forge-sort.mjs?v=quest-altar-1';
+import {slotNames,uniqueLimitReached} from './wardrobe-state.mjs?v=quest-altar-1';
 import {WardrobeIcons} from './wardrobe-icons.mjs?v=wardrobe-v1';
 
 const $=id=>document.getElementById(id);
@@ -13,7 +13,9 @@ function saleRulesText(sale) {
 }
 export const isDrop=id=>Boolean(GEAR_CATALOG[id] && ['R','SR','SSR','LR'].includes(GEAR_CATALOG[id].rank));
 export function displayGear(item) {
-  return item ? GEAR_CATALOG[item.gearId].name+(item.level?' +'+item.level:'') : '装備なし';
+  if(!item)return '装備なし';
+  const title=item.nameless?.inscription;
+  return (title?'「'+title+'」':'')+GEAR_CATALOG[item.gearId].name+(item.level || item.nameless?' +'+item.level:'');
 }
 // Miniatures are procedural sprites. Cache the small image once per design.
 const iconCache=new Map();
@@ -39,17 +41,18 @@ export function visualGear(slot,item) {
 export function stats(item) {
   const {slot}=GEAR_CATALOG[item.gearId];
   const label=['head','legs'].includes(slot)?'最大HP':['weapon','arms'].includes(slot)?'基礎攻撃力':'基礎守備力';
-  return label+' '+gearPower(item.gearId,item.level);
+  return label+' '+equippedPower(item);
 }
 export function gearCard(item,detail,action) {
   const def=GEAR_CATALOG[item.gearId], row=document.createElement('button');
   row.type='button';row.className='shield-option collection-gear';row.dataset.gearId=item.gearId;row.dataset.instance=item.id || '';
   row.innerHTML='<span class="shield-icon"><img alt=""></span><span class="gear-info"><span class="gear-line"><b class="gear-rank"></b><strong></strong></span><small></small></span><span class="shield-status"></span>';
-  row.querySelector('img').src=gearIcon(item.gearId);
+  row.querySelector('img').src=item.nameless?.icon || gearIcon(item.gearId);
   const rank=row.querySelector('.gear-rank');
   rank.hidden=!isDrop(item.gearId);rank.textContent=rank.dataset.rank=def.unique?'UNIQUE':def.rank || '';
   row.querySelector('strong').textContent=displayGear(item);
   row.querySelector('small').textContent=stats(item);
+  if(item.nameless)row.querySelector('small').textContent+='・死亡時も保持・女神の祭壇で強化';
   if(def.origin==='wardrobe') {
     row.querySelector('small').textContent+='・'+slotNames[def.slot]+'・強化／売却不可'+(def.unique?'・死亡時も保持':'');
     if(def.description) {
@@ -85,6 +88,10 @@ export function renderBagGear(view,locked,trade) {
   const gear=view?.gear || [];
   const finds=new Set(view?.run?.finds || []);
   list.replaceChildren();
+  for(const effect of view?.nameless?.effects || []) {
+    const entry=document.createElement('p');entry.textContent=effect;entry.className='gear-unique-trait';
+    list.append(entry);
+  }
   for(const item of gear) {
     const slot=GEAR_CATALOG[item.gearId].slot, worn=view.equipped[slot]===item.id;
     const removable=worn && slot!=='weapon',limited=uniqueLimitReached(view,item);
@@ -231,7 +238,7 @@ export function createForge({redraw,trade}) {
     $('upgrade-box').hidden=!item || GEAR_CATALOG[item.gearId].permanent===true || GEAR_CATALOG[item.gearId].origin==='wardrobe';
     if(!hasStock || (item && $('upgrade-box').hidden))return '';
     if(item) {
-      const cost=view.prices.instanceUpgrade[item.gearId][item.level];
+      const cost=view.prices.instanceUpgrade[item.gearId]?.[item.level];
       $('upgrade-name').textContent=displayGear(item)+(cost==null?'　最高段階':' → +'+(item.level+1));
       $('upgrade-effect').textContent=stats(item)+(cost==null?'':' → '+stats({...item,level:item.level+1}).split(' ').pop());
       $('upgrade-shield').disabled=locked || cost==null || view.balance<cost;
