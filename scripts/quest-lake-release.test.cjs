@@ -10,6 +10,21 @@ const { PRIMARY_ORIGIN, LEGACY_HOSTS } = require("../functions-legacy-router/rou
 const read = name => readFile(path.resolve(__dirname, "..", name), "utf8");
 const release = collect();
 
+test("Cloudflare excludes the retired market but serves every lake entry", async () => {
+  const patterns = (await read(".assetsignore")).split(/\r?\n/);
+  const files = await release;
+  for (const name of ["market.js", "market.css"]) {
+    assert.ok(files.has(name));
+    assert.ok(patterns.includes(name));
+    assert.ok(!patterns.includes("!" + name));
+  }
+  for (const name of files.keys()) {
+    const basename = path.posix.basename(name);
+    const excluded = patterns.lastIndexOf(basename);
+    if (excluded >= 0) assert.ok(patterns.lastIndexOf("!quest/lake/" + name) > excluded, name);
+  }
+});
+
 // A "scripts/**" glob alone misses Windows paths in the Firebase CLI.
 test("the Functions package excludes the entire operator and trial directory", () => {
   assert.ok(require("../firebase.json").functions.ignore.includes("scripts"));

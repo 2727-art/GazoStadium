@@ -42,6 +42,9 @@ quest/goddess-demo/
 quest/goddess-demo-state.mjs
 market.js
 market.css
+# The lake uses its own fishing stall. Keep the retired root market excluded.
+!quest/lake/market.js
+!quest/lake/market.css
 market-transfer.mjs
 flea-market.js
 flea-market.css
