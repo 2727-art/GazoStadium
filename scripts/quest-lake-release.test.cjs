@@ -1,4 +1,5 @@
 "use strict";
+
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { readFile } = require("node:fs/promises");
@@ -8,6 +9,11 @@ const { collect, validate } = require("./build-quest-lake.cjs");
 const { PRIMARY_ORIGIN, LEGACY_HOSTS } = require("../functions-legacy-router/route.cjs");
 const read = name => readFile(path.resolve(__dirname, "..", name), "utf8");
 const release = collect();
+
+// A "scripts/**" glob alone misses Windows paths in the Firebase CLI.
+test("the Functions package excludes the entire operator and trial directory", () => {
+  assert.ok(require("../firebase.json").functions.ignore.includes("scripts"));
+});
 
 test("release bundles all nine views and the town pier, using the shared SDK and sky", async () => {
   const files = await release;

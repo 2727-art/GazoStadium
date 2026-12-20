@@ -1,6 +1,7 @@
 .git/
 node_modules/
 test/
+scripts/
 .env
 .env.*
 .secret.local
