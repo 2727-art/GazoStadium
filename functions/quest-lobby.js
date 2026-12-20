@@ -16,6 +16,11 @@ const STAMP_COOLDOWN = 2000;
 const STAMP_DURATION = 4000;
 const ID = /^[a-f0-9]{32}$/;
 
+function publicCompanion(pet){
+  return Number.isInteger(pet?.coatId)&&pet.coatId>=0&&pet.coatId<6&&[0,1,2].includes(pet.selectedForm)
+    ?{coatId:pet.coatId,selectedForm:pet.selectedForm}:null;
+}
+
 // Keep the public snapshot independent from player IDs, item IDs, bag contents,
 // saved presets and random abilities. Only visible designs and worn gear travel.
 function publicOutfit(snapshot) {
@@ -67,13 +72,15 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
   async function requireTown(uid,name,withAppearance=false,forDuel=false) {
     const inventory=firestore.collection("questInventories").doc(uid);
     const check=snapshot=>{
+      if(snapshot.get("fishing.lake.away"))fail("failed-precondition","街の船着き場に戻ってください。");
       if(snapshot.get("run") || snapshot.get("goddess.active.expiresAt")>now())fail("failed-precondition","探索中の冒険者は街での操作ができません。");
       const leviathan=snapshot.get("leviathan.encounter.phase")==="battle";
       if(forDuel && leviathan)fail("failed-precondition","リヴァイアサンとの交戦が終わると対戦を申し込めます。");
       const sequence=snapshot.get("sequence") || 0;
       if(!withAppearance)return sequence;
       const companion=companionAppearance(snapshot.get("companions.active"),snapshot.get("companions.support")) || null;
-      return {sequence,leviathan,grade:snapshot.get("adventure.grade") ?? 0,companion,outfit:publicOutfit(snapshot),
+      const cat=publicCompanion(snapshot.get("fishing.lake.companion"));
+      return {sequence,leviathan,grade:snapshot.get("adventure.grade") ?? 0,companion,cat,outfit:publicOutfit(snapshot),
         companionAt:snapshot.updateTime?.toMillis() || 0};
     };
     if(name===undefined)return check(await inventory.get());
@@ -136,7 +143,7 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
     const inventory=firestore.collection("questInventories").doc(uid);
     const stamp=await firestore.runTransaction(async tx=>{
       const state=await tx.get(inventory);
-      if (state.get("run")) fail("failed-precondition","街にいる間にスタンプを送れます。");
+      if (state.get("run") || state.get("fishing.lake.away")) fail("failed-precondition","街にいる間にスタンプを送れます。");
       const last=state.get("townStamp"),at=now();
       if (last?.id===id && last.sid===sid && last.stampId===stampId)
         return {id,stampId,sentAt:last.sentAt,expiresAt:last.sentAt+STAMP_DURATION};
@@ -191,7 +198,7 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
     };
     const shieldLevel=gearLevel("shield"),weaponLevel=gearLevel("weapon");
     const name=nameOf(data.name);
-    const {sequence:townSequence,grade,companion,companionAt,leviathan,outfit}=await requireTown(uid,name,true);
+    const {sequence:townSequence,grade,companion,cat,companionAt,leviathan,outfit}=await requireTown(uid,name,true);
     const appearance=slot=>{
       const value=data[slot];
       if (value==="iron" || value==="none") return value;
@@ -204,6 +211,7 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
       shield:appearance("shield"),weapon:appearance("weapon"),shieldLevel,weaponLevel,avatar,at:now()};
     if (data.soloWalk===true) presence.sharing=false;
     if(companion)presence.companion=companion;
+    if(cat)presence.cat=cat;
     const previous=(await session(sid).get()).val();
     if (previous && previous.uid!==uid) fail("already-exists","街への接続をやり直してください。");
     const resume=live(previous) && previous.channel && await channels.isMember(uid,sid,previous.channel);
@@ -219,6 +227,7 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
         const newerBoss=(old?.leviathanSequence ?? -1)>townSequence;
         if(newerBoss?old.presence?.leviathan:leviathan)currentPresence.leviathan=true;
         if(newer)currentPresence.companion=old.presence.companion || null;
+        if(newer)currentPresence.cat=old.presence.cat || null;
         return {...(resume && old?.channel===seat.channel?old:{}),uid,townSequence,channel:seat.channel,
           presence:currentPresence,leviathanSequence:newerBoss?old.leviathanSequence:townSequence,
           companionAt:newer?old.companionAt:companionAt};
@@ -230,7 +239,8 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
       // Reuse the existing post-admission town check to close the gap when
       // promotion published after the first read but before this session existed.
       const latest=await requireTown(uid,undefined,true);
-      if(latest.outfit!==(admitted.presence.outfit ?? null) || latest.companion!==(admitted.presence.companion ?? null)){
+      if(latest.outfit!==(admitted.presence.outfit ?? null) || latest.companion!==(admitted.presence.companion ?? null) ||
+         latest.cat?.coatId!==admitted.presence.cat?.coatId || latest.cat?.selectedForm!==admitted.presence.cat?.selectedForm){
         admitted=await refreshAppearance(uid,sid,seat.channel,latest);
       }
       if(latest.leviathan!==Boolean(admitted.presence.leviathan)) {
@@ -251,13 +261,13 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
     return {name:presence.name,channel:seat.channel,channelSize:seat.channelCount,capacity:CHANNEL_CAPACITY,
       companion:admitted.presence.companion || null,grade:admitted.presence.grade ?? 0};
   }
-  async function refreshAppearance(uid,sid,channel,{grade,companion,companionAt,outfit}) {
+  async function refreshAppearance(uid,sid,channel,{grade,companion,cat,companionAt,outfit}) {
     const updated=await session(sid).transaction(row=>{
       // An Admin SDK instance with a cold transaction cache sees null first.
       // Returning null allows RTDB to supply the current value and retry.
       if(!row)return null;
       if(!live(row) || row.uid!==uid || row.channel!==channel || row.companionAt>companionAt)return row;
-      return {...row,companionAt,presence:{...row.presence,companion,outfit,grade:Math.max(row.presence.grade || 0,grade) || null}};
+      return {...row,companionAt,presence:{...row.presence,companion,cat,outfit,grade:Math.max(row.presence.grade || 0,grade) || null}};
     });
     const row=updated.snapshot.val();
     if(!live(row) || row.uid!==uid || row.channel!==channel)fail("failed-precondition","街に入り直してください。");
@@ -548,4 +558,4 @@ function createQuestLobbyService({realtime, firestore, playerSafety, ownedProduc
   }
   return {action,accepted,bindRoom,cancel};
 }
-module.exports = {createQuestLobbyService,publicOutfit};
+module.exports = {createQuestLobbyService,publicOutfit,publicCompanion};

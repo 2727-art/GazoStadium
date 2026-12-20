@@ -1,0 +1,163 @@
+/* Fishing counter and supper. Keep the view and the rod visible behind the counter. */
+#stallBar{display:none;position:absolute;top:calc(max(20px,env(safe-area-inset-top)) + 77px);left:var(--edge);z-index:2;
+ border-radius:24px;overflow:hidden;box-shadow:0 3px 12px #00152348;border:1px solid #e8c685aa;background:linear-gradient(115deg,#113937ef,#091e2be8)}
+#angling:is([data-stage=ready],[data-stage=miss],[data-stage=catch],[data-stage=wait]) #stallBar{display:flex}
+#stallBar button{min-height:37px;padding:0 12px;border:0;background:none;box-shadow:none;border-radius:0;font:600 13px var(--font);gap:6px;white-space:nowrap}
+#stallBar button+button{border-left:1px solid #dfd2a951}
+#stallBar button:is(:hover,:focus-visible){background:#40615b}
+#stallBar svg,#stallTabs svg,#restock svg{width:17px;height:17px;color:#ecc583}
+#stallRoast svg,#stallTabs button:last-child svg{color:#ffb27e}
+#restock{width:100%;font:600 13px var(--font);min-height:34px;margin-top:8px;color:#ffdfa1}
+#baitRow .soldOut em{color:#ffbc92}
+#stall{
+ position:fixed;inset:0 max(28px,4vw) 0 auto;margin:auto 0;max-height:95dvh;width:min(432px,94vw);padding:18px 22px 16px;
+ overflow:auto;overscroll-behavior:contain;background:radial-gradient(ellipse at 18% 0,#255456,transparent 64%),linear-gradient(154deg,#123033,#081d29fa);
+ box-shadow:inset 0 0 0 4px #f5cf8518,0 14px 60px #01182299;border-radius:17px;
+ color:#f9edcd;font:500 14px var(--font);--sub:#bcd5d1;--sans:'Yu Gothic UI',Meiryo,sans-serif
+}
+#stall::backdrop{background:linear-gradient(90deg,#05191b12,#01122160);backdrop-filter:none}
+#stall[open]{display:flex;flex-direction:column}
+#stall>*{flex-shrink:0}
+#stall :is(header,footer),#stallSub,#stallTabs,#stallQty,#stallActions,#stallCash{display:flex;align-items:center;gap:10px}
+#stall :is(header,footer),#stallSub{justify-content:space-between}
+#stall small,#campTitle small,#campDish{display:block;color:var(--sub);font:12px/1.55 var(--sans)}
+#stall header small{letter-spacing:.08em;color:#dbcfaa}
+#stall h2{font:600 23px/1.4 var(--font);margin:0;letter-spacing:.12em}
+#stallCash{margin-left:auto;border:1px solid #e9b97662;background:#0c2628b5;color:#ffda8a;border-radius:21px;gap:5px;padding:6px 11px;font:16px Georgia}
+#stallCash svg{width:18px;height:18px}
+#stallClose{font-size:22px;min-width:34px;min-height:34px}
+#stallTabs{border-bottom:1px solid #d7cd9f55;margin:9px 0 5px}
+#stallTabs button{flex:1;gap:6px;min-height:42px;border:0;box-shadow:none;background:none;white-space:nowrap;font-size:15px;color:#c6dcd9;border-radius:0;padding:0;border-bottom:2px solid transparent}
+#stallTabs button[aria-pressed=true]{color:#ffdf99;border-color:#efc784;background:linear-gradient(transparent,#ffdc831b)}
+#stallSub{min-height:37px;font:13px var(--sans);color:var(--sub);margin-bottom:4px}
+#stallSub button,#stallBack{color:#ffe0a5;min-height:30px;font-size:12px;box-shadow:none;padding:0 12px}
+#stallStock{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ad9768 #071d27;min-height:80px;max-height:min(342px,43dvh);flex-shrink:1}
+#stallStock .stallRow{display:grid;grid-template-columns:70px minmax(0,1fr) auto 19px;gap:9px;text-align:left;width:100%;min-height:60px;padding:6px 11px 6px 5px;background:#06242c86;box-shadow:none;border:1px solid #aebea93b;border-radius:10px}
+#stallStock .stallRow+.stallRow{margin-top:5px}
+#stallStock .stallRow[aria-pressed=true]{background:linear-gradient(110deg,#2a5752,#2e4941);border-color:#f8d896}
+#stallStock .stallRow:enabled:hover,#stallTabs button:hover{background-color:#3c5c56}
+#stallStock .stallRow:disabled{opacity:1;transform:none}
+#stallStock .stallRow b{font-size:16px;line-height:1.5}
+#stallStock .stallRow b small{display:inline-block;margin-left:8px;font-size:10px;color:#fcdf9d;border:1px solid #efd08266;padding:0 5px;border-radius:10px;vertical-align:middle;white-space:nowrap}
+#stallStock .stallRow span+span>small{overflow-wrap:anywhere}
+#stallStock .uncommon b{color:#ffdb8f}
+#stallStock .stallRow em{color:#ffe1a6;font:600 15px Georgia;white-space:nowrap}
+#stallStock .stallRow i{background:#112c34;border:1px solid #e1d8ba77;border-radius:50%;color:transparent;text-align:center;font:700 13px/17px sans-serif}
+#stallStock .stallRow[aria-pressed=true] i{background:#f8d892;color:#133e3d}
+.stallArt{display:flex;align-items:center;justify-content:center}
+.stallArt :is(canvas,svg){width:100%;height:auto;max-height:53px;object-fit:contain}
+#stall[data-desk=buy] .stallRow{grid-template-columns:49px minmax(0,1fr) auto 19px}
+#stall[data-desk=buy] .stallArt svg{width:29px;height:29px;stroke:#ffc1cf}
+#stallStock .stallRow:nth-child(2) .stallArt svg{stroke:#ffab87}
+#stallStock .stallRow:nth-child(3) .stallArt svg{stroke:#bde2ff}
+#stallStock .stallRow:nth-child(4) .stallArt svg{stroke:#85ffe7;filter:drop-shadow(0 0 5px #7efbdd95)}
+#stallOffer{margin-top:12px;text-align:center;background:#071f27a1;border-radius:12px;padding:12px 14px;border:1px solid #94b49c38}
+#stallQty{justify-content:center;gap:7px;margin-bottom:10px}
+#stallQty span{margin-right:auto;font:13px var(--sans);color:var(--sub)}
+#stallQty button{min-width:34px;min-height:34px;padding:0 9px}
+#stallQty strong{font:600 18px Georgia;min-width:29px}
+#stallQty button[data-amount]{padding:0 13px}
+#stallQty button:disabled,#stallActions button:disabled{opacity:.42}
+#stallTotal{font:600 17px/1.45 var(--font);color:#ffdd99}
+#stallNote,#stallMessage,.emptyStall{font:12px/1.6 var(--sans);color:var(--sub);margin:5px 0 0}
+.emptyStall{padding:24px 4px;text-align:center;font-size:14px}
+#stallMessage{color:#94e8d5;font-weight:bold}
+#stall[data-review] #stallMessage{color:#ffb77a}
+#stallMessage:empty,#stallActions:has(#stallAction[hidden]),#stallOffer:has(#stallAction[hidden]):has(#stallMessage:empty){display:none}
+#stallActions{margin-top:10px}
+#stallActions button{flex:1;min-height:42px;white-space:nowrap}
+#stallAction.lakeGold{flex:1.7}
+#stall footer{margin-top:13px}
+#stallStatus{font:12px var(--sans);color:var(--sub)}
+#stallBack{font:14px var(--font);padding:0 16px;min-height:36px}
+#campView{
+ position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;border:0;margin:0;box-shadow:none;padding:0;overflow:hidden;
+ background:linear-gradient(#03192557,transparent 20%,transparent 77%,#06192273);border-radius:0;color:#fff0cf;
+ --sub:#d3e4db;--sans:'Yu Gothic UI',Meiryo,sans-serif;font:600 16px var(--font)
+}
+#campView::backdrop{background:transparent;backdrop-filter:none}
+#campTitle,#campControls{position:absolute;top:max(22px,env(safe-area-inset-top))}
+#campTitle{left:var(--edge);text-shadow:0 2px 6px #000,0 0 24px #091616}
+#campTitle small{letter-spacing:.12em;color:#ffdda4}
+#campTitle strong{display:block;margin-top:4px;font-size:clamp(18px,2vw,26px);letter-spacing:.13em}
+#campControls{right:var(--edge);display:flex;gap:9px}
+#campControls button,#campBack{font-size:14px}
+#campSkip{padding:0 19px}
+#campSubtitle,#campResult{position:absolute;bottom:max(5%,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%)}
+#campSubtitle{white-space:nowrap;letter-spacing:.13em;text-shadow:0 1px 3px #000,0 0 10px #15120b,0 0 18px #000;font-size:clamp(14px,1.5vw,19px)}
+#campResult{width:max-content;max-width:92%;display:flex;align-items:center;justify-content:space-between;gap:26px;padding:14px 22px;background:linear-gradient(130deg,#203d39f2,#0f2429f5);border:1px solid #edcd8e;border-radius:16px;box-shadow:0 6px 36px #060c19aa,inset 0 0 0 4px #ffdb8c11}
+#campXP{display:block;color:#ffda8c;font:600 19px/1.7 var(--font)}
+#campLearned{font-size:14px;letter-spacing:.06em}
+@media(min-width:1151px) and (min-height:601px){
+ body:has(#demoBadge:not([hidden])) #stallBar{top:calc(max(20px,env(safe-area-inset-top)) + 95px)}
+}
+@media(max-width:1150px){
+ #stallBar{top:127px}
+}
+@media(max-width:940px){
+ #stallBar{top:auto;left:50%;transform:translateX(-50%);bottom:125px}
+ #stallBar button{font-size:12px;padding:0 10px;min-height:35px}
+}
+/* Long rod and weather labels share the upper left at these widths. */
+@media(min-width:1151px) and (max-width:1380px) and (min-height:501px){
+ #angling[data-stage=ready] #stallBar{top:127px}
+}
+@media(min-width:860px) and (max-width:1000px) and (min-height:501px){
+ #angling[data-stage=ready] #stallBar{top:117px;left:var(--edge);bottom:auto;transform:none}
+ #angling[data-stage=ready] #stallBar button{font-size:12px;padding-inline:9px;min-height:34px}
+ #angling[data-stage=ready] #stallBar :is(svg,b){display:none}
+}
+@media(max-width:620px){
+ #stall{inset:0;margin:auto;padding:14px}
+ #stallStock .stallRow{grid-template-columns:55px minmax(0,1fr) auto 17px;gap:6px;padding-right:7px}
+ #stall[data-desk=buy] .stallRow{grid-template-columns:37px minmax(0,1fr) auto 17px}
+ #stallStock .stallRow b,#stallStock .stallRow em{font-size:14px}
+ #stallQty button[data-amount]{padding:0 9px}
+ #stall small{font-size:11px;letter-spacing:0}
+ #stall h2{font-size:20px}
+ #stall header,#stallTabs{gap:5px}
+ #stallCash{padding:5px 7px;font-size:14px}
+ #stallSub,#stallStatus{font-size:11px}
+ #stallOffer{padding:10px}
+ #stallActions button{padding:0 8px;font-size:14px}
+ #stallBar{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 96px)}
+ @media (min-height:560px){
+  #angling[data-close][data-stage=wait] #stallBar{top:calc(max(16px,env(safe-area-inset-top)) + 91px);bottom:auto}
+ }
+ #stallStock .stallRow b small{margin-left:4px}
+ #campTitle small{font-size:10px;letter-spacing:.03em}
+ #campControls{gap:5px}
+ #campSkip{font-size:12px;padding:0 10px}
+ #campResult{flex-direction:column;text-align:center;gap:10px;width:88%;padding:10px 14px}
+ #campBack{min-height:38px}
+}
+@media(max-width:370px){
+ #stallStock .stallRow b small{display:block;width:max-content;margin-left:0}
+ #stallSub button{padding-inline:7px;font-size:11px}
+ #stallQty{gap:4px}
+ #stallQty button[data-amount]{padding:0 6px}
+ #stallTabs button{font-size:13px}
+ #stall h2{font-size:16px}
+}
+@media(max-height:650px){
+ #stall{padding-block:9px}
+ #stall h2{font-size:18px}
+ #stallTabs,#stallSub,#stall footer,#stallActions,#stallOffer{margin-top:4px}
+ #stallTabs button{min-height:34px}
+ #stallStock .stallRow{min-height:48px;padding-block:3px}
+ #stallQty{margin-bottom:4px}
+ #stallOffer{padding-block:8px}
+ #campResult,#campSubtitle{bottom:3%}
+}
+@media(max-height:500px) and (orientation:landscape){
+ #stallBar{left:var(--edge);top:85px;bottom:auto;transform:none}
+ #stallBar button{min-height:31px;font-size:11px;padding:0 8px}
+ #stallBar button svg{display:none}
+ #stall[open]{inset:0;margin:auto;width:min(790px,95vw);display:grid;grid-template-columns:1.12fr 1fr;grid-template-rows:auto auto 1fr auto;gap:0 16px;max-height:96dvh}
+ #stallStock{grid-column:1;grid-row:3/5;max-height:63dvh}
+ #stallTabs{grid-column:1;grid-row:2}
+ #stallSub{grid-column:2;grid-row:1}
+ #stallOffer{grid-column:2;grid-row:2/4}
+ #stall footer{grid-column:2;grid-row:4}
+ #campResult{padding:8px 12px}
+}

@@ -1,0 +1,21 @@
+<dialog id="harbor-dialog" aria-labelledby="pier-title">
+  <div class="dialog-head">
+    <div><span class="small-label" id="pier-place">こもれびの街　／　川のほとり</span><h2 id="pier-title">船着き場</h2></div>
+    <button type="button" class="close" aria-label="街に戻る">×</button>
+  </div>
+  <div class="pier-vista">
+    <canvas id="pier-boat" width="640" height="320" role="img" aria-label="オールとランタンを載せた木のボート"></canvas>
+    <span id="pier-seal"></span>
+  </div>
+  <div class="pier-ledger">
+    <div><strong id="pier-item">木のボート</strong><b id="pier-price"></b></div>
+    <p id="pier-note"></p>
+    <div id="pier-wallet"><span>街の所持金</span><span id="pier-cash"></span></div>
+  </div>
+  <button id="pier-meet" type="button" aria-haspopup="dialog">6匹の子猫に会う</button>
+  <div id="pier-message" role="status" aria-live="polite"></div>
+  <div class="pier-actions">
+    <button id="pier-back" type="button">街に戻る</button>
+    <button id="pier-action" type="button" disabled>確認中…</button>
+  </div>
+</dialog>

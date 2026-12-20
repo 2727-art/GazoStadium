@@ -10,10 +10,14 @@ functions/.secret.local
 
 # Generated transfer shell and redirect dependencies.
 /account-transfer.html
+/quest/lake/
 /functions-legacy-router/node_modules/
 .wrangler/
 
 # Intermediate Blender passes and local diorama captures.
 /tmp/diorama/
+/tmp/fishing-v2-*/
+/tmp/quest-lake-web-*/
+/tmp/quest-lake-local*.log
 /quest/art/preview/
 /quest/art/komorebi.blend

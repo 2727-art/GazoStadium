@@ -1,0 +1,44 @@
+/* The visitor label gives way to the photograph itself in the finder. */
+#wildMark{position:absolute;left:var(--edge);top:calc(var(--top) + 68px);display:flex;align-items:center;gap:9px;border:1px solid #ffe3a55c;border-radius:18px;padding:7px 13px;background:#152b2ecc;font:600 13px var(--font);pointer-events:none}
+#wildMark strong{border-left:1px solid #fff3bc8a;padding-left:9px;color:#ffdf96}
+#wildActions{position:absolute;right:var(--edge);top:50%;transform:translateY(-50%);display:grid;justify-items:center;gap:10px}
+#teaView #wildActions button{height:43px;width:43px;padding:0}
+#teaView #wildActions #wildCamera{gap:0;width:60px;height:60px;display:flex;flex-direction:column;font-size:10px;color:#ffdf99;border-color:#f7cb83;box-shadow:0 0 0 3px #0c273299,0 0 0 4px #e9ce9390}
+#teaView #wildActions #wildCamera svg{width:24px;height:24px}
+#teaView.photograph :is(#teaHead,#teaTools,#teaBar,#wildActions,#wildMark){display:none}
+#teaView.photograph #teaTouch{background:none}
+#fieldGrid,#wildFlash,#fieldCamera{position:absolute;inset:0;pointer-events:none}
+#fieldGrid{background:linear-gradient(90deg,transparent calc(100% - 1px),#fffa 100%) 0 0 / 33.3333% 100%,linear-gradient(0deg,transparent calc(100% - 1px),#fffa 100%) 0 0 / 100% 33.3333%;opacity:.7}
+#wildFlash{opacity:0;background:#fff4e3}
+#fieldCamera button{pointer-events:auto}
+#fieldClose,.cameraTag{position:absolute;top:var(--top)}
+#fieldClose{right:var(--edge)}
+.cameraTag{left:var(--edge);text-shadow:0 2px 5px #0d161e,0 0 14px #031922;display:flex;align-items:center;gap:10px;font-size:21px}
+.cameraTag svg{width:30px;height:40px}
+#fieldControls{position:absolute;bottom:var(--foot);left:50%;transform:translateX(-50%);display:flex;gap:9px;align-items:center}
+#teaView #fieldControls button{padding:0;min-width:44px;height:44px}
+#teaView #fieldControls #fieldFreeze{padding:0 14px}
+#teaView #fieldControls #fieldSnap{height:65px;width:65px;margin:0 8px;border:2px solid #ffe7a6;box-shadow:0 0 0 4px #173631b8,0 0 0 5px #fff7; background:linear-gradient(168deg,#fff6d6,#f2c789);color:#173b38}
+#fieldControls #fieldSnap svg{width:29px;height:29px}
+#teaView #fieldControls [aria-pressed=true]{border-color:#ffd88f;color:#ffda91;background:#225c54}
+#teaView #wildPrint{position:absolute;bottom:calc(var(--foot) + 81px);left:50%;transform:translateX(-50%);padding:7px 15px 7px 10px;font-size:13px;gap:11px;max-width:93vw;border-radius:12px;white-space:normal;line-height:1.4}
+#wildPrint img{height:42px;max-width:80px;object-fit:contain;border:2px solid #ffebbe;transform:rotate(-4deg)}
+@media(max-width:760px),(max-height:540px){
+ #wildMark{top:calc(var(--top) + 52px);font-size:12px}
+ #teaView #wildActions button{width:37px;height:37px;min-height:37px}
+ #teaView #wildActions #wildCamera{width:49px;height:49px;font-size:9px}
+ #teaView #wildActions #wildCamera svg{width:19px;height:19px}
+ #teaView #wildPrint{font-size:12px;width:max-content}
+}
+@media(max-width:540px){
+ #wildMark{font-size:11px;gap:6px;padding:6px 9px}
+ #wildMark strong{padding-left:6px}
+ #wildActions{grid-auto-flow:column;top:calc(var(--top) + 71px);gap:8px;align-items:center}
+ #teaView #wildActions #wildCamera{height:43px;width:43px}
+ #wildCamera span{display:none}
+ #teaView:not(.photograph) #wildPrint{bottom:calc(var(--foot) + 106px)}
+ #teaView #fieldControls{gap:5px}
+ #teaView #fieldControls button,#teaView #fieldControls #fieldFreeze{min-width:37px;height:37px;padding:0}
+ #fieldFreeze span{display:none}
+ #teaView #fieldControls #fieldSnap{height:57px;width:57px}
+}

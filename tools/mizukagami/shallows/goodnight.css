@@ -1,0 +1,55 @@
+/* Cabin actions share the row with the aquarium. */
+:is(#nightOpen,#dawnSail){min-height:46px;white-space:nowrap;padding:0 17px;font:600 15px var(--font);letter-spacing:.035em}
+#nightOpen{background:linear-gradient(115deg,#193440f5,#20293ef7);color:#ffdda3}
+:is(#nightOpen,#dawnSail):hover{filter:brightness(1.2)}
+#nightStop{font:23px Georgia;min-width:36px;min-height:36px}
+.nightGold{background:linear-gradient(121deg,#fff1ce,#eabb78);color:#382a1d;border-color:#fff0cc;box-shadow:inset 0 0 0 3px #fff3d84a,0 3px 15px #040f1752}
+.nightGold:hover,.nightGold:focus-visible{background:linear-gradient(121deg,#fff7d9,#ffd397)}
+#nightAudio[aria-pressed=true]{color:#ffda90}
+body.goodnight #hud>:not(#nightHud){display:none!important}
+body.goodnight #hud{background:none}
+#nightHud,#nightVeil{position:absolute;inset:0}
+#nightHud{background:linear-gradient(to top,#1b120f5e,transparent 22%)}
+#nightVeil{background:radial-gradient(ellipse at 50% 80%,#20374a,#0b1121 85%);opacity:0}
+#nightControls,#nightSteps,#morningTrail,#morningChoice{position:absolute;display:flex;gap:9px;align-items:center;transition:opacity .6s}
+#nightControls{right:var(--edge);top:max(19px,env(safe-area-inset-top))}
+#nightControls button{min-height:40px;width:40px;background:#10232ec9}
+#nightSteps{bottom:max(19px,env(safe-area-inset-bottom));right:var(--edge)}
+#nightSteps button,#morningChoice button{padding:0 18px;font:600 14px var(--font);letter-spacing:.04em;white-space:nowrap}
+#watchSleep[aria-pressed=true]{background:#684824;color:#ffecb4}
+#nightHud.quietNight :is(#nightSteps,#nightControls,#morningTrail){opacity:0}
+#hud #nightHud.quietNight :is(#nightSteps,#nightControls) button{pointer-events:none}
+#nightCaption,#morningTrail{color:#fff3dc;font-family:var(--font);text-shadow:0 2px 6px #210d00,0 2px 22px #230a00}
+#nightCaption,#morningChoice{left:50%;transform:translateX(-50%)}
+#nightCaption{position:absolute;bottom:11.5%;font-weight:600;font-size:clamp(21px,2.22vw,36px);letter-spacing:.15em;white-space:nowrap;opacity:0;transition:opacity .72s;padding-left:.5em}
+#nightCaption.show{opacity:1}
+#morningChoice{bottom:max(6%,env(safe-area-inset-bottom));gap:14px}
+#morningChoice button{font-size:16px;letter-spacing:.08em;min-height:48px;min-width:169px}
+#morningTrail{left:var(--edge);top:max(24px,env(safe-area-inset-top));font-size:18px;letter-spacing:.11em}
+#morningTrail svg{color:var(--gold);filter:drop-shadow(0 1px 5px #362507)}
+#nightSteps svg{width:17px;height:17px}
+@media(max-width:1450px),(pointer:coarse){
+ body.room #bottom:has(#nightOpen:not([hidden])){grid-template-columns:1fr;gap:8px}
+ body.room #shoreActions{grid-column:1;grid-row:1}
+ body.room #bottom:has(#nightOpen:not([hidden])) #tip{display:none}
+ body.room #shoreActions button{padding:0 13px;min-height:39px;font-size:14px}
+}
+@media(max-width:760px),(max-height:530px){
+ #nightSteps button,#morningChoice button{font-size:13px;padding:0 14px;min-width:0;letter-spacing:.015em}
+ #morningChoice{gap:9px}
+ #morningChoice button{min-height:42px}
+ #nightCaption{bottom:max(14%,69px);font-size:clamp(17px,5vw,24px)}
+ #nightSteps{bottom:max(15px,env(safe-area-inset-bottom))}
+ #morningTrail{font-size:15px}
+}
+@media(max-width:565px){
+ body.room #shoreActions{gap:5px}
+ body.room #shoreActions :is(#visit,#nightOpen,#dawnSail){font-size:12px;min-height:36px;padding:0 9px;gap:4px}
+ body.room #shoreActions svg{width:16px}
+}
+@media(max-width:382px){body.room #shoreActions:has(#dawnSail:not([hidden])) svg{display:none}}
+@media(max-height:535px) and (orientation:landscape){
+ #nightCaption{bottom:13%}
+ #nightSteps{bottom:8px}
+}
+@media(prefers-reduced-motion:reduce){#nightCaption,#nightControls,#morningTrail,#nightSteps{transition:none}}

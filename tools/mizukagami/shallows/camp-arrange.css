@@ -1,0 +1,77 @@
+/* A small worktable at the edge of the view keeps the hearth visible. */
+#stallLounge,#campPlace,#arrangeReturn,#campLounge button,#campRest{font:600 14px var(--font);padding:0 16px;white-space:nowrap}
+#stallLounge{width:100%;margin-top:10px;color:#ffe5af;background:#44635a60;border-color:#dfbb7a94}
+#campPlace,#arrangeReturn,#campLounge button{background:linear-gradient(145deg,#1b4041f7,#071b24eb)}
+#campPlace{min-height:36px}
+#campPlace.registered{color:#ffe9bd;border-color:#edc681}
+#campTitle strong{max-width:39vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#campView:not(.campShooting) #campPrint{top:calc(max(22px,env(safe-area-inset-top)) + 114px)}
+#campPlace svg,#arrangeReturn svg,#campLounge svg,#campArrange svg,#stallLounge svg{color:#ffd58d;width:18px;height:18px;flex-shrink:0}
+#campLounge,#arrangeReturn{position:absolute;bottom:max(4%,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;gap:10px}
+#campLounge #campCook{color:#ffe4b5;border-color:#ffc586}
+#campLounge #campCook svg,#stallLounge svg{color:#ffb680}
+#campView :is(#campPlace,#arrangeReturn,#campLounge button):hover,#stallLounge:hover{background:#335955}
+#campView:is(.campShooting,:has(#campPalette:not([hidden]))) :is(#campPlace,#campLounge),
+#campView.arranging>:not(#campArrange,#arrangeReturn){visibility:hidden;pointer-events:none}
+#campView.arranging{background:transparent}
+#campArrange{
+ position:absolute;right:var(--edge);top:50%;transform:translateY(-50%);width:clamp(342px,25vw,390px);
+ padding:19px 21px;border-radius:17px;max-height:96dvh;overflow:auto;overscroll-behavior:contain;scroll-padding-bottom:54px;
+ background:radial-gradient(ellipse at 7% 0,#265655e8,transparent 62%),linear-gradient(147deg,#123739f9,#081e26fc);
+ border:1px solid #eec784;box-shadow:inset 0 0 0 4px #f7cc8120,0 12px 50px #01192466;
+ font:500 14px var(--font);color:#fff0ce;scrollbar-width:thin;scrollbar-color:#dfc88e70 transparent
+}
+#campArrange :is(header,footer){display:flex;align-items:center;justify-content:space-between;gap:8px}
+#campArrange h2{margin:3px 0 0;font-size:22px;letter-spacing:.1em;color:#ffe1a6}
+#campArrange small,#arrangeNote{font:12px/1.5 var(--sans);color:#c6deda;letter-spacing:.015em}
+#arrangeCancel{font-size:21px;min-width:34px;min-height:34px}
+#arrangeName{font:14px/1.4 var(--font);color:#fff4d4;background:#03192070;border:1px solid #d4b77a60;border-radius:7px;padding:8px 10px;width:100%;margin-top:10px}
+#arrangeName:focus{outline:1px solid #ffd68e}
+#campArrange button:disabled{opacity:.46;cursor:default}
+#arrangeNote{margin:13px 0 11px}
+#campArrange footer button{padding:0 16px;font-size:14px}
+#arrangeSave{flex:1}
+@media(max-width:990px),(max-height:690px){
+ #campArrange{width:324px;padding:12px 15px}
+ #campArrange h2{font-size:19px}
+ #arrangeName{margin-top:6px;padding:6px 9px}
+ #arrangeNote{margin:8px 0;font-size:11px}
+ #campArrange header small{font-size:11px}
+ #campLounge button,#campPlace,#campRest{font-size:13px;padding:0 12px;min-height:37px}
+ #campEndActions{gap:6px}
+}
+@media(max-width:720px) and (orientation:portrait){
+ #campArrange{inset:auto 0 0;transform:none;width:100%;max-height:55dvh;border-radius:16px 16px 0 0;padding:10px max(14px,env(safe-area-inset-left)) max(10px,env(safe-area-inset-bottom))}
+ #campArrange h2{font-size:15px;letter-spacing:.05em}
+ #arrangeName{position:absolute;right:57px;top:9px;width:min(38%,100% - 226px);font-size:13px}
+ #campArrange svg{width:16px;height:16px}
+ #arrangeOptions>div{margin-top:6px}
+ #arrangeNote{margin:6px 0}
+ #campArrange footer{position:sticky;bottom:-10px;background:#0b242c;padding:4px 0}
+}
+@media(max-width:620px){
+ #campTitle strong{max-width:43vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ #campPlace{min-height:33px;padding:0 10px;font-size:12px}
+ #campView:not(.campShooting) #campPrint{top:max(111px,calc(env(safe-area-inset-top) + 96px))}
+ #campLounge{gap:5px;bottom:max(16px,env(safe-area-inset-bottom))}
+ #campLounge button,#campEndActions button{font-size:12px;min-height:37px;padding:0 10px;gap:4px}
+ #campLounge svg{width:15px;height:15px}
+}
+@media(max-width:375px){
+ #campTitle strong{max-width:35vw;font-size:14px}
+ #campLounge button,#campEndActions button{font-size:11px;padding:0 7px}
+}
+@media(max-height:520px) and (orientation:landscape){
+ #campArrange{width:min(330px,max(280px,48vw));right:8px}
+ #campPlace{min-height:32px;font-size:12px}
+ #campView:not(.campShooting) #campPrint{top:103px}
+ #campEndActions button{font-size:12px;padding:0 10px;min-height:34px}
+ #campLounge{bottom:8px}
+ #arrangeOptions>div{margin-top:6px;gap:4px}
+ #arrangeOptions span{font-size:12px}
+ #campArrange header h2{font-size:15px}
+ #campArrange #arrangeName{position:absolute;right:57px;top:12px;width:calc(100% - 208px);margin:0}
+ #arrangeOptions button svg{display:none}
+ #campArrange footer button{min-height:34px}
+ #campArrange footer{position:sticky;bottom:-12px;background:#0b242c;padding:5px 0}
+}

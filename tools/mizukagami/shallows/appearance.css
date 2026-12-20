@@ -1,0 +1,153 @@
+/* The empty part of the dialog looks through to the live pier. */
+#looks{
+ --space:clamp(20px,4.6vw,112px);--pane:clamp(342px,30vw,455px);
+ padding:0;margin:0;inset:0;width:100%;max-width:none;height:100%;max-height:none;
+ background:linear-gradient(165deg,#0f1e34a8,transparent 28%),linear-gradient(90deg,transparent 40%,#0c17234a 80%,#06142191);
+ border:none;box-shadow:none;border-radius:0;overflow:hidden;color:var(--mist)
+}
+#looks::backdrop{background:transparent;backdrop-filter:none}
+#looks[open]{display:grid;grid-template-columns:1fr var(--pane);align-items:center;padding-right:var(--space)}
+#lookPane{
+ background:linear-gradient(136deg,#193c3ef7,#0b2530f2);border:1px solid #f1ce8f;box-shadow:0 0 0 5px #0e2829db,0 0 0 6px #caaa79ab,0 10px 45px #0318228a;
+ border-radius:21px;padding:clamp(20px,2vw,32px);max-height:92dvh;overflow-y:auto;scrollbar-width:thin
+}
+#poseZone{height:100%;cursor:grab;position:relative;touch-action:none;user-select:none;-webkit-user-select:none;min-width:0;min-height:0}
+#poseZone:active{cursor:grabbing}
+.poseHeader,#frontView,#turnHint{position:absolute}
+.poseHeader{top:max(24px,env(safe-area-inset-top));left:var(--edge);text-shadow:0 2px 8px #151a1c;font-family:var(--font)}
+#lookTitle{font-size:clamp(22px,2.25vw,34px);margin:6px 0}
+#frontView{bottom:max(26px,env(safe-area-inset-bottom));left:var(--edge);font-size:13px;padding:0 16px}
+#turnHint{bottom:38px;left:50%;transform:translateX(-50%);font-weight:600;font-size:13px;text-shadow:0 2px 4px #000,0 0 12px #07191b;background:#1025299c;border-radius:32px;padding:6px 15px;transition:opacity .28s;white-space:nowrap}
+.lookHeading,#followAge,.lookActions,#chooseLook{display:flex;align-items:center;justify-content:space-between}
+#lookCurrent{letter-spacing:.07em;font-size:clamp(20px,1.7vw,26px);margin:2px 0}
+#lookLevel{font:600 21px Georgia;color:#ffda8f}
+#lookDescription{font:14px/1.6 var(--font);margin:7px 0 19px}
+#ages{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+#ages button{display:grid;gap:6px;text-align:center;padding:14px 0;border-radius:12px;background:#081f268c;border-color:#cfb38275}
+#ages button:hover:enabled{border-color:#ffdda1}
+#ages button[aria-pressed=true]{border-color:#ffe7a9;background:linear-gradient(150deg,#ffedc4,#daa85e);box-shadow:inset 0 0 0 3px #ffde9e;color:#16302d}
+#ages button:disabled{opacity:.7}
+#ages button:disabled:active{transform:none}
+#ages strong{font:600 18px var(--font);display:flex;gap:4px;align-items:center;justify-content:center}
+#ages svg{width:14px;height:14px}
+#ages small{font-size:11px}
+#followAge{font-size:14px;font-weight:600;box-shadow:none;border:none;background:none;width:100%;padding:10px 0;margin:14px 0 0;border-radius:4px}
+#followAge i{position:relative;border-radius:18px;border:1px solid #f5dca58a;background:#05171a;width:42px;height:24px}
+#followAge i:after{content:"";position:absolute;width:16px;height:16px;border-radius:50%;background:#aac3bd;top:3px;left:3px;transition:transform .16s}
+#followAge[aria-checked=true] i{background:#347667;border-color:#ffe1a6}
+#followAge[aria-checked=true] i:after{background:#ffeba7;transform:translateX(18px)}
+#lookHint{margin:0 0 16px;font-size:12px;line-height:1.5;color:#c2d6d1}
+.lookActions{gap:10px;border-top:1px solid #f7d89544;padding-top:19px}
+.lookActions button{padding:0 5px;min-height:44px;flex:1;white-space:nowrap;font:600 14px var(--font)}
+.lookActions button.lakeGold{flex:1.55;padding:0 8px}
+#chooseLook{width:100%;border-radius:12px;padding:0 14px;background:linear-gradient(105deg,#8d623949,#8a674219);border-color:#f1cb886b;font:600 14px var(--font);margin-bottom:8px}
+#chooseLook:hover{border-color:#ffdb9d}
+#chooseLook span{margin-left:auto;font:12px 'Yu Gothic UI',sans-serif;color:#ffda96}
+#chooseLook b{font:22px Georgia}
+#chooseLook svg{color:#f2bf70;width:17px}
+#growthLight{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 44%,#fff6d7 0%,#ffe3a7 19%,#ffc06160 50%,transparent 72%)}
+#demoBadge{position:fixed;left:var(--edge);top:82px;border-radius:20px;background:#172b32e0;color:#ffe79e;letter-spacing:.05em;padding:5px 11px;font-size:11px}
+#skillList{max-height:max(151px,calc(91dvh - 365px))}
+@media(min-width:671px) and (max-height:890px){
+ #friend{width:min(552px,94vw);padding:18px 26px}
+ .friendHero{margin:8px 0}
+ .ability{padding:5px 1px;line-height:1.3}
+ #skillList{max-height:max(140px,calc(91dvh - 314px))}
+}
+@media(min-width:671px) and (max-height:739px){
+ #friend{width:min(632px,94vw);padding:15px 23px}
+ #friend .tabby{width:56px;height:56px}
+ .friendHero{margin:4px 0 7px}
+ #skillList{max-height:max(130px,calc(91dvh - 293px))}
+ .ability{padding:2px 0;line-height:1.18}
+ .ability b{font-size:14px}
+ .ability small{margin-top:2px}
+ #chooseLook{min-height:35px;margin-bottom:3px}
+ #friendHint{margin:5px 0}
+}
+@media(max-width:670px){
+ #chooseLook{padding:0 11px;gap:5px}
+ #chooseLook span{font-size:11px}
+ #skillList{max-height:max(135px,calc(91dvh - 340px))}
+ #demoBadge{top:66px}
+}
+@media(max-width:365px){#chooseLook svg{display:none}#chooseLook span{font-size:10px}}
+@media(max-aspect-ratio:9/10),(max-width:700px) and (min-height:565px){
+ #looks[open]{grid-template-columns:100%;grid-template-rows:minmax(0,1fr) auto;justify-items:center;padding:0 0 max(18px,env(safe-area-inset-bottom))}
+ #poseZone{width:100%}
+ #frontView{top:max(18px,env(safe-area-inset-top));right:var(--edge);left:auto;bottom:auto;padding:0 12px}
+ #turnHint{bottom:20px;font-size:11px}
+ .poseHeader{top:max(14px,env(safe-area-inset-top))}
+ #lookPane{width:min(91vw,475px);padding:16px 18px;max-height:54dvh}
+ #lookDescription{font-size:12px;margin:4px 0 11px}
+ #ages button{gap:3px;padding:8px 0}
+ #ages strong{font-size:16px}
+ #followAge{margin-top:3px}
+ #lookHint{margin-bottom:10px}
+ .lookActions{padding-top:11px}
+ .lookActions button{min-height:39px}
+}
+@media(max-height:520px) and (min-aspect-ratio:1/1){
+ #looks{--space:18px;--pane:clamp(270px,40vw,348px)}
+ #lookPane{padding:13px 16px}
+ #lookDescription{font-size:12px;margin:3px 0 9px}
+ #ages button{padding:7px 0;gap:2px}
+ #ages strong{font-size:15px}
+ #followAge{margin-top:1px;padding:6px 0}
+ #lookHint{margin-bottom:6px;font-size:11px}
+ .lookActions{padding-top:9px}
+ .lookActions button{min-height:36px;font-size:13px}
+ .poseHeader{top:10px}
+ #frontView{bottom:13px;left:14px;font-size:11px;padding:0 8px;min-height:32px}
+ #turnHint{display:none}
+}
+@media(max-width:670px){
+ #friend .friendHero{clear:both}
+ #friend #skillList{max-height:max(112px,calc(91dvh - 315px))}
+ #friend .ability{padding:5px 0;line-height:1.24}
+ #friendHint{margin:7px 0}
+ #friend .tinyLine{gap:3px}
+}
+@media(max-width:366px){
+ #friend .tinyLine{font-size:9px}
+ #friendHint{font-size:11px}
+ #friendTitle,#catLevel{font-size:15px}
+ #friend .friendHero{gap:6px}
+}
+@media(max-height:660px) and (max-width:670px){
+ #friend .friendHero{margin:6px 0}
+ #friend #skillList{max-height:max(84px,calc(89dvh - 303px))}
+ #friend .ability{padding:4px 0}
+ #chooseLook{min-height:33px}
+ #chooseFish{min-height:38px}
+ #turnHint{display:none}
+ #looks .poseHeader{top:11px}
+ #lookTitle{font-size:18px}
+}
+@media(max-width:540px){#demoBadge{font-size:10px;top:57px;left:6px;padding:4px 6px}}
+
+
+#closerLook{position:absolute;bottom:max(26px,env(safe-area-inset-bottom));right:var(--edge);padding:0 15px;font-size:13px}
+#closerLook[aria-pressed=true]{border-color:#ffdf9a;color:#ffe8ae;background:#153e42ed}
+#ages button{justify-items:center;align-content:center;padding:10px 0 12px;gap:4px}
+#ages canvas{width:clamp(64px,9.1dvh,94px);height:auto;max-width:100%;margin:-3px 0 2px;filter:drop-shadow(0 3px 4px #06161b66)}
+#ages button[aria-pressed=true] canvas{filter:drop-shadow(0 3px 3px #64371666)}
+#lookDescription{min-height:3.2em;text-wrap:pretty}
+@media(max-aspect-ratio:9/10),(max-width:700px) and (min-height:565px){
+ #closerLook{top:max(18px,env(safe-area-inset-top));right:calc(var(--edge) + 102px);bottom:auto;padding:0 12px}
+ #ages button{padding:7px 0}
+ #ages canvas{width:min(6dvh,13vw);margin:0}
+ #lookDescription{margin-bottom:7px}
+}
+@media(max-height:700px),(max-width:360px){
+ #ages canvas{display:none}
+ #ages button{padding:7px 0}
+}
+@media(max-width:940px) and (min-aspect-ratio:9/10){#turnHint{display:none}}
+@media(max-height:520px) and (min-aspect-ratio:1/1){
+ #closerLook{bottom:13px;right:14px;font-size:11px;padding:0 8px;min-height:32px}
+}
+@media(max-width:380px){
+ #closerLook,#frontView{padding:0 7px;font-size:11px}
+ #closerLook{right:calc(var(--edge) + 83px)}
+}

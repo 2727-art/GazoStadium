@@ -43,7 +43,8 @@ function recordDailyActivity(state,order,{event,payment},time) {
   state.guildDaily={...daily,[quest]:{...entry,[key]:Math.min(limit,entry[key]+increment)}};
 }
 function eligibleForBait(state,balance) {
-  return balance===0 && state.fishing.bait===0 && !state.fishing.cast && !state.fishing.fish.length &&
+  return balance===0 && state.fishing.bait===0 && !state.fishing.cast &&
+    !state.fishing.fish.some(f=>f.origin!=="lake-v2") &&
     !Object.values(state.fishing.tackle?.bait ?? {}).some(count=>count>0);
 }
 function proofMatchCount(run,day) {

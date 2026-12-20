@@ -1,0 +1,72 @@
+/* The two bars always face the angler. Keep the bow and hooked fish clear. */
+#dragonMeter{
+ position:absolute;left:50%;top:max(17px,env(safe-area-inset-top));transform:translateX(-50%);
+ padding:12px 23px 11px;width:min(352px,80vw);box-sizing:border-box;
+ background:linear-gradient(130deg,#112f40ef,#061e30ec 70%,#153649eb);
+ border:1px solid #eadaabcc;border-radius:21px 5px;box-shadow:0 5px 20px #041a3055,inset 0 0 0 3px #f0c7771f;
+ font:600 13px var(--font);letter-spacing:.06em;pointer-events:none;
+}
+#dragonMeter .dragonRow,.dragGauge{display:flex;align-items:center;gap:10px;white-space:nowrap}
+#dragonMeter strong{color:#ffe7b4;font-size:14px;letter-spacing:.09em}
+#dragonRun{margin-left:auto;font-size:11px;color:#dcf6f6}
+#dragonPct{font:17px Georgia;color:#ffe7b4;text-align:right;min-width:43px}
+#dragonMeter .haul,.dragGauge div{position:relative;background:#030e1b;box-shadow:0 0 0 1px #7fa8b16b;border-radius:8px}
+#dragonMeter .haul{height:6px;margin:9px 0 8px}
+#dragonMeter i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#349cbe,#7bebec 62%,#fff5c9);transform-origin:left;box-shadow:0 0 7px #68def966}
+#dragonMeter b{position:absolute;top:50%;width:6px;height:6px;background:#ffe3a8;border:1px solid #4e3823;transform:translate(-50%,-50%) rotate(45deg)}
+#dragonMeter b:nth-of-type(1){left:24%}
+#dragonMeter b:nth-of-type(2){left:53%}
+#dragonMeter b:nth-of-type(3){left:80%}
+.dragGauge{font-size:11px;line-height:1.45;color:#d7ecec}
+.dragGauge div{flex:1;height:5px;background:linear-gradient(to right,#030e1b 74%,#813736 74%)}
+.dragGauge em{color:#8ff6ef;font:inherit;min-width:40px;text-align:right}
+#dragonMeter .dragGauge i{background:linear-gradient(to right,#55d4c8,#fff7cc)}
+#angling:is([data-pull="warning"],[data-pull="rush"],[data-pull="danger"]) :is(.dragGauge em,#castText,#dragonRun){color:#ffe19a}
+#angling:is([data-pull="warning"],[data-pull="rush"],[data-pull="danger"]) #cast{
+ background:linear-gradient(#fff2cd,#ffab72);border-color:#ffe1ad;box-shadow:0 0 0 3px #ffc48342,0 0 21px #ff874250}
+#angling[data-pull="danger"] #dragonMeter{border-color:#ffa198;box-shadow:0 0 13px #ff67578a}
+#angling[data-pull="danger"] .dragGauge i{background:#ff866d}
+#angling[data-stage="release"] #castDock,body.quiet :is(#dragonBait,#dragonMeter){display:none}
+#angling[data-legend][data-stage="catch"] #catchInfo{top:max(22px,env(safe-area-inset-top));transform:translateX(-50%);border-radius:24px 6px;background:linear-gradient(120deg,#132d41ee,#062237e8);border-color:#ffde93}
+#angling[data-legend] #catchSpecies{color:#fff3d7}
+#angling[data-legend] #catchStatus{color:#ace8ed}
+#angling[data-legend][data-stage="fight"] #castText{background:linear-gradient(90deg,transparent,#061e31c4 15%,#061e31c4 85%,transparent);padding:4px 12px}
+#angling[data-legend] #castText{font-size:15px;text-shadow:0 1px 4px #001420,0 0 9px #000,0 0 14px #00111c}
+#angling[data-stage="ready"] #dragonBait[aria-pressed="false"],#dragonLog{color:#acfbff;border-color:#8ee1ef;background:linear-gradient(135deg,#143d4deb,#112538ed)}
+#dragonBait[aria-pressed="true"]{font-size:13px}
+#angling[data-legend] #aimReticle{border-color:#9afbff;box-shadow:0 0 13px #5edef0,0 0 6px #001d30}
+#angling[data-legend] #aimReticle i{background:#aaffff}
+@media(max-width:1210px){
+ #dragonMeter,#angling[data-legend][data-stage="catch"] #catchInfo{top:78px}
+}
+@media(max-width:720px),(max-height:540px){
+ #dragonMeter{padding:8px 16px;width:min(310px,94vw);border-radius:15px 4px;top:70px}
+ #dragonMeter strong{font-size:12px}
+ #dragonMeter .haul{margin:6px 0}
+ #dragonBait kbd,#dragonLog svg{display:none}
+ #angling[data-legend] #castText{font-size:13px}
+ #angling[data-legend][data-stage="catch"] #catchInfo{top:74px;padding:9px 16px}
+ #angling[data-legend] #castActions #rodAway,#angling:has(#dragonBait:not([hidden])) #castActions #rodAway{width:39px;padding:0}
+ #angling[data-legend] #rodAway span,#angling:has(#dragonBait:not([hidden])) #rodAway span{display:none}
+ #angling[data-legend] #rodAway svg,#angling:has(#dragonBait:not([hidden])) #rodAway svg{display:block}
+}
+@media(max-width:700px){
+ #angling[data-legend][data-stage="catch"] #castActions{display:flex}
+ #angling[data-legend][data-stage="catch"] #castActions button{min-width:unset}
+ #angling[data-legend][data-stage="catch"] #castActions #rodAway{min-width:38px}
+}
+@media(max-width:480px){
+ #dragonMeter{top:97px}
+ #angling[data-legend][data-stage="catch"] #catchInfo{top:97px}
+ body.fishing:has(#angling[data-legend]:is([data-stage="catch"],[data-stage="fight"])) #demoBadge{display:none}
+ #angling #castActions :is(#dragonBait,#dragonLog){padding:0 9px;font-size:12px}
+ #angling #castActions #dragonBait svg{display:none}
+ #angling #castActions #dragonBait+#cast{min-width:82px}
+}
+@media(max-height:540px) and (min-width:600px){
+ #dragonMeter,#angling[data-legend][data-stage="catch"] #catchInfo{top:7px;width:277px;padding:5px 12px}
+ #dragonMeter .haul{margin:4px 0}
+ body.fishing:has(#angling[data-legend]:is([data-stage="catch"],[data-stage="fight"])) nav button:not(#audio,#hide,#guide){display:none}
+ #angling[data-legend][data-stage="catch"] #catchPlace{display:none}
+ #angling[data-legend] #castText{margin-bottom:4px}
+}

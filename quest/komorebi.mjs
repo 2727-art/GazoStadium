@@ -18,6 +18,7 @@ export async function loadScenery(initialPeriod,resolveAsset,initialSeason='summ
   const village={request,view:(period,season)=>village[sceneName(period,season)]};
   const pending=new Map();
   function request(period,season='summer') {
+    if(period==='dusk')return Promise.all([request('day',season),request('night',season)]);
     const key=sceneName(period,season);
     if(!pending.has(key)) {
       const task=load('komorebi/'+key+'.webp').then(async image=>{
@@ -53,14 +54,39 @@ export async function loadScenery(initialPeriod,resolveAsset,initialSeason='summ
 
 // Resample once per light change at the actual backing resolution. Keep the
 // pixel-art characters nearest-neighbour even on high-density phones.
-export function townGround(image,density) {
-  if(image.width===width*density && image.height===height*density)return image;
-  const canvas=document.createElement('canvas');
-  canvas.width=width*density;canvas.height=height*density;
+export function townGround(image,density,overlay,light,buffer) {
+  const w=width*density,h=height*density;
+  if(!overlay && !light?.warmth && image.width===w && image.height===h)return image;
+  const canvas=buffer??document.createElement('canvas');
+  if(canvas.width!==w || canvas.height!==h){canvas.width=w;canvas.height=h;}
   const c=canvas.getContext('2d');
   c.imageSmoothingQuality='high';
-  c.drawImage(image,0,0,canvas.width,canvas.height);
+  c.drawImage(image,0,0,w,h);
+  if(overlay){
+    c.globalAlpha=light.blend;
+    c.drawImage(overlay,0,0,w,h);
+    c.globalAlpha=1;
+  }
+  if(light?.warmth)paintDusk(c,w,h,light.warmth);
   return canvas;
+}
+
+// Low western light warms the riverbank while the far forest keeps cool shadows.
+export function paintDusk(c,w,h,warmth) {
+  c.save();
+  const sky=c.createLinearGradient(0,h*.65,w,0);
+  sky.addColorStop(0,'#ff963c');
+  sky.addColorStop(.46,'#ec855f');
+  sky.addColorStop(1,'#9d6ead');
+  c.globalAlpha=warmth*.79;
+  c.globalCompositeOperation='soft-light';
+  c.fillStyle=sky;c.fillRect(0,0,w,h);
+  const sun=c.createRadialGradient(.06*w,.64*h,0,.06*w,.64*h,.57*w);
+  sun.addColorStop(0,'#ffb5386b');
+  sun.addColorStop(1,'#ed704000');
+  c.globalCompositeOperation='screen';
+  c.fillStyle=sun;c.fillRect(0,0,w,h);
+  c.restore();
 }
 
 // Compare only the small rectangle just painted, with no per-frame readback.
@@ -117,7 +143,7 @@ export function townAtmosphere(c,time,period,season='summer') {
   const t=time/1000,night=period==='night';
   c.save();
   c.globalCompositeOperation='lighter';
-  c.fillStyle=night?'#72c4ff':'#e5ffff';
+  c.fillStyle=night?'#72c4ff':period==='dusk'?'#ffd596':'#e5ffff';
   for(let i=0;i<ripples.length*2;i++) {
     const [x,y]=ripples[i%ripples.length];
     const phase=(t*.57+i*.382)%1;

@@ -1,0 +1,24 @@
+#campActions{display:flex;gap:8px;position:absolute;left:var(--edge);top:calc(max(22px,env(safe-area-inset-top)) + 68px)}
+#campHome{font:600 14px var(--font);padding:0 16px;white-space:nowrap;background:linear-gradient(145deg,#254346f7,#122431f5);border-color:#f3c182be;color:#ffecc5}
+#campHome:hover{background:#365958}
+#campHome svg{color:#ffd58d;width:18px;height:18px;flex-shrink:0}
+#campView:is(.greeting,.campShooting,:has(#campPalette:not([hidden]))) #campActions,
+body.homeChoosing #campView>*{visibility:hidden;pointer-events:none}
+#homeFromCamp{font:500 12px var(--font);letter-spacing:.04em;color:#ffdea6}
+#homeWaters{font:600 13px var(--font);margin:-5px 0 10px;letter-spacing:.06em}
+@media(max-width:990px),(max-height:690px){
+ #campHome{padding:0 12px;font-size:13px}
+}
+@media(max-width:620px){
+ #campActions{top:max(71px,calc(env(safe-area-inset-top) + 48px));gap:5px}
+ #campHome{padding:0 10px;font-size:12px}
+ #homeWaters{font-size:11px}
+ #homeFromCamp{font-size:11px}
+}
+@media(max-height:520px) and (orientation:landscape){
+ #campActions{top:64px}
+ #campHome{font-size:12px}
+}
+@media(max-width:480px),(max-height:540px){
+ #homeChoice .homeKicker{display:block;letter-spacing:.06em;max-width:calc(100% - 60px);margin:auto}
+}

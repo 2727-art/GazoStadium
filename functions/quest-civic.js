@@ -56,7 +56,7 @@ async function publishTownGrade(realtime,uid,grade) {
 }
 
 function savedZone(data={},at=Date.now()) {
-  return {zone:data?.run || data?.goddess?.active?.expiresAt>at ? "dungeon":"town",sequence:data?.sequence || 0};
+  return {zone:data?.run || data?.goddess?.active?.expiresAt>at ? "dungeon":data?.fishing?.lake?.away?"lake":"town",sequence:data?.sequence || 0};
 }
 function syncSessionLeviathan(ref,uid,busy,sequence) {
   return ref.transaction(row=>{
@@ -83,8 +83,8 @@ async function updateQuestZone(realtime,uid,zone,sequence) {
   const active=realtime.ref("questTown/occupancy");
   const [leases,previousTown]=await Promise.all([
     active.orderByChild("actor").equalTo(actor).get(),
-    zone==="dungeon"?realtime.ref("questTown/sessions").orderByChild("uid").equalTo(uid).get():null,
-    zone==="dungeon"?createQuestChannels({realtime}).releaseForDungeon(uid,sequence):null,
+    zone!=="town"?realtime.ref("questTown/sessions").orderByChild("uid").equalTo(uid).get():null,
+    zone!=="town"?createQuestChannels({realtime}).releaseForDungeon(uid,sequence):null,
   ]);
   const updates=[];
   leases.forEach(row=>{updates.push(setLeaseZone(row.ref,actor,zone,sequence));});

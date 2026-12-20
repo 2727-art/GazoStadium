@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>水鏡の大水域　試遊の準備</title>
+<style>
+  body {margin:0; min-height:100svh; display:grid; place-items:center; color:#f6e9ce;
+    background:radial-gradient(ellipse at top,#26494a,#091f27); font:16px/1.9 system-ui,sans-serif}
+  main {width:min(85vw,28rem); margin:2rem auto}
+  h1 {font:500 2rem serif; letter-spacing:.08em; margin:.4em 0}
+  small,a {color:#efca8b}
+  button {background:#f5dbab; color:#172f31; font:inherit; padding:.5rem 1.5rem;
+    border:0; border-radius:2rem; cursor:pointer; margin:.5rem 0}
+  button:disabled {opacity:.65}
+</style>
+<main>
+  <small>こもれびの街　／　ローカル試遊</small>
+  <h1>水鏡の大水域</h1>
+  <p>街の案内板で「船着き場」を選び、猫を一匹選んで60 Payのボートを購入すると出航できます。</p>
+  <p>先に街で遊んだ場合も、ボート購入前なら試遊用の80 Payを一度だけ受け取れます。魚の売却分や選んだ猫はそのままです。</p>
+  <button id="start">試遊を始める・続ける</button>
+  <p><a href="/quest/?firebaseEmulators">試遊用の80 Payを受け取らずに街を開く</a></p>
+  <small>試遊データはサーバー終了時に消えます。</small>
+  <p id="status" role="status"></p>
+</main>
+<script type="module">
+  const button=document.querySelector("button"),status=document.querySelector("#status");
+  button.onclick=async()=>{
+    button.disabled=true;
+    status.textContent="船着き場を準備中…";
+    try {
+      if(location.hostname!=="127.0.0.1"||!new URLSearchParams(location.search).has("firebaseEmulators"))throw Error();
+      const {shopOwner,requestShop}=await import("/quest/shop-network.mjs?v=angler-save-v2");
+      const {assertHariaiUser}=await import("/auth-session.js?v=auth-session-v1-lazy-loading-v1-mobile-loading-v1-quest-facilities-v1");
+      const uid=await shopOwner();
+      // Let the real town initialize the ledger before applying the single grant.
+      await requestShop(uid,{action:"state"});
+      const user=assertHariaiUser();
+      if(user.uid!==uid)throw Error();
+      const token=await user.getIdToken();
+      const response=await fetch("/trial/start",{method:"POST",headers:{Authorization:"Bearer "+token}});
+      if(response.status!==204)throw Error();
+      location.replace("/quest/?firebaseEmulators");
+    } catch {
+      status.textContent="試遊を開始できません。サーバー再起動後は、新しいプライベートウィンドウで開いてください。";
+      button.disabled=false;
+    }
+  };
+</script>
+</html>

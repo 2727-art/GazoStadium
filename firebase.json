@@ -18,6 +18,7 @@
       ".env*",
       "test",
       "test/**",
+      "scripts/**",
       "security-audit-*"
     ],
     "predeploy": [

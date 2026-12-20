@@ -1,0 +1,15 @@
+@import url("./lake/town/harbor.css");
+#my-tabby,#town-zoom,#practice-bait,#pier-meet {
+  min-height:34px;padding:5px 12px;border:1px solid #b79b64;border-radius:5px;
+  color:#ffe5aa;background:#45362b;font:700 13px/1.4 "Yu Gothic",sans-serif;
+  cursor:pointer;white-space:nowrap;
+}
+#my-tabby { margin-left:auto }
+#town-zoom { position:absolute;right:52px;top:14px;background:#192f30ed }
+#practice-bait,#pier-meet { width:100%;margin-top:11px;min-height:42px }
+#practice-bait { color:#c4f7de;background:#173e3c;border-color:#6ba892 }
+.kitten-preview { position:absolute;inset:0;width:100%;height:100%;pointer-events:none;
+  background:radial-gradient(ellipse at 60% 32%,#516761,#142329 78%) }
+:is(#my-tabby,#town-zoom,#practice-bait,#pier-meet):hover:enabled { filter:brightness(1.25) }
+:is(#my-tabby,#town-zoom,#practice-bait,#pier-meet):disabled { opacity:.58;cursor:default }
+@media(max-width:720px){#town-zoom{top:7px;right:34px;min-height:32px;font-size:12px;padding:0 6px}}

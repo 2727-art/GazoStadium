@@ -1,0 +1,92 @@
+#rhythm,#quietHeading,#resumeFishing{display:none}
+:where(body:not(.quiet)) #angling:where([data-stage="ready"],[data-stage="casting"],[data-stage="wait"],[data-stage="miss"]):where(:not([data-listening])) #rhythm{
+ display:flex;position:absolute;top:max(20px,env(safe-area-inset-top));left:46%;transform:translateX(-50%);gap:8px
+}
+#rhythm button{font:600 14px var(--font);letter-spacing:.055em;height:42px;min-height:38px;
+ padding:0 15px;white-space:nowrap;background:linear-gradient(130deg,#123636ee,#081e29e8);gap:7px}
+#rhythm button:hover{background:#235959}
+#rhythm #quiet{border-color:#ffe5a4cf;background:linear-gradient(125deg,#193b48ed,#262335ef)}
+#rhythm #quiet:hover{background:#353c53}
+#rhythm svg{height:19px;width:19px;color:#ffd889}
+#rhythm .chev{width:13px;height:13px}
+#paceChoices{display:grid;gap:9px;margin:22px 0 13px}
+#paceChoices button{display:flex;gap:15px;padding:13px 16px;justify-content:start;text-align:left;background:#0c273077;border-color:#eac58552;border-radius:13px}
+#paceChoices button:hover{border-color:var(--gold)}
+#paceChoices svg{color:var(--gold);width:25px;height:25px}
+#paceChoices strong{font:600 17px var(--font);letter-spacing:.08em}
+#paceChoices b{font-size:13px;margin-left:auto;font-weight:500;white-space:nowrap}
+#paceChoices small{margin-top:4px;display:block;font-size:12px;opacity:.86}
+#paceChoices button[aria-pressed="true"]{background:linear-gradient(109deg,#fff0bf,#e4b971);color:#12353a}
+#paceChoices button[aria-pressed="true"] svg{color:inherit}
+#tempo p{font:13px/1.75 'Yu Gothic UI',Meiryo,sans-serif;color:#d1dfd7;margin:0}
+#quietHeading{position:absolute;top:max(20px,env(safe-area-inset-top));left:var(--edge);font-family:var(--font);text-shadow:0 1px 6px #091917,0 0 14px #001515}
+#quietHeading div{display:flex;align-items:center;gap:10px;letter-spacing:.15em;font-size:clamp(16px,1.61vw,26px);font-weight:600}
+#quietHeading svg{height:29px;width:29px;color:#ffd890;filter:drop-shadow(1px 2px 3px #142531)}
+#quietHeading small{font-size:12px;letter-spacing:.17em;color:#ffe3a7;display:block;margin:6px 0 0 40px}
+body.quiet #hud{background:linear-gradient(#07161c80,transparent 20%,transparent 75%,#0a172060)}
+body.quiet #quietHeading{display:block}
+body.quiet #hud :is(#place,#creel,aside,#guide,#demoBadge),
+body.quiet #hud #angling :is(#focusFloat,#rodAway,#cast,#castText,#aimReticle,#skillNote){display:none}
+body.quiet #angling #petTools{display:contents}
+body.quiet #resumeFishing{display:inline-flex}
+body.quiet #hud #angling #castActions #stroke[data-active]{background:linear-gradient(#fff1c9,#f0bf75)}
+#quiet[aria-pressed=true]{box-shadow:0 0 12px #ffc767}
+body.quiet #hud #angling #castDock{left:min(73%,calc(100% - 268px))}
+body.quiet #castActions{margin-top:0}
+body.quiet.dim #hud{opacity:0;visibility:hidden;transition:opacity 1.15s,visibility 1.15s}
+body.quiet.dim #hud button{pointer-events:none}
+@media(max-width:1150px){
+ #rhythm button{font-size:13px;padding:0 12px;gap:5px}
+ #angling #rhythm{left:40%}
+}
+@media(max-width:1110px){body.quiet #petTools kbd{display:none}}
+@media(max-width:1000px){
+ #angling #rhythm{left:50%;top:74px}
+ #angling #rhythm button{height:36px;min-height:36px;font-size:13px}
+ #angling:has(#skillNote:not([hidden])) #rhythm{visibility:hidden}
+ body.quiet #hud #angling #castDock{left:min(71%,calc(100% - 210px))}
+}
+@media(max-width:790px){
+ #angling #rhythm{top:max(63px,calc(env(safe-area-inset-top) + 47px))}
+ body.fishing #demoBadge{display:none}
+ body.quiet #hud #angling #castDock{left:50%}
+ #quietHeading{top:max(14px,env(safe-area-inset-top))}
+ #quietHeading div{font-size:15px;gap:5px;letter-spacing:.055em}
+ #quietHeading svg{width:20px;height:20px}
+ #quietHeading small{margin:4px 0 0 22px;font-size:10px;letter-spacing:.03em}
+ #tempo{padding:17px}
+ #paceChoices button{gap:8px;padding:12px 10px}
+ #paceChoices strong{font-size:15px}
+ #paceChoices small{font-size:11px}
+ #paceChoices svg{width:21px;height:21px}
+}
+@media(max-width:415px){
+ body.quiet #hud #hide{display:none}
+ #angling #rhythm button{font-size:12px;padding:0 10px}
+ #tempo p{font-size:12px}
+ body.quiet #resumeFishing svg{display:none}
+}
+@media(max-height:500px){
+ #angling #rhythm{top:12px;left:40%}
+ #angling #rhythm button{height:33px;min-height:33px;padding:0 9px;font-size:12px}
+ #rhythm svg{width:16px;height:16px}
+ #tempo{padding:12px 20px}
+ #tempo h2{font-size:19px;margin:2px 0}
+ #paceChoices{gap:5px;margin:10px 0}
+ #paceChoices button{padding:6px 14px}
+ #paceChoices small{margin:1px 0 0}
+ #tempo p{font-size:12px;line-height:1.45}
+}
+@media(max-height:500px) and (max-width:915px){
+ body.fishing #demoBadge{display:none}
+ body.fishing nav{gap:4px}
+ body.fishing nav button{min-width:35px;width:35px;min-height:35px;height:35px}
+ body.fishing #creel{width:35px;padding:0}
+ body.fishing #bagCount{display:none}
+ body.fishing #time{width:37px;padding:0}
+ body.fishing #time span{display:none}
+}
+@media(max-height:500px) and (max-width:687px){
+ #angling #rhythm{top:58px;left:50%}
+}
+@media(max-height:370px){#paceChoices small{display:none}#tempo p{font-size:11px}}

@@ -1,0 +1,50 @@
+/* Travel controls share the lake HUD. The route is drawn on the lake itself. */
+#journey{position:absolute;bottom:max(25px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);max-width:94vw}
+.tripPlate{display:flex;align-items:center;gap:9px;padding:10px 13px 10px 20px;color:#ffeac5;border:1px solid #e7c681cc;box-shadow:0 0 0 3px #061d21a6,inset 0 0 0 3px #fff3d00c,0 9px 34px #02151a6b;background:linear-gradient(120deg,#12373cf7,#0d252ef7);border-radius:40px}
+.tripMark{color:#ffd88d;width:26px;height:26px;margin-right:4px;stroke-width:1.5}
+.tripPlate>div{min-width:142px;max-width:min(32vw,310px);margin-right:13px;font-family:var(--font);text-align:left}
+.tripPlate small{display:flex;gap:12px;align-items:center;font-size:11px;letter-spacing:.07em;font-weight:600;color:#ebc57f;white-space:nowrap}
+#routeRange{color:#bcdbd2;font:11px 'Yu Gothic UI',sans-serif;letter-spacing:.02em}
+#routeName{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:17px;letter-spacing:.09em;margin-top:3px}
+#journey button{background:#0b252a96;border-color:#d9c18b8c}
+#journey button:hover,#journey.stopped #routePause{color:#153236;background:#f6d292}
+#routePause svg{stroke-width:3}
+#journey button:disabled{opacity:.4}
+#routeStop{font:600 13px var(--font);padding:0 14px;white-space:nowrap;min-width:59px}
+body.enRoute :is(#openPlaces,#bottom,#stick,#home,#guide,#openAlbum,#buddy,#creel,#keepsake){display:none!important}
+body.enRoute #places{pointer-events:none}
+body.enRoute #notice{top:auto;bottom:110px}
+#reserved{position:absolute;left:50%;transform:translateX(-50%);bottom:max(32px,6vh,env(safe-area-inset-bottom));width:max-content;text-align:center}
+#reservedTitle{display:flex;align-items:center;justify-content:center;gap:11px;margin-bottom:15px;color:#fff0cc;font:600 clamp(19px,2.1vw,32px) var(--font);letter-spacing:.14em;text-shadow:0 1px 4px #271508,0 2px 14px #1a0e00,0 2px 28px #1a0d00}
+#reservedTitle svg{color:#f5cd7b;filter:drop-shadow(0 2px 4px #34220d)}
+#restDesk #sitBeside{min-height:46px;min-width:175px;letter-spacing:.1em;font:600 16px var(--font);padding:0 20px}
+#restDesk[data-arrival] .restOverlay{background:linear-gradient(180deg,#05161da6,transparent 19%,transparent 61%,#0b181cbc)}
+#restDesk[data-arrival] #restPlayBar{display:none}
+#restDesk[data-arrival] #reserved{transition:opacity .5s,transform .65s}
+#restDesk[data-arrival]:not([data-arrival=waiting]) #reserved{opacity:0;transform:translate(-50%,12px);visibility:hidden}
+#restDesk[data-arrival=joined] .restOverlay{opacity:0;visibility:hidden}
+#restDesk[data-arrival] #restCurtain{animation-duration:.38s}
+@media(max-width:780px),(max-height:540px){
+ .tripPlate{gap:6px;padding:8px 10px 8px 14px}
+ .tripPlate>div{min-width:115px;margin-right:4px}
+ .tripPlate small{font-size:10px;letter-spacing:0;gap:6px}
+ #routeRange{font-size:10px}
+ .tripMark{width:21px;height:21px}
+ #routeName{font-size:15px}
+ #routeStop{min-width:49px;padding:0 9px;font-size:12px}
+ #journey button{min-height:36px}
+ #journey :is(#routePause,#routeView){min-width:36px;width:36px}
+ #reserved{bottom:max(4vh,env(safe-area-inset-bottom))}
+ #reservedTitle{margin-bottom:8px}
+ #restDesk #sitBeside{min-height:38px;font-size:14px}
+}
+@media(max-width:680px){
+ body.enRoute #chart{top:96px;bottom:auto}
+ #journey{bottom:max(16px,env(safe-area-inset-bottom))}
+ .tripPlate>div{max-width:39vw}
+}
+@media(max-width:370px){.tripMark{display:none}}
+@media(max-height:540px){
+ #journey{bottom:max(10px,env(safe-area-inset-bottom))}
+}
+@media(prefers-reduced-motion:reduce){#restDesk[data-arrival] #reserved{transition:none}}

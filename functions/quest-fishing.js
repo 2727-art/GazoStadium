@@ -1,6 +1,8 @@
 "use strict";
 
 const {randomInt} = require("node:crypto");
+const {progressView,creditRiverCatch}=require("./quest-fishing-progress");
+const {validLakeFish}=require("./quest-lake");
 const silhouettes=require("./quest-fish-silhouettes");
 const {isGoldenWater}=require("./quest-engine/river-event.mjs");
 const {makeFight,simulateFight,MAX_INPUTS}=require("./quest-engine/river-fight.mjs");
@@ -69,11 +71,38 @@ const species = [
   {id:"star-sovereign",name:"星冠のヌシ",level:99,weight:1,min:5600,max:9400,basePrice:20,trophyMm:9000,trophyPrice:400},
 ];
 const bySpecies=new Map(species.map(fish=>[fish.id,fish]));
+const riverSpeciesName=id=>bySpecies.get(id)?.name;
+const inBag=fish=>fish.location===undefined||fish.location==="bag";
+function isRiverFish(fish){
+  return bySpecies.has(fish.speciesId)&&inBag(fish)&&
+    (fish.habitatId===undefined||fish.habitatId==="river")&&
+    (fish.origin===undefined?fish.ruleset===undefined:fish.origin==="river-v1"?
+      (fish.ruleset===undefined||fish.ruleset==="river-v1"):
+      fish.origin==="river-v2"&&fish.ruleset==="river-v2"&&fish.location==="bag"&&fish.habitatId==="river");
+}
+function validRiverCast(fishing){
+  const c=fishing.cast;
+  if(!c)return false;
+  if(c.spot!==undefined && (!Number.isInteger(c.spot)||c.spot<0||c.spot>2))return false;
+  if(c.specialBait!==undefined && (!Object.hasOwn(BAITS,c.specialBait)||
+      !Number.isSafeInteger(fishing.tackle?.bait?.[c.specialBait])))return false;
+  if(c.fight){
+    const fight=c.fight,fish=fight.fish;
+    if(!fish||!bySpecies.has(fish.speciesId)||!Number.isSafeInteger(fish.lengthMm)||fish.lengthMm<1||
+      !Array.isArray(fight.runs)||!fight.runs.every(Number.isSafeInteger)||!Number.isFinite(fight.power)||
+      !Number.isSafeInteger(fight.durationMs)||fight.durationMs<=0||!Number.isSafeInteger(fight.startedAt)||
+      c.spot===undefined||fight.spot!==c.spot||fight.expiresAt!==c.endsAt)return false;
+  }
+  return fishing.schemaVersion===2 ?
+    c.kind==="river"&&c.ruleset==="river-v2"&&c.spot!==undefined&&c.baitId===(c.specialBait??"basic")&&c.baitCount===1:
+    fishing.schemaVersion===undefined&&c.kind===undefined&&c.ruleset===undefined&&c.baitId===undefined&&c.baitCount===undefined;
+}
 const speciesGuide=species.map(({id:speciesId,name,level,exclusiveSpot,basePrice=1,trophyMm=null,trophyPrice=null})=>({
   speciesId,name,level,basePrice,trophyMm,trophyPrice,...(exclusiveSpot!==undefined?{exclusiveSpot}:{}),
 }));
 // Also reappraise old, unsold catches when they are shown or sold.
 function appraise(fish) {
+  if(fish.origin==="lake-v2")return fish;
   const type=bySpecies.get(fish.speciesId);
   const price=type?.trophyMm && fish.lengthMm>=type.trophyMm ? type.trophyPrice : type?.basePrice ?? 1;
   return fish.price===price ? fish : {...fish,price};
@@ -213,6 +242,10 @@ function parseFishing(order,data,invalid,getFishingWater) {
 }
 
 function fishingProgress(fishing) {
+  if(fishing.schemaVersion===2){
+    const view=progressView(fishing);
+    return {...view,xpRemainder:Math.floor(view.carryNum*100/view.carryDen)};
+  }
   const level=levelFor(fishing.xp);
   return {xp:fishing.xp,level,levelStartXp:XP_THRESHOLDS[level-1],nextLevelXp:XP_THRESHOLDS[level]??null};
 }
@@ -235,10 +268,10 @@ function fishingCharms(fishing) {
   return {targetSpeciesId:fishing.targetSpeciesId ?? null,abyssCount:fishing.abyssCount ?? 0,crownCount:fishing.crownCount ?? 0};
 }
 function fishingView(fishing,now,includeGuide=true) {
-  return {bait:fishing.bait,tackle:tackleView(fishing),...fishingCharms(fishing),...fishingProgress(fishing),...(fishing.xpRemainder?{xpRemainder:fishing.xpRemainder}:{}),maxLevel:MAX_LEVEL,
+  return {bait:fishing.bait,tackle:tackleView(fishing),...fishingCharms(fishing),...(fishing.xpRemainder?{xpRemainder:fishing.xpRemainder}:{}),...fishingProgress(fishing),maxLevel:MAX_LEVEL,
     journal:fishing.journal,journalReady:Boolean(fishing.journal && !fishing.journalMigration),
     ...(includeGuide?{speciesGuide,cookingTiers}:{}),meals:mealCounts(fishing),
-    fish:fishing.fish.map(includeGuide?fishWithRecipe:appraise),best:fishing.best?appraise(fishing.best):null,capacity:BASKET_CAPACITY,nextCastAt:fishing.nextCastAt,serverNow:now,
+    fish:fishing.fish.filter(isRiverFish).map(includeGuide?fishWithRecipe:appraise),best:fishing.best?appraise(fishing.best):null,capacity:BASKET_CAPACITY,nextCastAt:fishing.nextCastAt,serverNow:now,
     cast:publicCast(fishing.cast),bonusSpot:fishing.cast?null:fishing.bonusSpot ?? null};
 }
 
@@ -250,7 +283,7 @@ function fishingActivityView(fishing,order,event) {
     const speciesId=event.fish.speciesId;
     Object.assign(patch,fishingCharms(fishing));
     if(event.baitBonus)patch.bait=fishing.bait;
-    Object.assign(patch,fishingProgress(fishing),{xpRemainder:fishing.xpRemainder ?? 0,journal:{[speciesId]:fishing.journal[speciesId]}});
+    Object.assign(patch,{xpRemainder:fishing.xpRemainder ?? 0,journal:{[speciesId]:fishing.journal[speciesId]}},fishingProgress(fishing));
     if(fishing.best?.id===event.fish.id)patch.best=appraise(fishing.best);
   }
   if(order.action==="eatMeal" || order.command?.action==="meal")patch.meals=mealCounts(fishing);
@@ -317,7 +350,7 @@ function makeCatch(level,roll,cast,fishing) {
 
 function cookCatches(fishing,fishIds,requireState) {
   const ids=new Set(fishIds),selected=fishing.fish.filter(fish=>ids.has(fish.id));
-  requireState(selected.length===ids.size,"焼く魚が魚籠に見当たりません。");
+  requireState(selected.length===ids.size&&selected.every(isRiverFish),"焼く魚が魚籠に見当たりません。");
   requireState(selected.every(fish=>!fish.reserved),"取り置きを解除してから焼いてください。");
   requireState(selected.every(fish=>fish.speciesId===selected[0].speciesId),"同じ種類の魚を選んでください。");
   const meals={},stock={...fishing.meals};
@@ -346,8 +379,19 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,bossT
     f.meals[order.rank]=count-1;
     return {event:{type:"fishMeal",rank:order.rank,amount}};
   }
-  // A cached older client may still show the old raw-fish meal button.
-  if (order.action==="eatFish")requireState(false,"魚を食べるには、先に街の焚き火で焼いてください。");
+  // Only individually marked lake catches can be consumed in town.
+  // River meals remain tied to the campfire, including old client requests.
+  if (order.action==="eatFish"){
+    const index=f.fish.findIndex(item=>item.id===order.fishId);
+    const item=f.fish[index];
+    requireState(!state.run&&f.schemaVersion===2&&item&&validLakeFish(item)&&inBag(item)&&!item.reserved,
+      "魚を食べるには、先に街の焚き火で焼いてください。");
+    const hp=({R:6,SR:12,SSR:24,LR:40})[item.healingRank];
+    requireState(hp,"この魚にはHP回復効果がありません。");
+    const amount=healForMeal(hp);
+    f.fish.splice(index,1);
+    return {event:{type:"fishMeal",fish:item,amount}};
+  }
   requireState(!state.run,"釣りと魚の取引は街でできます。");
   if(order.action==="setFishingTarget") {
     expireCast(f,receivedAt);
@@ -356,7 +400,7 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,bossT
     if(order.speciesId===null)delete f.targetSpeciesId;
     else {
       const species=bySpecies.get(order.speciesId);
-      requireState(species && species.level<=levelFor(f.xp),"解放済みの魚を選んでください。");
+      requireState(species && species.level<=fishingProgress(f).level,"解放済みの魚を選んでください。");
       f.targetSpeciesId=species.id;
     }
     return {event:{type:"fishingTarget",speciesId:order.speciesId}};
@@ -364,7 +408,7 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,bossT
   if (order.action==="exchangeTackle") {
     expireCast(f,receivedAt);
     requireState(!f.cast,"釣りを終えてからギルドで交換してください。");
-    return applyExchange(state,order,levelFor(f.xp),requireState);
+    return applyExchange(state,order,fishingProgress(f).level,requireState);
   }
   if (order.action==="buyBait") {
     const cost=order.quantity*baitUnit;
@@ -376,7 +420,7 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,bossT
   if (order.action==="sellFishBatch") {
     const ids=new Set(order.fishIds);
     const sold=f.fish.filter(fish=>ids.has(fish.id));
-    requireState(sold.length===ids.size && sold.every(fish=>!fish.reserved),
+    requireState(sold.length===ids.size && sold.every(fish=>isRiverFish(fish)&&!fish.reserved),
       "魚籠の中身や取り置きが変わりました。売る魚をもう一度確認してください。");
     const count=sold.length,price=sold.reduce((total,fish)=>total+appraise(fish).price,0);
     requireState(price===order.expectedPrice,"買取額をもう一度お確かめください。");
@@ -392,7 +436,7 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,bossT
   }
   if (["sellFish","setFishReserved"].includes(order.action)) {
     const index=f.fish.findIndex(item=>item.id===order.fishId);
-    requireState(index>=0,"この魚は魚籠にいません。");
+    requireState(index>=0&&isRiverFish(f.fish[index]),"この魚は魚籠にいません。");
     if (order.action==="setFishReserved") {
       const item={...f.fish[index]};
       if(order.reserved)item.reserved=true;else delete item.reserved;
@@ -411,16 +455,17 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,bossT
     const {rod,bait}=tackleView(f),special=order.specialBait;
     requireState((order.rod ?? 0)===rod,"釣竿が変わりました。ページを再読み込みしてください。");
     if(special) {
-      checkBaitLevel(special,levelFor(f.xp),requireState);
+      checkBaitLevel(special,fishingProgress(f).level,requireState);
       requireState(Number.isSafeInteger(bait[special]) && bait[special]>0,"選んだ特殊餌がありません。使う餌を選び直してください。");
     } else requireState(f.bait>0,"餌がありません。道具屋で基本の餌を買えます。");
-    requireState(f.fish.length<BASKET_CAPACITY,"魚籠がいっぱいです。道具屋で魚を売ってください。");
+    requireState(f.fish.filter(inBag).length<BASKET_CAPACITY,"魚籠がいっぱいです。道具屋で魚を売ってください。");
     const biteAt=now+1000+roll(2001);
     const ordinaryEnd=biteAt+BITE_WINDOW;
     const prayer=activeShrinePrayer(state.shrinePrayer,now);
     const harvest=prayer?.kind==="harvest" || prayer?.kind==="dual";
     const extra=harvest?Math.max(0,Math.min(HARVEST_WINDOW_BONUS,prayer.expiresAt-ordinaryEnd)):0;
     f.cast={id:requestId,startedAt:now,biteAt,endsAt:ordinaryEnd+extra,direction:roll(2)?"right":"left"};
+    if(f.schemaVersion===2)Object.assign(f.cast,{kind:"river",ruleset:"river-v2",baitId:special??"basic",baitCount:1});
     // Lock all fishing bonuses to the cast, even if a second tab swaps gear.
     const worn=state.equippedAccessories ?? [];
     if(worn.length)f.cast.accessories=[...worn];
@@ -446,7 +491,7 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,bossT
   }
   const cast=f.cast;
   requireState(cast && cast.id===order.castId,"この一投はすでに終了しています。");
-  const level=levelFor(f.xp);
+  const level=fishingProgress(f).level;
   let candidate;
   if (order.action==="landFish") {
     const {fight}=cast;
@@ -489,6 +534,8 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,bossT
   }
   const {speciesId,name,lengthMm}=candidate;
   const fish=appraise({id:cast.id,speciesId,name,lengthMm});
+  if(f.schemaVersion===2)Object.assign(fish,{origin:"river-v2",ruleset:"river-v2",habitatId:"river",location:"bag",
+    caughtAt:now,seed:randomInt(2147483648)});
   const trophyMm=bySpecies.get(fish.speciesId).trophyMm;
   const worn=cast.accessories ?? [];
   if(trophyMm && fish.lengthMm>=trophyMm && worn.includes("trophy-pin"))fish.reserved=true;
@@ -510,9 +557,7 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,bossT
   const baseXp=golden?(worn.includes("dragon-jewel")?10:5):1;
   const boost=(worn.includes("fisher-band")?20:0)+(worn.includes("ocean-band")?50:0);
   const earnedHundredths=baseXp*(100+boost+2*(state.blessings?.fishing ?? 0)+(harvest?5:0));
-  const credited=earnedHundredths+(f.xpRemainder ?? 0);
-  f.xp+=Math.floor(credited/100);
-  f.xpRemainder=credited%100;
+  creditRiverCatch(f,earnedHundredths);
   // A blessed catch starts the next cycle. Keep an unused charge at the cap
   // when both are ready, and never consume it on a miss, refund or timeout.
   if(worn.includes("sea-crown"))f.crownCount=cast.blessing==="crown"?1:Math.min(20,(f.crownCount ?? 0)+1);
@@ -544,4 +589,5 @@ function refundCast(fishing,acceptedAt) {
 }
 
 module.exports={FISHING_ACTIONS,baitPrices,cookingTiers,initialFishing,initializeFishingJournal,recordJournalFish,catchMilestone,
+  riverSpeciesName,isRiverFish,validRiverCast,
   parseFishing,applyFishing,fishingView,fishingActivityView,fishWithRecipe,expireCast,refundCast};

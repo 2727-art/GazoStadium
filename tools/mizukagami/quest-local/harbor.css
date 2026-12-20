@@ -1,0 +1,61 @@
+#harbor-dialog {
+  width:min(442px,93vw);max-height:92dvh;padding:20px;color:#f8eed5;
+  background:linear-gradient(146deg,#253e45,#1d303c 60%,#172937);
+  border:1px solid #e8c78a;box-shadow:0 0 0 4px #12212b,0 12px 60px #050b15ad;
+  border-radius:12px 4px;
+}
+#harbor-dialog::backdrop {background:#0917258a;backdrop-filter:blur(2.5px)}
+#harbor-dialog .small-label {font-size:11px;letter-spacing:.12em;color:#e8c78a}
+#pier-title {font-family:'Yu Mincho',serif;letter-spacing:.13em}
+.pier-vista {
+  position:relative;isolation:isolate;overflow:hidden;margin:13px 0 16px;border:1px solid #9bc4ae69;
+  height:clamp(120px,23dvh,187px);border-radius:5px;
+  background:radial-gradient(ellipse at 60% 75%,#2a927d54,transparent 63%),
+    radial-gradient(ellipse at 25% 3%,#78d5b66b,transparent 70%),linear-gradient(140deg,#1e6269,#123842 60%,#0b2534);
+  box-shadow:inset 0 0 25px #041f2b9c;
+}
+.pier-vista:before,.pier-vista:after {content:'';position:absolute;inset:-50%;z-index:-1;
+  transform:skewX(-42deg) rotate(-6deg);opacity:.48;background-size:73px 23px,129px 53px,53px 46px;
+  background-image:radial-gradient(ellipse at 20% 42%,#cfe5bf7a,transparent 18%),
+    radial-gradient(ellipse at 60% 30%,#b7e9d78c,transparent 17%),radial-gradient(ellipse at 20% 80%,#054059b0,transparent 26%)}
+.pier-vista:after {background-position:31px 37px,93px 40px,17px 5px;opacity:.33;transform:skewX(43deg) rotate(3deg)}
+#pier-boat {display:block;margin:0 auto;width:100%;height:100%;max-width:100%;object-fit:contain;filter:drop-shadow(0 12px 7px #011827ad)}
+#pier-seal {position:absolute;top:9px;left:9px;padding:5px 9px;background:#0d2b33e6;border:1px solid #e8c78a99;border-radius:3px;color:#f7d69a;font-size:11px;letter-spacing:.08em}
+#harbor-dialog[data-owned] #pier-seal{color:#b1edd4;border-color:#a5e8d899}
+.pier-ledger>div,.pier-actions {display:flex;justify-content:space-between;align-items:center;gap:10px}
+#pier-item {font-size:19px;letter-spacing:.05em}
+#pier-price {color:var(--gold);font-size:16px}
+#pier-note {font-size:13px;color:#d8e1d9;line-height:1.75;margin:7px 0 13px}
+#pier-wallet {padding:10px 0;border-block:1px solid #7292925c;color:#ccd7d0;font-size:13px}
+#pier-cash {color:#ffe3ad;font-weight:bold}
+#pier-message {font-size:13px;color:#ace4cc;line-height:1.6}
+#pier-message:not(:empty) {margin-top:10px}
+.pier-actions {margin-top:17px}
+.pier-actions button {font-size:14px;min-height:44px;border-radius:5px;padding:8px 14px;font-weight:bold;cursor:pointer}
+#pier-back {background:#112636;border:1px solid #567079;color:#d9e3e2}
+#pier-action {flex:1;background:linear-gradient(#fce7b0,#dcad69);color:#352516;border:1px solid #f0ce8c}
+#pier-action:not(:disabled):hover{filter:brightness(1.08)}
+#pier-action:disabled{opacity:.55;cursor:default}
+#harbor-dialog[data-sailing] .pier-vista canvas{transform:translateX(-38%);transition:transform .6s ease-in}
+@media(prefers-reduced-motion:no-preference){
+ #harbor-dialog:not([data-sailing]) #pier-boat {animation:pierBob 4s ease-in-out infinite}
+ .pier-vista:before {animation:pierGlints 9s ease-in-out infinite alternate}
+}
+@keyframes pierBob{50%{transform:translateY(-2px) rotate(-1deg)}}
+@keyframes pierGlints{to{translate:6% 1%;opacity:.22}}
+@media(max-width:420px),(max-height:570px){
+ #harbor-dialog{padding:13px}
+ .pier-vista{height:122px;margin:9px 0 12px}
+ #pier-note{font-size:12px;line-height:1.55;margin:6px 0 9px}
+ .pier-actions{gap:7px;margin-top:12px}
+ .pier-actions button{font-size:13px;padding:6px 10px}
+}
+@media(max-height:450px) and (min-width:545px){
+ #harbor-dialog[open]{display:grid;grid-template-columns:.85fr 1fr;gap:0 17px;align-items:center;width:min(700px,94vw)}
+ #harbor-dialog .dialog-head{grid-column:1/-1;margin-bottom:8px}
+ .pier-vista{grid-row:2/5;height:100%;margin:0}
+ #pier-message,.pier-actions{grid-column:2}
+ #pier-item{font-size:16px}
+ #pier-wallet{padding-block:6px}
+ #pier-message:not(:empty){margin-top:5px}
+}

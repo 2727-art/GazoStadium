@@ -1,0 +1,20 @@
+/* The two choices sit below the live daybed scene. */
+#homeHud.atBench #homeControls{right:auto;left:50%;transform:translateX(-50%);bottom:max(6%,env(safe-area-inset-bottom));gap:14px}
+#homeHud.atBench button{white-space:nowrap;min-height:48px;padding:0 21px;font-size:16px;letter-spacing:.055em}
+#homeHud.atBench #nightStart{color:#382a1d}
+#homeDawn:empty,#morningSky:empty,#homeHud:not(.atBench) #homeDawn{display:none}
+#homeDawn,#morningSky{position:absolute;bottom:calc(100% + 12px);left:50%;transform:translateX(-50%);white-space:nowrap;color:#fffbe0;font:600 15px var(--font);letter-spacing:.15em;text-shadow:0 1px 4px #25110a,0 1px 12px #1b0b00;background:linear-gradient(90deg,transparent,#21130570 24%,#21130570 76%,transparent);padding:5px 24px}
+@media(max-width:760px),(max-height:530px){
+ #homeHud.atBench #homeControls{gap:8px}
+ #homeHud.atBench button{min-height:42px;font-size:13px;padding:0 12px}
+ #homeDawn,#morningSky{font-size:12px;bottom:calc(100% + 7px);letter-spacing:.08em}
+}
+@media(max-width:510px){
+ #morningChoice{display:grid;grid-template-columns:1fr 1fr;width:min(94vw,360px);gap:7px}
+ #morningChoice button{padding:0 5px;gap:5px}
+ #setSail{grid-column:1/-1}
+}
+@media(prefers-reduced-motion:no-preference){
+ #homeHud.atBench #homeControls,#morningChoice{animation:nightReveal .55s ease-out}
+ @keyframes nightReveal{from{opacity:0}to{opacity:1}}
+}

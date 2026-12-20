@@ -42,7 +42,7 @@ function describeGear(id,kind,level) {
   return design.name+(level?' +'+level:'');
 }
 
-export function createTownLobby({game, message, openDialog, stopWalking, showPeers, showStamp, clearStamps, onChange, onSafetyChange, portrait,equipment,preview,copyAppearance}) {
+export function createTownLobby({game, away=()=>false, seat=()=>{}, message, openDialog, stopWalking, showPeers, showStamp, clearStamps, onChange, onSafetyChange, portrait,equipment,preview,copyAppearance}) {
   let name=initialName(), network=null, generation=0, joining=false, status='connecting';
   let peers=new Map(), target=null, talking=null, invite=null, sending=false, leaving=false;
   let running=false, retryTimer, lastSent='', previousRoster='';
@@ -118,7 +118,7 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
       if(info)label.setAttribute('aria-label','現在地 チャンネル'+info.channel+' 定員'+info.capacity+'人中'+info.channelSize+'人');
     }
   }
-  function inTown() {return game.zone==='town' && !game.goddessBattle;}
+  function inTown() {return game.zone==='town' && !game.goddessBattle && !away();}
   function canInvite() {return inTown() && !game.leviathanBattle && network && status==='online' && !activeInvite(invite) && !sending;}
   function nearby() {
     if(game.zone!=='town' || !canInvite()) return null;
@@ -264,7 +264,7 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
     const token=++generation;
     joining=true;status='connecting';paintRoster();
     try {
-      const {connectTownLobby}=await import('./lobby-network.mjs?v=quest-altar-1');
+      const {connectTownLobby}=await import('./lobby-network.mjs?v=angler-save-v2');
       if(token!==generation)return;
       const connection=await connectTownLobby({self:self(),resumeDuelId:stored(handoffKey,true),returning,preferredChannel,
         onSafetyChange:version=>{
@@ -310,7 +310,7 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
           paintRoster();
         }});
       if(token!==generation) {await connection.close();return;}
-      network=connection;publish();paintRoster();
+      network=connection;seat(connection.sid);publish();paintRoster();
     } catch {
       if(token!==generation)return;
       status='offline';losePeers();paintRoster();
@@ -319,7 +319,7 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
   }
   function leave() {
     generation++;joining=false;clearTimeout(retryTimer);
-    const old=network;network=null;lastSent='';
+    const old=network;network=null;lastSent='';seat(null);
     if(old)void Promise.resolve(old.close()).catch(()=>{});
     invite=null;sending=false;losePeers();showChannel(null);matchList(null);
   }
@@ -361,6 +361,6 @@ export function createTownLobby({game, message, openDialog, stopWalking, showPee
   $('town-name').addEventListener('input',()=>{ $('town-name').setCustomValidity(''); });
   window.addEventListener('pagehide',()=>{running=false;leave();});
   window.addEventListener('pageshow',e=>{if(e.persisted){leaving=false;syncZone();}});
-  return {syncZone,publish,nearby,approach,arrival,refreshActivity:paintRoster,cancelApproach:()=>{target=null;},
+  return {syncZone,publish,syncCompanion:()=>network?.syncCat(),nearby,approach,arrival,refreshActivity:paintRoster,cancelApproach:()=>{target=null;},
     returned:duelIdPattern.test(returned||''),returnedFromRanch,returnedFromStadium};
 }

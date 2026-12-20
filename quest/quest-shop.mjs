@@ -45,7 +45,7 @@ export function createQuestShop({game,assets,openDialog,legacyInfo,onSnapshot,on
       if(!document.hidden && journalOpen() && !failed)void refreshDetails();
     }
   });
-  const ordinaryFacility=()=>document.querySelector('#shop-dialog[open], #forge-dialog[open], #inn-dialog[open], #fishing-dialog[open], #campfire-dialog[open], #bag-dialog[open], #wardrobe-dialog[open]');
+  const ordinaryFacility=()=>document.querySelector('#harbor-dialog[open], #my-tabby-dialog[open], #shop-dialog[open], #forge-dialog[open], #inn-dialog[open], #fishing-dialog[open], #campfire-dialog[open], #bag-dialog[open], #wardrobe-dialog[open]');
   function resumeFacility() {
     facilityCache.invalidate();
     const needsRecovery=failed && (!view || pending?.data.command?.type==='walk');
@@ -97,7 +97,7 @@ export function createQuestShop({game,assets,openDialog,legacyInfo,onSnapshot,on
   }
   $('wardrobe-button').addEventListener('click',openWardrobe);
   const shrines=createTownShrines({game,statueArt,trade:send,locked,redraw:render,updateMap:updateShrines,async read(uid){
-    const {requestShop}=await import('./shop-network.mjs?v=quest-altar-1');
+    const {requestShop}=await import('./shop-network.mjs?v=angler-save-v2');
     return requestShop(uid,{action:'shrines'});
   }});
   const fishing=createFishing({trade:send,locked,audio:fishingAudio,waterAtShore:()=>getFishingWater(game.player)});
@@ -114,7 +114,8 @@ export function createQuestShop({game,assets,openDialog,legacyInfo,onSnapshot,on
   }
   let detailReadNeeded=false;
   let shopReady=Promise.resolve();
-  const walletVisible=()=>Boolean(document.querySelector('dialog[open] [data-shop-balance]'));
+  const walletVisible=()=>Boolean(document.querySelector('dialog[open] [data-shop-balance], #harbor-dialog[open]'));
+  const lakeActions=new Set(['buyBoat','guildBait','adoptCat','renameCat','setCatForm','departLake','returnTown','sellLakeFish','eatFish']);
   function refreshDetails() {
     detailReadNeeded=true;
     return refresh();
@@ -215,6 +216,11 @@ export function createQuestShop({game,assets,openDialog,legacyInfo,onSnapshot,on
   }
   function adopt(snapshot,command=null) {
     if(!Array.isArray(snapshot?.gear) || !snapshot.equipped)throw new Error('探索記録を読み取れません。');
+    // Activity and shop responses can omit the release decision. Preserve
+    // the last confirmed display state only for the same account.
+    if(snapshot.fishing&&snapshot.ownerUid&&snapshot.ownerUid===view?.ownerUid&&
+       snapshot.fishing.lakeAccess===undefined&&view.fishing?.lakeAccess)
+      snapshot.fishing.lakeAccess=view.fishing.lakeAccess;
     const previous=view;view=snapshot;
     // A guild action can finish after the player has switched to another tab.
     if(guildDialog.open && snapshot.guildDaily)detailReadNeeded=guild.readAction()==='guildStorage'
@@ -264,6 +270,8 @@ export function createQuestShop({game,assets,openDialog,legacyInfo,onSnapshot,on
       case 'use': if(!snapshot.run && snapshot.event?.type==='heal')note=items[command.item].name+'でHPが'+snapshot.event.amount+'回復しました。';break;
       case 'buy': note=items[command.item].name+'を1個買いました。';break;
       case 'buyBait': note='基本の餌を'+(command.quantity || 5)+'個買いました。';break;
+      case 'sellLakeFish': note='湖の魚を売却し、'+command.expectedPrice+' Gを受け取りました。';break;
+      case 'eatFish': note='魚を食べてHPが'+(snapshot.event?.amount??'')+'回復しました。';break;
       case 'sellFish': note=(snapshot.event?.fish?fishLabel(snapshot.event.fish):'魚')+'を売却し、'+formatAnjuPay(command.expectedPrice)+'を受け取りました。';break;
       case 'sellFishBatch':note='魚を'+command.fishIds.length+'匹売却し、'+formatAnjuPay(command.expectedPrice)+'を受け取りました。';break;
       case 'setFishReserved':note=command.reserved?'魚を取り置きしました。':'魚の取り置きを解除しました。';break;
@@ -304,7 +312,7 @@ export function createQuestShop({game,assets,openDialog,legacyInfo,onSnapshot,on
     let network,uid,entry,walletOmitted=false;
     const query=()=>pageRequest?.expectedUid===uid?pageRequest:{action:relicDialog.open?'relics':guildDialog.open?guild.readAction():'state',...legacyInfo(uid)};
     try {
-      network=await import('./shop-network.mjs?v=quest-altar-1');
+      network=await import('./shop-network.mjs?v=angler-save-v2');
       uid=await network.shopOwner();
       if(view && view.ownerUid!==uid){view=null;pending=null;command=null;}
       entry=pending?.uid===uid?pending:orders.pendingOrder(uid,!view && !command && !pageRequest);
@@ -313,7 +321,7 @@ export function createQuestShop({game,assets,openDialog,legacyInfo,onSnapshot,on
       const request=entry?.data || query();
       if(request.action==='guild' || request.action==='guildStorage' || request.action==='relics')detailReadNeeded=false;
       const passiveState=document.querySelector('#fishing-dialog[open], #campfire-dialog[open], #bag-dialog[open], #wardrobe-dialog[open]');
-      const reuseBalance=!recovering && !walletVisible() && (request.action!=='state' || Boolean(passiveState));
+      const reuseBalance=!lakeActions.has(request.action) && !recovering && !walletVisible() && (request.action!=='state' || Boolean(passiveState));
       let snapshot;
       if(facility && !recovering && !entry && !pageRequest && request.action==='state' && game.zone==='town' &&
         ordinaryFacility() && changes && facilityCache.fresh(view,uid)) {
@@ -354,6 +362,8 @@ export function createQuestShop({game,assets,openDialog,legacyInfo,onSnapshot,on
       } else {
         failed=true;note=pending?'通信が中断しました。同じ操作を再確認してください。':'探索記録と残高を取得できません。接続を確認してください。';
       }
+      if(['client-version','client-version-or-owner'].includes(error?.details?.reason))
+        note='画面を再読み込みして、最新の釣りの記録を確認してください。';
       onProblem(note);
     } finally {
       busy=false;release();render();refreshAtSaleReset();
@@ -455,6 +465,12 @@ export function createQuestShop({game,assets,openDialog,legacyInfo,onSnapshot,on
       throw new Error(note || '街で欠片の記録を確認し直してください。');
     return snapshot;
   }
-  return {atAltar,refresh,refreshFacility:()=>refresh(true),send,flushWalk,stageWalk,locked,current:()=>view,fishingNow:fishing.serverTime,openForge:forge.open,openGuild(){guild.open();return refreshDetails();},openRelics:refreshDetails,
+  async function harborOrder(command){
+    if(game.zone!=='town' || locked() || view.run || view.goddessActive || view.leviathan?.encounter ||
+       view.fishing?.schemaVersion!==2 || !lakeActions.has(command.action) ||
+       (command.action!=='returnTown'&&view.fishing.lakeAccess!=='open'))return;
+    return synchronize(command);
+  }
+  return {harborOrder,syncing:()=>busy?shopReady:null,atAltar,refresh,refreshFacility:()=>refresh(true),send,flushWalk,stageWalk,locked,current:()=>view,fishingNow:fishing.serverTime,openForge:forge.open,openGuild(){guild.open();return refreshDetails();},openRelics:refreshDetails,
     openShrine(kind){if(!failed && !pending)note='';shrines.open(kind);render();},refreshShrines:shrines.invalidate,render,renderHealth};
 }

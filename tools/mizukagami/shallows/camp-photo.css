@@ -1,0 +1,111 @@
+/* Camp photography. All controls live above the canvas, outside the JPEG. */
+#campControls #campCamera{padding:0 14px}
+#campControls #campAlbum{position:relative}
+#campControls #campAlbum.unread:after{content:"";position:absolute;top:2px;right:0;width:7px;height:7px;border-radius:100%;background:#ffda82;box-shadow:0 0 7px #fa5}
+#campView.campShooting>:is(#campTitle,#campSubtitle,#campControls,#campResult){visibility:hidden}
+#campView.campShooting{background:linear-gradient(#031b2870,transparent 17%,transparent 79%,#041b2980)}
+#campLens,#campPan,#campFlash,#campGrid{position:absolute;inset:0}
+#campPan{cursor:grab;touch-action:none}
+#campPan:active{cursor:grabbing}
+#campFlash{pointer-events:none;background:#fff4d4;opacity:0;z-index:5}
+#campGrid{
+ pointer-events:none;
+ background:linear-gradient(to right,transparent calc(100% - 1px),#fff9dd88 0) 0 0/33.333% 100%,
+ linear-gradient(to bottom,transparent calc(100% - 1px),#fff9dd88 0) 0 0/100% 33.333%;
+ box-shadow:inset 0 0 0 1px #fff9dd88;filter:drop-shadow(0 1px 2px #00172855)
+}
+#campViews,#campLensClose,.campLensTitle{position:absolute;top:max(21px,env(safe-area-inset-top))}
+.campLensTitle{left:var(--edge);text-shadow:0 1px 5px #051321,0 0 15px #071a29}
+.campLensTitle strong{display:flex;gap:9px;align-items:center;font:600 19px/1.4 var(--font);letter-spacing:.16em}
+.campLensTitle svg{color:#ffe2a4}
+#campPhotoSpot{display:block;margin-top:3px;font:600 12px/1.5 var(--sans);color:#ffdf9e}
+#campLensClose{right:var(--edge);padding:0 20px;font-size:14px}
+#campViews,#campFocusBar,#campPrint{
+ display:flex;align-items:center;border-radius:42px;gap:4px;
+ box-shadow:inset 0 0 0 3px #fee8a50d,0 3px 20px #041d2899;
+ background:linear-gradient(132deg,#1a3f40f7,#081f2bef);
+ border:1px solid #e4c081c9
+}
+#campViews,#campFocusBar{left:50%;transform:translateX(-50%);white-space:nowrap}
+#campViews{padding:4px;font:600 14px var(--font)}
+#campLens :is(#campViews,#campFocusBar) button{background:none;box-shadow:none;border:1px solid transparent}
+#campLens #campViews button{min-height:35px;padding:0 15px}
+#campLens :is(#campViews,#campFocusBar) button:enabled:hover{background-color:#49645e}
+#campLens :is(#campViews,#campFocusBar) button[aria-pressed=true]{border-color:#f0cd87;color:#ffe1a7;background-color:#71522fa1}
+#campFocusBar{position:absolute;bottom:max(24px,env(safe-area-inset-bottom));padding:7px 14px;font:600 14px var(--font)}
+#campFocusBar svg{width:19px;height:19px;color:#fbe0ac}
+#campFocusBar :disabled{opacity:.43}
+#campFreeze{padding:0 14px;gap:6px}
+#campLens #campFocusBar #campSnap{
+ min-width:61px;min-height:61px;border-radius:50%;margin:0 15px;
+ color:#153535;background:linear-gradient(#fff9dc,#efc278);border:2px solid #ffe1a6;
+ box-shadow:0 0 0 3px #f1dc9f44,inset 0 0 0 3px #13313a
+}
+#campSnap svg{color:inherit;width:28px;height:28px}
+#campSnap:hover{filter:brightness(1.14)}
+#campLess,#campMore{font:500 20px var(--sans)}
+#campMagnification{font:600 16px Georgia;min-width:53px;padding:0;color:#ffe3a7}
+#campLensTip{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(max(24px,env(safe-area-inset-bottom)) + 89px);text-shadow:0 1px 3px #081117,0 0 8px #081117;font:600 13px var(--sans);white-space:nowrap;pointer-events:none;animation:campHint 4.2s both}
+@keyframes campHint{0%,72%{opacity:1}100%{opacity:0}}
+#campPrint{position:absolute;left:var(--edge);top:max(96px,calc(env(safe-area-inset-top) + 77px));min-height:63px;max-width:calc(100% - 2 * var(--edge));gap:11px;border-radius:10px;padding:7px 11px 7px 7px;text-align:left;font:500 12px var(--sans);z-index:2}
+#campPrint img{width:77px;height:46px;object-fit:cover;border:1px solid #ffe7b8aa;border-radius:4px}
+#campPrint small,#campPrint strong{display:block}
+#campPrint small{color:#efcb88;font-size:11px;letter-spacing:.11em}
+#campPrint strong{font:600 14px/1.6 var(--font)}
+#campPrint svg{color:#dfbd81;width:14px;height:14px}
+#campView:has(#campPalette:not([hidden])) :is(#campCamera,#campAlbum,#campPrint){visibility:hidden}
+@media(max-width:930px){
+ #campControls #campCamera span{display:none}
+ #campControls #campCamera{padding:0}
+ #campLens #campViews button{padding:0 10px}
+ #campViews{font-size:13px}
+}
+@media(max-width:730px){
+ #campViews{top:max(77px,calc(env(safe-area-inset-top) + 62px))}
+ #campPrint{top:max(82px,calc(env(safe-area-inset-top) + 66px))}
+ #campView.campShooting #campPrint{top:max(132px,calc(env(safe-area-inset-top) + 114px))}
+ .campLensTitle strong{font-size:16px}
+ #campViews,#campFocusBar{gap:2px;padding:4px}
+ #campFocusBar{bottom:max(18px,env(safe-area-inset-bottom))}
+ #campFocusBar button{min-height:36px;min-width:36px;padding:0 5px}
+ #campFreeze span{display:none}
+ #campLens #campFocusBar #campSnap{min-height:51px;min-width:51px;margin:0 7px}
+ #campLensTip{bottom:calc(max(18px,env(safe-area-inset-bottom)) + 72px);font-size:12px}
+ #campMagnification{font-size:14px}
+ #campPrint{min-height:51px;padding:4px 8px 4px 4px;gap:7px}
+ #campPrint img{width:62px;height:39px}
+ #campPrint strong{font-size:12px}
+ #campPrint small{font-size:10px}
+}
+@media(max-width:540px){
+ #campControls #campSkip{position:absolute;top:43px;right:0;white-space:nowrap;min-height:32px}
+ #campPrint{top:max(104px,calc(env(safe-area-inset-top) + 89px))}
+ #campLens #campViews button{padding:0 9px}
+}
+@media(max-width:380px){
+ #campControls{gap:3px}
+ #campControls #campWide{position:absolute;top:43px;right:82px}
+ #campLens #campViews button{padding:0 6px;font-size:12px}
+ #campLens #campFocusBar #campSnap{margin:0 3px}
+ #campFocusBar button{padding:0 3px;min-width:33px}
+ #campTitle small{font-size:9px}
+}
+@media(max-height:500px) and (orientation:landscape){
+ #campViews,#campLensClose,.campLensTitle{top:9px}
+ .campLensTitle strong{font-size:14px}
+ #campPhotoSpot{font-size:10px}
+ #campLens #campViews button{font-size:12px;min-height:30px;padding:0 8px}
+ #campFocusBar{bottom:9px;padding:3px 8px}
+ #campLens #campFocusBar #campSnap{min-width:44px;min-height:44px;margin:0 6px}
+ #campLensTip{display:none}
+ #campView #campPrint{top:62px}
+ #campPrint img{width:57px;height:36px}
+ #campPrint strong{font-size:12px}
+ #campPrint{gap:7px;padding:4px 7px;min-height:44px}
+}
+@media(max-height:500px) and (max-width:675px) and (orientation:landscape){
+ #campViews{left:55%}
+ #campControls #campSkip{position:absolute;top:43px;right:0}
+ #campControls #campWide span{display:none}
+ .campLensTitle small{display:none!important}
+}

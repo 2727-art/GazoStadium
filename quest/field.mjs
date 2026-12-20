@@ -7,7 +7,8 @@ import {makeTownLight} from './town-light.mjs?v=campfire-v1';
 import {makeTownShadowLayer,drawTownActorShadow} from './town-shadows.mjs?v=guild-v1';
 import {receivePeerWalk,samplePeerWalk,samplePeerCompanion} from './peer-walk.mjs?v=quest-altar-1';
 import {companionFrame,companionStep,localCompanionTrail} from './companion-trail.mjs?v=rare-cave-v1';
-import {loadScenery,townGround,occlude,footShadow,townAtmosphere} from './komorebi.mjs?v=quest-altar-1';
+import {townLight} from './town-time.mjs?v=town-seasons-v1';
+import {loadScenery,townGround,paintDusk,occlude,footShadow,townAtmosphere} from './komorebi.mjs?v=quest-altar-1';
 import {goldenRipple,drawHearth,drawBronze,stadiumExit,drawStadiumExit} from './town-landmarks.mjs?v=quest-altar-1';
 import {getStamp} from '../stamps.js';
 
@@ -475,7 +476,7 @@ function fallingLeaf(c,tree,season,time) {
   c.fillRect(x+(wave>0?1:0),y-1,2,1);
 }
 
-export function makeField(canvas, images, {landmark}={}) {
+export function makeField(canvas, images, {landmark,dock}={}) {
   const c = canvas.getContext('2d', {alpha:false});
   const town = makeTownScenery().sort((a,b)=>a.y-b.y);
   const residents=town.filter(o=>o.kind==='smith' || o.relic || o.kind==='campfire');
@@ -487,7 +488,7 @@ export function makeField(canvas, images, {landmark}={}) {
   let trail=null;
   const stampLayer=document.getElementById('town-stamp-layer'),stamps=new Map();
   let screenWidth=0,screenHeight=0,viewWidth=mapWidth,viewHeight=mapHeight,density=1;
-  let backdrop=null,period=null,season=null;
+  let backdrop=null,overlay=null,blendBuffer=null,light=null,period=null,season=null;
   function removeStamp(sender) {
     const entry=stamps.get(sender);
     if(!entry)return;
@@ -541,8 +542,9 @@ export function makeField(canvas, images, {landmark}={}) {
     const rect = canvas.getBoundingClientRect();
     if(!rect.width || !rect.height) return;
     viewWidth = rect.width < 570 ? Math.min(540,Math.max(330,Math.round(rect.width*1.10))) : mapWidth;
+    if(dock?.zoom())viewWidth=Math.max(238,Math.round(viewWidth*.44));
     viewHeight = Math.min(mapHeight,Math.round(viewWidth*rect.height/rect.width));
-    const nextDensity=images.village && (window.devicePixelRatio>1 || rect.width>viewWidth) ? 2 : 1;
+    const nextDensity=dock?.zoom()?3:images.village && (window.devicePixelRatio>1 || rect.width>viewWidth) ? 2 : 1;
     if(nextDensity!==density)statueSource=null;
     density=nextDensity;
     const width=viewWidth*density,height=viewHeight*density;
@@ -566,6 +568,7 @@ export function makeField(canvas, images, {landmark}={}) {
       }
     }
     if(currentZone==='town') {
+      if(dock?.hit(x,y))return dock.target;
       if(landmark?.contains(x,y,backdrop && images.village.sanctuary))return landmark.target;
       if(backdrop && stadiumExit(x,y))return TOWN_TARGETS.stadium;
       for(const item of statues) {
@@ -606,16 +609,25 @@ export function makeField(canvas, images, {landmark}={}) {
     const requested=game.zone==='town' && (view.townPeriod || 'day');
     const requestedSeason=view.townSeason || 'summer';
     const village=images.village;
-    const image=requested && village?.view(requested,requestedSeason);
-    const waiting=requested && village && image===undefined;
-    if(waiting)village.request(requested,requestedSeason);
-    // Keep the previous light and foliage in sync until the new bake decodes.
+    const next=requested && (view.townLight ?? townLight(requested));
+    const image=next && village?.view(next.from,requestedSeason);
+    const overlayImage=next && next.from!==next.to ? village?.view(next.to,requestedSeason) : null;
+    const waiting=requested && village && (image===undefined || overlayImage===undefined);
+    if(waiting){
+      if(image===undefined)village.request(next.from,requestedSeason);
+      if(overlayImage===undefined)village.request(next.to,requestedSeason);
+    }
+    // Use the same blended plate for the ground and the depth occlusion pass.
     if(!waiting || !backdrop) {
       period=requested;
       season=requestedSeason;
-      backdrop=image;
+      light=next;
+      backdrop=image || overlayImage;
+      overlay=image && overlayImage;
     }
-    const key=backdrop ? 'town/'+season+'/'+period+'/'+density
+    const showDock=dock?.visible();
+    if(showDock && currentZone!==game.zone)resize();
+    const key=backdrop ? ['town',season,light.from,light.to,density,Math.round(light.blend*255),Math.round(light.warmth*255),Boolean(overlay)].join('/')
       : game.zone+'/'+game.floor+'/'+game.seed+'/'+season;
     currentZone=game.zone;
     if(currentZone==='town' && statueSource!==game.statues) {
@@ -624,9 +636,13 @@ export function makeField(canvas, images, {landmark}={}) {
         x:(site.x+.5)*TILE,y:Math.round((site.y-.14)*TILE),plate:statuePlaque(site,density)}));
       statueShadowKey=statues.map(item=>item.kind).join(',');
     }
-    if(key!==groundKey) {ground=backdrop?townGround(backdrop,density):buildGround(game,images,season);groundKey=key;}
-    const hasLight=!backdrop && (period==='morning' || period==='night');
-    if(hasLight && !townLights.has(period))townLights.set(period,makeTownLight(period,mapWidth,mapHeight,town));
+    if(key!==groundKey) {
+      const blending=backdrop && (overlay || light.warmth);
+      ground=backdrop?townGround(backdrop,density,overlay,light,blending?blendBuffer:null):buildGround(game,images,season);
+      blendBuffer=blending?ground:null;
+      groundKey=key;
+    }
+    const hasLight=!backdrop && light && (light.from!=='day' || light.to!=='day');
     // Keep names and interaction markers at their original contrast under either light.
     const indicators=[];
     const indicator=paint=>{if(hasLight || backdrop)indicators.push(paint);else paint();};
@@ -647,6 +663,7 @@ export function makeField(canvas, images, {landmark}={}) {
       const paintWater=backdrop?goldenRipple:drawGoldenWater;
       paintWater(c,view.riverEvent.water,reduceMotion?0:time);
     }
+    if(game.zone==='town' && showDock)dock.drawPier(c,{time,period,season,reduced:reduceMotion});
     const equipped=game.gearLoadout;
     const liveLook=outfit=>({...outfit,t:time/1000,effects:!reduceMotion && outfit?.effects!==false});
     const heroGear=game.visibleGear;
@@ -675,7 +692,7 @@ export function makeField(canvas, images, {landmark}={}) {
         const lighting=season+'/'+period+'/'+Number(Boolean(game.relicClaims?.sword))+Number(Boolean(game.relicClaims?.shield))+'/'+statueShadowKey;
         if(lighting!==shadowKey) {
           const standing=town.filter(item=>item.kind!=='campfire' && (!item.relic || !game.relicClaims?.[item.relic]));
-          shadowLayer=makeTownShadowLayer(mapWidth,mapHeight,period,[...standing,...statues],images,item=>scenerySpriteName(images,item,season));
+          shadowLayer=makeTownShadowLayer(mapWidth,mapHeight,period==='dusk'?'day':period,[...standing,...statues],images,item=>scenerySpriteName(images,item,season));
           shadowKey=lighting;
         }
         c.drawImage(shadowLayer,0,0);
@@ -710,6 +727,7 @@ export function makeField(canvas, images, {landmark}={}) {
           ordered.push(item);
         });
       }
+      dock?.walkers({game,view,hero,ordered,visitors,peerPosition:samplePeerWalk,time,reduceMotion});
     } else {
       drawAccessoryTracks(c,game,x,y,time,reduceMotion);
       drawTownActorShadow(c,'night',x,y,heroLook.body,heroLook.bodyRow,view.frame);
@@ -723,7 +741,7 @@ export function makeField(canvas, images, {landmark}={}) {
     // At a U-turn, and where players gather, keep faces and equipment readable.
     const players=ordered.filter(item=>item.kind==='hero' || item.kind==='visitor');
     for(const item of ordered) {
-      if(item.kind!=='companion')continue;
+      if(item.kind!=='companion' && item.kind!=='tabby')continue;
       const nearby=players.filter(player=>Math.abs(player.x-item.x)<20 && Math.abs(player.y-item.y)<16);
       if(nearby.length)item.depth=Math.min(item.y,...nearby.map(player=>player.y-.1));
     }
@@ -742,6 +760,7 @@ export function makeField(canvas, images, {landmark}={}) {
         landmark.draw(c,time,reduceMotion,period,backdrop && village.sanctuary);
         continue;
       }
+      if(item.kind==='tabby'){dock.drawCat(c,item,{time,period,season,reduced:reduceMotion});continue;}
       if(item.kind==='companion') {
         const sheet=spriteForDraw(images,'actors',item.frame.sheet ?? 'companions');
         if(!sheet)continue;
@@ -833,7 +852,16 @@ export function makeField(canvas, images, {landmark}={}) {
     }
     if(game.zone==='town') {
       if(!backdrop && !reduceMotion)townEffects(c,time);
-      if(hasLight)c.drawImage(townLights.get(period),0,0);
+      if(hasLight){
+        for(const [phase,weight] of [[light.from,1-light.blend],[light.to,light.blend]]){
+          if(phase==='day'||!weight)continue;
+          if(!townLights.has(phase))townLights.set(phase,makeTownLight(phase,mapWidth,mapHeight,town));
+          c.globalAlpha=weight;
+          c.drawImage(townLights.get(phase),0,0);
+        }
+        c.globalAlpha=1;
+        if(light.warmth)paintDusk(c,mapWidth,mapHeight,light.warmth);
+      }
       if(backdrop) {
         for(const sign of villageSigns) {
           const overlaps=Math.abs(x-sign.x)<sign.width/2+13 && y>sign.y && y<sign.y+64;
@@ -842,6 +870,12 @@ export function makeField(canvas, images, {landmark}={}) {
           c.globalAlpha=1;
         }
       } else for(const sign of signs)marker(c,sign.x,sign.y,sign.width,sign.text);
+      if(showDock){
+        const sign=dock.sign;
+        if(Math.abs(x-sign.x)<sign.width/2+13 && y>sign.y && y<sign.y+64)c.globalAlpha=.32;
+        plaque(c,sign);
+        c.globalAlpha=1;
+      }
       for(const item of statues) {
         const overlaps=Math.abs(x-item.x)<item.plate.width/2+14 && y>item.y && y<item.y+item.plate.height+45;
         if(backdrop && overlaps)c.globalAlpha=.32;

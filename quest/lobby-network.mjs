@@ -36,6 +36,7 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
   let channel=0, seat=null, seatJob=null, stopChannel=null, notifySeekers=null;
   let stopHeartbeat,walkSender=null,walkSequence=0;
   let legacyNotice=null,legacyRetry;
+  let catRevision=0,publishedCat=0;
   let desiredCompanion=self.companion,publishedCompanion='',companionJob=0;
   let desiredOutfit=self.outfit,publishedOutfit;
   const emitPeers=()=>{if(!closed)onPeers([...visitors.values()]);};
@@ -112,18 +113,18 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
   }
   async function syncCompanion() {
     if(closed || !ready || companionJob===generation ||
-       ((desiredCompanion===undefined || publishedCompanion===desiredCompanion) && publishedOutfit===desiredOutfit))return;
-    const expected=generation,requested=desiredCompanion,outfit=desiredOutfit;
+       ((desiredCompanion===undefined || publishedCompanion===desiredCompanion) && publishedOutfit===desiredOutfit && publishedCat===catRevision))return;
+    const expected=generation,requested=desiredCompanion,outfit=desiredOutfit,revision=catRevision;
     companionJob=expected;
     try {
       // The server reads the actual guild selection. The walk sender never carries it.
       await call({action:'companion',sid});
-      if(generation===expected){publishedCompanion=requested;publishedOutfit=outfit;}
+      if(generation===expected){publishedCompanion=requested;publishedOutfit=outfit;publishedCat=revision;}
     } catch {
       if(generation===expected && !closed)rejoin();
     } finally {
       if(companionJob===expected)companionJob=0;
-      if(generation===expected && ready && !closed && (requested!==desiredCompanion || outfit!==desiredOutfit))void syncCompanion();
+      if(generation===expected && ready && !closed && (requested!==desiredCompanion || outfit!==desiredOutfit || revision!==catRevision))void syncCompanion();
     }
   }
   function forgetPeer(id) {
@@ -166,6 +167,9 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
       }
       visitors.set(id,{id,name:row.name,x:row.x,y:row.y,facing:row.facing,walk:row.walk,shield:row.shield,weapon:row.weapon || 'wood',
         shieldLevel:gearLevel(row.shield,row.shieldLevel),weaponLevel:gearLevel(row.weapon,row.weaponLevel),
+        ...(Number.isInteger(row.cat?.coatId) && row.cat.coatId>=0 && row.cat.coatId<6 &&
+          Number.isInteger(row.cat.selectedForm) && row.cat.selectedForm>=0 && row.cat.selectedForm<=2
+          ? {cat:{coatId:row.cat.coatId,selectedForm:row.cat.selectedForm}} : {}),
         ...readTownLook(row.outfit),companion:row.companion || '',grade:row.grade ?? 0,
         fishing:row.fishing===true,leviathan:row.leviathan===true,avatar:avatarKind(row.avatar)});emitPeers();
       if(!stopStamp)stopStamp=onValue(town("sessions/"+id+"/stamp"),s=>{
@@ -353,7 +357,8 @@ export async function connectTownLobby({self, resumeDuelId="", returning=false, 
     if(!ready) throw new Error("街への接続を待ってから、もう一度お試しください。");
   }
   return {
-    update,close,
+    sid,update,close,
+    syncCat(){catRevision++;void syncCompanion();},
     async loadOwnedStamps() {
       checkReady();
       return (await call({action:"stampList",sid})).stampIds;

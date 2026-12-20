@@ -1,0 +1,22 @@
+/* The greeting stays below the two faces. The player chooses when to sit. */
+#campView.greeting{background:linear-gradient(#04111797,transparent 17%,transparent 65%,#071b25cd)}
+#campView.greeting :is(#campPlace,#campLounge,#campControls button:not(#campAudio)){visibility:hidden;pointer-events:none}
+#campView.greeting::after{content:"";position:absolute;inset:0;pointer-events:none;background:#142324;animation:fireArrival .64s both}
+#campWelcome{position:absolute;bottom:max(6%,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:max-content;max-width:98vw;text-align:center}
+#campWelcome>div{display:flex;align-items:center;justify-content:center;gap:12px}
+#campPromise{font:600 clamp(18px,2vw,31px) var(--font);letter-spacing:.12em;color:#fff1d5;text-shadow:0 1px 3px #2b0b01,0 1px 12px #391b03,0 0 23px #1e0900;margin-bottom:18px;animation:firePromise 1.2s both}
+#campPromise svg{width:1.18em;height:1.18em;color:#ffda95;filter:drop-shadow(0 2px 3px #291509)}
+#campWelcome button{padding:0 23px;min-height:44px;white-space:nowrap;font-size:15px}
+#campPierBack{background:#0d2a30ed}
+#campJoin svg{width:19px;height:19px}
+@keyframes fireArrival{from{opacity:.95}to{opacity:0}}
+@keyframes firePromise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media(max-width:550px),(max-height:500px){
+ #campWelcome{bottom:max(16px,env(safe-area-inset-bottom))}
+ #campWelcome button{padding:0 15px;min-height:38px;font-size:13px}
+ #campPromise{margin-bottom:10px}
+}
+@media(prefers-reduced-motion:reduce){
+ #campView.greeting::after,#campPromise{animation:none}
+ #campView.greeting::after{opacity:0}
+}

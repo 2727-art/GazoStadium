@@ -9,6 +9,11 @@ const {GODDESS_ACTIONS,activeGoddess,createGoddessService,stageGoddessSeals}=req
 const {NAMELESS_ACTIONS,isNameless,storedGear,showGear,altarView}=require("./quest-nameless");
 const {FieldPath,FieldValue} = require("firebase-admin/firestore");
 const {createQuestRules, fingerprint} = require("./quest-expedition");
+const saves=require("./quest-fishing-save");
+const release=require("./quest-lake-release");
+const {HARBOR_ACTIONS,parseHarbor,applyHarbor}=require("./quest-harbor");
+const {LAKE_ACTIONS,parseLake,applyLake}=require("./quest-lake");
+const {species:lakeSpecies}=require("./quest-lake-species");
 const {WARDROBE_ACTIONS}=require("./quest-wardrobe");
 const {FISHING_ACTIONS,initialFishing,initializeFishingJournal,recordJournalFish,catchMilestone,
   fishingView,fishingActivityView,fishWithRecipe,expireCast,refundCast} = require("./quest-fishing");
@@ -97,7 +102,7 @@ function activityReply(view,order,raw,gearChanged,previousRun,previousSupport) {
   return patch;
 }
 
-async function restoreJournalPage(tx,questDoc,fishing) {
+async function restoreJournalPage(tx,questDoc,fishing,validationError) {
   const migration=fishing.journalMigration;
   // Only fish-bearing receipts are indexed here. A catch and its eventual sale
   // sort together, so the cursor needs just one ID to deduplicate page boundaries.
@@ -108,7 +113,8 @@ async function restoreJournalPage(tx,questDoc,fishing) {
   const knownIds=new Set(migration.knownIds);
   for (const receipt of page.docs) {
     const {event,sequence}=receipt.data();
-    if (sequence>migration.throughSequence || !["catch","fishSale"].includes(event.type)) continue;
+    if (sequence>migration.throughSequence || !["catch","fishSale"].includes(event?.type)) continue;
+    if(validationError&&!saves.validJournalReceipt(event,sequence))saves.fail(validationError,"journal-receipt");
     const fish=event.fish;
     if (knownIds.has(fish.id) || migration.lastCountedId===fish.id) continue;
     if (recordJournalFish(fishing.journal,fish)) migration.lastCountedId=fish.id;
@@ -173,8 +179,26 @@ function createQuestShopService({
   async function performAction(uid, data) {
     if(GODDESS_ACTIONS.has(data?.action))return goddess.perform(uid,data);
     const receivedAt=Date.now();
+    const harbor=HARBOR_ACTIONS.has(data?.action),lake=LAKE_ACTIONS.has(data?.action),extended=harbor||lake;
+    // The client version indicates protocol support only. Eligibility comes
+    // from the server-side document and the authenticated account.
+    const v2=data?.fishingVersion===2;
+    const requireState=(ok,message)=>{if(!ok)throw new HttpsError("failed-precondition",message||"釣りの記録を確認してください。");};
+    if(data)saves.checkClient(data,uid,HttpsError);
+    if(data?.action==="lakeStatus"){
+      requireState(v2,"新しい画面で開き直してください。");
+      const config=await firestore.doc(release.controlPath).get();
+      return {ownerUid:uid,lakeAccess:release.access(config.data(),uid)};
+    }
     const engine=await getRules();
-    const order=engine.parse(data);
+    let order;
+    if(extended){
+      requireState(v2&&data.expectedUid===uid,"この環境ではまだ湖に出航できません。");
+      const invalid=()=>{throw new HttpsError("invalid-argument","船着き場または湖の操作内容を確認してください。");};
+      if(typeof data.requestId!=="string"||!/^[a-zA-Z0-9_-]{16,64}$/.test(data.requestId))invalid();
+      const {bestiary,gearVersion,riverVersion,reuseBalance,baseSequence,fullView,replyVersion,...payload}=data;
+      order=harbor?parseHarbor(payload,invalid):parseLake(payload,invalid);
+    }else order=engine.parse(data);
     const activityRequest=data.replyVersion===1 && (ACTIVITY_ACTIONS.has(order.action) || Boolean(order.runId));
     const relicRequest=order.action==="relics" || order.action==="pullRelic";
     const rankPageRequest=order.action==="rankRewards";
@@ -221,18 +245,35 @@ function createQuestShopService({
     const bossTicket=canLand?randomInt(12000):undefined;
     // Re-use each draw when Firestore retries this turn's transaction.
     const bossDraws=[];
-    const maySettlePayment=["buyGear","buyKit","upgradeGear","upgrade","buy","sellGear","sellGearBatch","sellFish","sellFishBatch","buyBait","restInn","expandStorage","claimDaily"].includes(order.action);
+    const maySettlePayment=["buyBoat","buyGear","buyKit","upgradeGear","upgrade","buy","sellGear","sellGearBatch","sellFish","sellFishBatch","buyBait","restInn","expandStorage","claimDaily"].includes(order.action);
     const mayReuseBalance=data.reuseBalance===true && data.expectedUid===uid && Number.isSafeInteger(data.baseSequence) &&
       data.baseSequence>=0 && WALLET_INDEPENDENT_ACTIONS.has(order.action);
     let authCreatedAt;
 
     async function transact(tx) {
-      const [requiredWallet,questSnapshot,receiptSnapshot,config,achievement,proofRun]=await Promise.all([
+      // Read the release document in the same transaction as the order.
+      // A concurrent pause or audience change invalidates an in-flight write.
+      const [requiredWallet,questSnapshot,receiptSnapshot,config,achievement,proofRun,releaseDoc]=await Promise.all([
         mayReuseBalance ? null : tx.get(walletDoc),tx.get(questDoc),receipt && tx.get(receipt),maySettlePayment && tx.get(anjuPayLedgerConfigRef()),
         relicRequest && tx.get(firestore.collection("achievementProfiles").doc(uid)),
         proofRequest && tx.get(crownCircuitRunRef(uid,proofDay)),
+        v2 && (stateRequest||extended) && tx.get(firestore.doc(release.controlPath)),
       ]);
       const raw=questSnapshot.data() || {};
+      const migrated=saves.hasMigrationFields(raw.fishing);
+      // Shared equipment commands are lake writes only when the player is afloat.
+      const aboardGear=raw.fishing?.lake?.away&&["equipGear","unequipShield","unequipGear"].includes(order.action);
+      // eatFish is the town bag's lake-only healing action. River meals use eatMeal.
+      const sharedLakeAction=aboardGear||(migrated&&order.action==="eatFish");
+      const control=releaseDoc||(sharedLakeAction&&await tx.get(firestore.doc(release.controlPath)));
+      const lakeAccess=control?release.access(control.data(),uid):undefined;
+      // No opt-in, upgrade or extra migration reads for pre-release saves.
+      // Existing V2 saves remain usable even after access is withdrawn.
+      const canUpgrade=stateRequest&&lakeAccess==="open";
+      const plan=migrated||canUpgrade?await saves.readPlan(tx,questSnapshot,{
+        checkPause:canUpgrade||extended||FISHING_ACTIONS.has(order.action),
+      }):null;
+      if(plan?.status==="hold")saves.fail(HttpsError,plan.reason);
       const moveStorage=raw.guildStorage!==undefined;
       const separateStorage=raw.guildStorageSummary!==undefined;
       if(moveStorage && separateStorage)throw new HttpsError("failed-precondition","倉庫の保存先を確認できません。");
@@ -249,6 +290,22 @@ function createQuestShopService({
         (hasFirstSword(raw.gear) || hasFirstSword(raw.guildStorage?.gear) || raw.guildStorageSummary?.firstSword));
       const checkLegacyIron=originalKit && !raw.leviathan?.encounter && !raw.legacyIronRetired && stateRequest && data.legacyIron===true && !raw.owned?.shield?.iron;
       const prior=!readOnly && (receiptSnapshot?.data() || (!migrating && raw.lastTurn?.requestId===data.requestId ? raw.lastTurn : null));
+      if(!prior){
+        if((extended||sharedLakeAction)&&lakeAccess!=="open"&&!["reelLake","returnTown"].includes(order.action)){
+          const paused=lakeAccess==="paused";
+          throw new HttpsError("failed-precondition",paused?"水鏡の大水域は一時休止中です。":"水鏡の大水域は現在ご利用いただけません。",
+            {reason:paused?"lake-paused":"lake-closed"});
+        }
+        if(extended)requireState(plan?.status==="applied"&&!raw.run,"船着き場で釣りの記録を確認してください。");
+        if(migrated&&!v2&&!readOnly)throw new HttpsError("failed-precondition",
+          "釣りの記録が更新されました。ページを再読み込みしてから続けてください。",{reason:"client-version"});
+        if(raw.fishing?.lake?.away&&!readOnly&&!extended){
+          requireState(aboardGear&&!raw.fishing.lake.cast,
+            "街に戻ってから操作してください。");
+        }
+        if(plan?.paused&&(extended||FISHING_ACTIONS.has(order.action))&&
+          !["reelLake","returnTown","reelLine","landFish"].includes(order.action))saves.fail(HttpsError,"paused");
+      }
       // A reply may omit balance only for an established same-revision account.
       // Replays, new inventories, old equipment and stale tabs need a fresh balance.
       // A fishing journal backfill is independent of both the wallet and equipment.
@@ -284,7 +341,7 @@ function createQuestShopService({
       state.fishing=raw.fishing ?? initialFishing();
       const initializedJournal=initializeFishingJournal(state.fishing,state.sequence);
       const restoringJournal=journalRequest && Boolean(state.fishing.journalMigration);
-      if (restoringJournal) await restoreJournalPage(tx,questDoc,state.fishing);
+      if (restoringJournal) await restoreJournalPage(tx,questDoc,state.fishing,v2&&HttpsError);
       const grantLateLegacy=!migrating && legacyIron && !state.gear.some(g=>g.gearId==="iron-shield") &&
         !engine.storageSummary(state).ironShield;
       if (grantLateLegacy) {
@@ -299,7 +356,7 @@ function createQuestShopService({
       // saveTurn updates the loaded run and appends finds in place.
       const previousRun=compact && order.runId && state.run?structuredClone(state.run):null;
       const previousSupport=compact?activeCompanion(state.companions,"support"):null;
-      if(!prior && realtime && order.action==="leviathanAction" && order.command==="challenge") {
+      if(!prior && realtime && (order.action==="departLake" || order.action==="leviathanAction" && order.command==="challenge")) {
         const duels=realtime.ref("questTown/duels");
         const id=(await duels.child("players/"+uid).get()).val();
         if(id) {
@@ -314,7 +371,7 @@ function createQuestShopService({
         if (prior.fingerprint ? prior.fingerprint!==signature : !engine.matchesLegacy(prior,order)) {
           throw new HttpsError("already-exists","この操作番号は別の取引に使用されています。");
         }
-        if (prior.sequence===state.sequence || (canLand && prior.event?.type==="catch")) event=prior.event ?? null;
+        if (extended || prior.sequence===state.sequence || (canLand && prior.event?.type==="catch")) event=prior.event ?? null;
         // A pre-upgrade receipt includes the old free allowance.
         if (event?.type==="storageExpansion") event={...event,capacity:state.guildStorage.capacity};
       } else if (!readOnly) {
@@ -324,7 +381,11 @@ function createQuestShopService({
         if(activeGoddess(raw,Date.now()))throw new HttpsError("failed-precondition","女神戦を終えて街に戻ってから操作してください。");
         if(state.leviathan?.encounter && !bossAction)throw new HttpsError("failed-precondition","リヴァイアサンをリリースするか、戦闘を終えてください。");
         let result;
-        if(order.action==="worship") {
+        if(extended){
+          const context={requestId:data.requestId,receivedAt,balance:wallet.balance,now:Date.now(),roll:randomInt};
+          result=harbor?applyHarbor(state,order,context,requireState):applyLake(state,order,context,requireState);
+          if(result.event.type==="lakeLegend")tx.create(questDoc.collection("lakeLegends").doc(result.event.legend.id),result.event.legend);
+        }else if(order.action==="worship") {
           if(state.run)throw new HttpsError("failed-precondition","街に戻ってから参拝してください。");
           const shrines=await readShrineView(tx,uid,hall,Date.now());
           result=applyWorship(state,order,shrines,receivedAt,Date.now(),(ok,message)=>{
@@ -376,14 +437,14 @@ function createQuestShopService({
         throw new HttpsError("failed-precondition","深層の装備に対応した画面が必要です。ページを再読み込みして冒険を続けてください。");
       }
       const floor=run?.snapshot.floor || 0;
-      const fish=!prior && event?.type==="catch"?event.fish:null;
+      const fish=!prior && ["catch","lakeCatch"].includes(event?.type)?event.fish:null;
       const records=raw.questRecords || {};
       const recordImproved=floor>(records.floor || 0) || fish && fish.lengthMm>(records.lengthMm || 0);
       const {owned,levels}=engine.projection(state);
       const hasAccessories=Object.keys(state.accessories).length>0;
       const battleMeal=turn && order.command.type==="battle" && order.command.action==="meal";
       const fishingChanged=!raw.fishing || initializedJournal || restoringJournal || finishExpired ||
-        (!prior && (FISHING_ACTIONS.has(order.action) || battleMeal || order.action==="guildBait" || order.action==="claimProofSupplies"));
+        (!prior && (extended || FISHING_ACTIONS.has(order.action) || battleMeal || order.action==="guildBait" || order.action==="claimProofSupplies"));
       const persistState=migrating || moveStorage || Boolean(seals) || raw.adventure?.startedAt==null || raw.adventure?.hp!==adventure.hp ||
         grantLateLegacy || fishingChanged || recordImproved || (!readOnly && !prior);
       if (persistState) {
@@ -418,6 +479,10 @@ function createQuestShopService({
         }
         saveInventory(tx,questDoc,questSnapshot,fields);
       }
+      // A migration gets its own commit, separate from equipment repairs,
+      // journal backfill, goddess rewards and the one-time warehouse split.
+      const upgrade=canUpgrade&&plan.status==="ready"&&!persistState&&!activeGoddess(raw,receivedAt);
+      if(upgrade)Object.assign(state.fishing,saves.stageUpgrade(tx,questSnapshot,plan));
       const includeFishingGuide=activityRequest || (!turn && !(bossAction && state.leviathan?.encounter?.phase==="battle"));
       const gearChanged=gear.length!==previousGearCount || (hasSeries && ["equipGear","unequipGear","unequipShield"].includes(order.action));
       const refreshSale=!compact || gearChanged || order.action==="startRun" || event?.type==="return";
@@ -426,6 +491,18 @@ function createQuestShopService({
         sequence,owned,levels,prices:engine.prices,event,replayed:Boolean(prior),
         fishing:compact?fishingActivityView(state.fishing,order,event):fishingView(state.fishing,Date.now(),includeFishingGuide)};
       const follower=activeCompanion(state.companions);
+      if(v2&&!compact){
+        if(lakeAccess!==undefined)view.fishing.lakeAccess=lakeAccess;
+        if(upgrade&&state.fishing.xp>0)view.fishing.migrated=true;
+        if(canUpgrade&&!state.fishing.schemaVersion&&!plan.paused&&!state.run&&!state.fishing.cast&&
+            !state.leviathan?.encounter&&!state.fishing.journalMigration&&plan.status!=="rolled-back"&&!activeGoddess(raw,receivedAt))
+          view.fishing.needsMigration=true;
+        if(state.fishing.schemaVersion===2){
+          view.fishing.lakeFish=state.fishing.fish.filter(item=>item.origin==="lake-v2");
+          view.fishing.lakeGuide=lakeSpecies.filter(item=>item&&item.id!==5).map(({speciesId,name,level,id})=>
+            ({speciesId,name,level,species:id}));
+        }
+      }
       if(!compact || gearChanged) {
         if(hasSeries)view.gear=showGear(gear);
         if(hasSeries || stateRequest || namelessAction)view.nameless=altarView(state,engine.storageSummary(state));
@@ -470,8 +547,8 @@ function createQuestShopService({
       // A paid facility verifies the wallet even when a recently viewed inventory is unchanged.
       // The document timestamp also covers repairs and other writes that keep the same sequence.
       const revisionTime=questSnapshot.updateTime;
-      if(stateRequest && data.facilityView===1 && !persistState && revisionTime) {
-        view.facilityRevision=revisionTime.seconds+":"+revisionTime.nanoseconds;
+      if(stateRequest && data.facilityView===1 && !persistState && !upgrade && revisionTime) {
+        view.facilityRevision=revisionTime.seconds+":"+revisionTime.nanoseconds+(v2?":"+lakeAccess:"");
       }
       const sameFacilityState=stateRequest && data.stateIfCurrent===true && data.expectedUid===uid && Boolean(wallet) &&
         Number.isSafeInteger(data.baseSequence) && data.baseSequence===sequence && !persistState &&
@@ -497,8 +574,9 @@ function createQuestShopService({
         (order.command==="challenge" || !result.view.leviathan?.encounter)) {
       await publishTownLeviathan(realtime,uid,result.view.leviathan?.encounter?.phase==="battle",result.view.sequence);
     }
-    if (realtime && (order.action==="startRun" || (order.runId && ["runTurn","use"].includes(order.action) && !result.inDungeon))) {
-      await bestEffort("quest attendance",[updateQuestZone(realtime,uid,result.inDungeon?"dungeon":"town",result.view.sequence)]);
+    if (realtime && (["startRun","departLake","returnTown"].includes(order.action) || (order.runId && ["runTurn","use"].includes(order.action) && !result.inDungeon))) {
+      const zone=result.inDungeon?"dungeon":result.view.fishing.lake?.away?"lake":"town";
+      await bestEffort("quest attendance",[updateQuestZone(realtime,uid,zone,result.view.sequence)]);
     }
     const serverNow=Date.now();
     if(result.sameFacilityState && !result.repairGoddess && serverNow>=data.stateAsOf &&
@@ -514,6 +592,7 @@ function createQuestShopService({
       const snapshots=await tx.getAll(...refs);
       for(const snap of snapshots) {
         const raw=snap.data(),encounter=raw?.leviathan?.encounter;
+        if(raw?.fishing?.lake?.away)throw new HttpsError("failed-precondition","湖から街に戻ってください。");
         if(activeGoddess(raw,Date.now()))throw new HttpsError("failed-precondition","無名の女神との交戦中です。");
         if(encounter?.phase==="battle")throw new HttpsError("failed-precondition","リヴァイアサンとの交戦中です。");
         const patch={};

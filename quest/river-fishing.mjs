@@ -1,35 +1,62 @@
-import {townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
+import {townNow,townLightAt,townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
 import {createWinding} from './river-winding.mjs?v=angler-v1';
 import {createRiverRenderer} from './river-renderer.mjs?v=angler-v1';
 import {lengthText,fishImage} from './fish-journal.mjs?v=quest-altar-1';
 
 const seasons=['spring','summer','autumn','winter'];
 const periods=['morning','day','night'];
-const names=['春','夏','秋','冬'],times=['朝','昼','夜'];
+const names=['春','夏','秋','冬'],times={morning:'朝',day:'昼',dusk:'夕暮れ',night:'夜'};
 const clamp=n=>Math.max(0,Math.min(1,n));
 
-// Scenery is independent of the real shore, server clock and fishing inventory.
+// The three paintings have different shorelines. Keep the water mask aligned
+// with the low sun at dusk and grade only the landscape and moving water.
 function createViews(scene,renderer,timeLabel) {
   let season,period,requested='',image=scene.querySelector('.river-photo');
+  let lastSecond,filter;
+  function applyLight() {
+    if(scene.style.getPropertyValue('--bank-light')!==filter)scene.style.setProperty('--bank-light',filter);
+  }
   function update(now) {
+    const second=Math.floor(now/1000);
+    if(lastSecond===second)return;
+    lastSecond=second;
     season=townSeasonAt(now);
     period=townPeriodAt(now);
+    const {from,to,blend,warmth}=townLightAt(now);
+    const night=from==='night'?1-blend:to==='night'?blend:0;
+    const exposure=period==='night'?1+(1-night)*.38:1-night*.45;
+    filter=exposure===1&&!warmth?'none':
+      'brightness('+exposure.toFixed(3)+') saturate('+(1+.35*warmth).toFixed(3)+') sepia('+(warmth*.21).toFixed(3)+')';
     const key=season+'-'+period;
+    // Keep the old exposure while the next river image is loading.
+    if(scene.dataset.scene===key)applyLight();
     if(requested===key)return;
     requested=key;
-    const s=seasons.indexOf(season),t=periods.indexOf(period);
-    timeLabel.textContent=names[s]+'・'+times[t];
+    const source=period==='dusk'?'morning':period;
+    const s=seasons.indexOf(season),t=periods.indexOf(source);
+    timeLabel.textContent=names[s]+'・'+times[period];
     if(scene.dataset.scene===key)return;
     const next=new Image();
-    next.className='river-photo';next.draggable=false;next.alt=names[s]+'の'+times[t]+'の川辺';
+    next.className='river-photo';next.draggable=false;next.alt=names[s]+'の'+times[period]+'の川辺';
     next.onload=()=>{
       if(requested!==key)return;
-      image.replaceWith(next);image=next;
+      if(image.naturalWidth&&next.animate&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
+        const previous=image;
+        previous.style.setProperty('--bank-light',scene.style.getPropertyValue('--bank-light')||'none');
+        previous.className='river-photo-out';
+        previous.setAttribute('aria-hidden','true');
+        previous.after(next);
+        const remove=()=>previous.remove();
+        next.animate([{opacity:0},{opacity:1}],{duration:1500,easing:'ease-in-out'})
+          .finished.then(remove,remove);
+      }else image.replaceWith(next);
+      image=next;
+      applyLight();
       scene.dataset.scene=key;
       renderer.setView(image,s,t);
     };
     next.onerror=()=>{if(requested===key)requested=''};
-    next.src='./assets/fishing/river/'+key+'.webp';
+    next.src='./assets/fishing/river/'+season+'-'+source+'.webp';
   }
   function marker() {
     return {spring:'花びら',summer:period==='night'?'蛍':'トンボ',autumn:'もみじ',winter:'薄氷'}[season];
@@ -142,6 +169,7 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
     raf=0;
     if(!dialog.open||document.hidden||!list.hidden)return;
     const dt=Math.min(.055,(now-prev)/1000);prev=now;
+    views.update(townNow());
     frame.clock+=dt;frame.age+=dt;
     if(frame.phase==='throw'&&frame.age>=.63){
       change('wait');

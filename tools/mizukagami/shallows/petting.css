@@ -1,0 +1,42 @@
+/* The waiting controls share the same space as the hook and reel. */
+#petTools,#focusFloat,#angling:is([data-stage="casting"],[data-stage="wait"]) #cast{display:none}
+#angling:is([data-stage="casting"],[data-stage="wait"]) #petTools{display:contents}
+#angling[data-stage="wait"] #castDock{opacity:1}
+#angling[data-stage="wait"] #castText{visibility:hidden}
+#angling[data-stage="wait"][data-close] #focusFloat,
+#angling[data-stage="wait"][data-demo] #focusFloat{display:inline-flex}
+#rodAway svg,#angling[data-stage="wait"]:is([data-close],[data-demo]) #rodAway span{display:none}
+#angling[data-stage="wait"]:is([data-close],[data-demo]) #rodAway svg{display:block;width:18px;height:18px}
+#angling[data-stage="wait"]:is([data-close],[data-demo]) #castActions #rodAway{padding:0;min-width:38px;width:41px;min-height:38px;height:41px}
+#petTools button{background:linear-gradient(#103737ed,#0c212bd9);border-color:#ffda94b8}
+#petTools svg{color:var(--gold);width:19px;height:19px}
+#petTools button:hover{background:#215252}
+#petTools #stroke{touch-action:none;-webkit-touch-callout:none}
+#petTools #stroke[data-active],#petTools #lap[aria-pressed="true"]{background:linear-gradient(#fff1c9,#f0bf75);color:#123633;box-shadow:inset 0 0 0 2px #ffe0a8,0 2px 18px #e5943442}
+#stroke[data-active] :is(svg,kbd),#lap[aria-pressed="true"] :is(svg,kbd){color:inherit;background:none;border-color:#916d37}
+#petTools #focusFloat{font-size:14px;font-weight:500;background:#0a262dc9}
+#angling[data-stage="wait"][data-close] #castDock{left:min(66%,calc(100% - 302px))}
+@media(max-width:1030px),(max-height:540px),(pointer:coarse){
+ #petTools kbd{display:none}
+ #angling[data-stage="wait"][data-close] #castDock{left:min(71%,calc(100% - 258px))}
+}
+@media(max-width:760px){
+ #angling[data-stage="wait"][data-close] #castDock{left:50%}
+ #angling:is([data-stage="casting"],[data-stage="wait"]) #castActions button{padding:0 11px;min-height:42px;font-size:13px}
+ #petTools #focusFloat svg{display:none}
+}
+@media(max-width:420px){
+ #angling:is([data-stage="casting"],[data-stage="wait"]) #castActions button{padding:0 8px;letter-spacing:0;gap:4px}
+ #petTools svg{width:16px;height:16px}
+}
+@media(max-width:365px){#petTools #lap svg{display:none} #angling[data-stage="wait"] #castActions{gap:3px}}
+@media(max-height:420px) and (min-width:700px){
+ #angling[data-stage="wait"][data-close] #castDock{left:66%}
+}
+@media(max-width:1030px) and (min-width:761px){
+ #angling[data-stage="wait"] #castActions button{padding:0 13px;font-size:14px}
+ #angling[data-stage="wait"][data-close] #castDock{left:min(72%,calc(100% - 220px))}
+}
+#angling[data-stage="wait"][data-listening] #petTools{display:none}
+#angling[data-stage="wait"][data-listening] #cast{display:inline-flex}
+#angling[data-stage="wait"][data-listening] #castDock{left:50%}

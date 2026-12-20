@@ -1,0 +1,67 @@
+#my-tabby-dialog {
+  width:min(414px,93vw);max-height:92dvh;padding:18px 20px;
+  background:linear-gradient(145deg,#273f46,#1c303b 55%,#182837);
+  color:#faf0d9;border:1px solid #dcba7c;border-radius:12px 4px;
+  box-shadow:0 0 0 4px #12212b,0 14px 56px #060e1baa;
+}
+#my-tabby-dialog::backdrop {background:#09172594;backdrop-filter:blur(2.5px)}
+#tabby-title,#tabby-name {font-family:"Yu Mincho",serif;letter-spacing:.08em}
+.tabby-portrait {
+  display:grid;grid-template-columns:38% 1fr;align-items:center;gap:8px;
+  margin:13px 0 17px;min-height:132px;overflow:hidden;border-radius:5px;
+  border:1px solid #b9ceaa55;box-shadow:inset 0 0 22px #0c1d288a;
+  background:radial-gradient(circle at 8% 17%,#fff8b9a6 1px,transparent 2px),
+    radial-gradient(circle at 30% 25%,#ffed9d99 1px,transparent 3px),
+    radial-gradient(circle at 93% 80%,#d7ad654f 3px,transparent 6px),
+    radial-gradient(ellipse at 18% 87%,#af834c87,transparent 29%),
+    radial-gradient(ellipse at 32% 0%,#568e8085,transparent 56%),
+    linear-gradient(115deg,#214e52,#15353a 67%,#162c36);
+}
+#tabby-art {width:100%;image-rendering:auto;filter:drop-shadow(0 3px 2px #11192066)}
+.tabby-portrait>div {padding:12px 12px 12px 0;min-width:0}
+#tabby-form {font-size:12px;color:#c4dfcd;letter-spacing:.1em}
+#tabby-name {display:block;font-size:23px;line-height:1.4;margin:5px 0;overflow-wrap:anywhere}
+#tabby-edit {display:inline-flex;align-items:center;gap:6px;padding:6px 0;background:none;border:0;color:#ffdb97;font-size:13px}
+#tabby-edit:hover {color:#ffefcc;text-decoration:underline}
+#tabby-editor {font-size:12px;margin:-4px 0 12px;color:#cce2d7}
+#tabby-editor>div {display:flex;gap:7px;margin-top:6px}
+#tabby-input,#tabby-editor button {border-radius:4px;border:1px solid #718789;min-height:40px}
+#tabby-input {flex:1;min-width:0;padding:6px 9px;font:inherit;font-size:16px;color:var(--cream);background:#132632}
+#tabby-input:focus {outline:2px solid var(--gold);outline-offset:1px}
+#tabby-editor button {font-size:13px;font-weight:bold;padding:6px 12px;background:#2d4350}
+#tabby-editor #tabby-save {color:#3b281a;background:linear-gradient(#ffebb9,#e3b470);border-color:#efce91}
+#tabby-status:not(:empty) {margin:8px 0 12px;color:#ffdba1;font-size:13px}
+#tabby-growth {font-size:12px;color:#c3d4d3}
+.tabby-line {display:flex;gap:4px 10px;align-items:baseline;justify-content:space-between;flex-wrap:wrap}
+.tabby-look-heading b {color:#fae9c7;font-size:14px}
+#tabby-looks {margin:7px 0 14px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#tabby-looks button {min-height:44px;padding:3px 0;font-size:14px;font-weight:600;color:#f7e9c9;background:#12252dba;border:1px solid #bba57773;border-radius:7px}
+#tabby-looks button:enabled:hover {border-color:#ffe6a9}
+#tabby-looks button[aria-pressed=true] {color:#173334;background:linear-gradient(160deg,#fff0c4,#e2b56a);border-color:#ffe7af;box-shadow:inset 0 0 0 2px #ffde9e}
+#tabby-looks button:disabled {color:#a4b9bd;background:#172b34;border-color:#799b9c55}
+#tabby-looks small {display:block;font-size:10px;line-height:1.3;font-weight:normal}
+#tabby-level {font-size:18px;color:#ffd993}
+#tabby-bar {display:block;width:100%;height:6px;margin:8px 0 10px;accent-color:#a4ddbb;border:0;border-radius:4px;background:#10202b;overflow:hidden;appearance:none}
+#tabby-bar::-webkit-progress-bar {background:#10202b}
+#tabby-bar::-webkit-progress-value {background:linear-gradient(90deg,#609f89,#b6e7b4);border-radius:4px}
+#tabby-growth h3 {border-top:1px solid #829f9b54;padding-top:13px;margin:16px 0 8px;font-size:14px;color:#fae9c7}
+#tabby-skills {list-style:none;display:flex;gap:5px 12px;flex-wrap:wrap;margin:0;padding:0;font-size:13px;color:#c2edd1}
+#tabby-skills li::before {content:"✧";margin-right:4px;color:#ebc277}
+#tabby-next {line-height:1.7;margin:7px 0 0}
+#tabby-privacy {border-top:1px solid #829f9b54;margin:15px 0 0;padding-top:12px;display:flex;align-items:center;gap:7px;color:#b8c9cb;font-size:12px;line-height:1.65}
+#tabby-privacy svg {flex:none;color:#bfd7c7}
+#tabby-privacy span {text-wrap:balance;word-break:keep-all}
+@media(max-width:410px),(max-height:560px){
+  #my-tabby-dialog {padding:13px}
+  .tabby-portrait {min-height:105px;margin:9px 0 13px}
+  #tabby-name {font-size:20px}
+  #tabby-editor button {padding:5px 9px}
+}
+@media(max-height:615px){
+  .tabby-portrait {margin:6px 0 8px;min-height:96px}
+  .tabby-portrait>div {padding-block:7px}
+  #tabby-looks {margin:4px 0 7px}
+  #tabby-bar {margin:5px 0 6px}
+  #tabby-growth h3,#tabby-privacy {padding-top:7px;margin-top:8px}
+  #tabby-privacy {line-height:1.3}
+}

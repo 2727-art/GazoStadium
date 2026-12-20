@@ -1,0 +1,32 @@
+/* Third destination in the existing return menu. */
+#homeTown{margin-top:12px;color:#f4eacb;border-color:#87cabb92;background:linear-gradient(108deg,#1b4f53,#10323f)}
+#homeTown .returnArt{color:#a4dfcf}
+#homeTown small{color:#d2e6dc}
+#homeTown:is(:hover,:focus-visible):enabled{background:#246467;border-color:#bfe8d6}
+#homeTown:disabled{cursor:default;opacity:.7;transform:none}
+#homeTown:disabled .optionArrow{visibility:hidden}
+@media(max-height:640px){
+ .homePaper:has(#homeTown){padding:19px 16px 10px}
+ .homePaper:has(#homeTown) .homeOption{padding:10px 11px;gap:11px}
+ .homePaper:has(#homeTown) .homeDivider{margin-bottom:9px}
+ .homePaper:has(#homeTown) footer{margin-top:8px}
+}
+@media(max-height:540px) and (max-width:680px) and (orientation:landscape){
+ .homePaper{transform:translateY(-50%);width:clamp(320px,56vw,360px);max-width:92vw}
+}
+@media(max-height:500px){
+ .homePaper:has(#homeTown){padding:12px 15px 7px}
+ .homePaper:has(#homeTown) .homeOption{padding:7px 10px}
+ .homePaper:has(#homeTown) .homeOption span{gap:2px}
+ .homePaper:has(#homeTown) :is(#homeScenic,#homeTown){margin-top:7px}
+ .homePaper:has(#homeTown) #homeTitle{margin:6px 0 8px}
+ .homePaper:has(#homeTown) footer{margin-top:3px}
+}
+@media(max-height:355px){
+ .homePaper:has(#homeTown) .homeKicker{display:none!important}
+ .homePaper:has(#homeTown) #homeTitle{margin:1px 0 10px;font-size:18px}
+ .homePaper:has(#homeTown) #homeBack{min-width:32px;min-height:32px;top:6px;right:9px}
+ .homePaper:has(#homeTown) .homeOption{padding:5px 10px}
+ .homePaper:has(#homeTown) .homeOption strong{font-size:14px}
+ .homePaper:has(#homeTown) .homeOption .returnArt{width:42px;height:37px}
+}

@@ -1,0 +1,69 @@
+#anglerPrize{font:600 13px/1.45 var(--font);letter-spacing:.045em;margin:5px auto 0;color:#aceedc;max-width:min(360px,79vw)}
+#anglerPrize.levelUp{color:#ffdc91;text-shadow:0 1px 7px #ce87327a}
+#anglerProgress{margin-block:10px 12px;padding:11px 15px;border:1px solid #9cbcaf52;border-radius:14px 5px;
+ background:linear-gradient(112deg,#123638ed,#0a2733d6);font:600 14px/1.5 var(--font)}
+#anglerProgress div{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#anglerProgress strong{font-size:16px;color:#ffe2a7}
+#anglerProgress span{font-size:12px;font-variant-numeric:tabular-nums;color:#d7f1ec}
+#anglerProgress progress{display:block;appearance:none;border:none;width:100%;height:5px;margin-block:7px;border-radius:7px;background:#02151d;overflow:hidden}
+#anglerProgress progress::-webkit-progress-bar{background:#02151d}
+#anglerProgress progress::-webkit-progress-value{background:linear-gradient(90deg,#4db3a5,#bcf3dc);border-radius:7px}
+#anglerProgress progress::-moz-progress-bar{background:#81ccba}
+#anglerProgress p{margin:0;color:#d6e2d9;font-size:12px;letter-spacing:.045em}
+#atlas .atItem.atLocked strong{color:#f5d294}
+#atlas .atItem.atLocked .atArt svg{opacity:.42}
+@media(max-width:520px){
+ #anglerProgress{margin-block:7px;padding:7px 9px}
+ #anglerProgress strong{font-size:14px}
+ #anglerProgress span,#anglerProgress p{font-size:11px;letter-spacing:0}
+ #anglerPrize{font-size:12px;letter-spacing:0}
+ #place .kicker{letter-spacing:.08em}
+}
+@media(max-height:540px){
+ #anglerProgress{padding:6px 9px;margin:4px auto}
+ #anglerProgress strong{font-size:14px}
+ #anglerPrize{font-size:11px;margin-top:1px}
+ #angling:not([data-legend]) #catchInfo:has(#anglerPrize.levelUp) #catchStatus{display:none}
+}
+
+@media(max-width:640px){
+ body.fishing #notice.show{top:min(36%,204px);z-index:15;max-width:94vw;white-space:normal;width:max-content;text-align:center}
+}
+#anglerPrize em{display:inline-block;font-style:normal;text-wrap:balance}
+@media(min-height:366px){
+ #angling:not([data-legend]) #catchInfo{top:46.7%}
+}
+@media(max-aspect-ratio:4/5){
+ #angling:not([data-legend]) #catchInfo{top:43%}
+ #anglerPrize em{display:block}
+}
+@media(max-height:650px) and (max-aspect-ratio:4/5){
+ #angling:not([data-legend]) #catchInfo{padding:7px 13px}
+ #angling:not([data-legend]) #catchPlace{display:none}
+}
+@media(max-height:365px) and (orientation:landscape){
+ #angling:not([data-legend]) #catchInfo{top:49%;padding:4px 14px}
+ #angling:not([data-legend]) #catchStatus{display:none}
+}
+@media(max-width:378px) and (orientation:portrait){
+ body.fishing:has(#angling[data-stage=catch]:not([data-legend])) aside{
+   top:calc(max(14px,env(safe-area-inset-top)) + 42px);transform:none;flex-direction:row;right:var(--edge)
+ }
+ body.fishing:has(#angling[data-stage=catch]) aside button span{display:none}
+}
+@media(min-width:621px) and (max-width:940px) and (min-height:501px){
+ #angling[data-stage=catch] #stallBar{bottom:calc(max(18px,env(safe-area-inset-bottom)) + 58px)}
+}
+#townBag{display:flex;align-items:center;justify-content:space-between;width:100%;gap:8px;margin:0 0 12px;min-height:42px;padding:8px 14px;color:#fff0c4;
+ border:1px solid #d5ae6677;background:linear-gradient(106deg,#74411899,#092635cc);border-radius:10px 4px;font:600 14px var(--font)}
+#townBag span{font-size:12px;color:#bcefe7;letter-spacing:.025em;font-variant-numeric:tabular-nums}
+#townBag:hover{border-color:#ffce83;background-color:#76552a}
+#townBag[hidden]{display:none}
+#catchStatus.hasLoot{display:block!important;color:#ffe09e;font-weight:600;text-wrap:balance;line-height:1.4}
+#fishList .mealTag{color:#b6ead0}
+@media(max-width:420px),(max-height:550px){
+ #townBag{font-size:12px;padding:5px 8px;min-height:36px;margin-bottom:7px}
+ #townBag span{font-size:11px;letter-spacing:0}
+ #catchStatus.hasLoot{letter-spacing:0;font-size:11px}
+}
+@media(max-height:650px){#basket:has(#townBag:not([hidden])) #fishList{max-height:29dvh}}

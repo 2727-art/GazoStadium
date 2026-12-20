@@ -1,0 +1,176 @@
+#restDesk .restGold{background:linear-gradient(#ffebbd,#edbd76);color:#193736;font-weight:700;border-color:#f5d998;box-shadow:inset 0 0 0 2px #fef8d660,0 2px 7px #0a151c44}
+#restDesk .restGold:hover{filter:brightness(1.1)}
+#restDesk{margin:0;inset:0;max-height:none;max-width:none;width:100%;height:100%;padding:0;border:0;box-shadow:none;border-radius:0;overflow:hidden}
+#restDesk::backdrop{background:transparent;backdrop-filter:none}
+.lensInfo{position:absolute;top:max(env(safe-area-inset-top),4%);left:var(--edge);text-shadow:0 1px 3px #04171d,0 0 15px #02171a}
+.lensInfo small{color:#ffe0a6;letter-spacing:.16em;font-size:12px;font-weight:bold}
+.lensInfo h2{font:600 clamp(19px,1.95vw,31px) var(--font);letter-spacing:.12em;margin:6px 0}
+.shutterBar{position:absolute;bottom:max(4%,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);text-align:center;width:max-content;max-width:97%;color:var(--mist)}
+#openPlaces{position:absolute;left:var(--edge);top:max(86px,calc(env(safe-area-inset-top) + 66px));padding:0 15px;font:600 14px var(--font);letter-spacing:.05em;color:#ffe0a3;min-height:38px}
+#openPlaces svg{width:18px;height:18px}
+body.fishing #openPlaces,body.watching #openPlaces{display:none}
+body.visitingRest #hud,body.choosingRest #hud{opacity:0!important;pointer-events:none;visibility:hidden;transition:none}
+#restBook{inset:0;padding:0;margin:0;width:100%;max-width:none;height:100%;max-height:none;border:0;border-radius:0;box-shadow:none;background:linear-gradient(90deg,transparent 23%,#05181d18 45%,#05171eaf);overflow:hidden}
+#restBook::backdrop{background:transparent;backdrop-filter:none}
+.restPaper{position:absolute;width:min(545px,92vw);right:4.2%;top:50%;transform:translateY(-50%);padding:20px 22px 16px;max-height:90dvh;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;border-radius:18px;box-shadow:0 0 0 5px #0c242af0,0 0 0 6px #ffe8a77a,0 20px 90px #041217ad;border:1px solid #ebc784d9;background:repeating-linear-gradient(90deg,transparent 0 3px,#fae39304 3px 4px),repeating-linear-gradient(0deg,transparent 0 2px,#f1dab405 2px 3px),linear-gradient(138deg,#254c4df7,#0f2c33fa 57%,#0e2730fa);color:var(--mist)}
+.restPaper header,.restListTitle,#placeForm>div,.restEntry,.restEntry button:first-child{display:flex;align-items:center;gap:12px}
+.restPaper header{margin-bottom:14px}
+.restPaper header>svg{width:36px;height:36px;color:#ffd791;stroke-width:1.35}
+.restPaper header small{color:#ebc883;font:bold 10px var(--font);letter-spacing:.12em}
+.restPaper h2{font:600 23px var(--font);margin:3px 0 0;letter-spacing:.13em}
+#placeClose{margin-left:auto;font:23px Georgia}
+#placeForm{border-top:1px solid #ffe5a24a;border-bottom:1px solid #ffe5a24a;padding:12px 0 14px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:9px 12px}
+#placeForm>div{grid-column:1/-1;gap:9px}
+#placeForm strong{font:600 18px var(--font);letter-spacing:.1em}
+#placeForm span#placeType{font-size:11px;color:#eabf77;letter-spacing:.08em}
+#placeForm label{position:absolute;clip-path:inset(100%)}
+.restPaper input{border:1px solid #b09261b5;background:#0e232a85;color:#fff2d8;border-radius:8px;min-width:0;width:100%;height:42px;padding:0 12px;font:16px var(--font);user-select:text}
+.restPaper input::placeholder{color:#ecdebfad}
+#placeAdd{padding:0 15px;font:600 14px var(--font);min-height:42px;color:#423321;background:linear-gradient(160deg,#fff2d2,#eabb75);box-shadow:inset 0 0 0 2px #fff7dc63,0 3px 12px #03181f63}
+#placeAdd:disabled,#restDesk button:disabled{opacity:.5;cursor:default}
+.restListTitle{justify-content:space-between;font:600 15px var(--font);letter-spacing:.08em;margin-top:20px;color:#ffe5b0}
+#placeCount{font:12px var(--sans);letter-spacing:.03em}
+#routeIntro{color:#ddd4b7;font:12px/1.6 var(--sans);margin:6px 0 4px}
+#placeRows{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#deb87377 transparent;padding-right:4px}
+.restPaper{display:flex;flex-direction:column}
+.restPaper>:not(#placeRows){flex:none}
+.restEntry{padding:4px 0;gap:5px;border-bottom:1px solid #f5d59235}
+.restEntry button{padding:0;min-width:33px;min-height:34px;border-color:#f1d29270}
+.restEntry button svg{width:17px;height:17px}
+.restEntry button:first-child{flex:1;text-align:left;justify-content:flex-start;min-width:0;gap:8px;padding:6px 2px;background:none;border:none;border-radius:7px;box-shadow:none}
+.restEntry button:first-child:hover{background:#fff9df10}
+.restEntry button:first-child div{display:grid;gap:4px;min-width:0;flex:1}
+.restEntry button:first-child strong{text-overflow:ellipsis;white-space:nowrap;overflow:hidden;font:600 16px var(--font)}
+.restEntry button:first-child small{font:11px/1.45 var(--sans);color:#ded5bd;white-space:normal;text-wrap:balance}
+.restEntry button:first-child span,.restEntry .goPlace{white-space:nowrap;font:600 13px var(--font);min-height:36px;padding:0 10px}
+.restEntry button:first-child span{margin-left:auto;display:grid;place-items:center;border-radius:24px;background:linear-gradient(150deg,#fff1c6,#e6b16b);color:#372d1b}
+.restEntry button:first-child:is(:hover,:focus-visible) span{background:#fff2ca}
+.restEntry button:first-child svg{color:#97e0d8;width:22px;height:22px;flex:none}
+.restEntry[data-kind=camp] button:first-child svg{color:#ffba76}
+.restEntry .goPlace{gap:3px;color:#ffe2a2;border-color:#f1d292a0}
+.restEntry:last-child{border:0}
+.restEntry>span{flex:1;overflow-wrap:anywhere}
+.restEntry input~button,.restEntry>span~button{min-width:56px;font-size:12px}
+.restEmpty{text-align:center;color:#e0d7bf;font:14px/1.75 var(--font);padding:20px 0 10px}
+.restEmpty p{margin:3px 0;white-space:pre-line}
+.restEmpty svg{width:39px;height:35px;color:#dfb679;stroke-width:1.1}
+#placeStatus{text-align:center;letter-spacing:.1em;color:#b8c9bf;font-size:11px;padding-top:12px}
+#placeMessage:empty{display:none}
+#placeMessage{margin-top:10px;text-align:center;color:#f9d191;font-size:13px}
+#restDesk{touch-action:none;cursor:grab;outline:none;background:none}
+#restDesk[data-mode=edit]{cursor:default;touch-action:pan-y}
+#restCurtain{pointer-events:none;position:absolute;inset:0;animation:restLight .58s both;background:#fff3d4}
+@keyframes restLight{from{opacity:.72}to{opacity:0}}
+.restOverlay{position:absolute;inset:0;pointer-events:none;transition:opacity .46s;background:linear-gradient(180deg,#05161dbe,transparent 22%,transparent 72%,#09192192)}
+#restDesk.restQuiet .restOverlay{opacity:0}
+#restDesk:not(.restQuiet) .restOverlay button{pointer-events:auto}
+#restDesk .skyTools{position:absolute;top:max(4%,env(safe-area-inset-top));right:var(--edge);display:flex;align-items:center;gap:8px}
+#restDesk .skyTools button{color:#ffdda0}
+#restDesk #restTime{font:600 15px var(--font);padding:0 15px}
+#restDesk #restClose{font:24px Georgia;color:#ffebbd}
+#restDesk .lensInfo{max-width:calc(100% - 315px - 2 * var(--edge))}
+#restHeading h2{text-overflow:ellipsis;overflow:hidden;white-space:nowrap;margin-top:4px;color:#fff3cf}
+#restDesk .shutterBar{bottom:max(3.4%,env(safe-area-inset-bottom));max-width:98%}
+#restDesk .restActions,#restViews{display:flex;justify-content:center;align-items:center;gap:9px}
+#restEditBar,#restViews{gap:3px;padding:6px;border:1px solid #efd095a3;box-shadow:0 6px 20px #0c131d5c,inset 0 0 0 3px #f3ddba09;background:linear-gradient(145deg,#143839f7,#0a252ff7)}
+#restDesk #restEditBar{width:min(740px,96%);border-radius:15px;padding:12px 15px;pointer-events:auto;max-height:65dvh;overflow:auto;overscroll-behavior:contain}
+#restDesk .shutterBar button{padding:0 19px;min-height:45px;font:600 15px var(--font);letter-spacing:.045em;white-space:nowrap}
+.seatPicker>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:11px;text-align:left}
+.seatPicker span{grid-column:1/-1;font:600 13px var(--font);color:#ffe3b0;letter-spacing:.06em}
+:is(#restDesk,#campArrange) .seatPicker button{min-width:0;min-height:39px;padding:0 2px;gap:5px;white-space:nowrap;border:1px solid #c8ddc354;border-radius:9px;background:#071d23a6;font:600 13px var(--font);letter-spacing:0;box-shadow:none}
+.seatPicker button svg{width:19px;height:19px;color:#ffd58d}
+:is(#restDesk,#campArrange) .seatPicker button:enabled:hover{background:#3e655e}
+:is(#restDesk,#campArrange) .seatPicker button[aria-pressed=true]{background:linear-gradient(140deg,#705032,#49351f);border-color:#ffd287;color:#ffe5af;box-shadow:inset 0 0 0 2px #fcd48c17}
+#restOptions>div{display:flex;align-items:center;margin:0 0 7px}
+#restOptions span{width:64px;text-align:center}
+#restOptions button{flex:1}
+#restEditBar .restActions{margin-top:11px}
+#restNote{color:#d8e0d2;font:12px var(--sans);margin-right:auto}
+#restViews button:hover{background:#ffe7c814}
+#restViews{border-radius:35px;gap:1px;padding:4px}
+#restDesk #restViews button{min-height:38px;border:0;box-shadow:none;padding:0 17px;background:none}
+#restDesk #restViews button[aria-pressed=true],#restBed[aria-pressed=true],#restDesk[data-gesture=pet] #restPet,#restDesk[data-gesture=follow] #restPlay{background:linear-gradient(140deg,#ffefd0,#f2c789);color:#352d21}
+#restHint{font:600 14px var(--font);letter-spacing:.09em;text-shadow:0 0 4px #000,0 0 10px #042029,0 1px 2px #000;margin-bottom:11px}
+#restPet{touch-action:none}
+#restDesk.discarding .restOverlay>:not(#restDiscard){visibility:hidden}
+#restDiscard{position:absolute;inset:0;pointer-events:auto;background:#071a22b3;backdrop-filter:blur(4px);display:grid;place-content:center;text-align:center;font:600 17px var(--font);padding:16px}
+#restDiscard button{padding:0 16px;font-size:14px}
+@media(max-width:880px),(max-height:600px){
+ #restDesk .shutterBar button{min-height:40px;padding:0 12px;letter-spacing:0;font-size:13px;gap:4px}
+ #restDesk #restViews button{min-height:33px;padding:0 12px}
+ #restDesk .shutterBar svg:not(#restOptions svg){width:16px;height:16px}
+ #restDesk .skyTools{gap:6px}
+ #restDesk .shutterBar{bottom:max(12px,env(safe-area-inset-bottom))}
+ #restHint{font-size:12px;letter-spacing:.03em}
+ #openPlaces{top:72px;font-size:12px;padding:0 10px}
+}
+@media(max-width:680px){
+ #restPlayBar>.restActions{flex-direction:column;gap:7px}
+ #restDesk .lensInfo{max-width:calc(100% - 208px - 2 * var(--edge))}
+ #restDesk .skyTools button{min-width:35px;height:35px;min-height:35px}
+ #restDesk .skyTools svg{width:17px;height:17px}
+ #restDesk #restTime{padding:0}
+ #restTime span{display:none}
+ #restLabel{letter-spacing:.02em;font-size:10px}
+ #restDesk #restEditBar{padding:10px}
+ :is(#restOptions,#arrangeOptions)>div{display:grid;grid-template-rows:1fr;grid-template-columns:49px repeat(3,minmax(0,1fr));gap:4px}
+ :is(#restOptions,#arrangeOptions) span{grid-column:1;grid-row:1/-1;align-self:center;width:auto;font-size:12px;letter-spacing:0}
+ #restOptions>div:nth-child(2){grid-template-columns:49px repeat(2,minmax(0,1fr))}
+ :is(#restOptions,#arrangeOptions)>div:last-child{grid-template-rows:1fr 1fr}
+ #restEditBar .restActions{flex-wrap:wrap}
+ #restNote{width:100%}
+ #restDesk .restActions{gap:5px}
+ #restDesk .shutterBar button{padding:0 9px;min-height:39px;font-size:12px}
+ #restEditBar .restActions button svg{display:none}
+ #restBook .restPaper{right:50%;transform:translate(50%,-50%);padding:16px;width:min(530px,92vw)}
+ #placeAdd{padding:0 9px;font-size:13px}
+ #placeAdd svg{display:none}
+ #openPlaces{top:68px}
+ #openPlaces span{display:none}
+}
+@media(max-width:550px){
+ .restEntry:has(.goPlace){display:grid;grid-template-columns:1fr 38px 38px;gap:5px 8px;padding:5px 0 10px}
+ .restEntry button:first-child{grid-column:1/-1}
+ .restEntry button{min-height:38px}
+ .restListTitle{font-size:14px;margin-top:14px}
+ #placeCount{font-size:11px}
+ :is(#restDesk,#campArrange) .seatPicker button{font-size:12px;gap:3px}
+}
+@media(max-height:595px){
+ #restBook .restPaper{display:block}
+ #placeRows{overflow:visible;padding:0}
+ :is(#restDesk,#campArrange) .seatPicker button{font-size:12px;min-height:31px;gap:3px}
+ #restDesk #restEditBar{padding:7px}
+ #restOptions>div,#restEditBar .restActions{margin:4px 0}
+}
+@media(max-height:540px) and (orientation:landscape) and (min-width:545px){
+ #restBook .restPaper{max-height:89dvh;padding:12px 18px}
+ #restBook header{margin-bottom:7px}
+ .restPaper h2{font-size:19px}
+ #placeForm{gap:6px;padding:9px 0}
+ #placeForm strong{font-size:15px}
+ .restListTitle{margin-top:9px}
+ .restEmpty{display:none}
+ #restDesk .shutterBar{bottom:max(5px,env(safe-area-inset-bottom))}
+ #restDesk .shutterBar button{min-height:33px;padding:0 11px;font-size:12px}
+ #restHint{display:none}
+ #restDesk #restViews button{min-height:30px;padding:0 10px}
+ #restPlayBar>.restActions{flex-direction:row;gap:5px}
+ #restDesk #restTouch{gap:5px}
+ #restDesk #restTouch button{padding:0 9px}
+ #restDesk #restTouch button svg{display:none}
+}
+@media(max-width:375px){
+ #restDesk #restTouch button{padding:0 8px}
+ #restDesk #restTouch button svg{display:none}
+ #restDesk .restActions{gap:4px}
+ .restEntry{gap:3px}
+ .restEntry button{min-width:30px}
+ #restOptions button svg{display:none}
+ #restDesk .skyTools{gap:3px}
+ #restDesk .lensInfo{max-width:calc(100% - 192px - 2 * var(--edge))}
+}
+@media(prefers-reduced-motion:reduce){#restCurtain{animation:none;opacity:0}.restOverlay{transition:none}}
+#demoBadge:not([hidden])~#openPlaces{left:calc(var(--edge) + 166px);top:78px}
+@media(max-width:880px),(max-height:600px){#demoBadge:not([hidden])~#openPlaces{top:65px;left:calc(var(--edge) + 160px)}}
+@media(max-width:680px){#demoBadge:not([hidden])~#openPlaces{top:84px;left:var(--edge);min-height:32px;min-width:32px;padding:0 6px}}

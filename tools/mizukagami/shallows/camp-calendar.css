@@ -1,0 +1,80 @@
+/* The meal is lit by the lake and the fire. Keep the centre of the view open. */
+#campView{background:linear-gradient(#0216229e,transparent 19%,transparent 84%,#06152057)}
+#campTitle{text-shadow:0 1px 4px #001116,0 0 12px #031122,0 0 26px #05232b}
+#campTitle small{font-weight:600;color:#ffebbd}
+#campTitle strong{font-size:clamp(18px,1.7vw,26px)}
+#campView button{font-family:var(--font)}
+#campControls button{background:linear-gradient(145deg,#193c40ee,#061d27ed)}
+#campControls button:hover,#campControls button:focus-visible{background:#355857}
+#campControls :is([aria-pressed=true],[aria-expanded=true]){border-color:#ffe0a2;background:#59422be8;color:#ffe8b9}
+#campControls svg{width:18px;height:18px;color:#f6d49a}
+#campWide,#campSky{padding:0 15px}
+#campPalette{
+ position:absolute;right:var(--edge);top:calc(max(22px,env(safe-area-inset-top)) + 52px);z-index:3;
+ width:min(362px,93vw);max-height:calc(98dvh - max(74px,env(safe-area-inset-top)));
+ overflow:auto;overscroll-behavior:contain;
+ padding:16px 20px 20px;border:1px solid #e7c88e;border-radius:16px;
+ background:radial-gradient(ellipse at 15% 0,#2b5959,transparent 77%),linear-gradient(146deg,#0c3234,#081c27fa);
+ box-shadow:inset 0 0 0 4px #ffeaac12,0 10px 40px #04171d7a
+}
+#campPalette header,#campPalette footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#campPalette h2{font:600 21px var(--font);letter-spacing:.14em;color:#ffe0a1;margin:0}
+#campPolicy{font:12px/1.65 var(--sans);color:#cce0d9;margin:5px 0 12px}
+#campDismiss{font:20px/1.1 var(--sans);min-width:33px;min-height:33px}
+#campPalette :is(#campRegions,#campChoices>div){display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+#campRegions{border-bottom:1px solid #f6d89b45;padding-bottom:14px;margin-bottom:12px}
+#campPalette #campChoices>div{grid-template-columns:37px repeat(4,minmax(0,1fr));align-items:center;margin-bottom:7px}
+#campPalette :is(#campRegions,#campChoices) button{
+ font-size:13px;border-radius:8px;border-color:#e2d9b856;background:#051c2699;
+ padding:0 2px;min-height:36px;box-shadow:none;white-space:nowrap
+}
+#campPalette :is(#campRegions,#campChoices) button:enabled:hover{background:#3a5e59}
+#campPalette :is(#campRegions,#campChoices) button[aria-pressed=true]{background:#66502d;color:#ffe6af;border-color:#ffd780}
+#campPalette button:disabled{opacity:.42}
+#campChoices span{font:12px var(--sans);color:#c8dfd4}
+#campPalette footer{margin-top:16px}
+#campDone,#campReset{flex:1;min-height:40px;font-size:14px}
+#campEndActions{display:flex;gap:9px;align-items:center}
+#campAgain{font-size:14px;min-height:42px;padding:0 16px;white-space:nowrap}
+#campResult{bottom:max(3%,env(safe-area-inset-bottom));padding:12px 19px}
+#campView:has(#campPalette:not([hidden])) :is(#campSubtitle,#campResult,#campSkip){visibility:hidden}
+#campView.clearCamp{background:transparent}
+#campView.clearCamp>*{visibility:hidden;pointer-events:none}
+@media(max-width:790px){
+ #campWide span{display:none}
+ #campWide{padding:0}
+ #campSky{padding:0 12px}
+ #campResult{padding:9px 12px;gap:12px}
+ #campAgain,#campBack{padding:0 12px;min-height:37px;font-size:13px}
+}
+@media(max-width:560px){
+ #campControls{gap:5px}
+ #campControls button{font-size:12px;min-height:35px;min-width:35px;gap:4px}
+ #campSky{padding:0 8px}
+ #campSky svg{display:none}
+ #campTitle strong{font-size:16px;letter-spacing:.06em}
+ #campTitle small{font-size:10px;letter-spacing:0}
+ #campResult{gap:7px}
+ #campResult #campXP{font-size:16px}
+ #campLearned{font-size:12px}
+ #campPalette{padding:13px 16px 15px}
+}
+@media(max-width:430px){
+ #campControls #campSkip{position:absolute;top:43px;right:0;white-space:nowrap;min-height:32px}
+}
+@media(max-height:520px){
+ #campTitle,#campControls{top:10px}
+ #campControls button{min-height:34px;font-size:12px}
+ #campPalette{padding:10px 13px;top:50px;max-height:calc(100dvh - 56px);width:min(590px,96vw)}
+ #campPalette:has(#campRegions:not([hidden])):not([hidden]){
+   display:grid;grid-template-columns:1fr 1fr;column-gap:14px;align-items:center
+ }
+ #campRegions{grid-column:1;grid-row:2/4;border:0;padding:0;margin:0}
+ #campPalette footer{margin:4px 0}
+ #campPolicy{font-size:11px;margin:0}
+ #campPalette :is(#campRegions,#campChoices) button{min-height:33px;font-size:12px}
+ #campResult{padding:6px 13px;flex-direction:row;width:max-content;gap:14px;bottom:8px}
+ #campResult #campXP{font-size:14px;line-height:1.3}
+ #campDish,#campLearned{font-size:11px}
+ #campAgain,#campBack{font-size:12px;min-height:34px}
+}

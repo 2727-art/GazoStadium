@@ -1,0 +1,1011 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#122f37">
+<title>灯りの浅瀬・葦の入江・白砂の浜・沈み木の淵・島間の瀬・青の深み・滝下の瀬・大渦・竜の淵 ｜ 水鏡の大水域</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./lake.css">
+<link rel="stylesheet" href="./fishing.css">
+<link rel="stylesheet" href="./friend.css">
+<link rel="stylesheet" href="./appearance.css">
+<link rel="stylesheet" href="./petting.css">
+<link rel="stylesheet" href="./quiet.css">
+<link rel="stylesheet" href="./album.css">
+<link rel="stylesheet" href="./rest.css">
+<link rel="stylesheet" href="./journey.css">
+<link rel="stylesheet" href="./homeward.css">
+<link rel="stylesheet" href="./goodnight.css">
+<link rel="stylesheet" href="./morning.css">
+<link rel="stylesheet" href="./visitors.css">
+<link rel="stylesheet" href="./legend.css">
+<link rel="stylesheet" href="./dragon-line.css">
+<link rel="stylesheet" href="./atlas-list.css">
+<link rel="stylesheet" href="./atlas.css">
+<link rel="stylesheet" href="./prints.css">
+<link rel="stylesheet" href="./gallery.css">
+<link rel="stylesheet" href="./lake-map.css">
+<link rel="stylesheet" href="./shoals.css">
+<link rel="stylesheet" href="./fishing-calendar.css">
+<link rel="stylesheet" href="./market.css">
+<link rel="stylesheet" href="./camp-calendar.css">
+<link rel="stylesheet" href="./camp-photo.css">
+<link rel="stylesheet" href="./camp-arrange.css">
+<link rel="stylesheet" href="./camp-voyage.css">
+<link rel="stylesheet" href="./camp-return.css">
+<link rel="stylesheet" href="./camp-night.css">
+<link rel="stylesheet" href="./angling-fight.css">
+<link rel="stylesheet" href="./rods.css">
+<link rel="stylesheet" href="./fishing-levels.css">
+<link rel="stylesheet" href="./town-return.css">
+<link rel="stylesheet" href="./lake-cloud.css">
+</head>
+<body>
+<canvas id="lake" tabindex="0" aria-label="水鏡の大水域。ミニマップか0で広域マップを開き、目的地を選んで自動航行。WASD、方向キー、水面のタップで操船。Eで乗り降り。地面を押して散策。Vで視点切替。"></canvas>
+<div id="loading"><span>水鏡の大水域</span><strong>灯りの浅瀬</strong><small>湖を描いています…</small></div>
+<dialog id="lakeSync" aria-label="水鏡の大水域の記録"><p role="status"></p><button type="button" hidden></button></dialog>
+<script src="./lake-sky.js"></script>
+<script src="./lake-cloud.js"></script>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+<symbol id="i-stall" viewBox="0 0 24 24"><path d="M3 10v11h18V10M2 8l3-5h14l3 5a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0M8 20v-6h5v6M8 3 7 8m5-5v5m4-5 1 5"/></symbol>
+<symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="6.6" opacity=".5"/><path d="M12 8l3.5 4-3.5 4-3.5-4z"/></symbol>
+<symbol id="i-embers" viewBox="0 0 24 24"><path d="M10 2c6 3 2 6 6 8l1-4c7 6 2 11-5 11-6 0-11-5-5-11l1 4c3-2 3-5 2-8Zm2 15q-4-2 0-6 4 4 0 6M4 22l16-4M4 18l16 4"/></symbol>
+<symbol id="i-place" viewBox="0 0 24 24"><path d="M20.5 10c0 5.3-5.4 10-8.5 12-3.1-2-8.5-6.7-8.5-12a8.5 8.5 0 0 1 17 0ZM12 14c-1.4-1.2-4.2-2.9-4.2-5.1A2.3 2.3 0 0 1 12 7.6a2.3 2.3 0 0 1 4.2 1.3c0 2.2-2.8 3.9-4.2 5.1Z"/></symbol>
+<symbol id="i-bench" viewBox="0 0 24 24"><path d="M4 5h16v6H4zM2 14h20v3H2zM6 17v4m12-4v4M6 4v10m12-10v10M4 8h16"/></symbol>
+<symbol id="i-rug" viewBox="0 0 24 24"><path d="m3 15 8-10 10 5-8 10ZM8 14l4-5 4 2-4 5ZM1 17l2-2m1 4 2-2m1 4 2-2m1 4 2-2M12 5l2-2m1 4 2-2m1 4 2-2"/></symbol>
+<symbol id="i-basket" viewBox="0 0 24 24"><path d="M3 12q1-3 9-3t9 3l-1.7 6Q18 21 12 21t-7.3-3L3 12q8 5 18 0M6 10Q7 3 12 3t6 7M5 16q7 4 14 0M10 15l.3 5m3.7-5-.3 5"/></symbol>
+<symbol id="i-lamp" viewBox="0 0 24 24"><path d="M8 6q0-5 4-5t4 5M5 9l3-3h8l3 3H5ZM7 10l1 8h8l1-8M6 21h12l-2-3H8ZM12 17q-3-1 .2-6 3 5-.2 6Z"/></symbol>
+<symbol id="i-visitor" viewBox="0 0 24 24"><path d="M2 18q4-2 6-9c2-7 10-8 11-1l3 2-4 1q-1 8-10 7l-5 3 2-4M14 10q-1 4-6 4m4 4-1 3m4-4v4"/><circle cx="15.4" cy="7.6" r=".6"/></symbol>
+<symbol id="i-tea" viewBox="0 0 24 24"><path d="M3 10q.5 9 8 9t8-9H3Zm16 1h1q3 0 2 2t-4 2M2 21h19M8 7q-2-1 0-3m4 3q-2-2 0-5m4 5q-2-1 0-3"/></symbol>
+<symbol id="i-flowers" viewBox="0 0 24 24"><path d="M6 14h12l-2 7H8ZM12 14V9m-1 5-6-4m9 4 5-5M10 5a2 2 0 0 1 4 0q4 2 1 4-2 1-3-1-1 2-3 1-3-2 1-4ZM4 6Q1 8 5 10q3-4-1-4Zm16-2q-4 0-1 5 4-2 1-5Z"/></symbol>
+<symbol id="i-yarn" viewBox="0 0 24 24"><circle cx="10.5" cy="12" r="8"/><path d="M3 10q7 2 11 9M6 6q8 2 11 10M4 8q7 1 12 10M17 8l-3 2m-4 10 2-3m3-11-3 2m4 10q4 3 6 1M13 4l3-3m1 5 4-4"/></symbol>
+<symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 4 3 10l6 6m-6-6h10q8 0 8 8v1"/></symbol>
+<symbol id="i-editRest" viewBox="0 0 24 24"><path d="m5 15 12-12 4 4L9 19l-6 2Zm9-9 4 4"/></symbol>
+<symbol id="i-glimmer" viewBox="0 0 24 24"><path d="M9.5 3c.7 6 2.4 8.4 7.5 9-5.1.6-6.8 2.9-7.5 9C8.8 15 7 12.6 2 12c5-.6 6.8-3 7.5-9ZM18.5 1.5c.1 2.4.7 3.7 3.5 4.5-2.8.8-3.4 2.1-3.5 4.5C18 8 17.6 6.8 15 6c2.6-.8 3-2 3.5-4.5ZM18.5 15.5v5m-2.5-2.5h5"/></symbol>
+<symbol id="i-spring" viewBox="0 0 24 24"><path d="M12 10C7 5 9 2 11 1l1 2 1-2c3 1 4 5-1 9ZM10 11C4 13 1 10 1 7l2 .4-.5-2C6 4 10 6 10 11ZM10.8 13C11 20 7 22 4 21l1-2-2-.3C3 16 5 12 10.8 13ZM13.2 13C19 12 21 16 21 19h-2l1 2C17 22 13 20 13.2 13ZM14 11c0-6 4-7 7.6-6L21 7l2-.2C23 10 20 13 14 11Z"/><circle cx="12" cy="12" r="1.8"/></symbol>
+<symbol id="i-playseason" viewBox="0 0 24 24"><path d="m7 4 12 8-12 8Z" fill="currentColor"/></symbol>
+<symbol id="i-pauseseason" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3.5"/></symbol>
+<symbol id="i-offseason" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Zm13 0 6 6m-6 0 6-6"/></symbol>
+<symbol id="i-onseason" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Zm13-1q4 4 0 8m3-11q7 7 0 14"/></symbol>
+<symbol id="i-scenery" viewBox="0 0 24 24"><path d="M2 21h20M5 21V10a7 7 0 0 1 14 0v11M8 17c4 0 5-3 8-3m-7-2a3 3 0 1 0 0-6M18 3v5m-2.5-2.5h5"/><path d="M6 20c4-1 8 0 10-2"/></symbol>
+<symbol id="i-shutter" viewBox="0 0 24 24"><path d="M8 6 10 3h4l2 3h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></symbol>
+<symbol id="i-scroll" viewBox="0 0 24 24"><path d="M4 3h16v3H4zm0 15h16v3H4zM6 6v12M18 6v12M3 4.5h1m16 0h1M3 19.5h1m16 0h1"/><path d="M8 14q5-8 8-4-1 5-6 4l-2 2z"/></symbol>
+<symbol id="i-pen" viewBox="0 0 24 24"><path d="M9 13C10 10 19 1 21 3s-5 10-9 13l-3-3zm0 0c-5 0-4 6-7 7 5 2 11-1 10-4M14 8l3 3"/></symbol>
+<symbol id="i-photo" viewBox="0 0 24 24"><rect x="5" y="4" width="17" height="15" rx="2"/><path d="M19 22H4c-1 0-2-1-2-2V8m3 8 5-5 4 4 3-3 5 5"/><circle cx="16.5" cy="8.5" r="1.45"/></symbol>
+<symbol id="i-save" viewBox="0 0 24 24"><path d="M4 15v5h16v-5M12 3v13m-5-5 5 5 5-5"/></symbol>
+<symbol id="i-bin" viewBox="0 0 24 24"><path d="M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7"/></symbol>
+<symbol id="i-love" viewBox="0 0 24 24"><path d="M12 21C8 17 2 13 2 8a5.5 5.5 0 0 1 10-3 5.5 5.5 0 0 1 10 3c0 5-6 9-10 13Z"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+<symbol id="i-quiet" viewBox="0 0 28 28"><path d="M14 2A11.7 11.7 0 1 0 26 18a10.2 10.2 0 0 1-12-16Z"/><path fill="currentColor" stroke="none" d="m21 3 1.3 4L26 8.5 22.3 10 21 14l-1.4-4L16 8.5 19.6 7Z"/></symbol>
+<symbol id="i-pace" viewBox="0 0 24 24"><path d="m3 7 4-2 4 2q4 2 8-2m-16 7 4-2 4 2q4 2 8-2m-16 7 4-2 4 2q4 2 8-2"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/></symbol>
+<symbol id="i-lap" viewBox="0 0 24 24"><path d="M5 8 4 2l6 3a12 12 0 0 1 4 0l6-3-1 6q4 9-7 9T5 8Zm3 3 2-.5m4 0 2 .5m-4 1v1M2 17q10 9 20 0"/></symbol>
+<symbol id="i-float" viewBox="0 0 24 24"><path d="m15 2-2 6M2 17q3-2 5 0t5 0 5 0 5 0M9 20h6M7.5 17C4 13 8 7 13 8c5 1 6 7 2 9M7 11l9 3"/></symbol>
+<symbol id="i-turn" viewBox="0 0 24 24"><path d="M5 7C-1 10 0 17 12 17S25 10 19 7m-9 7 3 3-3 3M8 5h8"/></symbol>
+<symbol id="i-paw" viewBox="0 0 24 24" fill="currentColor" stroke="none"><ellipse cx="8.3" cy="5.5" rx="2.45" ry="3.35" transform="rotate(-12 8.3 5.5)"/><ellipse cx="15.7" cy="5.5" rx="2.45" ry="3.35" transform="rotate(12 15.7 5.5)"/><ellipse cx="3.4" cy="11.2" rx="2.15" ry="2.95" transform="rotate(-23 3.4 11.2)"/><ellipse cx="20.6" cy="11.2" rx="2.15" ry="2.95" transform="rotate(23 20.6 11.2)"/><path d="M5.1 16.4C7 14 8.3 10.4 12 10.4S17 14 18.9 16.4C21 19.6 18.3 22.4 15.7 21.8L12 20.9 8.3 21.8C5.7 22.4 3 19.6 5.1 16.4Z"/></symbol>
+<symbol id="i-ear" viewBox="0 0 24 24"><path d="M3 19Q2 9 6 3q7 2 12 12M7 15q-1-2 0-7l5 5M16 7l3-4m0 7 4-1M4 20q5 3 11-2"/></symbol>
+<symbol id="i-time" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8.5"/><path d="M9 1.5h6M12 8v5l4 2"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M5 13V9a7 7 0 0114 0v4l2 4H3zM9 20q3 4 6 0M5 13h14"/></symbol>
+<symbol id="i-gallery" viewBox="0 0 32 32"><path d="M3 28V15a13 13 0 0 1 26 0v13H3ZM6 23q4-2 10 0t10 0M16 2v4M6 7l3 3m17-3-3 3"/><path d="M11 16q7-7 13 0-6 7-13 0l-4 3v-6l4 3z"/><circle cx="20.5" cy="15.7" r=".5"/></symbol>
+<symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 19q4-3 7-1t7 0l5 1M7 18q7-2 3-10c-2-5 5-8 8-4s-4 5-3 1M10 18q8-4 3-11"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="M10 3Q9 12 2 13q7 1 8 9 1-8 8-9-7-1-8-10M19 1v7m-3-3.5h6"/></symbol>
+<symbol id="tabby" viewBox="0 0 90 90" stroke="none">
+ <circle cx="45" cy="45" r="43" fill="#0d292d" stroke="#d9b575" stroke-width="1.6"/>
+ <circle cx="45" cy="45" r="39" fill="#315350" stroke="#bf9955" stroke-width=".8"/>
+ <path d="M16 45Q9 4 20 13L34 24Q45 21 56 24L70 13Q81 4 74 45C85 77 9 80 16 45Z" fill="var(--ear)" stroke="#fae6d488" stroke-width="1.2"/>
+ <ellipse cx="45" cy="52" rx="32" ry="24" fill="var(--face)"/>
+ <path fill="var(--stripe)" d="M41 23l4 15 4-15Zm-12 5 10 9-4-12Zm32 0-10 9 4-12ZM13 48l11 3-9-9zm1 9 10-2-11-2zm63-9-11 3 9-9zm-1 9-10-2 11-2z"/>
+ <g id="calico-mark" display="none">
+   <path fill="#252337" d="M16 41Q9 4 20 13L34 24L44 23Q42 28 43 35L41 33Q38 54 13 55Q12 49 16 41Z"/>
+   <path fill="#e98b32" d="M44 23L56 24L70 13Q81 4 74 42L77 51Q56 53 51 37L47 39Q50 29 44 23Z"/>
+ </g>
+ <path fill="#ffb7a3" d="M19 37l-1-18L31 29ZM71 37l1-18-13 10Z"/>
+ <path id="tuxedo-mark" display="none" fill="#fff8eb" d="M45 29Q38 56 14 59C24 82 66 82 76 59Q53 56 45 29Z"/>
+ <path fill="var(--muzzle)" d="M18 64Q20 54 34 55C44 55 41 45 45 45S46 55 56 55Q70 54 72 64C60 80 30 80 18 64Z"/>
+ <g fill="var(--iris)" stroke="#261823" stroke-width="1"><ellipse cx="32" cy="48" rx="6.4" ry="7.5"/><ellipse cx="58" cy="48" rx="6.4" ry="7.5"/></g>
+ <g fill="#251722"><ellipse cx="32" cy="47" rx="4.3" ry="5.7"/><ellipse cx="58" cy="47" rx="4.3" ry="5.7"/></g>
+ <g fill="white"><circle cx="30" cy="45.5" r="2"/><circle cx="56" cy="45.5" r="2"/></g>
+ <path stroke="var(--smile)" stroke-width="1.6" fill="none" d="M38 60q3 5 7-1 4 6 7 1M45 56v3"/><path fill="#d77973" d="M41 54Q45 51 49 54L45 58Z"/>
+ <path stroke="#ffecc7" d="M27 58 9 55m17 6L9 65m54-7 18-3m-17 6 17 4"/>
+</symbol>
+<symbol id="i-sail" viewBox="0 0 36 36"><path d="M17 3v20H5Q15 14 17 3zm4 3q8 6 10 16H21z" fill="currentColor" stroke="none"/><path d="M3 26h29l-6 5H9zM2 32q4-3 8 0t8 0 8 0 8 0"/></symbol>
+<symbol id="i-map" viewBox="0 0 24 24"><path d="m2.5 5 6-2 7 2.6 6-2V19l-6 2-7-2.6-6 2zM8.5 3v15.4M15.5 5.6V21"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M1.4 12Q12-4 22.6 12Q12 28 1.4 12Z"/><circle cx="12" cy="12" r="4"/></symbol>
+<symbol id="i-stop" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.7"/><path d="M12 8v13m-5-10h10M2 14q10 14 20 0m-19 4-1-4 4 1m15 3 1-4-4 1"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><path d="M2 16h20M5 19h14m-11 3h8M12 2v3M3 6l2.5 2M21 6l-2.5 2M2 12h2m16 0h2"/><path d="M6.6 16a6 6 0 1 1 10.8 0"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 3a9.4 9.4 0 1 0 11 12Z"/><path d="M17 3v5m-2.5-2.5h5M20 10v2m-1-1h2"/></symbol>
+<symbol id="i-hide" viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/><circle cx="12" cy="12" r="3.4"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 4v15q5-1 10 2 5-3 10-2V4q-5-1-10 2zm0 0v15m-7-13 4 1m-4 3 4 1m6-4 4-1m-4 5 4-1"/></symbol>
+
+<symbol id="i-home" viewBox="0 0 24 24"><path d="m2 12 10-9 10 9m-17-2v11h14V10M10 21v-7h4v7"/></symbol>
+<symbol id="i-walk" viewBox="0 0 24 24"><circle cx="14" cy="4" r="2"/><path d="m6 13 1-4 5-2 3 4 4 1m-7-5-2 7 5 3 1 5m-6-8-2 5-4 2"/></symbol>
+<symbol id="i-fish" viewBox="0 0 24 24"><path d="M6 12Q14 2 22 12Q14 22 6 12l-4-4v8zM16 8q-3 4 0 8"/><circle cx="18" cy="11.5" r=".7"/></symbol>
+<symbol id="i-door" viewBox="0 0 24 24"><path d="M3 21h18M5 21V4h14v17M8 21V7h8v14M13 14h1"/></symbol>
+<symbol id="i-rod" viewBox="0 0 24 24"><path d="M3 21 12 7q3-5 9-2v12q0 4-4 3-3-.8-2-4l2 1M6.5 19l3-4.8"/><circle cx="10" cy="13" r="2.3"/></symbol>
+<symbol id="i-creel" viewBox="0 0 24 24"><path d="M7 6C8 0 16 0 17 6M4 7h16v3H4zM6 10l-2 4 1 6q6 3 14 0l1-6-2-4M4 14h16M5 18h14M9 10l-.5 4 .6 7M15 10l.5 4-.6 7"/></symbol>
+</svg>
+<div id="doorFade"></div>
+<main id="hud">
+ <!-- @preview-only -->
+ <span id="demoBadge" hidden>成長体験　·　保存なし</span>
+ <!-- @end-preview -->
+ <div id="place"><span class="crest"><svg><use href="#i-sail"/></svg></span><div><div class="kicker">水鏡の大水域</div><h1>灯りの浅瀬</h1></div></div>
+ <button id="openPlaces" title="いつもの場所（J）" aria-label="いつもの場所"><svg><use href="#i-place"/></svg><span>いつもの場所</span></button>
+ <div id="compass"><canvas width="600" height="104" id="scale"></canvas></div>
+ <nav>
+   <button id="buddy" title="なかま（N）" aria-label="なかま"><svg><use href="#i-paw"/></svg></button>
+   <button id="openAlbum" title="猫との思い出（I）" aria-label="猫との思い出を開く"><svg><use href="#i-photo"/></svg></button>
+   <button id="creel" title="魚籠（B）" aria-label="魚籠を開く"><svg><use href="#i-creel"/></svg><span id="bagCount">0</span></button>
+   <button id="time" title="時間帯を変える（T）"><svg><use href="#i-sun"/></svg><span>夕暮れ</span></button>
+   <button id="audio" title="環境音（M）" aria-label="環境音" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Z"/><path class="on" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="off" d="m16 9 6 6m-6 0 6-6"/></svg></button>
+   <button id="hide" title="景色だけを見る（H）" aria-label="操作表示を隠す"><svg><use href="#i-hide"/></svg></button>
+   <button id="guide" title="操作と設定（/）" aria-label="操作と設定"><svg><use href="#i-book"/></svg></button>
+ </nav>
+ <div id="chart">
+  <button id="places" aria-label="広域マップを開く" title="広域マップから自動航行（0）" aria-haspopup="dialog" aria-controls="lakeMap" aria-keyshortcuts="0">
+   <canvas id="mini" width="300" height="300"></canvas>
+   <span><svg><use href="#i-map"/></svg>広域マップ<kbd>0</kbd></span>
+  </button>
+  <div id="knots">停船中</div>
+ </div>
+ <aside><button id="gearLens" hidden aria-label="釣り具の視点切替" aria-keyshortcuts="K J"><svg><use href="#i-eye"/></svg></button><button id="plus" aria-label="拡大">＋</button><button id="minus" aria-label="縮小">−</button><button id="home" aria-label="ふたりの帰り道" title="帰港方法を選ぶ（R）"><svg><use href="#i-home"/></svg><span>帰港</span></button><button id="openAtlas" title="魚類図鑑（O）" aria-label="魚類図鑑を開く"><svg><use href="#i-fish"/></svg><span>図鑑</span></button><button id="openPrint" title="魚拓帳（X）" aria-label="魚拓帳"><svg><use href="#i-scroll"/></svg><span>魚拓帳</span></button></aside>
+ <div id="bottom">
+  <div id="shoreActions">
+  <button id="angle" aria-keyshortcuts="G" class="lakeGold" title="一人称で釣りをする（G）"><svg><use href="#i-rod"/></svg>釣りをする<kbd>G</kbd></button>
+  <button id="visit" hidden><svg><use href="#i-door"/></svg><span>小屋に入る</span><kbd>F</kbd></button>
+  <button id="enterGallery" hidden title="地下水族館へ（Q）"><svg><use href="#i-gallery"/></svg>地下水族館<kbd>Q</kbd></button>
+  <button id="nightOpen" hidden title="今日も、おつかれさま。（Y）"><svg><use href="#i-moon"/></svg>一日を終える<kbd>Y</kbd></button>
+  <button id="toTerrace" hidden title="テラスで朝のひととき（C）"><svg><use href="#i-tea"/></svg>朝のひととき</button>
+  <button id="dawnSail" class="nightGold" hidden title="猫と出航する"><svg><use href="#i-sail"/></svg>出航する</button>
+  </div>
+  <div id="tip"></div>
+  <div class="fishControls" hidden>
+    <div class="switch"><button id="together" aria-pressed="true">猫と眺める</button><button id="fish" aria-pressed="false">魚に寄る</button></div>
+    <button id="stock" class="lakeGold">魚を入れる</button><button id="leave">戻る</button>
+  </div>
+  <div class="controls">
+   <div class="switch"><button id="above" title="見下ろし（Vで切り替え）" aria-pressed="true"><svg><use href="#i-map"/></svg>見下ろし</button><button id="aboard" title="視点を切り替える（V）" aria-pressed="false"><svg><use href="#i-eye"/></svg><span>一人称</span></button></div>
+   <button id="land" aria-keyshortcuts="E" title="上陸・船に戻る（E）"><svg><use href="#i-walk"/></svg><span>上陸</span></button>
+   <button id="stop" aria-keyshortcuts="Space" title="停船（スペース）"><svg><use href="#i-stop"/></svg><span>停船</span></button>
+  </div>
+ </div>
+ <div id="stick" aria-label="前後に漕ぐ・左右に旋回"><span></span></div>
+ <section id="angling" hidden>
+  <div id="rhythm">
+   <button id="pace" title="釣りのテンポを選ぶ（Cで切り替え）" aria-haspopup="dialog"><svg><use href="#i-pace"/></svg><span>標準</span><svg class="chev" viewBox="0 0 16 16"><path d="m3 6 5 5 5-5"/></svg></button>
+   <button id="quiet" title="ふたりだけの時間（Q）"><svg><use href="#i-quiet"/></svg>ふたりだけの時間</button>
+  </div>
+  <div id="quietHeading"><div><svg><use href="#i-quiet"/></svg><span>ふたりだけの時間</span></div><small>釣りはひと休み　·　水面に触れて操作</small></div>
+  <div id="stallBar" role="group" aria-label="釣り場の売店と釣具">
+   <button id="rodOpen" aria-keyshortcuts="U" aria-haspopup="dialog" title="釣竿の強化・本編装備の設定（U）"><svg><use href="#i-rod"/></svg><span>釣竿</span><b></b></button>
+   <button id="stallBuy" aria-keyshortcuts="V" title="餌を買う（V）" aria-haspopup="dialog"><svg><use href="#i-stall"/></svg>餌を買う</button>
+   <button id="stallSell" aria-haspopup="dialog"><svg><use href="#i-coin"/></svg>魚を売る</button>
+   <button id="stallRoast" aria-haspopup="dialog"><svg><use href="#i-embers"/></svg>焚き火</button>
+  </div>
+  <div id="tackleBar">
+   <button id="calendarOpen" aria-keyshortcuts="Y" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v5m10-5v5M3 10h18m-12 5h6"/></svg><span id="calendarReadout"></span></button>
+   <button id="baitOpen" aria-keyshortcuts="E" aria-haspopup="dialog" title="餌箱（E）"><i id="baitTool"></i>餌<span id="baitReadout"></span></button>
+  </div>
+  <div id="shoalFinder" hidden role="group" aria-label="狙う魚影を選択">
+   <button id="school" type="button" aria-keyshortcuts="1"><kbd>1</kbd><span>魚群</span><b></b></button>
+   <button id="solitary" type="button" aria-keyshortcuts="2"><kbd>2</kbd><span>魚影</span><b></b></button>
+   <svg aria-hidden="true"><path/><path/></svg>
+   <button class="swimRing" type="button" tabindex="-1" aria-label="魚群を狙う"></button>
+   <button class="swimRing" type="button" tabindex="-1" aria-label="魚影を狙う"></button>
+  </div>
+  <div id="fishRun" aria-hidden="true"><svg viewBox="0 0 54 26"><use href="#i-fish" width="26" height="26"/><path d="m29 7 6 6-6 6m10-12 6 6-6 6"/></svg></div>
+  <div id="aimReticle"><i></i></div>
+  <div id="catchInfo" hidden><small id="catchPlace"></small><strong id="catchSpecies"></strong><span><b id="catchSize"></b> cm</span><div id="anglerPrize" role="status" hidden></div><div id="catchStatus">魚籠に入れました</div><button id="atlasCaught"><svg><use href="#i-book"/></svg>図鑑で見る</button> <button id="printCaught"><svg><use href="#i-scroll"/></svg>魚拓を作る</button></div>
+  <div id="skillNote" hidden role="status"><canvas id="skillCat" class="companionFace" width="144" height="144" aria-hidden="true"></canvas><svg><use href="#i-paw"/></svg><b id="skillName"></b><span id="skillEffect"></span></div>
+  <div id="dragonMeter" hidden>
+   <div class="dragonRow"><strong>リヴァイアサン</strong><span id="dragonRun"></span><span id="dragonPct"></span></div>
+   <div class="haul"><i></i><b></b><b></b><b></b></div>
+   <div class="dragGauge"><span>糸の張り</span><div><i></i></div><em id="dragState"></em></div>
+  </div>
+  <div id="castDock">
+   <div id="castText" role="status"></div>
+   <div id="strike" hidden>
+    <div class="strikeClock"><i></i></div>
+    <div class="strikeWays" role="group" aria-label="魚が走る逆方向に合わせる">
+     <button id="hookLeft" aria-keyshortcuts="ArrowLeft A"><svg><use href="#i-arrow"/></svg>左に合わせる</button>
+     <button id="hookRight" aria-keyshortcuts="ArrowRight D">右に合わせる<svg><use href="#i-arrow"/></svg></button>
+    </div>
+   </div>
+   <div id="castActions">
+    <button id="dragonBait" hidden aria-pressed="false" aria-keyshortcuts="F" title="餌の切り替え（F）"><svg><use href="#i-fish"/></svg><span>竜を狙う</span><kbd>F</kbd></button>
+    <button id="cast" class="lakeGold"><span></span><kbd>Space</kbd></button>
+    <div id="petTools" role="group" aria-label="猫とのふれあい">
+     <button id="stroke" title="撫でる・長押しで続ける（P）"><svg><use href="#i-paw"/></svg>撫でる<kbd>P</kbd></button>
+     <button id="lap" title="膝に乗せる・降ろす（L）" aria-pressed="false"><svg><use href="#i-lap"/></svg><span>膝に乗せる</span><kbd>L</kbd></button>
+     <button id="takePhoto" title="写真を撮る（Z）" aria-label="写真を撮る" aria-keyshortcuts="Z"><svg><use href="#i-shutter"/></svg><span>撮る</span><kbd>Z</kbd></button>
+     <button id="focusFloat" title="ウキに戻る（Space）"><svg><use href="#i-float"/></svg>ウキに戻る</button>
+    </div>
+    <button id="resumeFishing" class="lakeGold" title="釣りに戻る（Q）"><svg><use href="#i-rod"/></svg>釣りに戻る</button>
+    <button id="dragonLog" hidden><svg><use href="#i-book"/></svg>釣果を見る</button>
+    <button id="giveCatch" hidden><svg><use href="#i-paw"/></svg>猫にあげる</button>
+    <button id="toTank" hidden><svg><use href="#i-home"/></svg>小屋の水槽へ</button>
+    <button id="rodAway" title="竿をしまう（G）" aria-label="竿をしまう"><span>竿をしまう</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+   </div>
+  </div>
+ </section>
+ <button id="keepsake" hidden aria-label="撮影した思い出を見る"><img alt=""><span><small>何気ない思い出</small><strong></strong></span></button>
+ <section id="journey" hidden aria-label="目的地への案内">
+  <div class="tripPlate">
+   <svg class="tripMark"><use href="#i-sail"/></svg>
+   <div><small><span id="routeStep" aria-live="polite"></span><span id="routeRange"></span></small><strong id="routeName"></strong></div>
+   <button id="routeView" title="視点を切り替える（V）" aria-label="視点を切り替える"><svg><use href="#i-eye"/></svg></button>
+   <button id="routePause" title="一時停止（スペース）" aria-label="一時停止"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+   <button id="routeStop" title="案内をやめる（Esc）">中止</button>
+  </div>
+ </section>
+ <section id="nightHud" hidden aria-label="今日も、おつかれさま。">
+  <div id="nightVeil"></div>
+  <div id="nightControls">
+   <button id="nightAudio" aria-label="環境音（M）" title="環境音（M）"><svg><use href="#i-offseason"/></svg></button>
+   <button id="nightStop" aria-label="演出を終える（Esc）" title="演出を終える（Esc）">×</button>
+  </div>
+  <div id="nightCaption" role="status"></div>
+  <div id="nightSteps">
+   <button id="watchSleep" aria-pressed="false"><svg><use href="#i-moon"/></svg><span>寝顔を眺める</span></button>
+   <button id="toMorning"><svg><use href="#i-sun"/></svg>朝へ</button>
+  </div>
+  <div id="morningChoice" hidden>
+   <small id="morningSky"></small>
+   <button id="stayInside"><svg><use href="#i-home"/></svg>小屋で過ごす</button>
+   <button id="wakeTea" title="テラスへ（C）"><svg><use href="#i-tea"/></svg>朝のひととき</button>
+   <button id="setSail" class="nightGold" title="出航する（Enter）"><svg><use href="#i-sail"/></svg>出航する</button>
+  </div>
+  <div id="morningTrail" hidden><svg><use href="#i-paw"/></svg><span></span></div>
+ </section>
+ <section id="homeHud" hidden aria-label="ふたりの帰り道">
+  <div id="homeInfo">
+   <small><svg><use href="#i-sail"/></svg><span id="homeKind"></span></small>
+   <strong id="homeStage" aria-live="polite"></strong>
+   <div id="homeWaters" hidden></div>
+   <i><b id="homeProgress"></b></i>
+  </div>
+  <div id="homeControls">
+   <button id="homeFast" title="通常の帰港に切り替える"><svg viewBox="0 0 24 24"><path d="m4 6 8 6-8 6zm9 0 8 6-8 6z"/></svg>通常の帰港へ</button>
+   <button id="homeLens" title="視点を切り替える（V）" aria-label="視点を切り替える"><svg><use href="#i-eye"/></svg></button>
+   <button id="homePause" title="一時停止（Space）" aria-label="一時停止"><svg><use href="#i-pauseseason"/></svg></button>
+   <small id="homeDawn"></small>
+   <button id="nightStart" hidden class="nightGold" title="猫と一日を終える（Y）"><svg><use href="#i-moon"/></svg>一日を終える</button>
+   <button id="homeStop" title="帰港を中止（Esc）">中止</button>
+  </div>
+  <div id="helloTitle" role="status"><span>ただいま。</span></div>
+ </section>
+ <div id="notice" role="status"></div>
+</main>
+<section id="teaView" aria-label="朝のひととき" hidden tabindex="-1">
+ <div id="teaTouch"></div>
+ <div id="teaHead">
+  <div class="teaSeal"><svg><use href="#i-tea"/></svg></div>
+  <div><small><span id="teaOrigin"></span><span id="teaClimate"></span></small><h2>朝のひととき</h2></div>
+ </div>
+ <div id="teaTools">
+  <button id="teaSound" title="環境音（M）" aria-label="環境音" aria-pressed="false"><svg><use href="#i-offseason"/></svg></button>
+  <button id="teaHide" title="景色だけを見る（H）" aria-label="操作表示を隠す"><svg><use href="#i-hide"/></svg></button>
+  <button id="teaLeave" title="席を立つ（Esc）" aria-label="席を立つ" aria-controls="teaDest" aria-expanded="false"><svg><use href="#i-door"/></svg><span>席を立つ</span></button>
+ </div>
+ <div id="wildMark" aria-live="polite" hidden><span></span><strong>また、会えたね。</strong></div>
+ <div id="wildActions">
+  <button id="wildCamera" title="自由撮影（Z）" aria-label="自由撮影"><svg><use href="#i-shutter"/></svg><span>自由撮影</span></button>
+  <button id="wildAlbum" title="アルバム（I）" aria-label="アルバム"><svg><use href="#i-photo"/></svg></button>
+ </div>
+ <div id="teaBar">
+  <div id="teaLenses" role="group" aria-label="視点">
+   <button data-lens="0" title="一人称（1）"><svg><use href="#i-eye"/></svg>手元</button>
+   <button data-lens="1" title="猫（2）"><svg><use href="#i-paw"/></svg>猫</button>
+   <button data-lens="2" title="猫と湖を眺める（3）"><svg><use href="#i-sun"/></svg>景色</button>
+  </div>
+  <button id="teaSip" class="nightGold" title="ひと口飲む（Space）"><svg><use href="#i-tea"/></svg><span></span></button>
+  <button id="teaSail" data-way="sail"><svg><use href="#i-sail"/></svg>出航する</button>
+ </div>
+ <div id="teaDest" hidden>
+  <button data-way="cabin"><svg><use href="#i-home"/></svg>小屋に戻る</button>
+  <button data-way="walk"><svg><use href="#i-walk"/></svg>湖岸を歩く</button>
+ </div>
+ <div id="fieldGrid" hidden></div>
+ <div id="fieldCamera" hidden>
+  <div class="cameraTag"><svg><use href="#i-shutter"/></svg>自由撮影</div>
+  <button id="fieldClose" title="自由撮影を終える（Esc）">戻る</button>
+  <div id="fieldControls">
+   <button id="fieldFreeze" title="動きを止める（Space）" aria-pressed="false"><svg><use href="#i-pauseseason"/></svg><span>止める</span></button>
+   <button id="fieldGridBtn" title="三分割ガイド" aria-label="三分割ガイド" aria-pressed="false"><svg><use href="#i-grid"/></svg></button>
+   <button id="fieldSnap" title="撮影する（F）" aria-label="撮影する"><svg><use href="#i-shutter"/></svg></button>
+   <button id="fieldZoomOut" title="引く" aria-label="引く">−</button><button id="fieldZoomIn" title="寄る" aria-label="寄る">＋</button>
+   <button id="fieldAlbum" title="アルバム（I）" aria-label="アルバム"><svg><use href="#i-photo"/></svg></button>
+  </div>
+ </div>
+ <button id="wildPrint" hidden aria-live="polite"><img alt="" hidden><span></span></button>
+ <div id="wildFlash"></div>
+ <div id="teaVeil"></div>
+</section>
+<dialog id="homeChoice" aria-labelledby="homeTitle">
+ <section class="homePaper">
+  <button id="homeBack" title="閉じる（Esc）" aria-label="閉じる">×</button>
+  <small class="homeKicker">灯りの浅瀬　／　帰港</small>
+  <h2 id="homeTitle">ふたりの帰り道</h2>
+  <div class="homeDivider"><svg><use href="#i-paw"/></svg></div>
+  <button id="homeDirect" class="homeOption">
+   <svg class="returnArt" viewBox="0 0 76 60" aria-hidden="true">
+    <path d="M3 50h69M19 55h10m5 0h19M6 43h44m-36 0V28l16-14 16 14v15M9 29l21-18 21 18M37 17v-6h6v11M19 43V32h10v11"/>
+    <path d="M34 30h7v7h-7z" fill="currentColor"/>
+    <path d="M56 44h13m-6-1V25m-9 12 4-7h-3l8-16 7 16h-3l5 7z"/>
+    <path d="M38 7q-3-1 0-5M4 45v6m44-6v6"/>
+   </svg>
+   <span><strong>通常の帰港</strong><small id="homeDirectText">まっすぐ釣り小屋へ</small></span><svg class="optionArrow"><use href="#i-arrow"/></svg>
+  </button>
+  <button id="homeScenic" class="homeOption">
+   <svg class="returnArt" viewBox="0 0 76 60" aria-hidden="true">
+    <circle cx="34" cy="21" r="10" fill="currentColor" fill-opacity=".26"/>
+    <path d="M34 4v3M20 8l4 4M16 21h4M49 9l-4 4m8 8h-4M3 35l16-10 17 9 20-15 17 15M3 38h17m-12 5h13m30-5h20m-13 5h9M18 40q18 5 37 0l-7 8H25zM12 52h52m-37 4h16"/>
+    <path d="M34 38v-9l4 3h3l4-3v9M53 11q4-2 7 2 2-4 7-3"/>
+   </svg>
+   <span><strong>景色を楽しむ帰港</strong><small>沖をゆっくり巡り、猫と夕景を眺める</small></span><svg class="optionArrow"><use href="#i-arrow"/></svg>
+  </button>
+  <footer><button id="homeMusic" aria-pressed="false"><svg><use href="#i-offseason"/></svg><span>環境音 オフ</span></button><button id="instantPier">出航点へすぐ戻る</button><span id="homeFromCamp" hidden></span></footer>
+ </section>
+</dialog>
+<dialog id="restBook" aria-labelledby="restTitle">
+ <section class="restPaper">
+  <header><svg><use href="#i-place"/></svg><div><small>水鏡の大水域　／　お気に入り</small><h2 id="restTitle">いつもの場所</h2></div><button id="placeClose" aria-label="閉じる">×</button></header>
+  <form id="placeForm">
+   <div><strong id="placeCurrent"></strong><span id="placeType">現在地</span></div>
+   <label for="placeName">場所の名前</label><input id="placeName" autocomplete="off" maxlength="18" placeholder="夕凪の特等席">
+   <button id="placeAdd" type="submit"><svg><use href="#i-place"/></svg><span>ここを登録して飾る</span></button>
+  </form>
+  <div class="restListTitle"><strong>登録した場所</strong><span id="placeCount"></span></div>
+  <div id="routeIntro" hidden>「すぐ休む」で席へ。「向かう」で猫と船や徒歩で移動します。</div>
+  <div id="placeRows"></div>
+  <div id="placeMessage" role="status"></div>
+  <footer id="placeStatus"></footer>
+ </section>
+</dialog>
+<dialog id="restDesk" aria-labelledby="restName">
+ <div id="restCurtain"></div>
+ <div class="restOverlay">
+  <div id="restHeading" class="lensInfo">
+    <small id="restLabel"></small>
+    <h2 id="restName"></h2>
+  </div>
+  <div class="skyTools">
+   <button id="restTime" title="ひと休みの時間帯（T）"><svg><use href="#i-sun"/></svg><span></span></button>
+   <button id="restSound" title="環境音（M）" aria-label="環境音"><svg><use href="#i-offseason"/></svg></button>
+   <button id="restHome" title="帰港方法を選ぶ（R）" aria-label="帰港方法を選ぶ"><svg><use href="#i-home"/></svg></button>
+   <button id="restMenu" title="登録した場所に戻る" aria-label="登録した場所に戻る"><svg><use href="#i-place"/></svg></button>
+   <button id="restClose" title="ひと休みを終える（Esc）" aria-label="ひと休みを終える">×</button>
+  </div>
+  <div id="restEditBar" class="shutterBar">
+    <div id="restOptions" class="seatPicker"></div>
+    <div class="restActions">
+     <div id="restNote" role="status"></div>
+     <button id="restCancel">キャンセル</button>
+     <button id="restSave" class="restGold"><svg><use href="#i-paw"/></svg>保存して休む</button>
+    </div>
+  </div>
+  <div id="reserved" hidden>
+   <div id="reservedTitle" role="status"><svg><use href="#i-paw"/></svg><strong>席をとっておいたよ</strong></div>
+   <button id="sitBeside" class="restGold" title="隣に座る（Enter）"><svg><use href="#i-bench"/></svg>隣に座る</button>
+  </div>
+  <div id="restPlayBar" class="shutterBar" hidden>
+   <div id="restHint">ドラッグで見回す　·　猫に触れて撫でる</div>
+   <div class="restActions">
+    <div id="restViews" role="group" aria-label="眺め方"><button data-view="0">ふたり</button><button data-view="1">猫</button><button data-view="2">景色</button></div>
+    <div class="restActions" id="restTouch">
+     <button id="restPet" title="撫でる（P）"><svg><use href="#i-paw"/></svg>撫でる</button>
+     <button id="restPlay" title="光で遊ぶ（F）"><svg><use href="#i-glimmer"/></svg>光で遊ぶ</button>
+     <button id="restBed" title="猫を呼ぶ（L）"><svg><use href="#i-basket"/></svg><span></span></button>
+     <button id="restDecorate" title="模様替え（C）"><svg><use href="#i-bench"/></svg>模様替え</button>
+    </div>
+   </div>
+  </div>
+  <div id="restDiscard" hidden><p>保存していない変更を取り消しますか？</p><div class="restActions"><button id="restKeep">編集を続ける</button><button id="restDrop">取り消す</button></div></div>
+ </div>
+</dialog>
+<dialog id="album" aria-labelledby="albumTitle">
+ <header class="albumTop">
+  <div class="bookTitle"><svg><use href="#i-photo"/></svg><div><div class="kicker">猫との思い出</div><h2 id="albumTitle">アルバム</h2></div></div>
+  <button id="autoPhoto" role="switch" aria-checked="true">自動撮影<i></i></button>
+  <button id="closeAlbum" aria-label="アルバムを閉じる" title="閉じる（Esc）">×</button>
+ </header>
+ <div class="albumTools">
+  <div id="albumFilter" role="group" aria-label="思い出を絞り込む">
+   <button data-scene="all" aria-pressed="true">すべて</button>
+   <button data-scene="wait" aria-pressed="false">釣り</button>
+   <button data-scene="quiet" aria-pressed="false">ふたり</button>
+   <button data-scene="camp" aria-pressed="false" title="ふたりの焚き火" aria-label="焚き火"><svg><use href="#i-embers"/></svg><span>焚き火</span></button>
+   <button data-scene="terrace" aria-pressed="false" title="湖畔の訪問者" aria-label="湖畔の訪問者"><svg><use href="#i-visitor"/></svg><span>訪問者</span></button>
+   <button data-scene="starred" aria-pressed="false" title="お気に入り" aria-label="お気に入り"><svg><use href="#i-love"/></svg><span>お気に入り</span></button>
+  </div>
+  <button id="albumView" aria-label="一覧表示" title="一覧表示" aria-pressed="false"><svg><use href="#i-grid"/></svg></button>
+ </div>
+ <div id="emptyBook" hidden>
+  <svg aria-hidden="true"><use href="#tabby"/></svg><h3></h3><p></p>
+ </div>
+ <div id="albumGrid" hidden></div>
+ <div id="spread" hidden>
+  <div class="printBack">
+   <button id="largePhoto" title="写真を大きく見る" aria-label="写真を大きく見る">
+    <img id="memoryImage" alt="" draggable="false"><svg><use href="#i-hide"/></svg>
+   </button>
+  </div>
+  <article id="paper">
+   <div class="paperTop"><span id="memoryScene"></span><button id="starPhoto" title="お気に入り" aria-label="お気に入り" aria-pressed="false"><svg><use href="#i-love"/></svg></button></div>
+   <h3 id="memoryTitle"></h3>
+   <p id="memoryText"></p>
+   <div class="memoryData">
+    <div><svg><use href="#i-paw"/></svg><span id="memoryCat"></span></div>
+    <div><svg><use href="#i-map"/></svg><span id="memorySpot"></span></div>
+    <div id="memoryFire" hidden><svg><use href="#i-embers"/></svg><span></span></div>
+    <div id="memoryDish" hidden><svg><use href="#i-fish"/></svg><span></span></div>
+    <div><svg><use href="#i-time"/></svg><time id="memoryDate"></time></div>
+   </div>
+   <div class="paperEnd">
+    <button id="hangPhoto" aria-haspopup="dialog"><svg><use href="#i-home"/></svg>小屋に飾る<small></small></button>
+    <a id="downloadPhoto" download="思い出.jpg"><svg><use href="#i-save"/></svg>写真を保存</a>
+    <button id="deletePhoto" aria-label="この写真を削除" title="この写真を削除"><svg><use href="#i-bin"/></svg></button>
+   </div>
+   <div id="forget" hidden><strong>この写真を削除しますか？</strong><small>アルバムから消すと元に戻せません。</small>
+    <div><button id="keepPhoto">やめる</button><button id="forgetPhoto">削除する</button></div>
+   </div>
+  </article>
+ </div>
+ <div id="albumRoll" hidden>
+  <button id="prevPhoto" aria-label="前の写真"><svg><use href="#i-arrow"/></svg></button>
+  <div id="film"></div>
+  <button id="nextPhoto" aria-label="次の写真"><svg><use href="#i-arrow"/></svg></button>
+ </div>
+ <footer class="bookFoot"><span id="albumState" role="status"></span><span id="albumCount"></span></footer>
+</dialog>
+<dialog id="photoWall" aria-labelledby="wallTitle">
+ <header><h2 id="wallTitle">小屋に飾る</h2><button id="closeWall" title="閉じる（Esc）" aria-label="閉じる">×</button></header>
+ <div id="wallChoice"><img alt=""><div><small>選んだ写真</small><strong></strong></div></div>
+ <div id="wallSlots"></div>
+ <p>飾りたい枠を選びます。金色の枠を押すと外せます。入れ替えた写真はアルバムに残ります。</p>
+</dialog>
+<dialog id="stall" aria-labelledby="stallTitle">
+ <header>
+  <div><small id="stallLocation"></small><h2 id="stallTitle">湖畔の売店</h2></div>
+  <div id="stallCash"><svg><use href="#i-coin"/></svg><b id="stallCoins"></b> G</div>
+  <button id="stallClose" aria-label="釣りに戻る">×</button>
+ </header>
+ <div id="stallTabs">
+  <button data-desk="buy"><svg><use href="#i-stall"/></svg>餌を買う</button>
+  <button data-desk="sell"><svg><use href="#i-coin"/></svg>魚を売る</button>
+  <button data-desk="roast"><svg><use href="#i-embers"/></svg>焚き火</button>
+ </div>
+ <div id="stallSub"><span id="stallHeading"></span><button id="freeBait" hidden>練り餌を使う</button><button id="stallCommon" hidden>希少魚以外を選択</button></div>
+ <div id="stallStock" role="group" aria-label="商品と魚籠"></div>
+ <div id="stallOffer">
+  <div id="stallQty">
+   <span>購入数</span>
+   <button id="lessBait" aria-label="1個減らす">−</button><strong id="portions">1</strong><button id="moreBait" aria-label="1個増やす">＋</button>
+   <button data-amount="5">5個</button><button data-amount="10">10個</button>
+  </div>
+  <div id="stallTotal"></div><p id="stallNote"></p>
+  <div id="stallMessage" role="status"></div>
+  <div id="stallActions"><button id="stallSecondary"></button><button class="lakeGold" id="stallAction"></button></div>
+ </div>
+ <button id="stallLounge" hidden><svg><use href="#i-embers"/></svg>火のそばでくつろぐ</button>
+ <footer><button id="stallBack">釣りに戻る</button><span id="stallStatus"></span></footer>
+</dialog>
+<dialog id="campView" aria-label="猫と囲む焚き火">
+ <div id="campTitle"><small id="campLocation"></small><strong id="campHeading"></strong></div>
+ <div id="campActions">
+  <button id="campPlace" title="いつもの場所（J）" aria-keyshortcuts="J" aria-controls="campArrange" aria-expanded="false"><svg><use href="#i-place"/></svg><span>いつもの場所</span></button>
+  <button id="campHome" aria-haspopup="dialog" aria-controls="homeChoice" hidden><svg><use href="#i-home"/></svg>ふたりの帰り道</button>
+ </div>
+ <section id="campArrange" aria-labelledby="arrangeHeading" hidden>
+  <header><div><small id="arrangeArea"></small><h2 id="arrangeHeading">いつもの場所</h2></div><button id="arrangeCancel" aria-label="変更を取り消して閉じる">×</button></header>
+  <input id="arrangeName" type="text" aria-label="焚き火の名前" maxlength="18" autocomplete="off">
+  <div id="arrangeOptions" class="seatPicker"></div>
+  <p id="arrangeNote" role="status"></p>
+  <footer><button id="arrangePreview"><svg><use href="#i-eye"/></svg>全景</button><button id="arrangeSave" class="lakeGold"></button></footer>
+ </section>
+ <button id="arrangeReturn" hidden><svg><use href="#i-editRest"/></svg>模様替えに戻る</button>
+ <div id="campLounge" hidden>
+  <button id="campCall"><svg><use href="#i-paw"/></svg>猫を呼ぶ</button>
+  <button id="campCook"><svg><use href="#i-embers"/></svg>魚を焼く</button>
+  <button id="campLeave">戻る</button>
+ </div>
+ <section id="campWelcome" aria-labelledby="campPromise" hidden>
+  <div id="campPromise" role="status"><svg><use href="#i-paw"/></svg>席をとっておいたよ</div>
+  <div><button id="campPierBack">桟橋へ戻る</button><button id="campJoin" class="lakeGold"><svg><use href="#i-love"/></svg>となりに座る</button></div>
+ </section>
+ <div id="campControls">
+  <button id="campCamera" title="自由撮影（Z）" aria-label="自由撮影" aria-keyshortcuts="Z"><svg><use href="#i-shutter"/></svg><span>自由撮影</span></button>
+  <button id="campAlbum" title="アルバム（I）" aria-label="焚き火のアルバム" aria-keyshortcuts="I" aria-haspopup="dialog"><svg><use href="#i-photo"/></svg></button>
+  <button id="campWide" aria-pressed="false" aria-label="景色と手元を切り替える" title="景色を眺める（V）"><svg><use href="#i-eye"/></svg><span>景色を眺める</span></button>
+  <button id="campSky" aria-expanded="false" aria-controls="campPalette" title="湖の暦（Y）"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M2.8 10h18M8 3v4m8-4v4M8 15h2m4 0h2"/></svg>湖の暦</button>
+  <button id="campAudio" aria-label="環境音の切り替え"><svg><use href="#i-offseason"/></svg></button>
+  <button id="campSkip">スキップ</button>
+ </div>
+ <section id="campPalette" hidden aria-labelledby="campPaletteTitle">
+  <header><h2 id="campPaletteTitle">湖の暦</h2><button id="campDismiss" aria-label="暦を閉じる">×</button></header>
+  <p id="campPolicy"></p>
+  <div id="campRegions" role="group" aria-label="焚き火の景色" hidden></div>
+  <div id="campChoices"></div>
+  <footer><button id="campReset">元の景色</button><button id="campDone" class="lakeGold">眺める</button></footer>
+ </section>
+ <div id="campSubtitle" role="status"></div>
+ <section id="campLens" aria-label="焚き火の自由撮影" hidden>
+  <div id="campPan" aria-label="ドラッグで構図を調整" role="group"><div id="campGrid" hidden></div></div>
+  <div class="campLensTitle"><strong><svg><use href="#i-shutter"/></svg>自由撮影</strong><small id="campPhotoSpot"></small></div>
+  <div id="campViews" role="group" aria-label="カメラの構図">
+   <button data-frame="now">今のまま</button>
+   <button data-frame="wide">景色</button>
+   <button data-frame="pair">ふたり</button>
+   <button data-frame="cat">猫</button>
+   <button data-frame="fire">焚き火</button>
+  </div>
+  <button id="campLensClose" title="自由撮影を終える（Esc）">戻る</button>
+  <div id="campFocusBar">
+   <button id="campFreeze" title="動きを止める・再開する（Space）" aria-pressed="true"><svg><use href="#i-playseason"/></svg><span>動かす</span></button>
+   <button id="campGridBtn" title="三分割ガイド（G）" aria-label="三分割ガイド" aria-pressed="false"><svg><use href="#i-grid"/></svg></button>
+   <button id="campLensAlbum" title="アルバム（I）" aria-label="アルバム" aria-haspopup="dialog"><svg><use href="#i-photo"/></svg></button>
+   <button id="campSnap" title="撮影する（F）" aria-label="撮影する" aria-keyshortcuts="F"><svg><use href="#i-shutter"/></svg></button>
+   <button id="campLess" title="引く（−）" aria-label="引く">−</button>
+   <button id="campMagnification" title="位置と倍率を戻す" aria-label="位置と倍率を戻す">1.0×</button>
+   <button id="campMore" title="寄る（＋）" aria-label="寄る">＋</button>
+  </div>
+  <span id="campLensTip">ドラッグで構図を調整　·　シャッターで撮影</span>
+ </section>
+ <button id="campPrint" hidden aria-live="polite" aria-haspopup="dialog">
+  <img alt="" hidden><span><small></small><strong></strong></span><svg><use href="#i-arrow"/></svg>
+ </button>
+ <div id="campFlash" aria-hidden="true"></div>
+ <section id="campResult" hidden>
+  <div><small id="campDish"></small><strong id="campXP"></strong><span id="campLearned"></span></div>
+  <div id="campEndActions"><button id="campAgain" hidden>もう一度焼く</button><button id="campRest">くつろぐ</button><button class="lakeGold" id="campBack">釣りに戻る</button></div>
+ </section>
+</dialog>
+<dialog id="fishingCalendar" aria-label="湖の暦と餌箱">
+ <header><span id="calendarArea"></span><button id="calendarClose" aria-label="閉じる">×</button></header>
+ <div id="calendarTabs"><button id="chooseSeason">湖の暦</button><button id="chooseBait">餌箱</button></div>
+ <section class="rarePage">
+  <div><svg><use href="#i-fish"/></svg><strong id="calendarName"></strong><small id="guestState"></small></div>
+  <span id="rareConditions"></span>
+ </section>
+ <div id="lakeOptions">
+  <div id="skyReport" hidden>
+   <small id="lakeStamp"></small>
+   <strong id="lakeSkyNow"></strong>
+   <span>天候は毎時00分と30分、魚影は5分ごとに更新</span>
+   <b id="guestOdds"></b>
+  </div>
+  <div class="lakeChoice"><span>季節</span><div id="seasonRow"></div></div>
+  <div class="lakeChoice"><span>時間</span><div id="timeRow"></div></div>
+  <div class="lakeChoice"><span>天候</span><div id="weatherRow"></div></div>
+  <button id="seasonMatch">希少魚の季節・時間・天候に合わせる</button>
+  <div id="runsNow" aria-live="polite"><small>いま見える魚</small><strong id="calendarNow"></strong></div>
+  <p id="calendarTip"></p>
+ </div>
+ <div id="baitOptions" hidden>
+  <p id="baitTip"></p><div id="baitRow"></div>
+  <button id="restock"><svg><use href="#i-stall"/></svg>餌を買い足す</button>
+ </div>
+ <button class="lakeGold" id="calendarDone">釣りに戻る</button>
+</dialog>
+<dialog id="tempo" aria-labelledby="tempoName">
+ <form method="dialog"><button aria-label="閉じる">×</button></form>
+ <div class="kicker">灯りの浅瀬　／　釣り</div>
+ <h2 id="tempoName">釣りのテンポ</h2>
+ <div id="paceChoices">
+  <button data-pace="0"><svg><use href="#i-fish"/></svg><span><strong>手早く</strong><small>次の一匹をすぐに狙う</small></span><b>2〜3秒</b></button>
+  <button data-pace="1"><svg><use href="#i-float"/></svg><span><strong>標準</strong><small>いつものリズムで釣る</small></span><b>約3〜5秒</b></button>
+  <button data-pace="2"><svg><use href="#i-quiet"/></svg><span><strong>のんびり</strong><small>猫の仕草や景色を楽しむ</small></span><b>18〜30秒</b></button>
+ </div>
+ <p>着水からアタリまでの目安です。スキルやふれあいで変わります。待っている途中でも、魚はそのままでテンポを変えられます。</p>
+</dialog>
+<dialog id="friend" aria-labelledby="friendTitle">
+ <form method="dialog"><button aria-label="閉じる">×</button></form>
+ <div class="kicker">なかま　／　<bdi id="friendName">釣りの相棒</bdi></div>
+ <div class="friendHero">
+   <canvas id="profileCat" class="tabby companionFace" width="144" height="144" aria-hidden="true"></canvas>
+   <div><h2 id="friendTitle"><span id="formName">なかま</span> <b id="catLevel"></b></h2>
+   <div class="bondBar"><i id="catMeter"></i></div>
+   <div class="tinyLine"><span id="catNext"></span><span id="catExp"></span></div></div>
+ </div>
+ <button id="chooseLook"><svg><use href="#i-paw"/></svg><strong>姿を選ぶ</strong><span id="lookSummary"></span><b aria-hidden="true">›</b></button>
+ <div class="tinyLine"><h3>釣り支援スキル</h3><small id="learnedCount"></small></div>
+ <div id="skillList"></div>
+ <p id="friendHint"></p>
+ <button class="lakeGold" id="chooseFish"><svg><use href="#i-paw"/></svg><span>魚籠から魚を選ぶ</span></button>
+</dialog>
+<dialog id="offering" aria-labelledby="offerTitle">
+ <canvas id="offerCat" class="companionFace" width="144" height="144" aria-hidden="true"></canvas>
+ <div class="kicker" id="recipient">なかま</div>
+ <h2 id="offerTitle">この魚をあげますか？</h2>
+ <div class="offeredFish"><span id="servedIcon"></span><div><strong id="servedName"></strong><small id="servedSpot"></small></div><b id="giveGain"></b></div>
+ <div id="prediction"></div>
+ <p id="offerHint"></p>
+ <div class="offerActions"><button id="neverMind">やめる</button><button class="lakeGold" id="confirmGive"><svg><use href="#i-paw"/></svg>猫にあげる</button></div>
+</dialog>
+<section id="meal" hidden role="dialog" aria-modal="true" aria-label="なかまとごはん">
+ <div id="growthLight" hidden></div>
+ <header><div><div class="kicker">灯りの浅瀬　／　なかま</div><h2 id="mealTitle">子猫とごはん</h2></div>
+  <button id="skipMeal">スキップ</button>
+ </header>
+ <div id="mealOutcome" hidden>
+  <div id="reward" role="status">
+   <div class="tinyLine"><span id="mealName"></span><b id="mealGain"></b></div>
+   <div class="levelLine"><strong id="mealLevel"></strong><span id="mealNext"></span></div>
+   <div class="bondBar"><i id="mealMeter"></i></div>
+   <div id="newSkill"></div>
+  </div>
+  <div class="offerActions"><button id="mealProfile">なかまを見る</button><button class="lakeGold" id="mealBack">戻る</button></div>
+ </div>
+</section>
+<dialog id="looks" aria-labelledby="lookTitle">
+ <div id="poseZone">
+  <div class="poseHeader"><div class="kicker">なかま　／　<span id="lookCoat"></span></div><h2 id="lookTitle">姿を選ぶ</h2></div>
+  <button id="frontView" aria-label="正面に戻す" title="正面に戻す"><svg><use href="#i-turn"/></svg>正面へ</button>
+  <button id="closerLook" aria-pressed="false" title="顔と全身を切り替える（V）"><svg><use href="#i-eye"/></svg><span>顔に寄る</span></button>
+  <div id="turnHint">左右にドラッグして見回す</div>
+ </div>
+ <div id="lookPane">
+  <div class="lookHeading"><h3 id="lookCurrent" aria-live="polite"></h3><span id="lookLevel"></span></div>
+  <p id="lookDescription"></p>
+  <div id="ages" role="group" aria-label="解放した姿"></div>
+  <button id="followAge" role="switch" aria-checked="true"><span>レベルに合わせて成長</span><i></i></button>
+  <p id="lookHint" role="status"></p>
+  <div class="lookActions"><button id="cancelLook">キャンセル</button><button class="lakeGold" id="applyLook">決定</button></div>
+ </div>
+</dialog>
+<dialog id="gallery" aria-label="地下水族館">
+ <div id="gaGlass" role="region" aria-label="展示室。床をタップして移動、ドラッグで見回す" tabindex="0"></div>
+ <div id="gaHUD">
+  <div id="gaPlace">
+   <svg><use href="#i-gallery"/></svg>
+   <div><small>釣り小屋　地下水族館</small><h2 id="gaTitle"></h2></div>
+  </div>
+  <div id="gaCorner">
+   <button id="gaAudio" title="環境音（M）" aria-label="環境音"></button>
+   <button id="gaHide" title="景色だけを見る（H）" aria-label="操作を隠す"><svg><use href="#i-hide"/></svg></button>
+   <button id="gaExit" title="小屋へ戻る（E）"><svg><use href="#i-door"/></svg><span>小屋へ</span></button>
+  </div>
+  <div id="gaTag"></div>
+  <div id="gaDest" role="group" aria-label="展示へ歩く">
+   <button data-go="1" title="木漏れ日の浅瀬（2）"><svg><use href="#i-spring"/></svg>浅瀬</button>
+   <button data-go="0" title="水鏡の大水槽（1）"><svg><use href="#i-wave"/></svg>大水槽</button>
+   <button data-go="2" title="星明かりの洞窟（3）"><svg><use href="#i-star"/></svg>洞窟</button>
+   <button data-go="3" title="大物の魚拓（4・R）"><svg><use href="#i-scroll"/></svg>魚拓</button>
+   <button data-go="4" title="リヴァイアサンの特別展示（5）"><svg><use href="#i-glimmer"/></svg>竜の額</button>
+  </div>
+  <div id="gaStick" role="application" aria-label="歩く"><span></span></div>
+  <div id="gaHint">W A S D で歩く　／　ドラッグで見回す</div>
+  <div id="gaBottom">
+   <div id="gaCaption" hidden></div>
+   <div id="gaSubject" hidden>
+    <button id="gaPrev" aria-label="前の魚"><svg><use href="#i-arrow"/></svg></button>
+    <div><strong></strong><span></span></div>
+    <button id="gaNext" aria-label="次の魚"><svg><use href="#i-arrow"/></svg></button>
+   </div>
+   <div class="gaButtons">
+    <button id="gaLook"><svg><use href="#i-paw"/></svg><span>猫と眺める</span></button>
+    <button id="gaStock" class="gaGold"><svg><use href="#i-fish"/></svg>展示管理</button>
+    <button id="gaView"><svg><use href="#i-eye"/></svg><span>一人称</span></button>
+   </div>
+  </div>
+  <div id="gaCount"></div>
+  <button id="gaRecall" hidden><svg><use href="#i-glimmer"/></svg><span>竜の追憶</span></button>
+ </div>
+ <div id="gaPanel" hidden>
+  <section role="dialog" aria-modal="true" aria-labelledby="gaPanelTitle">
+   <div class="gaHeader"><div><small>地下水族館　／　展示管理</small><h3 id="gaPanelTitle"></h3></div>
+    <button id="gaDismiss" aria-label="展示管理を閉じる">×</button>
+   </div>
+   <div id="gaTanks" role="group" aria-label="展示先の水槽"></div>
+   <div id="gaTabs">
+    <button data-bin="in">展示する</button><button data-bin="out">この水槽</button>
+   </div>
+   <div id="gaList"></div>
+   <div class="gaFoot"><span id="gaStorage"></span><button id="gaDone" class="gaGold">水槽を眺める</button></div>
+  </section>
+ </div>
+ <div id="gaNotice" role="status" hidden></div>
+ <div id="gaShade"></div>
+</dialog>
+<dialog id="prints" aria-labelledby="printTitle">
+ <div id="printStudio">
+  <div class="printHead">
+   <div class="printBrand"><svg><use href="#i-scroll"/></svg><div><small>水鏡の大水域</small><h2 id="printTitle">魚拓工房</h2></div></div>
+   <div class="printTabs"><button id="printEdit"><svg><use href="#i-pen"/></svg>魚拓を作る</button><button id="printBook"><svg><use href="#i-book"/></svg>魚拓帳 <span id="printCount"></span></button></div>
+   <div class="printRight">
+    <span id="printTemp"></span>
+    <button id="printAudio" title="音の切り替え（M）" aria-label="音の切り替え" aria-pressed="false"></button>
+    <button id="printClose" title="閉じる（Esc）" aria-label="閉じる">×</button>
+   </div>
+  </div>
+  <div id="printBody">
+   <div id="printMat">
+    <div id="printMeta"><strong></strong><span></span></div>
+    <canvas id="printCompanion" width="400" height="400" aria-hidden="true"></canvas>
+    <div id="printScroll">
+     <div id="printSheet" tabindex="0" role="button" aria-label="魚拓を大きく見る">
+      <div id="printArt"></div>
+      <canvas id="pressPaw" width="400" height="400" hidden></canvas>
+     </div>
+    </div>
+   </div>
+   <div id="printTray">
+    <div class="printRule"><span id="printHeading"></span></div>
+    <div id="printPages"></div>
+    <div class="printActions">
+     <button id="printFish"><svg><use href="#i-fish"/></svg>魚を選ぶ</button>
+     <button id="printPress"><svg><use href="#i-paw"/></svg><span>肉球印を押す</span></button>
+     <button id="printExport" title="PNG画像を保存" aria-label="画像を保存"><svg><use href="#i-save"/></svg><span>画像保存</span></button>
+     <button id="printSave" class="printGold"><svg><use href="#i-book"/></svg><span>魚拓帳に記す</span></button>
+     <button id="printHang" class="printGold"><svg><use href="#i-home"/></svg><span>小屋に飾る</span></button>
+    </div>
+   </div>
+  </div>
+  <div id="printEmpty" hidden><svg><use href="#i-scroll"/></svg><h3></h3><p></p><button class="printGold" id="printStart"></button></div>
+ </div>
+ <div id="printRoom" hidden>
+  <div class="printRoomTag">釣り小屋　／　水槽の上</div>
+  <div class="printActions">
+   <button id="printWide"></button>
+   <button id="printRemove">額を外す</button>
+   <button id="printBack" class="printGold"><svg><use href="#i-book"/></svg>魚拓帳へ</button>
+   <button id="printExit">閉じる</button>
+  </div>
+ </div>
+ <div id="printPicker" hidden>
+  <section role="dialog" aria-modal="true" aria-labelledby="printChoose">
+   <button id="printDismiss" aria-label="魚の一覧を閉じる">×</button>
+   <span class="piNote">魚類図鑑より</span><h3 id="printChoose">一尾を選ぶ</h3>
+   <div id="printChoices"></div>
+  </section>
+ </div>
+ <div id="printNotice" role="status" hidden></div>
+</dialog>
+<dialog id="atlas" aria-labelledby="atlasTitle">
+ <div id="atlasView" tabindex="0" role="region" aria-label="魚の立体模型。ドラッグで回転、ホイールで拡大。右ドラッグで移動"></div>
+ <canvas id="atlasScale" aria-hidden="true"></canvas>
+ <section class="atIndex" aria-label="魚種を選ぶ">
+  <div class="atBrand">
+   <svg viewBox="0 0 62 58" class="atCrest" aria-hidden="true">
+    <g stroke-width="1.5"><path d="M31 48C23 41 15 39 5 39V9c10 0 19 3 26 9 8-6 16-9 26-9v30c-10 0-19 3-26 9ZM2 15v28c10 0 20 3 29 9 9-6 19-9 29-9V15M31 40v6"/>
+    <path d="M13 21q6 3 9 8c6-5 15-7 27-2-6 9-17 10-27 4l-9 4 2-7Zm17 4 4-4 6 3m1 2q-2 5 0 7" fill="#e9c18033"/><circle cx="44" cy="28" r="1"/>
+    <path d="M31 1q.8 5 5 6-4 1-5 6-1-5-5-6 4-1 5-6" fill="currentColor"/></g>
+   </svg>
+   <div><small>水鏡の大水域</small><h2 id="atlasTitle">魚類図鑑</h2></div>
+  </div>
+  <div class="atCount">発見した魚<span><b id="atlasCount">0</b> / 33 種</span></div>
+  <div id="atlasList"></div>
+  <div id="atlasFoot"></div>
+ </section>
+ <section id="atlasMain">
+  <div class="atHeader">
+   <div id="atlasMode" role="group" aria-label="観察方法">
+    <button id="atlasObserve" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zm0 20V12L3 7m9 5 9-5"/></svg>立体観察</button>
+    <button id="atlasCompare" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 7h20v10H2zm4 0v5m4-5v3m4-3v5m4-5v3"/></svg>大きさ比較</button>
+   </div>
+   <button id="atlasHide" title="画面いっぱいに見る（H）" aria-label="画面いっぱいに見る"><svg><use href="#i-hide"/></svg></button>
+   <button id="atlasClose" title="閉じる（Esc）" aria-label="図鑑を閉じる"><svg viewBox="0 0 24 24"><path d="M5 5 19 19M19 5 5 19"/></svg></button>
+  </div>
+  <div id="atlasCaption">
+   <div class="atHeading"><div id="atlasNumber"></div><h3 id="atlasName"></h3><p id="atlasText"></p></div>
+   <div class="atLength">全長 <strong id="atlasSize"></strong><span id="atlasUnit"></span><div id="atlasBest"></div></div>
+  </div>
+  <div id="atlasPlot"></div>
+  <div id="atlasTools">
+   <div id="atlasLens" role="group" aria-label="観察位置">
+    <button data-at-lens="0">全体</button><button data-at-lens="1">頭部</button><button data-at-lens="2">尾びれ</button>
+   </div>
+   <div class="atTools">
+    <button id="atlasSwim" aria-pressed="true" aria-label="泳ぎを止める" title="泳ぎを止める（Space）"><svg><use href="#i-pauseseason"/></svg></button>
+    <button id="atlasSpin" title="自動回転" aria-pressed="false" aria-label="自動回転"><svg><use href="#i-turn"/></svg></button>
+    <button id="atlasMinus" title="縮小" aria-label="縮小">−</button><button id="atlasPlus" title="拡大" aria-label="拡大">＋</button>
+    <button id="atlasReset" title="正面に戻す（R）" aria-label="視点を戻す"><svg><use href="#i-undo"/></svg></button>
+   </div>
+  </div>
+  <div id="atlasBottom">
+   <div id="atlasWhere"><svg><use href="#i-place"/></svg><div><strong id="atlasSpot"></strong><small id="atlasDate"></small></div></div>
+   <div id="atlasHints"></div>
+   <div class="piLinks">
+   <button id="atlasHistory" aria-haspopup="dialog"><svg><use href="#i-creel"/></svg><span></span><svg><use href="#i-arrow"/></svg></button>
+   <button id="printAtlas" title="この一尾で魚拓を作る（X）"><svg><use href="#i-scroll"/></svg>魚拓<span>を作る</span></button>
+   </div>
+  </div>
+ </section>
+ <div id="atlasEmpty" hidden><svg><use href="#i-fish"/></svg><h3>最初の一尾を釣ろう</h3><p>釣り上げた魚は一尾ずつ、ここに記録されます。<br>猫にあげた魚も、あとで見返せます。</p><button id="atlasBack">湖に戻る</button></div>
+ <div id="atlasDrawer" hidden>
+  <section role="dialog" aria-label="個体を選ぶ">
+   <button id="atlasDismiss" aria-label="釣果一覧を閉じる">×</button>
+   <small>個体を選んで観察</small>
+   <h3 id="atlasSpecies"></h3>
+   <div id="atlasStats"></div>
+   <div id="atlasCatches"></div>
+  </section>
+ </div>
+</dialog>
+<dialog id="basket" aria-labelledby="basketName">
+ <form method="dialog"><button aria-label="閉じる">×</button></form>
+ <div class="kicker">灯りの浅瀬　／　釣果</div>
+ <button id="atlasBag" title="魚類図鑑（O）"><svg><use href="#i-book"/></svg>図鑑</button>
+ <h2 id="basketName">魚籠と観賞水槽</h2>
+ <div id="anglerProgress">
+  <div><strong></strong><span></span></div><progress max="1" aria-label="次の釣りレベルまでの進み具合"></progress>
+  <p></p>
+ </div>
+ <button id="townBag" hidden><b>街の道具袋へ</b><span></span></button>
+ <div class="bins"><button id="inBag" aria-pressed="true"></button><button id="inTank" aria-pressed="false"></button></div>
+ <div id="fishList"></div>
+ <p id="basketHint"></p>
+ <button id="bring" class="lakeGold">小屋の水槽へ</button>
+ <button id="finishStock">水槽を眺める</button>
+</dialog>
+<dialog id="lakeMap" aria-labelledby="chartName">
+ <div class="mapSheet">
+  <section class="mapArt" aria-label="全9エリアの位置">
+   <canvas id="lakeRelief" width="1920" height="1395" aria-hidden="true"></canvas>
+   <div class="chartTitle"><small><i></i>広域マップ</small><h2 id="chartName" tabindex="-1">水鏡の大水域</h2></div>
+   <svg id="mapCourse" viewBox="0 0 1920 1395" preserveAspectRatio="none" aria-hidden="true">
+    <g id="mapLeaders"></g>
+    <path id="mapShadow"/><path id="mapTravel"/><path id="mapTrail"/>
+   </svg>
+   <div id="mapPorts"></div>
+   <span id="mapBoat" class="mapYou" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M16 2 28 28l-12-5-12 5Z"/></svg></span>
+   <span id="mapPerson" class="mapYou" hidden><svg><use href="#i-walk"/></svg></span>
+   <button id="mapClose" title="閉じる（Esc）" aria-label="広域マップを閉じる"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </section>
+  <section class="mapVoyage" aria-label="航路案内">
+   <div class="mapOrigin">
+    <svg viewBox="0 0 32 32"><path d="M16 3 27 27l-11-5-11 5Z"/></svg>
+    <span>現在地</span><strong id="mapOrigin"></strong>
+   </div>
+   <div class="mapChoice">
+    <div class="chartBearing"><span id="mapRole">目的地</span><i></i><span id="mapOrdinal"></span></div>
+    <div class="mapHeading">
+     <button id="mapPrev" aria-label="前のエリア"><svg><use href="#i-arrow"/></svg></button>
+     <h3 id="mapSelected" aria-live="polite"></h3>
+     <button id="mapNext" aria-label="次のエリア"><svg><use href="#i-arrow"/></svg></button>
+    </div>
+    <div class="mapPhoto"><img id="mapPreview" alt="" draggable="false" width="736" height="414"></div>
+    <div id="mapFish" aria-label="この釣り場の魚群と単独の魚影"></div>
+    <div><p id="mapNotes"></p><p id="mapRare"></p></div>
+   </div>
+   <div class="mapNumbers">
+    <div><small id="mapRangeLabel">航行距離</small><strong id="mapRange"></strong></div>
+    <div><small>所要時間の目安</small><strong id="mapTime"></strong></div>
+   </div>
+   <div id="mapActions">
+    <button id="mapSetSail"><svg><use href="#i-sail"/></svg><span>自動航行する</span></button>
+    <div id="mapSailing" hidden>
+     <button id="mapPause">一時停止</button><button id="mapEnd">航行を中止</button>
+    </div>
+    <p id="mapHint" role="status"></p>
+   </div>
+  </section>
+ </div>
+</dialog>
+<dialog id="panel">
+ <form method="dialog"><button aria-label="閉じる">×</button></form>
+ <div class="kicker">水鏡の大水域</div>
+ <h2>操作と設定</h2>
+ <p>ミニマップか 0 で広域マップを開き、地名を選んで「自動航行する」を押します。地図を開いている間は 1〜9 でも行き先を選べます。釣り中は G で竿をしまってから開きます。</p>
+ <p>航行中は地図から行き先を変更できます。スペースで一時停止・再開、方向キーで手動操船に戻ります。</p>
+ <p>いつもの場所へはハートのピン（J）、小屋に帰るときは家のマーク（R）を押します。</p>
+ <div id="config"><button id="rain" aria-pressed="false">小雨</button><button id="calm" aria-pressed="false">揺れを抑える</button><button id="quality" aria-pressed="false">軽量表示</button></div>
+ <h3>操船と視点</h3>
+ <p>見下ろしで水面を押すと、そこへ向けて漕ぎます。桟橋や岸に近づくと止まります。一人称ではドラッグで見回し、ダブルタップで船首を向きます。</p>
+ <dl><dt>0</dt><dd>広域マップ</dd><dt>E</dt><dd>上陸・船に戻る</dd><dt>W / S ・ ↑ / ↓</dt><dd>前進・後退</dd><dt>A / D ・ ← / →</dt><dd>左旋回・右旋回</dd><dt>Space ・ V</dt><dd>停止・視点切替</dd><dt>ホイール / ピンチ</dt><dd>拡大・縮小</dd><dt>T ・ R ・ H</dt><dd>時刻・帰港・表示</dd></dl>
+ <h3>猫の成長</h3>
+ <p>Lv.10で若猫、Lv.30で成猫の姿が解放されます。肉球のマーク（N）から「姿を選ぶ」で見比べられます。解放した姿を選ぶとそのままの姿で過ごし、「レベルに合わせて成長」をオンにすると今のレベルの姿に戻ります。</p>
+ <p>釣果画面や魚籠（B）から「猫にあげる」を選びます。あげた魚は1匹ずつ魚籠からなくなり、猫が経験値を得ます。最初の1匹で、次の一投からアタリの直前に耳を立てて知らせてくれます。</p>
+ <p>肉球のマーク（N）で、なかまのレベルとスキルを確認できます。スキルは自動で発動し、食事をしない日が続いても経験値は減りません。</p>
+ <h3>朝のひととき</h3>
+ <p>小屋や玄関の近くで C を押すと、テラスに季節の一杯が用意されています。Space でひと口、1〜3 または V で「手元」「猫」「景色」を切り替えます。</p>
+ <p>猫を押すとこちらを向きます。M で環境音、H で表示切り替え。「出航する」で船へ。「席を立つ」か Esc で小屋や湖岸へ戻れます。</p>
+ <h3>湖畔の訪問者</h3>
+ <p>「景色」で湖を眺めていると、朝の空模様や季節に合わせて動物が訪れます。顔なじみの子には猫が特別な挨拶をします。自動撮影がオンなら、動物と猫が一緒に写る瞬間をアルバムに残します。</p>
+ <p>Z で自由撮影。ドラッグで見回し、＋と−でズーム、Space で動きを止めます。F で撮影し、I でアルバムを開きます。</p>
+ <h3>地下水族館</h3>
+ <p>小屋で Q を押して地下へ。1〜3 で水槽、4 で大物の魚拓、5 で竜の額へ猫と歩きます。魚拓帳から通常魚は全長順に4尾、リヴァイアサンは1尾を額に合わせて飾ります。実寸は魚類図鑑で確認できます。</p>
+ <h3>今日も、おつかれさま。</h3>
+ <p>帰港後は「一日を終える」（Y）でそのまま就寝します。小屋を歩いているときは長椅子を押しても眠れます。猫が寝つくと、やがて朝になります。「寝顔を眺める」を選ぶと「朝へ」を押すまで夜が続きます。M で環境音、H で表示切り替え、Esc で演出を終えます。</p>
+ <p>小屋で眠ると猫と一緒に朝を迎えます。「出航する」で船まで歩いて沖へ出ます。目覚めのひとときが終わると日本時間に戻ります。移動中に Esc を押すと手動操作に戻ります。</p>
+ <h3>ふたりの帰り道</h3>
+ <p>屋外で家のマークか R を押します。「こもれびの街へ」で釣果を持って街の船着き場に戻れます。「通常の帰港」で小屋に直行。「景色を楽しむ帰港」では、猫と沖を巡って帰ります。桟橋からすぐに操船したいときは「出航点へすぐ戻る」を選びます。</p>
+ <p>M で環境音、V で視点切り替え、スペースで一時停止・再開、Esc で中止。沖を巡る途中で「通常の帰港へ」に切り替えられます。小屋では「小屋で過ごす」ですぐに散策できます。</p>
+ <h3>席をとっておいたよ</h3>
+ <p>「いつもの場所」（J）で行き先の「向かう」を選ぶと、自動で船を進めます。上陸すると、光る肉球に沿って猫が先を歩きます。陸続きの場所へは歩いて向かいます。</p>
+ <p>移動中は V で視点切り替え、スペースで一時停止・再開、Esc で中止。猫が席をとったら「隣に座る」か Enter でくつろげます。休憩を終えると到着地点から遊べます。</p>
+ <h3>いつもの場所</h3>
+ <p>「いつもの場所」（J）に水辺9か所と各エリアの焚き火を1か所ずつ登録できます。ボート、桟橋、湖岸、小島では「ここを登録して飾る」、焚き火の前では「いつもの場所」を選びます。</p>
+ <p>「すぐ休む」でその席へ。「模様替え」でセットを選ぶか、座具1つと小物4点までを選ぶと、自動で並びます。選んだ小物はもう一度押すと外せます。</p>
+ <p>水辺で休むときは、猫に触れるか P で撫で、F で光と遊べます。猫かごを置くと L で隣の席と行き来します。1〜3 で視点、M で音、C で模様替え、J で一覧へ戻ります。</p>
+ <h3>写真を撮る・見る・飾る</h3>
+ <p>釣りの待ち時間や「ふたりだけの時間」にカメラ（Z）で撮影できます。猫の仕草を残す自動撮影は、アルバムの右上で切り替えます。</p>
+ <p>写真のマーク（I）でアルバムを開きます。写真に触れて拡大、左右キーやスワイプで次の一枚へ。写真はこのブラウザに60枚まで記録できます。大切な一枚は「写真を保存」で端末にも残せます。<!-- @preview-only -->体験版の写真は再読み込みで消えます。<!-- @end-preview --></p>
+ <p>「小屋に飾る」で一枚・二連・四連の額縁から好きな枠を選びます。金色の枠をもう一度押すと外せます。小屋で飾った写真を押すとアルバムが開きます。</p>
+ <h3>釣りのテンポと、ふたりだけの時間</h3>
+ <p>波のマークから「手早く」「標準」「のんびり」を選びます。C で順に切り替えられます。釣れる魚と、アタリが来てから合わせる時間は同じです。</p>
+ <p>投げる前やアタリを待つ間に、月のマーク（Q）で「ふたりだけの時間」へ。釣りは一時停止します。猫とふれあったり、水面をドラッグして景色を眺めたりできます。表示が消えたら水面をタップ。「釣りに戻る」（Q）で同じ一投を再開します。</p>
+ <h3>アタリを待つ間に</h3>
+ <p>投げたあと「撫でる」（P）でひと撫で。押し続けるか、猫の上を指やマウスでなぞっても撫でられます。「膝に乗せる」（L）で膝へ呼び、もう一度押すと隣に降ります。音をオン（M）にすると、喉を鳴らす音も聞こえます。</p>
+ <p>ふれあうと、この一投だけ待ち時間が少し長くなります。「ウキに戻る」（スペース）で短縮できます。ウキが沈んだら、魚と逆の方向に合わせましょう。</p>
+ <h3>釣りと魚籠</h3>
+ <p>船上、桟橋、南岸の浜、小島の水辺で「釣りをする」（G）。魚名や輪を押すか、1 で魚群、2 で単独の魚影を選んで「ここに投げる」を押します。ドラッグで選択を解除し、好きな方向に投げられます。Space で投げ、ウキが沈んだら魚が走る逆方向を押します。魚が右に走ったら左です。← と →、A と D、画面下のボタン、水面の左右が使えます。</p>
+ <p>小魚は合わせるだけで釣れます。「巻く」が出たら Space か水面を長押し。「突進が来る！」で指を離し、合図が「巻く」に戻ったら再び長押しします。糸が張りすぎると切れ、緩みすぎると針が外れます。</p>
+ <h3>釣りレベルと装備　／　B・U</h3>
+ <p>魚を釣ると釣りEXPがたまり、狙える魚と釣竿が増えます。魚籠（B）で次の解放、図鑑（O）で魚ごとの必要レベルを確認できます。猫の経験値は魚をあげると増えます。</p>
+ <p>投げる前や一投のあとに「釣竿」（U）を押すと鍛冶屋が開きます。竹で始め、樫はLv.10、水晶は20、竜鱗は50、太公望は99で解放。強化は各竿＋3まで、1段ごとに巻き取り力と糸の強度が5ずつ上がります。</p>
+ <p>「本編装備」で持っている武器と盾を選ぶと、巻き取りが速くなったり糸にかかる負荷が減ったりします。カジキの剣は突進する大物にも効き、竜特効はリヴァイアサン戦で働きます。「街の鍛冶屋へ」で強化できます。</p>
+ <p>釣った魚は魚籠（B）に入ります。「小屋の水槽へ」で桟橋に移動し、水槽前まで自動で歩きます。水槽を眺めながら「魚を入れる」で選んだ魚を6匹まで展示できます。餌は消費しません。</p>
+ <h3>湖の宝物と街の道具袋　／　B</h3>
+ <!-- @preview-only -->
+ <p>釣りLv.10から白砂の浜の珊瑚ダイで「真珠貝の盾」、Lv.20から青の深みの瑠璃サクラマスで「カジキの剣」が必ず手に入ります。所持済みの装備は重複しません。夏の昼に晴れを選ぶと探しやすくなります。</p>
+ <!-- @end-preview -->
+ <!-- @lake-help -->
+ <p>魚籠（B）から「街の道具袋へ」。街からは「船着き場」で再び出航できます。湖と街で同じ装備・回復魚を使えます。街で魚を食べるとHPが回復し、魚籠からは消えます。売却・食事後も図鑑に残ります。街の所持金と釣り用のGは別々です。</p>
+ <!-- @preview-only -->
+ <p>この街はローカル版です。オンラインの所持品や残高は変わりません。連携体験では、最初の2尾で盾と剣を順に入手できます。</p>
+ <!-- @end-preview -->
+ <h3>小屋と観賞水槽</h3>
+ <p>南岸に上陸して「小屋に入る」を押すと、猫と一緒に入口まで歩きます。室内で水槽を押すか「水槽を眺める」を選んでください。観賞中はドラッグで見回し、ホイールやピンチで拡大できます。</p>
+ <p>F で入室・観賞、V で視点変更、E で観賞終了・退室・乗船。</p>
+ <h3>猫と散策</h3>
+ <p>桟橋、南の湖岸、島に船を寄せ、「上陸」が光ったら押します。陸では地面を押して移動するか、画面の向きに合わせて方向キーやスティックで歩けます。ドラッグで見回せます。</p>
+ <p>「船に戻る」で猫と一緒に船まで歩いて戻ります。途中で方向キーを押すと散策を続けられます。</p>
+ <h3>湖畔の売店と焚き火　／　V</h3>
+ <p>釣り画面で「餌を買う」「魚を売る」「焚き火」を選べます。練り餌と竜の餌は無料です。ほかの餌は一投に1個使います。魚は売ったり焼いたりしても図鑑に残ります。売店と食事の間、アタリまでの時間は止まります。</p>
+ <p>食事中の「景色を眺める」（V）で湖を広く見渡せます。「湖の暦」（Y）で日本時間と空模様を確認できます。景色をタップするか H で操作表示を隠し、もう一度同じ操作で戻します。</p>
+ <p>焚き火のカメラ（Z）で時間を止め、構図を選び、ドラッグや拡大で位置を調整してからシャッター（F）を押します。Space で動きを再開できます。アルバム（I）の「焚き火」には、食事や景色を楽しむ「何気ない思い出」と自分で撮った写真が並びます。</p>
+ <h3>希少魚と餌　／　Y・E</h3>
+ <p>日本時間に合わせて季節と時間帯が移り、毎時00分と30分に全エリア共通の天候が決まります。投げた後はその一投の条件が変わりません。</p>
+ <p>「湖の暦」（Y）で希少魚の好条件と自由投げでの遭遇率を確認できます。解放後は季節を問わず、魚影を選ばずに投げても出会えます。「餌箱」（E）で好物を選ぶと確率が上がります。金色の輪が出たら、その魚を直接狙えます。</p>
+ <h3>魚類図鑑　／　O</h3>
+ <p>共通5種、各地の固有18種と希少9種、リヴァイアサンを自動で記録します。一覧をエリア別に絞り込めます。釣り上げた魚は猫にあげたり湖に帰したりしても記録に残ります。「釣果」で同じ種類の別の個体を選べます。ドラッグで回転、右ドラッグか2本指で移動、ホイールやピンチで拡大。「大きさ比較」では、実際の全長を使い、プレイヤーと猫を同じ縮尺で並べます。H で表示の切り替え、R で視点を戻せます。</p>
+ <h3>リヴァイアサンを釣る　／　F</h3>
+ <p>釣りLv.90から挑戦できます。竜の淵で G を押し、「竜を狙う」で竜の餌を選んでから Space で投げます。岩に近い場所では「竜の釣り場へ」で開けた水面に移動できます。青いウキに大きな影が近づき、食いついたら竜の走る逆方向に合わせます。</p>
+ <p>「巻く」で長押し、「離す」で手を離します。突進中に巻き続けると糸が切れ、長く緩めたままにすると逃げます。猫の耳にも注目してみてください。3度の突進をしのいで手元まで寄せると、魚籠の「伝説」に全長と所要時間が残ります。Space で湖に帰せます。</p>
+ <button id="close">閉じる</button>
+</dialog>
+<script src="./vendor/three.min.js"></script>
+<script src="./fish-detail.js"></script><script src="./minnows.js"></script><script src="./shoal-skin.js"></script>
+<script src="./land-detail.js"></script>
+<script src="./kit.js"></script><script src="./world.js"></script><script src="./strait-surf.js"></script><script src="./eddy-water.js"></script><script src="./shore-lights.js"></script><script src="./scattering.js"></script>
+<script src="./surface.js"></script><script src="./atmosphere.js"></script><script src="./render.js"></script><script src="./gorge.js"></script><script src="./falls.js"></script>
+<script src="./dragon-cliffs.js"></script><script src="./ruins.js"></script><script src="./leviathan.js"></script><script src="./pool-mist.js"></script>
+<script src="./buildings.js"></script><script src="./flora.js"></script><script src="./craft-detail.js"></script><script src="./tailor.js"></script><script src="./portrait.js"></script><script src="./angler-hands.js"></script>
+<script src="./skiff-wake.js"></script><script src="./boat.js"></script><script src="./kitten.js"></script>
+<script src="./life.js"></script><script src="./chart.js"></script><script src="./pilot.js"></script>
+<script src="./paths.js"></script><script src="./walker.js"></script><script src="./stroll.js"></script>
+<script src="./cabin-shell.js"></script><script src="./furnishings.js"></script><script src="./species.js"></script><script src="./fishing-levels.js"></script><script src="./quest-link.js"></script><script src="./aquarium.js"></script>
+<script src="./night-room.js"></script><script src="./goodnight.js"></script>
+<script src="./reunion.js"></script><script src="./visitor-birds.js"></script><script src="./visitor-water.js"></script><script src="./visitors.js"></script>
+<script src="./morning-cup.js"></script><script src="./terrace-shore.js"></script><script src="./morning.js"></script>
+<script src="./cabin-print.js"></script>
+<script src="./cabin-photos.js"></script><script src="./retreat.js"></script><script src="./visit.js"></script>
+<script src="./growth.js"></script><script src="./meal.js"></script><script src="./appearance.js"></script><script src="./friend.js"></script>
+<script src="./dragon-spray.js"></script><script src="./dragon-line.js"></script>
+<script src="./creel.js"></script><script src="./castspots.js"></script><script src="./tackle.js"></script><script src="./shoal-models.js"></script><script src="./fishing-calendar.js"></script><script src="./shoals.js"></script><script src="./fish-fight.js"></script><script src="./rods.js"></script><script src="./angling.js"></script>
+<script src="./hand.js"></script><script src="./lap.js"></script><script src="./petting.js"></script><script src="./quiet.js"></script><script src="./memory-store.js"></script>
+<script src="./seasons.js"></script>
+<script src="./rest-places.js"></script><script src="./rest-furniture.js"></script><script src="./rest-terrace.js"></script>
+<script src="./water-route.js"></script><script src="./trail.js"></script><script src="./journey.js"></script>
+<script src="./camp-places.js"></script><script src="./rest-scene.js"></script><script src="./rest.js"></script>
+<script src="./camp-return-routes.js"></script><script src="./home-lens.js"></script><script src="./homeward.js"></script><script src="./town-return.js"></script>
+<script src="./atlas-specimens.js"></script><script src="./atlas-pair.js"></script><script src="./atlas-stage.js"></script><script src="./atlas.js"></script>
+<script src="./print-paper.js"></script><script src="./print-art.js"></script><script src="./print-paw.js"></script><script src="./print-cat.js"></script><script src="./prints.js"></script>
+<script src="./gallery-hall.js"></script><script src="./gallery-water.js"></script><script src="./gallery-tanks.js"></script>
+<script src="./gallery-prints.js"></script>
+<script src="./gallery-stock.js"></script><script src="./gallery.js"></script>
+<script src="./cove-plants.js"></script><script src="./cove-canopy.js"></script><script src="./cove-birds.js"></script><script src="./cove.js"></script>
+<script src="./beach-headland.js"></script><script src="./beach-detail.js"></script><script src="./beach-fish.js"></script><script src="./beach.js"></script>
+<script src="./hollow-grove.js"></script><script src="./hollow-moss.js"></script><script src="./hollow-oak.js"></script><script src="./hollow.js"></script>
+<script src="./strait-islets.js"></script><script src="./strait-shoals.js"></script><script src="./strait.js"></script>
+<script src="./eddy-walls.js"></script><script src="./eddy-giant.js"></script><script src="./eddy-spray.js"></script>
+<script src="./blue-range.js"></script><script src="./blue-shores.js"></script><script src="./blue-leap.js"></script><script src="./blue.js"></script>
+<script src="./album.js"></script><script src="./memories.js"></script><script src="./lake-relief.js"></script><script src="./lake-groves.js"></script><script src="./lake-landmarks.js"></script><script src="./lake-map.js"></script>
+<script src="./camp-fire.js"></script><script src="./camp-flora.js"></script><script src="./camp-lake.js"></script><script src="./camp-calendar.js"></script><script src="./camp-photo.js"></script>
+<script src="./camp-decor.js"></script><script src="./camp-scene.js"></script><script src="./camp-arrange.js"></script>
+<script src="./camp-landings.js"></script><script src="./camp-pier.js"></script><script src="./camp-voyage.js"></script>
+<script src="./market.js"></script><script src="./lake.js"></script>
+</body></html>

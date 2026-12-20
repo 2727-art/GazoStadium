@@ -1,0 +1,40 @@
+<dialog id="meeting" aria-labelledby="meet-heading">
+  <div class="meet-stage">
+    <canvas id="meet-view" aria-label="船着き場の6匹の子猫。下のボタンでも一匹ずつ選べます。"></canvas>
+    <div class="meet-top">
+      <div><small>こもれびの街　◇　船着き場</small><h2 id="meet-heading">桟橋の子猫たち</h2></div>
+      <button type="button" id="meet-back">船着き場へ</button>
+    </div>
+    <span id="meet-love" aria-hidden="true">♥</span>
+    <div class="meet-foot">
+      <div id="meet-loading" role="status">桟橋に近づいています…</div>
+      <div id="meet-overview" hidden>
+        <p>気になる子を選んで、そっと撫でてみましょう。</p>
+        <div id="meet-line" role="group" aria-label="子猫に近づく"></div>
+      </div>
+      <div id="meet-detail" hidden>
+        <div class="meet-selector">
+          <button type="button" id="meet-prev" aria-label="前の子猫">‹</button>
+          <div><strong id="meet-name"></strong><small id="meet-nature"></small></div>
+          <button type="button" id="meet-next" aria-label="次の子猫">›</button>
+        </div>
+        <p id="meet-note" role="status"></p>
+        <div class="meet-bar">
+          <button id="meet-pet" type="button">撫でる</button>
+          <button id="meet-paw" type="button" aria-pressed="false" title="前足を上げた姿を近くで見る">おてて</button>
+          <button id="meet-adopt" class="meet-honey" type="button">なかまにする</button>
+        </div>
+      </div>
+      <div id="meet-check" hidden>
+        <strong id="meet-question"></strong>
+        <p id="meet-terms">なかまにできるのは一匹です。決めたあとに変更はできません。</p>
+        <div class="meet-bar"><button id="meet-no" type="button">もう少し考える</button><button id="meet-yes" type="button" class="meet-honey">この子に決める</button></div>
+      </div>
+      <div id="meet-home" hidden>
+        <strong id="meet-welcome"></strong><p>これからは、街でも湖でも一緒です。</p>
+        <div class="meet-bar"><button type="button" id="meet-rename">名前をつける</button><button id="meet-walk" type="button" class="meet-honey">一緒に街を歩く</button></div>
+      </div>
+      <div id="meet-fail" role="alert" hidden></div>
+    </div>
+  </div>
+</dialog>

@@ -1,0 +1,222 @@
+#rodRack{
+ width:min(640px,calc(100vw - 30px));max-height:calc(100dvh - 32px);padding:20px 24px 23px;
+ background:radial-gradient(ellipse at 0 0,#265356,transparent 66%),linear-gradient(145deg,#103337,#0a202c);
+ overscroll-behavior:contain;font-family:var(--font);--sub:#b9d1cc;--rule:#e6c88f40
+}
+#rodRack::backdrop{background:#03192466;backdrop-filter:blur(2px)}
+#rodRack header,#rodCash,#rodActions{display:flex;align-items:center;gap:12px}
+#rodRack header{border-bottom:1px solid var(--rule);padding-bottom:13px;margin-bottom:16px}
+#rodRack header small{letter-spacing:.2em;color:#edce94}
+#rodRack h2{font-size:23px;margin:2px 0 0}
+#rodCash{margin-left:auto;font:17px Georgia,serif;color:#ffdf96;background:#05222c96;padding:6px 13px;gap:6px;border:1px solid #d6b47273;border-radius:22px;white-space:nowrap}
+#rodCash svg{width:18px;height:18px}
+#rodClose{font:24px/1 Georgia,serif}
+#forgeTop,#forgeTabs,#supportFoot,#baneToggle,.supportSlot label,.supportLevel{display:flex;align-items:center}
+#forgeTop,#supportFoot,.supportSlot label{justify-content:space-between;gap:10px}
+#forgeTop{margin:0 0 15px}
+#forgeTabs{border:1px solid var(--rule);background:#031e27a8;border-radius:22px;padding:3px;gap:1px}
+#forgeTabs button{border:0;box-shadow:none;background:none;min-height:32px;padding:0 20px;color:var(--sub);font-size:14px;white-space:nowrap}
+#forgeTabs button:hover{color:#fff}
+#forgeTabs button[aria-selected=true]{color:#10383a;background:linear-gradient(110deg,#faeaca,#e5c887);font-weight:bold}
+#forgeProgress{display:grid;grid-template-columns:auto 1fr;align-items:baseline;column-gap:11px;row-gap:5px;width:235px;color:#f7d89d}
+#forgeProgress strong{white-space:nowrap}
+#forgeProgress span{font:13px Georgia,serif;text-align:right;color:#dcebe3;white-space:nowrap}
+#forgeProgress div{grid-column:1/-1;height:4px;border-radius:5px;background:#031921;overflow:hidden;box-shadow:0 0 0 1px #98d0b533}
+#forgeProgress i{display:block;height:100%;transform-origin:left;background:linear-gradient(90deg,#56b9a5,#cdf8d2)}
+#supportBody{display:grid;gap:13px}
+#supportSlots{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.supportSlot{
+ min-width:0;display:grid;grid-template-columns:72px minmax(0,1fr);gap:15px;align-items:center;
+ padding:21px 14px;background:linear-gradient(130deg,#2f656547,#00171f77),#0d3137;
+ border-radius:14px 6px;border:1px solid #eec88761;box-shadow:inset 0 0 0 3px #f9edbe08
+}
+.supportIcon{
+ display:grid;place-items:center;aspect-ratio:1;isolation:isolate;position:relative;
+ background:radial-gradient(circle at 50% 28%,#3b665c,#10252d 70%);border:1px solid #e4c88469;border-radius:50%;
+ box-shadow:inset 0 0 0 4px #07202b94,inset 0 0 0 5px #bba96d59,0 3px 19px #071a213b;color:#869e99
+}
+.supportIcon:before{content:"";position:absolute;inset:3px;border:1px solid #ebcb8f50;transform:rotate(45deg);border-radius:38% 13%;z-index:-1}
+.supportIcon img{width:93%;image-rendering:pixelated;filter:drop-shadow(1px 3px 3px #021822)}
+.supportSlot label{font-size:15px;color:#ffe2a2;font-weight:600;letter-spacing:.08em}
+.supportSlot label b{font:12px 'Yu Gothic UI',Meiryo,sans-serif;color:var(--sub);letter-spacing:0}
+.supportSlot select{
+ display:block;width:100%;min-height:38px;padding:0 4px;cursor:pointer;background:#07242c;color:var(--mist);
+ border:1px solid #abc6bc80;border-radius:7px;font:14px 'Yu Gothic UI',Meiryo,sans-serif;margin:7px 0
+}
+.supportLevel{gap:4px}
+.supportLevel button{
+ background:#041c25bf;min-width:0;flex:1;min-height:33px;box-shadow:none;border:1px solid #9ac1ac52;
+ border-radius:6px;padding:0;color:#dbece2;font:15px Georgia
+}
+.supportLevel button[aria-pressed=true]{background:#285952;color:#fff2c2;border-color:#efce8a}
+.supportLevel button:disabled{opacity:.4;cursor:default}
+.supportGrade{display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:26px;
+ color:var(--sub);font:12px 'Yu Gothic UI',Meiryo,sans-serif;white-space:nowrap}
+.supportGrade em{font-style:normal;color:#ffda89}
+.supportGrade.current em{color:#acf3ce}
+.supportSlot select:disabled{opacity:1;cursor:default}
+#baneToggle{gap:7px;padding-inline:3px;cursor:pointer}
+#baneToggle input{accent-color:#ebcd94;margin:0;width:17px;height:17px}
+#baneToggle span,#supportFoot div{font:13px/1.6 'Yu Gothic UI',Meiryo,sans-serif;color:var(--sub)}
+#baneToggle:has(:disabled){color:var(--sub);cursor:default}
+#supportBonus{display:grid;grid-template-columns:repeat(4,1fr);align-items:center;text-align:center;background:#061f29b8;border-block:1px solid var(--rule);padding-block:15px;color:#d2e4dd}
+#supportBonus div+div{border-left:1px solid var(--rule)}
+#supportBonus strong{display:block;font:21px Georgia;color:#a2b3ac;margin-top:6px}
+#supportBonus .active{color:#acf3ce}
+#supportFoot{margin-top:5px}
+#supportFoot div{max-width:24em}
+#supportApply{background:linear-gradient(#fff2c9,#dcb372);color:#183536;box-shadow:inset 0 0 0 2px #ffebb67a;font-weight:600;padding-inline:28px;white-space:nowrap;min-height:42px}
+#townForge{margin-left:auto;min-height:42px;padding-inline:15px;font-size:14px;white-space:nowrap}
+#supportFoot button:disabled{opacity:.55;cursor:default}
+#rodBody{display:grid;grid-template-columns:35% minmax(0,1fr);gap:20px}
+#rodChoices{display:grid;grid-template-rows:repeat(5,1fr);gap:6px}
+#rodChoices button{
+ border-color:#b0ccc42b;background:#041f2a8c;box-shadow:none;padding:6px 10px;border-radius:10px;
+ font:600 15px var(--font);justify-content:start;position:relative;white-space:nowrap
+}
+#rodChoices b{
+ display:grid;place-items:center;width:38px;height:38px;color:var(--rank);font:600 14px Georgia,var(--font);
+ background:radial-gradient(circle,#284245,transparent);border:1px solid color-mix(in srgb,var(--rank) 70%,transparent);
+ box-shadow:inset 0 0 0 3px #081e28,inset 0 0 0 4px #e8e4c530;border-radius:50%
+}
+#rodChoices button:hover{background:#305258}
+#rodChoices button[aria-pressed=true]{border-color:#f1d298;background:linear-gradient(100deg,#3f5850,#8058326e);box-shadow:inset 0 0 0 3px #ffe1a416}
+#rodChoices svg{width:15px;height:15px;stroke-width:3;color:#ffdf92;position:absolute;right:9px}
+#rodChoices button:not(.equipped) svg{display:none}
+#rodChoices i{font-style:normal}
+#rodChoices em{color:#fdd591;font:600 14px Georgia}
+#rodChoices small{display:block;font:12px/1.3 'Yu Gothic UI',Meiryo,sans-serif;color:#e9d3a6}
+#rodChoices .locked span{color:#bdd0cb}
+#rodChoices .locked b{opacity:.68}
+#rodPortrait{
+ isolation:isolate;position:relative;overflow:hidden;aspect-ratio:940/364;border-radius:10px;border:1px solid #b0915d8c;
+ background:radial-gradient(ellipse at 45% 18%,#377173,transparent 69%),linear-gradient(130deg,#163d43,#09202a);
+ box-shadow:inset 0 0 26px #00111a99
+}
+#rodPortrait:before{content:"";position:absolute;inset:0;background:repeating-radial-gradient(ellipse at 96% 170%,transparent 0 10px,#efd79516 11px 12px);mask-image:linear-gradient(90deg,transparent,#fff)}
+#rodPortrait canvas{position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(1px 5px 4px #041b24ae)}
+#rodPortrait h3,#rodPortrait span{position:absolute;margin:0;text-shadow:0 2px 5px #011219}
+#rodPortrait h3{bottom:10px;left:14px;font-size:18px;letter-spacing:.045em}
+#rodPortrait span{top:10px;right:13px;font-weight:600;color:#ffdf95;letter-spacing:.1em}
+#rodDetail{min-width:0;display:flex;flex-direction:column}
+#rodDetail table{width:100%;border-collapse:collapse;text-align:right;table-layout:fixed;margin-top:9px;line-height:1.7;font-variant-numeric:tabular-nums}
+#rodDetail th{font-size:14px;font-weight:500}
+#rodDetail thead th{font:12px/1.9 'Yu Gothic UI',Meiryo,sans-serif;color:var(--sub)}
+#rodDetail tr{border-bottom:1px solid #ced6ad26}
+#rodDetail tr :first-child{text-align:left;padding-left:5px;width:40%}
+#rodDetail tr :last-child{padding-right:5px}
+#rodDetail td{font:16px/1.6 Georgia,var(--font);color:#dfebde}
+#rodDetail td.better{color:#a4efd4}
+#rodDetail td.lower{color:#ffbd97}
+#rodMessage{margin:9px 0;color:var(--sub);font:12px/1.5 'Yu Gothic UI',Meiryo,sans-serif;min-height:3em}
+#rodRack.forging #rodMessage{color:#ffe2ab}
+#rodActions{margin-top:auto;gap:9px}
+#rodActions button{flex:1;white-space:nowrap;min-height:42px;font-weight:600;letter-spacing:.045em}
+#rodRack:not(.forging) #rodEquip,#rodRack.forging #rodForge{
+ background:linear-gradient(#fff2c9,#dcb372);color:#183536;box-shadow:inset 0 0 0 2px #ffebb67a
+}
+#rodActions button:disabled{opacity:.55;cursor:default}
+@media(min-width:560px) and (max-width:659px){
+ #rodRack{padding:15px}
+ #rodBody{grid-template-columns:185px 1fr;gap:12px}
+ #rodChoices button{font-size:14px;gap:6px;padding:5px 7px}
+ #supportSlots{gap:8px}
+ .supportSlot{grid-template-columns:55px minmax(0,1fr);gap:10px;padding-inline:9px}
+ .supportSlot select{font-size:13px}
+ .supportGrade{font-size:11px}
+}
+@media(max-width:559px){
+ #rodRack{width:calc(100vw - 20px);padding:13px}
+ #rodRack header{gap:7px;padding-bottom:9px;margin-bottom:10px}
+ #rodRack h2{font-size:clamp(15px,4.6vw,21px);letter-spacing:.02em}
+ #rodRack header small{font-size:10px}
+ #rodCash{font-size:14px;padding:5px 8px;gap:4px}
+ #rodClose{min-width:34px;min-height:34px}
+ #rodBody{grid-template-columns:1fr;gap:10px}
+ #rodChoices{grid-template-columns:repeat(5,1fr);grid-template-rows:auto;gap:4px}
+ #rodChoices button{padding:6px 0;flex-direction:column;justify-content:center;gap:3px;font-size:12px}
+ #rodChoices b{width:auto;height:auto;border:none;background:none;box-shadow:none;font-size:12px}
+ #rodChoices i{display:none}
+ #rodChoices em{font-size:10px}
+ #rodChoices svg{top:1px;right:1px;width:10px;height:10px}
+ #rodPortrait h3{font-size:15px;bottom:8px;left:10px}
+ #rodPortrait{width:100%;max-height:max(98px,calc(100dvh - 478px))}
+ #rodPortrait canvas{object-fit:cover;object-position:50% 70%}
+ #rodActions button{font-size:13px}
+ #rodChoices small{font-size:10px}
+ #forgeTop{gap:7px;margin-bottom:9px}
+ #forgeTabs button{padding:0 9px;font-size:12px;min-height:30px}
+ #forgeProgress{width:min(47vw,210px);min-width:min-content;font-size:12px;gap:3px 5px}
+ #forgeProgress span{font-size:11px}
+ #supportBody,#supportSlots{gap:9px}
+ #supportSlots{grid-template-columns:1fr}
+ .supportSlot{grid-template-columns:min(20vw,76px) minmax(0,1fr);gap:13px;padding:10px 13px}
+ .supportSlot select{min-height:34px;margin:4px 0;font-size:13px}
+ .supportSlot label{font-size:13px}
+ #supportFoot{gap:7px;margin-top:0}
+ #supportFoot div,#baneToggle span{font-size:11px}
+ #supportFoot:has(#townForge){display:grid;grid-template-columns:1fr 1fr}
+ #supportFoot:has(#townForge) div{grid-column:1/-1;max-width:none;text-align:center}
+ #townForge{margin:0;padding-inline:8px;font-size:13px}
+ #supportApply{padding-inline:15px;font-size:13px}
+ #supportBonus{grid-template-columns:1fr 1.15fr .85fr 1fr;font-size:clamp(10px,2.95vw,12px);padding-block:10px}
+ #supportBonus div{letter-spacing:-.06em}
+ #supportBonus strong{font-size:16px;margin-top:2px;letter-spacing:0}
+ #baneToggle{font-size:12px;gap:5px}
+ #baneToggle b{white-space:nowrap}
+}
+@media(max-width:355px){
+ #rodRack header small{display:none}
+ #rodChoices em{display:none}
+ #rodPortrait h3{font-size:14px;left:8px;bottom:6px}
+ #supportBonus{font-size:10px}
+ #forgeTabs button{padding:0 6px}
+ #forgeProgress span{font-size:10px;word-spacing:-2px}
+ #forgeProgress{width:auto;font-size:11px;column-gap:3px}
+ #forgeProgress strong{word-spacing:-3px}
+ .supportSlot{padding-block:7px}
+}
+@media(max-height:540px) and (min-width:560px){
+ #rodRack{padding:10px 15px 12px;max-height:calc(100dvh - 18px)}
+ #rodRack header{padding-bottom:6px;margin-bottom:8px}
+ #rodRack h2{font-size:18px}
+ #rodRack header small{display:none}
+ #rodPortrait{height:clamp(64px,calc(100dvh - 314px),105px);width:100%}
+ #rodPortrait canvas{object-fit:cover;object-position:50% 88%}
+ #rodPortrait h3{font-size:14px;bottom:5px;left:7px}
+ #rodPortrait span{font-size:12px;top:5px;right:7px}
+ #rodDetail table{margin-top:4px}
+ #rodDetail td,#rodDetail th,#rodDetail thead th{line-height:1.28}
+ #rodMessage{margin:5px 0;min-height:1.5em}
+ #rodActions button{min-height:36px}
+ #forgeTop{margin-bottom:6px}
+ #supportBody{gap:8px}
+ .supportSlot{padding-block:10px}
+ #supportBonus{padding-block:9px;font-size:13px}
+ #supportBonus strong{font-size:18px;margin-top:3px}
+ #supportApply{min-height:36px}
+ #townForge{min-height:36px;font-size:13px}
+ #supportFoot{margin:0}
+ #supportFoot div{font-size:11px;max-width:none}
+}
+@media(max-height:440px) and (min-width:560px){
+ #rodRack{padding:8px 13px}
+ #rodClose{min-height:33px;min-width:33px}
+ #rodChoices{gap:4px}
+ #rodChoices b{width:30px;height:30px;font-size:12px}
+ #rodChoices button{padding-block:3px;min-height:37px}
+ #rodMessage{margin:3px 0;font-size:11px}
+ #rodPortrait{height:clamp(64px,calc(100dvh - 262px),108px)}
+ #rodRack header{border:0;padding:0;margin-bottom:5px}
+ #rodRack h2{display:none}
+ #forgeTop{position:absolute;left:13px;top:8px;width:calc(100% - 184px)}
+ #forgeProgress{width:min(53%,230px);font-size:12px}
+ #forgeProgress span{font-size:11px}
+ #forgeTabs button{min-height:27px;padding-inline:11px;font-size:13px}
+ #rodChoices small{font-size:10px}
+ .supportSlot{padding-block:7px}
+ .supportSlot select{margin-block:4px;min-height:32px}
+ #supportBody{gap:4px}
+ #supportFoot div{line-height:1.3}
+ #supportBonus{padding-block:6px}
+}

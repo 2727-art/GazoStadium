@@ -1,0 +1,250 @@
+/* Deep teal linen, polished cedar and brass fittings. */
+body.printing :is(#hud,#basket,#atlas){visibility:hidden}
+body.printing :is(#basket,#atlas)::backdrop,#prints::backdrop{background:transparent;backdrop-filter:none}
+#openPrint{position:relative;color:#ffda98}
+#openPrint span{font:600 13px var(--font);position:absolute;right:calc(100% + 6px);white-space:nowrap;color:var(--mist);text-shadow:0 1px 4px #001823}
+body:not(.room) #openPrint{display:none}
+#printCaught{margin:7px 0 0 5px;min-height:28px;padding:0 13px;gap:6px;color:#ffe3b2;font-size:12px;border:1px solid #e6be7166;background:#3b392e}
+#printCaught svg,#printAtlas svg{width:17px;height:17px}
+.piLinks{display:flex;gap:10px;align-items:center}
+#atlas #printAtlas{font:600 15px var(--font);white-space:nowrap;background:linear-gradient(120deg,#ffefc7,#dbac60);border-color:#fcefc4;color:#16383b;min-height:45px;padding:0 17px;gap:0}
+#printAtlas svg{margin-right:6px}
+#prints{
+ --cream:#fff0ca;--metal:#d8b571;--stroke:#e5c08658;--jade:#c3e7e0;
+ --gutter:clamp(24px,4vw,94px);
+ position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;background:transparent;
+ box-shadow:none;border:0;border-radius:0;color:var(--cream);font-family:var(--font);
+ margin:0;padding:0;overflow:hidden;overscroll-behavior:contain
+}
+#prints [hidden]{display:none!important}
+#prints button{font-weight:600;letter-spacing:.065em;box-shadow:none;transition:color .2s,background .2s,border-color .2s}
+#prints button:focus-visible,#printSheet:focus-visible{outline:2px solid #f2ce87;outline-offset:3px}
+#prints button:disabled{opacity:.73;cursor:default}
+#prints button:not(:disabled):hover{border-color:#fff1c1;filter:brightness(1.12)}
+#printStudio{
+ height:100%;display:flex;flex-direction:column;isolation:isolate;position:relative;
+ background:radial-gradient(ellipse at 28% 1%,#407e7c6b,transparent 52%),radial-gradient(ellipse at 98% 32%,#7037184f,transparent 38%),linear-gradient(175deg,#051b23,#10363b 52%,#061e26 78%,#061922)
+}
+#printStudio:before,#printStudio:after{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1}
+#printStudio:before{opacity:.27;background:repeating-linear-gradient(67deg,#0000 0 2px,#ffffff0a 2px 3px),repeating-linear-gradient(-27deg,#ffffff12 0 1px,#0000 1px 4px)}
+#printStudio:after{
+ background:repeating-radial-gradient(ellipse 450px 295px at 0 100%,transparent 0 15px,#d6bb880e 16px 17px),repeating-radial-gradient(ellipse 330px 470px at 107% 0,transparent 0 19px,#d6bb8809 20px 21px);
+ mask-image:linear-gradient(90deg,black,#0000 23%,#0000 78%,black)
+}
+.printHead,.printBrand,.printRight,.printTabs,.printActions,.printRule,#printPages{display:flex;align-items:center}
+.printHead{justify-content:space-between;margin:0 var(--gutter);padding:clamp(14px,2.4vh,35px) 0;min-height:fit-content;position:relative}
+.printBrand{gap:16px}
+.printBrand>svg{width:48px;height:48px;color:var(--metal);stroke-width:1.25}
+.printBrand small,.piNote{font-size:12px;letter-spacing:.24em;color:var(--metal);font-weight:bold}
+#printTitle{font-size:clamp(24px,1.9vw,40px);line-height:1.25;letter-spacing:.17em;margin:5px 0 0}
+.printTabs{border-radius:40px;border:1px solid #dfc28a9e;background:#021822b3;padding:4px;position:absolute;left:50%;transform:translateX(-50%)}
+.printTabs button{min-height:43px;border:0;background:none;padding:0 24px;font-size:16px;gap:10px;white-space:nowrap}
+.printTabs svg{width:19px;height:19px}
+#prints .printGold,.printTabs button[aria-pressed=true]{background:linear-gradient(120deg,#fff1c9,#ecc683 92%);color:#182f32;border-color:#ffe9be;box-shadow:inset 0 0 0 2px #fff5d641,0 4px 10px #0003}
+#printCount{font:600 .88em Georgia;border-radius:20px;padding:3px 7px;background:#78a29f40}
+.printRight{gap:24px}
+#printTemp{color:var(--jade);font-size:12px;letter-spacing:.08em}
+#printClose,#printDismiss{background:#09202ab3;font:300 26px Georgia;width:44px;height:44px}
+#printBody{display:flex;min-height:0;flex:1;flex-direction:column}
+#printMat{position:relative;flex:1;min-height:0;display:grid;place-items:center;container-type:size}
+#printScroll{width:min(84cqw,223cqh,1880px);position:relative;filter:drop-shadow(0 9px 15px #0009)}
+#printSheet{aspect-ratio:2.4;cursor:zoom-in;isolation:isolate;overflow:hidden;position:relative}
+#printArt canvas{display:block;width:100%}
+#pressPaw{display:block;pointer-events:none;position:absolute;width:33%;height:auto;top:81.667%;left:71.759%;transform:translate(-50%,-50%) rotate(18deg)}
+#printScroll:before,#printScroll:after{
+ content:"";position:absolute;left:-2.3%;width:104.6%;height:3.05%;border-radius:4px;
+ z-index:1;pointer-events:none;
+ background:
+ linear-gradient(#2e180993,transparent 31%,#fff5d46b 39%,#f3c38c0a 51%,#2e18094a 76%,#150a02bd),
+ linear-gradient(90deg,#ac8146,#ffda88 .4%,#634220 .63%,#341e0d .7%,#7c3819 1.7%,#d4984a 1.78%,#ffd993 2.3%,transparent 2.42% 97.58%,#ffd993 97.7%,#d4984a 98.22%,#7c3819 98.3%,#341e0d 99.3%,#634220 99.37%,#ffda88 99.6%,#ac8146),
+ repeating-linear-gradient(1deg,#28120536 0 1px,#0000 1px 3px),linear-gradient(90deg,#4c2c19,#b46e37,#663421);
+ box-shadow:0 2px 5px #120902a6
+}
+#printScroll:before{top:-2.8%}#printScroll:after{bottom:-2.8%}
+#printTray{width:min(85%,1300px);margin:clamp(10px,1.9vh,30px) auto max(clamp(15px,2.8vh,40px),env(safe-area-inset-bottom))}
+.printRule{color:var(--metal);font:600 13px var(--font);letter-spacing:.2em;gap:20px;margin:0 auto 8px}
+.printRule:before,.printRule:after{content:"";height:1px;flex:1;background:linear-gradient(90deg,transparent,var(--stroke))}
+.printRule:after{transform:scaleX(-1)}
+#printPages{justify-content:safe center;overflow:auto;gap:clamp(7px,1vw,18px);padding:5px 3px;scrollbar-width:thin;scrollbar-color:#e8ca8385 transparent;overscroll-behavior-x:contain}
+#printPages button{
+ position:relative;flex:1 1 0;display:flex;align-items:stretch;justify-content:center;flex-direction:column;
+ border:1px solid #b4cbca40;min-width:0;max-width:min(184px,21vh);padding:5px 5px 3px;
+ background:#04181eb0;color:#d5e9e3;font:600 14px var(--font);gap:5px;border-radius:7px;line-height:1.5
+}
+#printPages button canvas{display:block;width:100%;aspect-ratio:2.4;border-radius:3px;opacity:.79}
+#printPages button[aria-pressed=true]{border-color:#f8d18b;background:#7f6a3f50;color:#ffdf99;box-shadow:0 0 0 2px #ffe5a336}
+#printPages button[aria-pressed=true] canvas,#printPages button:hover canvas{opacity:1}
+#printPages button[aria-pressed=true]:after{content:"";position:absolute;top:1px;right:1px;width:8px;height:8px;background:#ffdf92;box-shadow:0 0 0 2px #aa7433;transform:rotate(45deg)}
+#prints.piBook #printPages button{flex:0 0 min(174px,21vh);font-size:13px;aspect-ratio:1.54}
+#printPages .piHung:before{content:"展示中";position:absolute;top:6px;left:6px;font:600 10px var(--font);background:#133540db;color:#ffe49e;padding:3px 5px;z-index:1}
+.printActions{justify-content:center;gap:12px;margin-top:clamp(9px,1.75vh,30px)}
+.printActions button,#printStart{min-height:46px;padding:0 clamp(17px,1.7vw,38px);font-size:15px;white-space:nowrap;border-color:#edd0968f}
+.printActions svg{width:18px;height:18px}
+#printPress svg{color:#f1a584}
+#printPress:disabled{color:#f8b998}
+#printExport{color:var(--jade)}
+#printEmpty{margin:auto;text-align:center;max-width:90%}
+#printEmpty>svg{width:80px;height:80px;stroke-width:.8;color:#e2bc7a}
+#prints h3{margin:5px 0 16px;letter-spacing:.11em;font-size:27px}
+#printEmpty p{margin:0 0 30px;color:var(--jade)}
+#printPicker{position:absolute;inset:0;display:grid;place-items:center;background:#0213199e;backdrop-filter:blur(9px);z-index:4}
+#printPicker section{position:relative;width:min(93%,555px);padding:26px 30px;box-shadow:0 16px 80px #0008;background:linear-gradient(130deg,#18454b,#071c26);border:1px solid var(--metal);border-radius:19px 6px}
+#printDismiss{position:absolute;right:18px;top:18px}
+#printChoices{overflow:auto;max-height:60dvh;scrollbar-width:thin;scrollbar-color:#efc88177 transparent;overscroll-behavior:contain}
+#printChoices button{display:grid;grid-template-columns:1fr auto;gap:5px;text-align:left;width:100%;padding:14px 16px;background:transparent;border:0;border-bottom:1px solid var(--stroke);border-radius:0}
+#printChoices strong{font-size:17px;letter-spacing:.12em}
+#printChoices small{color:#bedfda;font-size:12px}
+#printChoices b{grid-area:1/2/3/3;color:#fbd397;font:600 21px Georgia}
+#printChoices button[aria-pressed=true],#printChoices button:hover{background:#f5db9530;border-radius:8px}
+#printRoom{position:absolute;inset:0;background:linear-gradient(#01151cb3,transparent 20%,transparent 74%,#01151cd1);display:flex;flex-direction:column;justify-content:space-between;padding:var(--gutter);padding-block:4vh}
+.printRoomTag{text-align:center;font-weight:bold;text-shadow:0 2px 9px #000;letter-spacing:.19em;font-size:18px}
+#printNotice{position:absolute;top:12%;left:50%;transform:translateX(-50%);background:#072227f7;border:1px solid #f5cc83aa;border-radius:30px;box-shadow:0 4px 20px #0005;font:600 14px/1.5 var(--font);padding:10px 23px;width:max-content;max-width:90%;z-index:3;pointer-events:none}
+#prints.piZoom :is(.printHead,#printTray){display:none}
+#prints.piZoom #printScroll{width:min(95cqw,223cqh)}
+#prints.piZoom #printSheet{cursor:zoom-out}
+#prints.piZoom #printMat{overflow:hidden}
+#printAudio{min-height:42px;min-width:42px;background:#052732a8}
+#printAudio[aria-pressed=false] .on,#printAudio[aria-pressed=true] .off{display:none}
+#prints.piBook #printPages button span{letter-spacing:0;font-size:clamp(10px,1.39vh,13px);white-space:nowrap}
+#prints.piBook #printPages button small{font-size:.91em;color:#f4cf94}
+#printMeta{display:none}
+@media(max-width:520px){
+ #printAudio{min-width:32px;min-height:33px;padding:0 6px}
+ #printAudio svg{width:17px}
+ .printRight{gap:4px}
+ #prints .printTabs{left:49%}
+ #prints.piBook #printPages button small{display:block}
+}
+@media(max-width:380px){
+ #prints .printTabs button{padding:0 5px}
+ #prints .printRight{gap:2px}
+}
+@media(max-width:340px){
+ #prints .printTabs button{font-size:10px}
+ #prints .printTabs{left:48%}
+}
+@media(min-width:700px) and (min-height:536px) and (max-height:660px){
+ #prints.piBook #printPages button{flex-basis:141px;max-width:141px}
+}
+#prints.piBare #printRoom{background:none}
+#prints.piBare #printRoom>*{visibility:hidden}
+#printRoom .printActions{justify-content:flex-end}
+@media(orientation:portrait){
+ #prints.piZoom #printMat{margin:0;display:flex;align-items:center;justify-content:center}
+ #prints.piZoom #printScroll{flex-shrink:0;width:min(94cqh,220cqw);transform:rotate(90deg)}
+}
+@media(orientation:portrait) and (min-height:700px){
+ #prints:not(.piZoom) #printMeta{display:flex;flex-direction:column;gap:6px;text-align:center;position:absolute;bottom:calc(50% + 20cqw + 28px)}
+ #printMeta strong{font:600 clamp(17px,4vw,25px) var(--font);letter-spacing:.11em}
+ #printMeta span{font-size:12px;letter-spacing:.04em;color:var(--jade)}
+ #printMat:after{content:'タップで拡大';position:absolute;top:calc(50% + 20cqw + 23px);color:#c4e1dd;font-size:12px;letter-spacing:.14em}
+ #prints.piZoom #printMat:after{display:none}
+}
+@media(max-width:1190px),(max-height:710px){
+ #atlasHints{display:none}
+ #printTitle{font-size:21px}
+ .printBrand>svg{width:34px;height:34px}.printBrand{gap:9px}
+ .printHead{padding:13px 0}
+ .printTabs button{min-height:36px;padding-inline:17px;font-size:14px}
+ .printRule{font-size:12px;margin-bottom:4px}
+ .printActions button{font-size:14px;min-height:40px;padding:0 18px}
+ #printPages button{font-size:13px;line-height:1.3}
+ #printTray{width:91%}
+ #printScroll{width:min(89cqw,221cqh)}
+}
+@media(max-width:870px){
+ #printTemp{font-size:10px}
+ .printRight{gap:9px}
+ #atlas #printAtlas{padding:0 13px}
+ .piLinks{gap:6px}
+ #printAtlas span{display:none}
+}
+@media(max-width:700px),(max-height:535px){
+ #openPrint span,#printAtlas svg{display:none}
+ #atlas #printAtlas{min-height:35px;font-size:13px;padding:0 11px}
+ #atlasBottom{gap:4px}
+ .printBrand>svg,.printBrand small{display:none}
+ #printTitle{font-size:17px;margin:0;letter-spacing:.09em}
+ .printTabs button{padding-inline:11px;font-size:13px;gap:5px;min-height:34px}
+ .printTabs svg{display:none}
+ #printClose,#printDismiss{width:35px;height:35px;min-width:35px;min-height:35px}
+ #printRoom{padding-inline:9px}
+ .printRoomTag{font-size:14px}
+ .printActions{gap:6px}
+ .printActions button{font-size:12px;padding:0 11px;gap:4px}
+ #printNotice{font-size:12px}
+ #printPicker section{padding:17px}
+ #printChoices button{padding:9px}
+ #printChoices small{font-size:10px}
+ #printChoices strong{font-size:15px}
+ #printChoices b{font-size:16px}
+}
+@media(max-width:700px) and (min-height:536px){
+ #prints{--gutter:13px}
+ .printHead{padding:18px 0 max(12px,2.1vh);align-items:flex-start}
+ .printTabs{left:54%}
+ #printTitle{padding-top:10px}
+ #printTemp{position:absolute;left:50%;transform:translateX(-50%);top:calc(100% + 1px);width:max-content;z-index:2}
+ #printPages{gap:8px;display:grid;grid-template-columns:repeat(3,1fr);max-height:31vh;align-items:center}
+ #printPages button,#prints.piBook #printPages button{width:100%;max-width:none;font-size:12px;aspect-ratio:auto}
+ #prints.piBook #printPages button{min-height:64px}
+ #printScroll{width:93cqw}
+ #printTray{width:94%;margin:2vh auto max(3vh,env(safe-area-inset-bottom))}
+ #printMat{margin-top:3vh}
+ #printStudio .printActions{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+ #printStudio .printActions button{font-size:14px;padding:0 2px;min-height:43px}
+ #prints.piBook #printHang{grid-column:1/3}
+ #printRoom .printActions{display:grid;grid-template-columns:auto auto;align-self:flex-end}
+ #printRoom button{font-size:13px;padding-inline:8px}
+ #printHeading{font-size:12px}
+ #printNotice{top:13%}
+}
+@media(max-width:410px){
+ #atlas #printAtlas,#atlas #atlasHistory{font-size:11px;padding:0 8px}
+ #atlasWhere small{letter-spacing:0}
+ #atlasWhere strong{font-size:12px}
+ #atlasHistory svg{display:none}
+ .printTabs button{padding:0 8px;font-size:12px}
+ #printTitle{font-size:15px}
+}
+@media(max-height:535px){
+ #printTemp,.printRule,#printPages button canvas,#printPages .piHung:before,.printActions svg{display:none}
+ #printTray{margin:4px auto 8px}
+ #printPages{display:flex;gap:6px}
+ #printPages button,#prints.piBook #printPages button{min-height:29px;padding:4px 2px;font-size:12px;aspect-ratio:auto}
+ #prints.piBook #printPages button{flex:0 0 135px}
+ .printActions{margin-top:4px}
+ .printActions button,.printTabs button{min-height:30px}
+ .printHead{padding:5px 0}
+ #printChoices{max-height:50vh}
+ #printCaught{margin:3px auto 0;min-height:22px}
+ #printNotice{top:4%}
+ #printSheet{min-width:0}
+}
+@media(max-height:535px) and (max-width:710px){
+ #atlas #atlasHistory,#atlas #printAtlas{padding:0 7px;font-size:11px}
+ #atlasHistory svg{display:none}
+ #atlasMode button{padding:0 6px}
+}
+@media(max-width:350px){
+ .printTabs button{padding:0 5px;font-size:11px}
+ #printTitle{font-size:13px}
+ #printStudio .printActions button{min-height:36px;font-size:12px}
+ #printPages button{padding:3px;gap:3px}
+ #printPages{gap:4px}
+ #printTray{margin:1vh auto}
+}
+
+/* The proof and the live model occupy separate areas. Zoom and exported
+   images retain the full, unobstructed original sheet. */
+#printCompanion{display:block;pointer-events:none;position:absolute;filter:drop-shadow(0 8px 7px #0006)}
+#prints.piZoom #printCompanion{display:none}
+@container (aspect-ratio >= 1.48){
+ #prints:not(.piZoom) #printScroll{width:min(73cqw,218cqh,1880px);margin-right:min(20cqw,64cqh)}
+ #printCompanion{width:min(25cqw,74cqh);right:max(0px,calc(50% - 49.2cqw),calc(50% - 146cqh),calc(50% - 940px - 22cqw));top:55%;transform:translateY(-50%)}
+}
+@container (aspect-ratio < 1.48){
+ #printCompanion{--seat:min(52cqw,calc(100cqh - 42cqw - 14px));height:var(--seat);bottom:calc(50% + 19.17cqw + 6px - var(--seat)/2);left:50%;transform:translateX(-50%)}
+ #prints:not(.piZoom) #printScroll{width:min(92cqw,150cqh);margin-top:min(calc(52cqw + 10px),calc(100cqh - 42cqw - 4px))}
+ #prints:not(.piZoom) #printMeta,#prints:not(.piZoom) #printMat:after{display:none}
+}

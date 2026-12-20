@@ -412,7 +412,7 @@ async function exercise(browser,width,method) {
       assert.ok(overflow<=1,width+"px "+label+" dialog overflow "+overflow);
     }
     const seasonName={spring:"春",summer:"夏",autumn:"秋",winter:"冬"};
-    const periodName={morning:"朝",day:"昼",night:"夜"};
+    const periodName={morning:"朝",day:"昼",dusk:"夕暮れ",night:"夜"};
     assert.equal(await dialog.locator('[data-river-season],[data-river-period],#river-auto,.river-switch').count(),0);
     assert.equal(await dialog.locator("#river-time").evaluate(el=>el.closest('button,select,[role="button"]')===null),true);
     async function view(season,period) {
@@ -424,7 +424,8 @@ async function exercise(browser,width,method) {
         if(!el.naturalWidth || !el.naturalHeight)throw Error("empty river image");
         return el.currentSrc;
       });
-      assert.equal(path.basename(new URL(src).pathname),key+".webp");
+      assert.equal(path.basename(new URL(src).pathname),(period==="dusk"?season+"-morning":key)+".webp");
+      if(period==="dusk")assert.notEqual(await img.evaluate(el=>getComputedStyle(el).filter),"none");
       assert.equal((await dialog.locator("#river-time").textContent()).trim(),seasonName[season]+"・"+periodName[period]);
       await fits(key);
       return src;
@@ -446,10 +447,17 @@ async function exercise(browser,width,method) {
       for(const [date,season] of [["03-01","spring"],["06-01","summer"],["09-01","autumn"],["12-01","winter"]]) {
         await at(date,"00:00:00.020",season,"night");
         await at(date,"04:59:59",season,"night");
+        const oldBank=await page.locator("#river-scene .river-photo").elementHandle();
+        const oldLight=await oldBank.evaluate(el=>getComputedStyle(el).getPropertyValue("--bank-light"));
         await at(date,"05:00:00.020",season,"morning");
+        assert.equal(await oldBank.evaluate(el=>el.style.getPropertyValue("--bank-light")),oldLight,
+          "dawn must not apply the new exposure to the outgoing night image");
+        await oldBank.dispose();
         await at(date,"09:59:59",season,"morning");
         await at(date,"10:00:00.020",season,"day");
-        await at(date,"17:59:59",season,"day");
+        await at(date,"15:59:59",season,"day");
+        await at(date,"16:00:00.020",season,"dusk");
+        await at(date,"17:59:59",season,"dusk");
         await at(date,"18:00:00.020",season,"night");
       }
       assert.equal(urls.size,12,"distinct seasonal views");

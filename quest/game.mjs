@@ -6,14 +6,14 @@ import {createDungeonSfx} from './dungeon-sfx.mjs?v=quest-altar-1';
 import {createRiverSfx} from './river-sfx.mjs?v=river-sfx-v1';
 import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=quest-altar-1';
 import {drawStair} from './dungeon-scenery.mjs?v=quest-altar-1';
-import {townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
+import {townNow,townLightAt,townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
 import {getRiverEvent} from './river-event.mjs';
 import {paintGlyph} from './glyphs.mjs?v=quest-music-v1';
 import {createBgmLibrary} from './bgm-cache.mjs';
 import {createDungeonMusic} from './dungeon-music.mjs?v=goddess-v1';
 import {QUEST_MUSIC_TRACKS} from './quest-music-tracks.mjs?v=goddess-v1';
-import {createTownLobby} from './town-lobby.mjs?v=quest-altar-1';
-import {createQuestShop} from './quest-shop.mjs?v=quest-altar-1';
+import {createTownLobby} from './town-lobby.mjs?v=angler-save-v2';
+import {createQuestShop} from './quest-shop.mjs?v=angler-save-v2';
 import {createDungeonWalk} from './dungeon-walk.mjs?v=quest-altar-1';
 import {displayGear,visualGear} from './forge.mjs?v=quest-altar-1';
 import {installTownNotices} from './noticeboard.mjs?v=quest-altar-1';
@@ -24,9 +24,9 @@ import {createGoddessStore} from './goddess-network.mjs?v=quest-altar-1';
 const $ = id => document.getElementById(id);
 const canvas = $('field');
 const periodLabel = $('town-period');
-const periodNames = {morning:'朝',day:'昼',night:'夜'};
+const periodNames = {morning:'朝',day:'昼',dusk:'夕暮れ',night:'夜'};
 const seasonNames = {spring:'春',summer:'夏',autumn:'秋',winter:'冬'};
-let displayedTownPeriod = null;
+let displayedTownPeriod = null, displayedTownLight = null, lastTownSecond = null;
 let displayedTownSeason = 'summer', lastTownMinute = null, loadingSeason = false;
 const forgeDialog = $('forge-dialog');
 const innDialog = $('inn-dialog');
@@ -37,6 +37,9 @@ const fishingDialog=$('fishing-dialog'),boardDialog=$('board-dialog');
 const notices=installTownNotices({onGoddessBoard(container,board){
   rememberSeal(board);goddess.renderBoard(container,board);
 }});
+const enableHarbor=!window.lakeLink&&(['localhost','127.0.0.1'].includes(location.hostname)
+  ? new URLSearchParams(location.search).has('firebaseEmulators') : location.protocol==='https:');
+let dock;
 let openDialogs=[];
 for(const dialog of [fishingDialog,innDialog])dialog.addEventListener('close',()=>lobby?.publish());
 const characterOptions = [...characterDialog.querySelectorAll('[data-avatar]')];
@@ -223,9 +226,13 @@ function updateJournal() {
   if(assets) paintLocalPortrait($('portrait'),game.avatar);
   drawGradePreviews(0);
 }
-function updateAction() {
+function currentInteraction(){
   const action=getInteraction(game);
-  const peer=action?.id==='campfire'?null:lobby?.nearby();
+  return action?.id==='fishing'?action:dock?.interaction(game)??action;
+}
+function updateAction() {
+  const action=currentInteraction();
+  const peer=action?.id==='campfire' || action?.id==='harbor'?null:lobby?.nearby();
   const label=peer?'話しかける':action?.label || '調べる';
   $('interact').hidden=!action && !peer;
   if($('interact').textContent!==label)$('interact').textContent=label;
@@ -241,8 +248,12 @@ function visibleRiverEvent() {
   return game.zone==='town' ? getRiverEvent(commerce?.fishingNow() ?? Date.now()) : null;
 }
 function syncTownPeriod() {
-  const now=Date.now();
-  const minute=game.zone==='town' ? Math.floor(now/60000) : -1;
+  const now=townNow();
+  const second=game.zone==='town' ? Math.floor(now/1000) : -1;
+  if(second===lastTownSecond)return displayedTownPeriod;
+  lastTownSecond=second;
+  displayedTownLight=game.zone==='town' ? townLightAt(now) : null;
+  const minute=Math.floor(second/60);
   if(minute===lastTownMinute)return displayedTownPeriod;
   lastTownMinute=minute;
   displayedTownPeriod=game.zone==='town' ? townPeriodAt(now) : null;
@@ -297,6 +308,7 @@ function renderPlaces() {
     {id:'forge',name:'鍛冶屋',detail:'装備の強化・売買',icon:'town/smithy'},
     {id:'inn',name:'広場の宿屋',detail:'泊まってHPを全回復',icon:'town/cottage'},
     {id:'shop',name:'道具屋',detail:'旅の道具・釣り餌・魚の買取',icon:'town/item-shop'},
+    ...(dock?.visible()?[dock.place]:[]),
     {id:'campfire',name:'川辺の焚き火',detail:'広場の南西で魚を焼く',icon:'town/campfire',model:'hearth'},
     {id:'board',name:'街の掲示板',detail:'大物釣り・到達階・女神戦の週間順位',icon:'town/noticeboard'},
     {id:'goddess',name:'奥の森の異空間',detail:'道具屋の北東 · 無名の女神',glyph:'compass',model:'sanctuary'},
@@ -340,9 +352,10 @@ function renderPlaces() {
       unlockSound();
       stopWalking();
       if(game.zone==='dungeon' && commerce.locked())return;
-      if(walkToLandmark(game,place.id)) {
+      const pier=dock && place.id==='harbor';
+      if(pier?dock.walk(game):walkToLandmark(game,place.id)) {
         if(!town)selectDungeonCommand();
-        goal=town?(TOWN_TARGETS[place.id] ?? place):game.dungeon[place.id];
+        goal=pier?dock.target:town?(TOWN_TARGETS[place.id] ?? place):game.dungeon[place.id];
         navigating=true;
         message(place.name+'へ向かっている。');
         updateAction();
@@ -503,6 +516,7 @@ function townAction(operation,time) {
 function runStep(direction,time) {
   if(!commerce)return;
   if(game.zone==='town') {
+    if(dock && !direction && game.path[0]==='harbor'){stopWalking();void dock.enter();return;}
     townAction(town=>direction?step(town,direction):tickPath(town),time);return;
   }
   if(commerce.locked() || game.battle)return;
@@ -526,9 +540,10 @@ function immediateAction() {
   if(!field || dialogOpen()) return;
   unlockSound();
   stopWalking();
-  const action=getInteraction(game);
-  const peer=action?.id==='campfire'?null:lobby?.nearby();
+  const action=currentInteraction();
+  const peer=action?.id==='campfire' || action?.id==='harbor'?null:lobby?.nearby();
   if(peer){lobby.approach(peer.id);return;}
+  if(action?.id==='harbor'){void dock.enter();return;}
   if(game.zone==='town')townAction(interact,performance.now());
   else if(action) {
     if(commerce.send({action:'runTurn',command:{type:'interact'}}))selectDungeonCommand();
@@ -558,7 +573,7 @@ function drawLoop(time) {
   }
   const p=motion?Math.min(1,(time-motion.start)/duration):1;
   const view={
-    townPeriod:syncTownPeriod(),townSeason:displayedTownSeason,
+    townPeriod:syncTownPeriod(),townLight:displayedTownLight,townSeason:displayedTownSeason,
     fishing:fishingDialog.open,riverEvent:visibleRiverEvent(),
     x:motion?motion.x+(game.player.x-motion.x)*p:game.player.x,
     y:motion?motion.y+(game.player.y-motion.y)*p:game.player.y,
@@ -699,7 +714,7 @@ function adoptJourney(view,prior,command) {
     renderPlaces();message(view.lastOutcome?.kind==='lost'?'HP1で街に戻った。ユニーク装備は残っている。道具袋を確認しよう。':'街へ生還した。');lobby?.syncZone();
   } else if(sameRun && !nextTurn && prior.run.revision!==run.revision)renderPlaces();
   else if(expected && command.action==='runTurn' && !walk)finishStep(null,time);
-  if(!run && !battleDialog.open && (seaDragon?.phase==='offer' || !prior && view.fishing?.cast)) {
+  if(!run && !(dock && view.fishing?.lake?.away) && !battleDialog.open && (seaDragon?.phase==='offer' || !prior && view.fishing?.cast)) {
     if(!seaDragon)game.player=resumeFishingShore(view.fishing.cast.shore);
     openDialog(fishingDialog);
   }
@@ -711,15 +726,17 @@ function adoptJourney(view,prior,command) {
     message($('message').textContent+'　次回は地下'+view.adventure.checkpointFloor+'階からも出発できる。');
   }
   $('expedition-risk').textContent=run?'未帰還の戦利品 '+run.finds.length+'点。倒れると通常の携行装備を失います。ユニーク装備は残ります。':view.recovery?'鍛冶屋かギルドの倉庫で再出発の装備を用意できます。':'洞窟で倒れると通常の携行装備を失います。ユニーク装備、解放の遺物、海竜の真珠、倉庫に預けた装備は残ります。';
+  dock?.receive(view,prior,command);
   updateAction();
+}
+function afterDialogClose(){
+  openDialogs=openDialogs.filter(other=>other.open);
+  syncTownOffer();clearInput();
+  if(!openDialogs.length)canvas.focus({preventScroll:true});
 }
 for(const dialog of document.querySelectorAll('dialog')) {
   dialog.querySelector('.close')?.addEventListener('click',()=>dialog.close());
-  dialog.addEventListener('close',()=>{
-    openDialogs=openDialogs.filter(other=>other.open);
-    syncTownOffer();clearInput();
-    if(!openDialogs.length)canvas.focus({preventScroll:true});
-  });
+  dialog.addEventListener('close',afterDialogClose);
   dialog.addEventListener('click',e=>{
     if(e.target!==dialog || dialog.id==='battle-dialog' || dialog===goddess.dialog ||
       dialog===fishingDialog && commerce?.current()?.leviathan?.encounter?.phase==='offer') return;
@@ -735,6 +752,7 @@ canvas.addEventListener('click',e=>{
   const id=field.peerAt(e.clientX,e.clientY);
   if(id && lobby){lobby.approach(id);return;}
   const target=field.toTile(e.clientX,e.clientY);
+  if(dock && target===dock.target){document.querySelector('[data-place="harbor"]')?.click();return;}
   if(game.zone==='dungeon' && commerce.locked())return;
   goal=walkTo(game,target.x,target.y)?target:null;
   navigating=Boolean(goal && game.path.length);
@@ -793,8 +811,16 @@ try {
     icon.style.width=icon.style.height='64px';
     campfireDialog.querySelector('.campfire-hearth img').replaceWith(icon);
   }
-  field=makeField(canvas,assets,{landmark:rift});updateJournal();
+  if(enableHarbor){
+    try {
+      const {createHarbor}=await import('./harbor.mjs?v=angler-save-v2');
+      dock=createHarbor({game,openDialog,message,stopWalking,chime,updateAction,renderPlaces});
+      for(const id of ['harbor-dialog','meeting','my-tabby-dialog'])$(id).addEventListener('close',afterDialogClose);
+    } catch(error){console.warn('船着き場の読み込みに失敗しました。',error);}
+  }
+  field=makeField(canvas,assets,{landmark:rift,dock});updateJournal();
   lobby=createTownLobby({game,message,openDialog,stopWalking,onChange:updateAction,
+    away:()=>Boolean(dock && commerce?.current()?.fishing?.lake?.away),seat:id=>dock?.seat(id),
     onSafetyChange:()=>commerce?.refreshShrines(),
     showStamp:field.showStamp,clearStamps:field.clearStamps,
     equipment:()=>{
@@ -810,6 +836,7 @@ try {
     updateShrines:()=>{renderPlaces();updateAction();},
     fishingAudio:riverSfx,
     takeWalk:dungeonWalk.take,onSnapshot:adoptJourney,renderBattle:battle.paint,onBagChoice:selectDungeonCommand,onProblem:text=>{stopWalking();message(text);}});
+  dock?.connect({commerce,field,lobby});
   renderPlaces();updateAction();
   $('bag-button').disabled=false;
   $('character-button').disabled=false;
@@ -820,7 +847,7 @@ try {
   else if(record.forge) message('北東の道具屋で旅支度ができる。洞窟の入口は東だ。');
   void commerce.refresh().finally(()=>{syncMusicScene();lobby.syncZone();void notices.connectCounts();});
   new ResizeObserver(()=>field.resize()).observe(canvas);
-  field.draw(game,{...game.player,townPeriod:syncTownPeriod(),townSeason:displayedTownSeason,riverEvent:visibleRiverEvent(),frame:0,goal:null,flash:0},performance.now());
+  field.draw(game,{...game.player,townPeriod:syncTownPeriod(),townLight:displayedTownLight,townSeason:displayedTownSeason,riverEvent:visibleRiverEvent(),frame:0,goal:null,flash:0},performance.now());
   $('loading').hidden=true;
   if(!document.hidden) loopId=requestAnimationFrame(drawLoop);
 } catch(error) {

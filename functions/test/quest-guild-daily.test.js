@@ -66,6 +66,8 @@ test("starter bait is a once-a-day supply for a stranded angler and never create
   assert.throws(()=>grant(1));s.fishing.fish=[{}];assert.throws(()=>grant());
   s.fishing.fish=[];s.fishing.cast={};assert.throws(()=>grant());s.fishing.cast=null;
   s.run={};assert.throws(()=>grant());s.run=null;
+    // A tank fish cannot fund the next river cast. Lake trades only award G.
+    s.fishing.fish=[{origin:"lake-v2",location:"tank"}];
   assert.equal(grant().event.quantity,3);s.fishing.bait=0;
   assert.throws(()=>grant());assert.equal(view(s).quests.fishing.spent,0);
   assert.equal(grant(0,nextDay).event.quantity,3);

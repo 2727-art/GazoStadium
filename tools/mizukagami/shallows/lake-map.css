@@ -1,0 +1,192 @@
+/* Pilot chart. Keep the compass functional while crossing the lake. */
+body.enRoute #places:not(:disabled){pointer-events:auto}
+#places span{position:absolute;bottom:-10px;display:flex;align-items:center;gap:6px;white-space:nowrap;padding:6px 11px;font:600 14px var(--font);letter-spacing:.06em;color:#ffe3a5;background:linear-gradient(#1c4c4c,#0c2e37);border:1px solid #eac582;border-radius:20px;box-shadow:0 3px 9px #061f2980}
+#places svg{width:16px;height:16px}
+#places kbd{font-size:11px;line-height:15px;min-width:17px;padding:1px 3px}
+#places:disabled span{display:none}
+#places:not(:disabled):is(:hover,:focus-visible) span{color:#143439;background:#ffe1a1}
+@media(pointer:coarse),(max-width:1000px),(max-height:540px){
+ #places span{font-size:12px;gap:4px;letter-spacing:0;padding:5px 8px;bottom:-7px}
+ #places kbd{display:none}
+}
+@media(max-width:565px),(max-height:500px){
+ #places span{font-size:11px;padding:4px 7px;gap:3px;bottom:-8px}
+ #places svg{width:13px;height:13px}
+ #knots{min-width:0;padding:2px 6px;font-size:10px}
+}
+#lakeMap{--ivory:#fff0cd;--brass:#e9bd75;--foam:#99efe2;--edgeLine:1px solid #efc78b70;--serif:var(--font);--sans:'Yu Gothic UI',Meiryo,sans-serif;
+ padding:0;margin:auto;max-width:98vw;max-height:96dvh;width:min(96vw,175dvh,1720px);border:1px solid #ffe3aa;border-radius:18px;overflow:hidden;
+ background:#09242a;color:var(--ivory);box-shadow:0 0 0 4px #092934,0 0 0 5px #e8c48bc7,0 24px 80px #0009;container-type:inline-size}
+#lakeMap::backdrop{background:radial-gradient(ellipse at center,#04232654,#06161cc9);backdrop-filter:blur(8px)}
+#lakeMap button:focus-visible{outline:2px solid white;outline-offset:3px}
+#lakeMap button:focus:not(:focus-visible){outline:none}
+.mapSheet{display:grid;grid-template-columns:minmax(0,1fr) 27%;position:relative}
+.mapArt{position:relative;aspect-ratio:1920/1395;min-height:0;align-self:center;isolation:isolate;overflow:hidden;cursor:pointer}
+#lakeRelief,#mapCourse,#mapPorts,.mapArt:before,.mapArt:after{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#lakeRelief{z-index:-1}
+.mapArt:before{content:"";background:radial-gradient(ellipse 42% 36% at 0% 0%,#04232df5 3%,#092933b3 48%,transparent 100%),linear-gradient(#041a2022,transparent 15%,transparent 84%,#041c2239);box-shadow:inset 0 0 34px #001c29b3}
+.mapArt:after{content:"";inset:7px;width:auto;height:auto;border:1px solid #fbe4a99c;border-radius:13px 3px 3px 13px;box-shadow:0 0 0 2px #051f271f}
+.chartTitle{position:absolute;top:5%;left:4.3%;pointer-events:none;text-shadow:0 1px 6px #01171b,0 2px 11px #01171bcc}
+.chartTitle small{display:flex;align-items:center;gap:.7em;font:600 1.02cqw var(--serif);color:#f2ce8f;letter-spacing:.32em}
+.chartTitle i,.chartTitle small:after{content:"";width:2.8em;height:1px;background:linear-gradient(to right,#f5c887,transparent)}
+.chartTitle i{transform:rotate(180deg)}
+#chartName{font:600 2.35cqw var(--serif);letter-spacing:.11em;margin:.19em 0;color:#ffefcf}
+#mapClose{position:absolute;top:2.6%;right:2%;background:#07222be0;color:#ffe8b9;border:1px solid #ffe5a1b8;box-shadow:0 2px 8px #03151e57;min-width:36px;min-height:36px;width:3.14cqw;height:3.14cqw;padding:0}
+#chartName:focus{outline:none}
+#mapClose:hover{background:#34575b}
+#mapLeaders path{stroke:#fff4cc;stroke-width:2.3;filter:drop-shadow(1px 2px 2px #161b0c)}
+#mapLeaders path.marked{stroke:#ffc566;stroke-width:4}
+#mapCourse>path{stroke-linecap:round;stroke-linejoin:round}
+#mapShadow{stroke:#34220edd;stroke-width:11}
+#mapTravel{stroke:#ffd477;stroke-width:7}
+#mapTrail{stroke:#ffffe1;stroke-width:5;stroke-dasharray:4 26;animation:sailPath 1s linear infinite}
+@keyframes sailPath{to{stroke-dashoffset:-30}}
+#mapPorts .mapLabel{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;white-space:nowrap;min-width:0;min-height:0;padding:.34em .76em .34em .46em;gap:.45em;
+ background:linear-gradient(150deg,#153538ee,#09202af5);border:1px solid #ffe5adce;border-radius:40px;font:600 1.32cqw/1.42 var(--serif);letter-spacing:.05em;color:#fff6d9;
+ box-shadow:0 .15em .6em #01171bbc,inset 0 0 0 2px #ffffff08;text-shadow:0 1px 3px #0008;transition:color .18s,background .18s}
+#mapPorts .mapLabel b{font:600 .81em/1 Georgia,serif;letter-spacing:0;border:1px solid #ebce9977;width:1.58em;height:1.58em;display:grid;place-items:center;border-radius:50%;color:#ffda94}
+#mapPorts .mapLabel[aria-pressed=true],#mapPorts .mapLabel:hover{background:linear-gradient(130deg,#fff1c1,#ebb666);color:#242e29;border-color:#fff0c4;text-shadow:none;box-shadow:0 0 0 2px #432808ab,0 0 19px #f8b85999,0 4px 10px #14282a80}
+#mapPorts .mapLabel[aria-pressed=true] b,#mapPorts .mapLabel:hover b{background:#2e3935;color:#fff2bf;border-color:#4a4b39}
+.mapPier,.mapYou{position:absolute;transform:translate(-50%,-50%);border-radius:50%;pointer-events:none}
+.mapPier{width:1.08cqw;aspect-ratio:1;background:#17373a;border:2px solid #fff4cc;box-shadow:0 0 0 1.3px #173a38,0 1px 7px #081a1d}
+.mapPier.marked{width:1.53cqw;background:#ffb144;box-shadow:0 0 0 2px #714204,0 0 0 .49cqw #ffcf7252,0 0 10px #ffc453}
+.mapYou{width:2.37cqw;aspect-ratio:1;display:grid;place-items:center;background:#0c575e;border:2px solid #abfff6;box-shadow:0 0 0 2px #002333,0 0 0 .4cqw #6ee8dd61,0 3px 10px #041619}
+.mapYou svg{width:84%;height:84%;display:block;stroke:#edfffd;fill:#ebfffa;stroke-width:1}
+#mapPerson{background:#fff5d7;border-color:#634e26;width:2cqw}
+#mapPerson svg{fill:none;stroke:#583a18;stroke-width:2}
+.mapVoyage{position:relative;border-left:1px solid #f2cf91a8;display:flex;flex-direction:column;justify-content:space-between;align-items:stretch;padding:2.3cqw 2cqw 1.85cqw;gap:1cqw;min-width:0;
+ background:radial-gradient(ellipse at 70% 8%,#24494966,transparent 70%),repeating-radial-gradient(ellipse 68% 18% at 35% 91%,#cfa66809 0 .75px,transparent 1.3px 12px),linear-gradient(145deg,#13383e,#061d28 76%)}
+.mapVoyage:before{content:"";pointer-events:none;position:absolute;inset:7px;border:1px solid #f6db9e47;border-radius:3px 12px 12px 3px}
+.mapOrigin{display:flex;align-items:center;justify-content:center;gap:.69em;border-bottom:var(--edgeLine);padding-bottom:1.55cqw;font:600 1.09cqw var(--sans);color:var(--foam)}
+.mapOrigin svg{fill:currentColor;transform:rotate(32deg);height:1.3em;width:1.3em}
+.mapOrigin strong{font:600 1.35cqw var(--serif);letter-spacing:.06em;color:var(--ivory)}
+.chartBearing,.mapHeading,#mapActions{display:flex;align-items:center}
+.chartBearing{color:#efd099;font:600 1.06cqw var(--serif);letter-spacing:.18em;gap:.8em}
+#mapOrdinal{font:italic 1.12cqw Georgia,serif;letter-spacing:.09em}
+.chartBearing i{height:1px;background:#ffdf9761;flex:1}
+.mapHeading{margin:.87cqw 0 1.42cqw;justify-content:space-between;gap:4px}
+.mapHeading button{min-height:0;min-width:0;width:2.55cqw;height:2.55cqw;padding:0;background:none;border:var(--edgeLine);color:var(--brass)}
+.mapHeading button:hover{background:#325554}
+.mapHeading button svg{width:58%;height:58%}
+#mapPrev svg{transform:rotate(180deg)}
+#mapSelected{margin:0;text-align:center;letter-spacing:.08em;font:600 2.24cqw/1.4 var(--serif);white-space:nowrap}
+.mapChoice{position:relative;display:grid;grid-template-columns:1fr}
+.mapPhoto,#mapFish{grid-area:3/1}
+#mapFish{z-index:1;align-self:end;display:flex;align-items:center;justify-content:space-evenly;gap:.2em;
+ font:600 1.08cqw/1.5 var(--serif);color:#fff6d8;white-space:nowrap;padding:1.52em 0 .53em;
+ background:linear-gradient(transparent,#06262cdb 52%,#031725f7);text-shadow:0 1px 3px #001c1c;
+ border-radius:0 0 5px 5px;margin:1px}
+#mapFish .logged{color:#ffdc80}
+#mapFish:before{content:'';order:1;height:.35em;width:.35em;transform:rotate(45deg);background:#f7d899}
+#mapFish span+span{order:2}
+.mapPhoto{position:relative;overflow:hidden;border:1px solid #f0d29c;border-radius:8px;box-shadow:0 0 0 3px #edc88026,0 8px 20px #05121857}
+.mapPhoto img{display:block;width:100%;height:auto}
+.mapPhoto:after{position:absolute;content:"";inset:4px;border:1px solid #fff7cd7a;border-radius:4px;box-shadow:0 0 12px 8px #0019274a}
+#mapNotes{font:500 1.13cqw/1.85 var(--serif);letter-spacing:.04em;min-height:3.7em;margin:1.15cqw 0 0;color:#e7e8d4}
+.mapNumbers{display:grid;grid-template-columns:1fr 1fr;border-block:var(--edgeLine);padding:.93cqw 0;text-align:center}
+.mapNumbers div+div{border-left:var(--edgeLine)}
+.mapNumbers small{font:500 .96cqw var(--sans);letter-spacing:.05em;color:#aecbca;display:block;margin-bottom:.27em}
+.mapNumbers strong{font:600 1.55cqw/1.4 var(--serif);color:#ffe1aa}
+#mapActions{flex-direction:column;gap:.89cqw}
+#mapSetSail{background:linear-gradient(175deg,#ffedb4,#f0bf71);border:1px solid #ffebb9;color:#24302c;width:100%;font:700 1.33cqw var(--serif);letter-spacing:.095em;min-height:3.99cqw;box-shadow:0 0 0 3px #debb7521,0 3px 12px #0004,inset 0 0 0 3px #aa661f21}
+#mapSetSail svg{width:1.45em;height:1.45em}
+#mapSetSail:hover{filter:brightness(1.09)}
+#mapSetSail:disabled{opacity:.55;cursor:default}
+#mapSailing{display:flex;width:100%;gap:.7cqw}
+#mapSailing button{flex:1;white-space:nowrap;font:600 1.08cqw var(--sans);min-height:2.65cqw}
+#mapHint{font:500 .92cqw/1.52 var(--sans);margin:0;color:#c4d9d4;text-align:center}
+@media(prefers-reduced-motion:reduce){#mapTrail{animation:none}}
+@media(max-height:670px) and (max-aspect-ratio:11/10){
+ #lakeMap{width:min(96vw,58dvh)}
+ #lakeMap .mapArt{aspect-ratio:1.26}
+ #mapHint{display:none}
+ #lakeMap .mapVoyage{gap:1.6cqw;padding-block:2.6cqw}
+ #lakeMap .mapOrigin{padding-bottom:1.4cqw}
+ #lakeMap .mapNumbers{padding:1.15cqw 0}
+}
+/* In portrait the whole plate stays in view above the travel controls. */
+@media(max-aspect-ratio:11/10){
+ #lakeMap{width:min(96vw,62dvh);overflow-y:auto;max-height:95dvh}
+ .mapSheet{grid-template-columns:1fr}
+ .mapArt{aspect-ratio:1.28}
+ .mapArt:after{inset:5px;border-radius:12px 12px 3px 3px}
+ .mapVoyage{padding:2.8cqw 4.4cqw 3.2cqw;gap:2.1cqw;border-left:none;border-top:var(--edgeLine)}
+ .mapVoyage:before{inset:5px;border-radius:3px 3px 12px 12px}
+ .mapOrigin{font-size:clamp(12px,2.72cqw,17px);padding-bottom:2.05cqw}
+ .mapOrigin strong{font-size:clamp(14px,3.2cqw,20px)}
+ .mapChoice{display:grid;grid-template-columns:38.5% 1fr;column-gap:3cqw;align-items:center}
+ .chartBearing{display:none}
+ .mapHeading{margin:0}
+ .mapHeading button{width:max(30px,6.5cqw);height:max(30px,6.5cqw)}
+ #mapSelected{font-size:clamp(17px,4.88cqw,25px);letter-spacing:.035em}
+ .mapPhoto{grid-area:1/1/3/2}
+ #mapFish{grid-area:3/1/4/3;margin:.58em auto 0;gap:1.2em;padding:0;background:none;font-size:clamp(12px,3.21cqw,16px)}
+ #mapNotes{font-size:clamp(12px,2.6cqw,16px);line-height:1.56;margin:.53em .16em 0;min-height:auto}
+ .mapNumbers{padding:1.5cqw 0}
+ .mapNumbers small{font-size:clamp(11px,2.55cqw,15px)}
+ .mapNumbers strong{font-size:clamp(15px,3.7cqw,21px)}
+ #mapSetSail{font-size:clamp(15px,3.6cqw,20px);min-height:clamp(40px,10.5cqw,54px)}
+ #mapSailing{gap:3cqw}
+ #mapSailing button{font-size:clamp(13px,3.25cqw,18px);min-height:max(34px,7.4cqw)}
+ #mapHint{font-size:clamp(11px,2.57cqw,14px)}
+ #mapActions{gap:1.6cqw}
+ .chartTitle small{font-size:max(9px,1.93cqw);letter-spacing:.1em}
+ .chartTitle i,.chartTitle small:after{width:1.1em}
+ #chartName{font-size:max(13px,3.65cqw);letter-spacing:.04em}
+ #mapPorts .mapLabel{font-size:clamp(10px,2.82cqw,16px);letter-spacing:0;padding:.34em .55em}
+ .mapPier{width:1.98cqw;border-width:1px}
+ .mapPier.marked{width:2.86cqw}
+ .mapYou,#mapPerson{width:4.57cqw;border-width:1px}
+ #mapShadow{stroke-width:15}#mapTravel{stroke-width:10}
+ #mapClose{top:4%;right:3%;min-height:32px;min-width:32px}
+}
+@media(max-width:565px) and (max-aspect-ratio:11/10){
+ #mapPorts .mapLabel b{display:none}
+ #mapPorts .mapLabel:before{content:"";position:absolute;inset:-4px 0}
+ #mapPorts [data-port=hollow]{left:12.8%!important}
+ #mapPorts [data-port=cove]{left:12%!important}
+ #mapPorts [data-port=lower]{left:32.6%!important}
+ #mapPorts [data-port=strait]{left:51%!important}
+ #lakeMap{width:96vw}
+}
+@media(max-aspect-ratio:2/3){
+ .mapArt{aspect-ratio:1.15}
+ .mapVoyage{padding:3.8cqw 4.6cqw 4.1cqw;gap:3cqw}
+ .mapNumbers{padding:2.5cqw 0}
+ .mapOrigin{padding-bottom:3cqw}
+}
+@media(min-aspect-ratio:1101/1000) and (max-width:1050px),(min-aspect-ratio:1101/1000) and (max-height:555px){
+ #lakeMap{width:min(96vw,178dvh)}
+ .mapSheet{grid-template-columns:70% 30%}
+ .mapArt{height:100%;aspect-ratio:auto;min-height:50.8cqw}
+ .mapVoyage{padding:1.9cqw;gap:1cqw}
+ .mapNumbers small,#mapHint{font-size:max(10px,1.17cqw)}
+ .mapNumbers strong{font-size:1.9cqw}
+ #mapSelected{font-size:2.42cqw}
+ .mapOrigin{padding-bottom:.8cqw;font-size:1.31cqw}
+ .mapOrigin strong{font-size:1.68cqw}
+ .chartBearing{font-size:1.24cqw}
+ #mapFish{font-size:1.31cqw}
+ #mapOrdinal{font-size:1.33cqw}
+ .mapHeading button{width:3.22cqw;height:3.22cqw}
+ .mapHeading{margin:.55cqw 0 .94cqw}
+ #mapNotes{font-size:1.33cqw;line-height:1.5;min-height:0;margin:.8cqw 0 0}
+ #mapSetSail{font-size:1.64cqw;min-height:4.55cqw}
+ #mapSailing button{font-size:1.41cqw;min-height:3.77cqw}
+ #mapPorts .mapLabel{font-size:1.53cqw;padding:.32em .58em;gap:.32em;letter-spacing:0}
+ .mapPier{border-width:1px}
+ .mapYou{width:2.85cqw;border-width:1px}
+ #mapClose{min-height:28px;min-width:28px;right:3%;top:4%}
+}
+@media(min-aspect-ratio:1101/1000) and (max-width:770px),(min-aspect-ratio:1101/1000) and (max-height:455px){
+ #mapHint,.chartBearing,#mapPorts .mapLabel b{display:none}
+ #mapNotes{font-size:max(10px,1.45cqw);grid-row:4}
+ .mapHeading button{width:4.2cqw;height:4.2cqw}
+ #mapPorts .mapLabel{font-size:max(10px,1.7cqw)}
+ #mapSetSail{font-size:1.89cqw;min-height:5cqw}
+ .mapOrigin strong{font-size:2cqw}
+ .mapOrigin{font-size:1.69cqw}
+ .mapNumbers strong{font-size:2.14cqw}
+ #lakeMap:has(#mapSailing:not([hidden])) #mapNotes{display:none}
+ #mapSailing button{min-height:4.5cqw;font-size:1.6cqw;padding:0 1cqw}
+}

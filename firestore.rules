@@ -621,6 +621,11 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Server and administrator SDK only, including release history.
+    match /questControls/{document=**} {
+      allow read, write: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

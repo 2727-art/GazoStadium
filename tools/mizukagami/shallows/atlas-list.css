@@ -1,0 +1,33 @@
+/* Open the exact specimen while keeping the basket's tab and scroll position. */
+#fishList button.specimenLink{
+ min-width:48px;padding:0 10px;white-space:nowrap;color:#b7eef2;border-color:#82c5cd90;
+ background:#123846;letter-spacing:.06em
+}
+#fishList button.specimenLink:hover,#fishList button.specimenLink:focus-visible{background:#225463}
+#fishList article:has(button+button+button){gap:7px}
+#fishList article:has(button+button+button) button{padding:0 9px;white-space:nowrap}
+@media(max-width:590px){
+ #fishList article:has(button+button){
+   display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,1fr) 52px;gap:7px 6px
+ }
+ #fishList article:has(button+button) div{grid-column:2/-1}
+ #fishList article:has(button+button) button{font-size:12px;padding:0 4px}
+ #fishList article:has(button+button) button:first-of-type{grid-column:2}
+ #fishList article:has(button+button):not(:has(button+button+button)) button:first-of-type{grid-column:2/4}
+ #fishList article>div{overflow-wrap:anywhere}
+ #fishList button.specimenLink{font-size:12px;padding:0 7px}
+}
+@media(max-width:410px){
+ #fishList .legendLog li{
+   display:grid;grid-template-columns:1fr max-content 48px;gap:3px 7px
+ }
+ #fishList .legendLog li div{grid-row:1/3}
+ #fishList .legendLog li span,#fishList .legendLog li b{grid-column:2;text-align:right}
+ #fishList .legendLog li button{grid-column:3;grid-row:1/3}
+}
+@media(max-width:359px){
+ #fishList article:has(button+button){grid-template-columns:minmax(0,1fr) minmax(0,1fr) 48px}
+ #fishList article:has(button+button) div{grid-column:1/-1}
+ #fishList article:has(button+button) button:first-of-type{grid-column:1}
+ #fishList article:has(button+button):not(:has(button+button+button)) button:first-of-type{grid-column:1/3}
+}

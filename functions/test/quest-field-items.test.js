@@ -4,19 +4,61 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const core = import("../../quest/game-core.mjs");
 
-test("town lighting changes at 05:00, 10:00 and 18:00 Japan time and stays night past midnight", async () => {
+test("town lighting changes at 05:00, 10:00, 16:00 and 18:00 Japan time and stays night past midnight", async () => {
   const {townPeriodAt} = await import("../../quest/town-time.mjs");
   for (const [instant, expected] of [
     ["2026-11-30T19:59:59.999Z", "night"],
     ["2026-11-30T20:00:00.000Z", "morning"],
     ["2026-12-01T00:59:59.999Z", "morning"],
     ["2026-12-01T01:00:00.000Z", "day"],
-    ["2026-12-01T08:59:59.999Z", "day"],
+    ["2026-12-01T06:59:59.999Z", "day"],
+    ["2026-12-01T07:00:00.000Z", "dusk"],
+    ["2026-12-01T08:59:59.999Z", "dusk"],
     ["2026-12-01T09:00:00.000Z", "night"],
     ["2026-12-01T15:00:00.000Z", "night"],
   ]) {
     assert.equal(townPeriodAt(Date.parse(instant)), expected, instant);
   }
+});
+
+test("the village light fades between existing plates over ten minutes without an abrupt jump at the hour",async()=>{
+  const {townLightAt,townLight}=await import("../../quest/town-time.mjs");
+  const periods=["morning","day","night"];
+  function weights({from,to,blend,warmth}) {
+    assert.ok(periods.includes(from)&&periods.includes(to));
+    return [...periods.map(p=>(p===from?1-blend:0)+(p===to?blend:0)),warmth];
+  }
+  for(const [hour,before,after] of [
+    ["05","night","morning"],["10","morning","day"],["16","day","dusk"],["18","dusk","night"]
+  ]) {
+    const boundary=Date.parse("2026-04-01T"+hour+":00:00+09:00");
+    const start=weights(townLight(before)),end=weights(townLight(after));
+    const at=minutes=>weights(townLightAt(boundary+minutes*60000));
+    assert.deepEqual(at(-5),start);
+    assert.deepEqual(at(5),end);
+    for(let i=-5;i<=5;i++) {
+      const a=at(i),t=(i+5)/10,mix=t*t*(3-2*t);
+      for(let j=0;j<a.length;j++)assert.ok(Math.abs(a[j]-(start[j]+(end[j]-start[j])*mix))<1e-9);
+    }
+  }
+  const dusk=townLightAt(Date.parse("2026-04-01T17:00:00+09:00"));
+  assert.equal(dusk.warmth,1);
+  assert.equal(dusk.to,"night");
+  assert.ok(dusk.blend>0&&dusk.blend<1);
+});
+
+test("a shop clock sample corrects both the Japanese season and the light and keeps advancing offline",async t=>{
+  const {townPeriodAt,townSeasonAt,syncTownClock}=await import("../../quest/town-time.mjs?offset-test");
+  let device=Date.parse("2026-05-31T08:00:00+09:00");
+  t.mock.method(Date,"now",()=>device);
+  assert.equal(townPeriodAt(),"morning");
+  assert.equal(townSeasonAt(),"spring");
+  syncTownClock(Date.parse("2026-06-01T17:59:59+09:00"));
+  assert.equal(townSeasonAt(),"summer");
+  assert.equal(townPeriodAt(),"dusk");
+  device+=1000;
+  syncTownClock(undefined);
+  assert.equal(townPeriodAt(),"night");
 });
 
 test("town seasons change at midnight in Japan on the first of March, June, September and December", async () => {

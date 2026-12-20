@@ -84,7 +84,7 @@ function createGoddessService({firestore,realtime,HttpsError,getRules,now=Date.n
       if(start && !prior?.exists && !history.active && history.lastResult?.day!==calendar.day) {
         if(data.expectedDay!==calendar.day)fail("failed-precondition","日本時間の日付が変わりました。森の入口を開き直してください。");
         if(!unlock)fail("failed-precondition","正規冒険者に初昇級すると挑戦できます。");
-        if(raw.run || raw.leviathan?.encounter)fail("failed-precondition","街に帰還し、ほかの戦いを終えてから挑戦してください。");
+        if(raw.run || raw.fishing?.lake?.away || raw.leviathan?.encounter)fail("failed-precondition","街に帰還し、ほかの戦いを終えてから挑戦してください。");
         if(raw.fishing?.cast && !expireCast({...raw.fishing},time))fail("failed-precondition","釣りを終えてから挑戦してください。");
         await assertNoDuel(uid,raw.goddessDuel,time);
         const state=rules.load(raw,false,undefined,time);
@@ -129,7 +129,7 @@ function createGoddessService({firestore,realtime,HttpsError,getRules,now=Date.n
         tx.update(ref,fields);
       }
       const todayResult=history.lastResult?.day===calendar.day?history.lastResult:null;
-      const zone=raw.run || history.active?"dungeon":"town";
+      const zone=raw.run || history.active?"dungeon":raw.fishing?.lake?.away?"lake":"town";
       const pendingZone=history.zoneSequence>(raw.goddessZonePublished || 0)?history.zoneSequence:0;
       // Keep rank reads out of ongoing combat and standard shop calls.
       return {sequence,zone,pendingZone,credited,goddess:{...calendar,serverNow:time,unlocked:unlock,

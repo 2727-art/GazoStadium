@@ -1,0 +1,81 @@
+/* The choice replaces the reel only while a strike is possible. */
+#angling[data-stage=wait] #rodOpen,
+#angling[data-stage=bite] #castActions,
+#angling:not([data-legend]) .haul b{display:none}
+#stallBar #rodOpen{color:#ffe6af}
+#rodOpen b{font:inherit;color:#b2eddb;letter-spacing:.02em}
+#strike{margin:auto;width:min(336px,94vw);pointer-events:auto}
+#strike[hidden]{display:none}
+#angling[data-stage=bite] #castDock{padding:12px 14px 14px;border:1px solid #a7c9bc88;border-radius:20px;
+ background:linear-gradient(130deg,#112d3bee,#031926ee);box-shadow:0 7px 25px #01141c61;box-sizing:border-box}
+#angling[data-stage=bite] #castText{font-size:16px;margin-bottom:9px;letter-spacing:.04em;white-space:nowrap}
+.strikeWays{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.strikeWays button{padding:0 7px;min-height:50px;color:#fff2cd;background:linear-gradient(150deg,#295957,#113640);
+ border-color:#99c5b6;border-radius:12px;letter-spacing:.04em;gap:4px;font:600 15px var(--font);touch-action:manipulation}
+.strikeWays button:is(:active,:focus-visible){background:#436d64}
+.strikeWays svg{color:#ffe1a8;width:20px;height:20px}
+#hookLeft svg{transform:rotate(180deg)}
+.strikeClock{height:4px;border-radius:3px;background:#020f16;margin:0 4px 11px}
+.strikeClock i{display:block;height:100%;border-radius:inherit;background:linear-gradient(to right,#e89b55,#ffeb9d,#95ffe3);transform-origin:left;box-shadow:0 0 7px #eede9a8c}
+#angling[data-stage=fight] #castText{background:linear-gradient(90deg,transparent,#061e31c4 15%,#061e31c4 85%,transparent);padding:4px 12px}
+#angling[data-stage=miss] #castText{max-width:92vw;line-height:1.55;margin-inline:auto;padding:3px 9px;
+ background:linear-gradient(90deg,transparent,#061e31cf 12%,#061e31cf 88%,transparent)}
+#angling[data-pull=slack] #castText{color:#ffe1a5}
+@media(max-width:1290px){#rodOpen b{display:none}}
+@media(max-width:560px){
+ #stallBar button{gap:4px;padding:0 8px}
+ #stallBar #rodOpen b{display:none}
+ #angling[data-stage=bite] #castText{font-size:14px}
+ #strike{width:min(336px,88vw)}
+ .strikeWays button{font-size:14px}
+ #angling[data-stage=fight] #dragonMeter strong{font-size:12px;letter-spacing:.03em}
+ #angling[data-stage=fight] #dragonMeter{width:94vw;max-width:330px}
+ #angling[data-stage=fight] .dragonRow{gap:4px}
+ #angling[data-stage=fight] #dragonPct{font-size:15px;min-width:36px}
+}
+@media(max-width:360px){#stallBar button{padding:0 6px}#stallBar svg{display:none}}
+@media(max-height:540px){
+ #angling[data-stage=bite] #castDock{padding:7px 10px 9px}
+ #angling[data-stage=bite] #castText{margin-bottom:6px;font-size:14px}
+ .strikeClock{margin-bottom:7px}
+ .strikeWays button{min-height:39px}
+ body.fishing:has(#angling[data-stage=fight]) nav button:not(#audio,#hide,#guide){display:none}
+ #angling[data-stage=fight] #dragonMeter strong{font-size:12px}
+}
+@media(max-width:720px),(max-height:540px){
+ body.fishing:has(#angling:is([data-stage=bite],[data-stage=fight])) #demoBadge{display:none}
+}
+
+/* Keep the strike and tension readable when a photo or a cat skill arrives. */
+body.fishing:has(#angling:is([data-stage=bite],[data-stage=fight],[data-stage=lift])) #keepsake{display:none}
+#angling[data-stage=fight] #skillNote{top:max(112px,calc(env(safe-area-inset-top) + 95px))}
+@media(max-width:1210px){#angling[data-stage=fight] #skillNote{top:174px}}
+@media(max-width:480px){#angling[data-stage=fight] #skillNote{top:180px}}
+@media(max-width:365px){
+ #angling[data-stage=fight] #skillNote{left:calc(50% - 20px);max-width:82vw;padding-inline:8px;white-space:nowrap}
+ #angling[data-stage=fight] #skillNote :is(b,span){font-size:12px;letter-spacing:0}
+}
+@media(min-width:1600px){body.fishing #demoBadge{top:88px}}
+@media(max-height:540px){
+ body.fishing #demoBadge{display:none}
+ #angling[data-stage=fight] #skillNote{top:auto;bottom:94px;padding:5px 10px}
+}
+@media(max-height:540px) and (min-width:550px) and (max-width:599px){
+ #angling[data-stage=fight] #dragonMeter{top:7px;width:256px;padding:5px 10px}
+ #angling[data-stage=fight] #dragonMeter .haul{margin:4px 0}
+}
+@media(max-height:500px) and (max-width:765px){
+ body.fishing #place .kicker{display:none}
+ body.fishing #place h1{margin-top:1px;font-size:18px}
+ #angling[data-stage=ready] #rhythm{left:25%;top:52px}
+ #angling[data-stage=ready]:not([data-legend]) #tackleBar{left:74%;top:52px}
+ #angling[data-stage=ready] #tackleBar button{padding-inline:8px}
+ #angling[data-stage=ready] #stallBar{top:91px}
+}
+
+#fishRun{position:absolute;display:none;pointer-events:none;transform:translate(-50%,-100%);color:#fff0b9;
+ filter:drop-shadow(0 1px 3px #031817) drop-shadow(0 0 7px #031817)}
+#angling[data-stage=bite] #fishRun{display:block}
+#fishRun svg{display:block;width:62px;height:30px;stroke:currentColor;fill:none;stroke-width:1.6}
+#fishRun[data-left] svg{transform:scaleX(-1)}
+#fishRun path{stroke-linejoin:round;stroke-linecap:round;stroke-width:2.6}

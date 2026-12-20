@@ -1,3 +1,4 @@
+import {syncTownClock,townNow} from './town-time.mjs?v=town-seasons-v1';
 import {setMonsterArt} from './monster-art.mjs?v=ink-v1';
 import {formatAnjuPay} from '../anju-pay-format.mjs';
 import {GEAR_CATALOG} from './gear-catalog.mjs?v=quest-altar-1';
@@ -23,6 +24,22 @@ const missed={
   abandon:'巻き取りをやめたので魚が逃げた。'
 };
 const DOUBLE_PULL_MS=220;
+const lakeHeal={R:6,SR:12,SSR:24,LR:40};
+const lakeBasket=fishing=>(fishing?.lakeFish || []).filter(item=>item.location==='bag' && item.origin==='lake-v2');
+
+function anglerProgress(state) {
+  if(!state)return {max:1,value:0,text:''};
+  const fraction=state.carryDen>0?state.carryNum/state.carryDen:(state.xpRemainder ?? 0)/100;
+  const mastery=state.xp+fraction,start=state.levelStartXp ?? 0;
+  if(state.nextLevelXp==null) {
+    const total=state.schemaVersion===2?state.lifetimeCatches.toLocaleString('ja-JP')+'匹':mastery.toLocaleString('ja-JP')+' 釣りEXP';
+    return {max:1,value:1,text:'最高レベル・累計 '+total};
+  }
+  // Keep the exact fraction for the meter. Do not display zero before a level-up.
+  const left=state.nextLevelXp-mastery;
+  const remaining=left<.01?'0.01未満':left.toLocaleString('ja-JP',{maximumFractionDigits:2});
+  return {max:state.nextLevelXp-start,value:mastery-start,text:'次のレベルまで '+remaining+' 釣りEXP'};
+}
 
 export function createFishing({trade,locked,audio,waterAtShore}) {
   const dialog=$('fishing-dialog'), scene=$('river-scene'), hookButton=$('river-hook');
@@ -44,6 +61,7 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
   const renderSkewer=createSkewerCooking(trade);
   let equippedAccessories=[];
   let guide=[],cookingTiers=[];
+  let inTown=false,notice=null;
   const serverTime=()=>Number.isFinite(state?.serverNow)?state.serverNow+performance.now()-receivedAt:Date.now();
   const kit=createRiverKit(dialog,paint);
   let baitChoice=null;
@@ -84,7 +102,7 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     $('catch-title').textContent=fish?fishLabel(fish)+'　'+lengthText(fish.lengthMm):missed[reason] || '魚に逃げられた。';
     const gear=GEAR_CATALOG[event.gearId];
     $('catch-reward').textContent=gear?'釣り限定装備「'+gear.name+'」も入手！':fish?'魚籠に入れた。道具屋の買取額 '+formatAnjuPay(fish.price):'この一投の餌を1個使いました。';
-    if(event.xpGained!=null)$('catch-reward').textContent+='　釣りEXP ＋'+event.xpGained.toLocaleString('ja-JP');
+    if(event.xpGained!=null)$('catch-reward').textContent+=(state.schemaVersion===2?'　川EXP ＋':'　釣りEXP ＋')+event.xpGained.toLocaleString('ja-JP');
     const caught=fish && state.fish.find(item=>item.id===fish.id);
     if(fish?.reserved)$('catch-reward').textContent+='　魚拓の留め針で大物を取り置きしました。';
     const bonuses=[];
@@ -117,6 +135,7 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     const next=view.fishing;
     if(!next)return;
     seaDragon=view.leviathan?.encounter ?? null;
+    inTown=!view.run && !seaDragon && !next.lake?.away;
     challengeReady=Boolean(view.equipped?.weapon && view.equipped?.shield && view.adventure?.hp>0);
     if(seaDragon?.phase==='offer') {
       const loss=view.leviathan.lossCount;
@@ -128,7 +147,21 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     const settled=command?.action==='reelLine' || command?.action==='landFish';
     const ownReel=audibleCastId!==null && settled && command.castId===audibleCastId && view.ownerUid===owner;
     if(view.ownerUid!==owner || next.cast?.id!==state?.cast?.id)pendingPull=earlyPress=null;
-    if(view.ownerUid!==owner){cancelFishingSound();river.reset();kit.reset();}
+    if(view.ownerUid!==owner){
+      cancelFishingSound();river.reset();kit.reset();
+      if(notice)notice.hidden=true;
+      guide=[];cookingTiers=[];
+    }
+    if(next.migrated && next.schemaVersion===2 && (view.ownerUid!==owner || !state?.migrated)){
+      if(!notice){
+        notice=document.createElement('p');notice.className='quest-rule';notice.setAttribute('role','status');
+        $('next-fish').before(notice);
+        dialog.addEventListener('close',()=>{notice.hidden=true;});
+      }
+      const {value,max}=anglerProgress(next);
+      notice.hidden=false;
+      notice.textContent='釣り Lv.'+next.level+'（'+Math.floor(value*100/max)+'%）と累計 '+next.lifetimeCatches.toLocaleString('ja-JP')+'匹を引き継ぎました。';
+    }
     const spent=settled && view.ownerUid===owner && state?.cast?.id===command.castId && state.cast?.specialBait;
     if(view.ownerUid!==owner || next.cast?.id!==audibleCastId)audibleCastId=null;
     if(view.ownerUid!==owner || next.cast || command?.action==='castLine')result.hidden=true;
@@ -142,6 +175,7 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
       $('cooking-fish-guide').hidden=false;
     }
     state=next;prices=view.prices;balance=view.balance;receivedAt=performance.now();
+    syncTownClock(state?.serverNow);
     const reason=attempt && command?.castId===attempt.castId ? attempt.reason : undefined;
     if(!command || next.cast?.fight || attempt?.castId!==next.cast?.id)attempt=null;
     if(settled && !next.cast && ['catch','miss'].includes(view.event?.type)) {
@@ -162,7 +196,8 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     const upcoming=guide.find(fish=>fish.level>next.level), nextHint=$('next-fish');
     nextHint.hidden=!guide.length;
     if(guide.length) {
-      nextHint.textContent=upcoming?'Lv.'+upcoming.level+'で'+fishUnlockName(upcoming)+'が釣れるようになります。':'全'+guide.length+'種の魚が釣れます。';
+      nextHint.textContent=upcoming?'Lv.'+upcoming.level+'で'+fishUnlockName(upcoming)+'が釣れるようになります。':
+        (next.lakeGuide?.length?'川で':'')+'全'+guide.length+'種の魚が釣れます。';
     }
     document.querySelectorAll('[data-bait]').forEach(el=>el.textContent=String(next.bait));
   }
@@ -197,7 +232,7 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     clearTimeout(timer);
     if(!dialog.open)return;
     journal.whenVisible();
-    const cast=state?.cast, now=serverTime(), sceneNow=Date.now();
+    const cast=state?.cast, now=serverTime(), sceneNow=townNow();
     const phase=!cast?'idle':cast.fight?'fight':now<cast.biteAt?'waiting':now<cast.endsAt?'bite':'ended';
     const cool=state && !cast && state.nextCastAt>now;
     const correct=cast?.direction==='left'?'right':'left';
@@ -220,32 +255,31 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     $('golden-fishing-spot').hidden=!golden;
     $('angler-level').textContent=state?.level ?? '—';
     $('angler-cap').textContent=state?.maxLevel ? ' / '+state.maxLevel : '';
-    const startXp=state?.levelStartXp ?? 0;
     const meter=$('angler-meter'), progress=$('angler-progress-text');
-    const mastery=state?state.xp+(state.xpRemainder ?? 0)/100:0;
-    if(state?.nextLevelXp!=null) {
-      meter.max=state.nextLevelXp-startXp;meter.value=mastery-startXp;
-      progress.textContent='次のレベルまで '+(state.nextLevelXp-mastery).toLocaleString('ja-JP')+' 釣りEXP';
-    } else {
-      meter.max=1;meter.value=state?1:0;
-      progress.textContent=state?'最高レベル・累計 '+mastery.toLocaleString('ja-JP')+' 釣りEXP':'';
-    }
+    const {max,value,text}=anglerProgress(state);
+    meter.max=max;meter.value=value;progress.textContent=text;
     meter.setAttribute('aria-valuetext',progress.textContent);
+    const lake=lakeBasket(state),lakeCount=lake.length;
+    const occupied=(state?.fish.length ?? 0)+lakeCount;
     $('cast-line').hidden=Boolean(cast || hasOffer);
     baitChoice=kit.paint(state,locked() || Boolean(cast) || hasOffer);
-    $('cast-line').disabled=locked() || !state || !baitChoice.available || baitChoice.open || cool || state.fish.length>=state.capacity;
+    $('cast-line').disabled=locked() || !state || !baitChoice.available || baitChoice.open || cool || occupied>=state.capacity;
     $('rod-controls').hidden=!cast || Boolean(cast.fight);
     let prompt='ウキが沈んだら、一度だけ竿を引こう。';
     if(!state)prompt='釣りの記録を読み込み中…';
     else if(phase==='waiting')prompt='「！」が出るまで待とう。早押し・連打は失敗！';
     else if(phase==='ended')prompt='当たりの時間が過ぎた。';
     else if(cool)prompt='水面が静まるのを待とう。';
-    else if(state.fish.length>=state.capacity)prompt='魚籠がいっぱい。焚き火で魚を焼くか、道具屋で売ろう。';
+    else if(occupied>=state.capacity)prompt='魚籠がいっぱい。焚き火で魚を焼くか、道具屋で売ろう。';
     else if(!baitChoice.available)prompt=Object.values(state.tackle?.bait??{}).some(n=>n>0)?
       '上の「餌」から特殊餌を選ぼう。':'餌を使い切った。東の道具屋で買おう。';
-    river.sync({state,now,sceneNow,phase,hasOffer,golden,baitChoice,equippedAccessories,promptText:prompt,pulling:Boolean(pendingPull),ready});
+    // The river's read-only creel shares the capacity. Keep the original lists
+    // separate for transactions, recipes and the different currencies.
+    const display=lakeCount?{...state,fish:[...state.fish,...lake]}:state;
+    river.sync({state:display,now,sceneNow,phase,hasOffer,golden,baitChoice,equippedAccessories,promptText:prompt,pulling:Boolean(pendingPull),ready});
     $('rod-prompt').hidden=hasOffer;
-    $('fish-basket-note').textContent=state?'魚籠 '+state.fish.length+'匹'+(state.best?'　自己記録 '+lengthText(state.best.lengthMm):''):'';
+    $('fish-basket-note').textContent=state?'魚籠 '+occupied+'匹'+(lakeCount?'（湖 '+lakeCount+'匹）':'')+
+      (state.best?'　自己記録 '+lengthText(state.best.lengthMm):''):'';
     let nextPaint=state && !cast && !hasOffer?(Math.floor(now/60000)+1)*60000:Infinity;
     if(ready && !cast.fight) {
       if(now>=cast.endsAt+250){reel('timeout');return;}
@@ -258,7 +292,7 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
   }
   function basketRow(fish,description,buttonText,disabled,action) {
     const row=document.createElement('div');row.className='fish-sale';
-    const img=document.createElement('img');img.src=fishImage(fish.speciesId);img.alt='';
+    const img=document.createElement('img');img.src=fishImage(fish.speciesId,fish.species);img.alt='';
     const label=document.createElement('span');label.textContent=fishLabel(fish);
     const detail=document.createElement('small');detail.textContent=description;label.append(detail);
     const button=document.createElement('button');button.type='button';button.className='item-button';button.disabled=disabled;
@@ -281,13 +315,29 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
       button.addEventListener('click',()=>trade({action:'eatMeal',rank}));
       row.append(badge,label,button);list.append(row);
     }
+    if(list.id==='fish-meals' && inTown) {
+      const healing=lakeBasket(state).filter(f=>lakeHeal[f.healingRank]>0);
+      if(healing.length){
+        const title=document.createElement('h3');title.className='bag-gear-title';
+        const unavailable=state.lakeAccess!=='open';
+        title.textContent='湖の回復魚'+(unavailable?'（湖の公開中に利用できます）':'');list.append(title);
+        for(const fish of healing){
+          const hp=lakeHeal[fish.healingRank];
+          const detail=lengthText(fish.lengthMm)+' ・ HPを最大'+hp+'回復';
+          const row=basketRow(fish,detail,missingHp<=0?'HP満タン':'食べる',disabled || unavailable || missingHp<=0 || fish.reserved,
+            ()=>trade({action:'eatFish',fishId:fish.id}));
+          row.dataset.lakeMeal=fish.id;list.append(row);
+        }
+      }
+    }
     return owned.length>0;
   }
   function campfire(disabled,missingHp) {
     renderSkewer(state?.fish ?? [],campfireBatchLimit(equippedAccessories),disabled);
     $('campfire-meal-section').hidden=!meals($('campfire-meals'),disabled,missingHp);
     const list=$('campfire-fish');list.replaceChildren();
-    if(!state?.fish.length)list.textContent=state?'魚籠は空です。すぐそばの川で魚を釣ってみよう。':'魚籠を確認中…';
+    if(!state?.fish.length)list.textContent=!state?'魚籠を確認中…':
+      lakeBasket(state).length?'湖の魚は水鏡の大水域の焚き火で焼けます。':'魚籠は空です。すぐそばの川で魚を釣ってみよう。';
     for(const fish of state?.fish || []) {
       const detail=lengthText(fish.lengthMm)+' ・ 買取 '+formatAnjuPay(fish.price);
       const buttonText=fish.reserved?'取り置きを解除':'焼く';
@@ -309,7 +359,7 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     const open=$('fish-bulk-open'),review=$('fish-bulk-review');
     const quote=saleQuote || batchQuote(),count=quote.fishIds.length;
     $('fish-bulk').hidden=!state?.fish.length;
-    open.textContent=count?count+'匹をまとめて売る　'+formatAnjuPay(quote.price):'すべて取り置き中';
+    open.textContent=count?(lakeBasket(state).length?'川の魚 ':'')+count+'匹をまとめて売る　'+formatAnjuPay(quote.price):'すべて取り置き中';
     open.disabled=disabled || !count;
     open.hidden=Boolean(saleQuote);
     open.setAttribute('aria-expanded',String(Boolean(saleQuote)));
@@ -347,7 +397,8 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
     }
     renderFishSale(disabled);
     const list=$('fish-market');list.replaceChildren();
-    if(!state?.fish.length){list.textContent=state?'魚籠は空です。街の川で釣った魚を買い取ります。':'魚籠を確認中…';return;}
+    const lake=lakeBasket(state);
+    if(!state?.fish.length && !lake.length){list.textContent=state?'魚籠は空です。街の川で釣った魚を買い取ります。':'魚籠を確認中…';return;}
     for(const fish of state.fish) {
       const detail=lengthText(fish.lengthMm)+(fish.cookRank?' ・ 焼くと '+fish.cookRank+'（HP＋'+fish.cookHp+'）':'');
       const row=basketRow(fish,detail,formatAnjuPay(fish.price)+'で売る',disabled || fish.reserved,
@@ -358,6 +409,20 @@ export function createFishing({trade,locked,audio,waterAtShore}) {
       keep.addEventListener('change',()=>trade({action:'setFishReserved',fishId:fish.id,reserved:keep.checked}));
       label.append(keep,'取り置き');row.querySelector('span').append(label);
       row.dataset.fish=fish.id;list.append(row);
+    }
+    // Displayed specimens cannot be sold. Lake G and river Pay never share a quote.
+    if(lake.length){
+      const title=document.createElement('h3');title.className='bag-gear-title';
+      const unavailable=state.lakeAccess!=='open';
+      title.textContent='水鏡の大水域　所持 '+state.lake.coins.toLocaleString('ja-JP')+' G'+(unavailable?'（湖の公開中に売却できます）':'');
+      list.append(title);
+      for(const fish of lake){
+        const heal=lakeHeal[fish.healingRank];
+        const row=basketRow(fish,lengthText(fish.lengthMm)+(heal?' ・ HP＋'+heal:''),
+          fish.price.toLocaleString('ja-JP')+' Gで売る',disabled || unavailable || !inTown || fish.reserved,
+          ()=>trade({action:'sellLakeFish',fishIds:[fish.id],expectedPrice:fish.price}));
+        row.dataset.lakeFish=fish.id;list.append(row);
+      }
     }
   }
   // A press begun before the cue stays early if the pointer is released after it.

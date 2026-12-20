@@ -1,0 +1,35 @@
+#lakeSync {
+  width: min(22rem,85vw);
+  margin: auto;
+  padding: 1rem 1.5rem;
+  border: 1px solid #a78e60;
+  border-radius: .85rem;
+  color: #fff1cc;
+  background: #0e282dfa;
+  text-align: center;
+  font-size: .92rem;
+  line-height: 1.8;
+}
+#lakeSync::backdrop { background: transparent; backdrop-filter: none; }
+#lakeSync.ready::backdrop { background: #06151c88; }
+#lakeSync:not(.ready)[open] { animation: lakeSyncFade .25s .4s both; }
+#lakeSync button { padding: .65rem .9rem; border: 1px solid #d0b98a; border-radius: .45rem; color: #18292c; background: #f8e4ae; }
+@keyframes lakeSyncFade { from { opacity: 0; } to { opacity: 1; } }
+#lakePauseNote {
+  position: fixed;
+  z-index: 250;
+  left: 50%;
+  top: calc(0.5rem + env(safe-area-inset-top));
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 88vw;
+  margin: 0;
+  padding: .65rem 1rem;
+  border: 1px solid #a78e60;
+  border-radius: .8rem;
+  background: #0e282dec;
+  color: #fff1cc;
+  font-size: .9rem;
+  line-height: 1.5;
+  pointer-events: none;
+}

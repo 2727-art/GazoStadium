@@ -1,0 +1,69 @@
+#pier-meet{display:block;width:100%;border-radius:5px;border:1px solid #d3bb8496;color:#ffdfac;background:#483926ae;min-height:38px;font:700 13px sans-serif;letter-spacing:.07em}
+#pier-meet:hover:enabled{background:#64482d;border-color:#f6ce8a}
+#pier-meet:disabled{opacity:.56}
+#meeting{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border:0;border-radius:0;box-shadow:none;padding:0;isolation:isolate;background:#152728;color:#fff7e4;overflow:hidden;overscroll-behavior:none}
+#meeting::backdrop{background:#10202a}
+body:has(#meeting[open]){overflow:hidden}
+.meet-stage,#meet-view,.meet-top,.meet-foot,#meet-love{position:absolute}
+.meet-stage,#meet-view{inset:0;width:100%;height:100%}
+.meet-stage{overflow:hidden;background:radial-gradient(ellipse at 60% 32%,#516761,#142329 78%);font-family:"Yu Mincho","Hiragino Mincho ProN",serif}
+#meet-view{display:block;touch-action:none;user-select:none;-webkit-tap-highlight-color:transparent}
+.meet-top,.meet-foot{left:0;right:0;pointer-events:none;user-select:none;text-shadow:0 2px 7px #190f0be0,0 0 3px #150e08a8}
+.meet-top{display:flex;justify-content:space-between;align-items:start;top:0;background:linear-gradient(#100e0b87,transparent);padding:max(env(safe-area-inset-top),clamp(18px,3.6vh,48px)) 3.5% 7vh}
+.meet-top h2{font-size:clamp(21px,2.25vw,36px);letter-spacing:.12em;line-height:1.4;font-weight:600;margin:.17em 0 0}
+.meet-top small{font:600 clamp(10px,1vw,13px)/1.45 sans-serif;color:#ffe3a8;letter-spacing:.15em}
+#meeting button{pointer-events:auto;touch-action:manipulation;border-radius:100px;color:#fffae8;border:1px solid #f4d39b96;background:linear-gradient(#294240ed,#122625f5);box-shadow:0 3px 12px #20150342,inset 0 1px #fff2;min-height:42px;padding:8px 19px;font:600 14px/1.4 "Yu Gothic",sans-serif;letter-spacing:.05em;transition:box-shadow .2s,transform .2s}
+#meeting button:not(:disabled):hover,#meeting button:focus-visible{background:#365c54;border-color:#ffe49c;box-shadow:0 0 16px #ffbc6266;transform:translateY(-2px)}
+#meeting button:active{transform:translateY(1px)}
+#meeting button:disabled{opacity:.6}
+#meet-back::before{content:"‹";font:21px/14px Georgia;vertical-align:-1px;margin-right:9px}
+.meet-foot{bottom:0;text-align:center;font-weight:600;padding:10vh 14px max(env(safe-area-inset-bottom),4vh);background:linear-gradient(transparent,rgba(16,22,21,.64) 40%,rgba(9,21,21,.96));line-height:1.55}
+.meet-foot p{font-size:clamp(14px,1.3vw,19px);margin:0 auto 1em;text-wrap:balance;letter-spacing:.08em}
+#meet-line,.meet-selector,.meet-bar{display:flex;align-items:center;justify-content:center;gap:clamp(7px,.9vw,15px)}
+#meeting #meet-line button{display:inline-flex;justify-content:center;gap:9px;align-items:center;padding-inline:clamp(12px,1.45vw,28px);font-size:clamp(13px,1.14vw,17px)}
+#meet-line i{display:inline-block;width:18px;height:18px;border:1px solid #ffe8c89c;border-radius:50%;box-shadow:0 1px 3px #06090880,inset 1px -2px 3px #3518023b}
+#meet-line button:nth-child(1) i{background:repeating-linear-gradient(60deg,#e69b4b 0 4px,#a55424 4px 6px)}
+#meet-line button:nth-child(2) i{background:#fffaf0}
+#meet-line button:nth-child(3) i{background:#15151d}
+#meet-line button:nth-child(4) i{background:repeating-linear-gradient(60deg,#b8bcc1 0 4px,#585456 4px 6px)}
+#meet-line button:nth-child(5) i{background:radial-gradient(circle at 75% 30%,#302425 0 28%,transparent 30%),radial-gradient(circle at 15% 80%,#e89145 0 44%,transparent 46%),ivory}
+#meet-line button:nth-child(6) i{background:conic-gradient(from 145deg,#fff9e9 0 20%,#1b1c24 21%)}
+#meeting .meet-selector button{font:29px/1 Georgia;min-height:38px;height:38px;width:38px;padding:0 0 4px}
+.meet-selector{margin-bottom:6px}
+.meet-selector>div{min-width:12em}
+.meet-selector small{display:inline-block;margin-left:.9em;color:#ffdf9b;font:600 13px sans-serif}
+.meet-foot strong{font-size:clamp(21px,2vw,32px);letter-spacing:.1em}
+#meeting .meet-bar button{min-width:9em;font-size:clamp(14px,1.2vw,18px);min-height:46px}
+#meeting .meet-bar .meet-honey{background:linear-gradient(#ffe7ad,#e3ad5e);border-color:#fff1bf;color:#402607;box-shadow:0 3px 16px #1408047a,inset 0 0 0 3px #fefaee45}
+#meeting .meet-bar .meet-honey:enabled:hover{background:#ffdfa1}
+#meet-note,#meet-terms,#meet-home p{font:500 clamp(13px,1.1vw,16px)/1.7 sans-serif;letter-spacing:.04em;margin:.36em auto 1em}
+#meet-fail{font:600 14px/1.6 sans-serif;color:#ffe1b4;margin-top:10px}
+#meet-love{color:#ffc79c;pointer-events:none;opacity:0;line-height:1;font-size:clamp(25px,3.4vw,50px);text-shadow:0 0 10px #ffe3a1,1px 2px 2px #6b2b1d75}
+#meeting #meet-paw[aria-pressed=true]{background:#38695f;border-color:#ffe3a8}
+#meeting:has(#meet-paw[aria-pressed=true]) .meet-foot{background:linear-gradient(transparent,rgba(16,22,21,.15) 35%,rgba(9,21,21,.9))}
+@media(max-width:740px){
+ #meet-line{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-width:400px;margin:auto}
+ #meeting #meet-line button{padding:6px 3px;font-size:13px;gap:5px}
+ #meet-line i{width:14px;height:14px}
+ .meet-top{padding-inline:16px}
+ .meet-foot{padding-inline:10px;padding-bottom:max(env(safe-area-inset-bottom),3vh)}
+ #meeting #meet-back{padding:7px 12px;min-height:37px;font-size:12px}
+ #meeting .meet-bar button{min-width:0;padding-inline:16px;font-size:14px}
+ #meeting #meet-detail .meet-bar button{padding-inline:clamp(8px,3vw,16px);white-space:nowrap}
+ .meet-foot p{letter-spacing:0}
+}
+@media(max-height:550px) and (orientation:landscape){
+ .meet-top{padding-top:8px}.meet-top h2{font-size:18px}.meet-top small{display:none}
+ #meeting button,#meeting .meet-bar button,#meeting #meet-back{min-height:32px;font-size:12px;padding:4px 12px}
+ .meet-foot{padding-bottom:9px;padding-top:5vh}
+ .meet-foot p{margin-bottom:5px;font-size:12px}
+ #meet-line{display:flex;max-width:none}
+ #meeting #meet-line button{padding:6px 9px;font-size:12px}
+ #meet-line i{display:none}
+ #meet-detail:not([hidden]){display:flex;justify-content:center;align-items:center;gap:12px}
+ .meet-selector{margin:0;gap:6px}.meet-selector>div{min-width:6em}
+ .meet-selector small{display:none}#meet-note{display:none}
+ .meet-foot strong{font-size:18px}
+ #meeting .meet-selector button{width:32px;height:32px;min-height:32px}
+ #meet-terms,#meet-home p{font-size:12px;margin:.12em 0 .3em}
+}

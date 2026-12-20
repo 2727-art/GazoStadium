@@ -1,0 +1,134 @@
+#tackleBar{display:none}
+#angling[data-stage=ready]:not([data-legend]) #tackleBar{
+ display:flex;position:absolute;z-index:2;left:46%;top:calc(max(20px,env(safe-area-inset-top)) + 50px);transform:translateX(-50%);
+ border-radius:28px;background:linear-gradient(120deg,#133836eb,#081f2dee);border:1px solid #e6d59f9c;
+ white-space:nowrap;box-shadow:0 2px 10px #051c2945;overflow:hidden
+}
+#tackleBar button{border:none;border-radius:0;padding:0 13px;font:600 13px var(--font);gap:6px;background:none;min-height:36px;box-shadow:none}
+#tackleBar button:hover,#tackleBar button:focus-visible{background:#476456}
+#tackleBar svg{display:block;width:17px;height:17px;stroke:#e4c58c}
+#tackleBar #baitOpen{border-left:1px solid #ffe4a665}
+#tackleBar #baitReadout{color:#aff0dc}
+#tackleBar #calendarOpen.inSeason,#tackleBar #baitOpen.needBait{color:#ffe3a4;background:#6e481fba}
+#tackleBar #calendarOpen.inSeason:after{content:"✦";color:#ffe282}
+#tackleBar #baitOpen.needBait span{color:#ffdd91}
+#shoalFinder button.rare:is(#school,#solitary){
+ background:linear-gradient(110deg,#573115f5,#302230ed);border-color:#ffcf65;
+ box-shadow:0 0 12px #ffd47375,inset 0 0 0 2px #ffcf6c25;color:#fff3cd
+}
+#shoalFinder button.rare span{color:#ffd071}
+#shoalFinder button.rare[aria-pressed=true]:is(#school,#solitary){box-shadow:0 0 16px #ffda83da,inset 0 0 0 3px #ffc16486;background:#764818fa}
+#shoalFinder .swimRing.rare:before{border:1.5px solid #ffe89a;box-shadow:0 0 10px #ffce5e96,inset 0 0 7px #ffbf4b6b}
+#shoalFinder .swimRing.rare:after{content:'✦';position:absolute;right:2px;top:0;font-size:15px;color:#fff6b8;text-shadow:0 0 7px #ffc243,0 0 3px #804512}
+#angling[data-rare] #catchInfo{
+ background:radial-gradient(ellipse at top,#635439c2,#15242af5 85%),#0c2730;
+ box-shadow:0 0 0 3px #e6ae5966,0 2px 20px #0e2423b5,inset 0 0 14px #ffe09a2e;border-color:#ffe499}
+#angling[data-rare] #catchPlace{color:#ffdb93}
+#calendarDone,#calendarClose,#seasonMatch,#calendarTabs button{font-family:var(--font)}
+#fishingCalendar{
+ position:fixed;inset:0 max(28px,4vw) 0 auto;margin:auto 0;max-height:94dvh;
+ width:min(390px,94vw);padding:18px 22px 20px;overflow:auto;overscroll-behavior:contain;
+ background:radial-gradient(ellipse at 20% 0,#255053,transparent 65%),linear-gradient(145deg,#123233,#081f2bf9);
+ box-shadow:inset 0 0 0 4px #f5cf8518,0 14px 60px #0118229c;border-radius:16px;
+ color:#f9edcd;font:500 14px var(--font)
+}
+#fishingCalendar::backdrop{background:linear-gradient(90deg,transparent 15%,#01122133);backdrop-filter:none}
+#fishingCalendar button:focus-visible{outline:2px solid #fff3c9;outline-offset:1px}
+#fishingCalendar header,#calendarTabs,.rarePage div,.lakeChoice,#runsNow{display:flex;align-items:center}
+#fishingCalendar header{justify-content:space-between;font-size:18px;letter-spacing:.1em}
+#fishingCalendar header button{min-width:33px;min-height:33px;font-size:22px}
+#calendarTabs{margin:9px 0 13px;gap:10px;border-bottom:1px solid #d6cb9a56}
+#calendarTabs button{flex:1;background:none;border:none;border-radius:0;box-shadow:none;font-size:16px;letter-spacing:.1em;color:#b9cbc6}
+#calendarTabs button[aria-pressed=true]{color:#ffe4a8;box-shadow:inset 0 -2px #e4bd77}
+.rarePage{background:linear-gradient(120deg,#463a28db,#47322975),#0f2325;border:1px solid #bf9a5896;padding:12px 14px;border-radius:10px;margin-bottom:14px}
+.rarePage div{gap:9px;color:#ffdf98}
+.rarePage strong{letter-spacing:.06em;font-size:17px}
+.rarePage span{display:block;margin-top:6px;letter-spacing:.04em}
+#guestState{margin-left:auto;padding:2px 7px;border:1px solid #dfbb8278;border-radius:14px;white-space:nowrap}
+#guestState.available{color:#31240c;background:#ffda8c}
+.lakeChoice{gap:8px;margin:8px 0}
+.liveSky .lakeChoice{display:none}
+#skyReport:not([hidden]){display:grid;gap:5px;text-align:center;line-height:1.5;padding:10px 0;color:#bbd7ce;font-size:13px}
+#skyReport strong{font:600 20px var(--font);color:#fff0c9;letter-spacing:.09em}
+#skyReport b{border-top:1px solid #e6c98b3b;color:#ffdb92;padding-top:9px;margin-top:5px;font-size:15px}
+#weatherRow{grid-template-columns:repeat(5,1fr)}
+.lakeChoice span{font-size:13px;width:31px;color:#f3dfb3}
+.lakeChoice div{flex:1;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.lakeChoice button{padding:0 2px;min-height:37px;border-radius:8px;font:600 14px var(--font);border-color:#a1c8b844;box-shadow:none}
+.lakeChoice button[aria-pressed=true]{color:#122d30;background:linear-gradient(#ffedbb,#deb679)}
+.lakeChoice button:disabled{opacity:.37;cursor:default}
+#seasonMatch{font-size:13px;border-radius:9px;width:100%;margin-top:4px;background:#295254a3}
+#runsNow{flex-direction:column;gap:4px;margin-top:14px;border-top:1px solid #f9d59747;padding-top:12px;color:#a4e5d9}
+#runsNow strong{font-size:15px;letter-spacing:.02em;color:#fff6dc}
+#fishingCalendar p{text-align:center;font:12px/1.6 'Yu Gothic UI',Meiryo,sans-serif;color:#c6d4d3;margin:10px 0}
+#calendarDone{width:100%;font-size:15px;margin-top:4px}
+#baitRow{display:grid;gap:5px}
+#baitRow button{padding:6px 13px;text-align:left;justify-content:flex-start;border-radius:9px;border-color:#8ab1ad6b;gap:12px}
+#baitRow svg{width:26px;height:26px;stroke:#f1c582}
+#baitRow button:nth-child(2) svg{stroke:#ffbdc5}
+#baitRow button:nth-child(3) svg{stroke:#ff9e80}
+#baitRow button:nth-child(4) svg{stroke:#bfebff}
+#baitRow button:nth-child(5) svg{stroke:#7fffe4;filter:drop-shadow(0 0 3px #7efbddbb)}
+#baitRow button[aria-pressed=true]{border-color:#84d6c8;background:#1d514c}
+#baitRow button.favored{border-color:#ffc975;background:#5b442791}
+#baitRow button:hover{background:#3c5b56}
+#baitRow small{display:block;color:#bad0c9;font:11px/1.5 'Yu Gothic UI',Meiryo,sans-serif}
+#baitRow em{margin-left:auto;font-style:normal;font-size:12px;white-space:nowrap;color:#ffda89}
+#mapRare{color:#f9d58e;font:500 1.01cqw/1.5 var(--serif);margin:.35em 0 0;text-wrap:balance}
+#lakeMap #mapNotes{min-height:0;line-height:1.55}
+@media(max-width:1150px){#angling[data-stage=ready]:not([data-legend]) #tackleBar{left:40%}}
+@media(max-width:1000px){
+ #angling[data-stage=ready]:not([data-legend]) #tackleBar{left:50%;top:117px}
+ #tackleBar button{min-height:34px;font-size:12px;padding:0 11px}
+}
+@media(max-width:790px){
+ #angling[data-stage=ready]:not([data-legend]) #tackleBar{top:max(106px,calc(env(safe-area-inset-top) + 89px))}
+ #fishingCalendar{margin:auto;inset:0;padding:14px 16px}
+ #fishingCalendar::backdrop{background:#00192761}
+}
+@media(max-aspect-ratio:11/10){
+ #mapRare{font-size:clamp(11px,2.74cqw,15px);text-align:center;padding:0 .21em}
+ #lakeMap #mapNotes{display:none}
+}
+@media(min-aspect-ratio:1101/1000) and (max-height:555px){
+ #mapRare{font-size:max(10px,1.32cqw)}
+ #lakeMap #mapNotes{display:none}
+}
+@media(max-height:500px){
+ #angling[data-stage=ready]:not([data-legend]) #tackleBar{left:40%;top:51px}
+ #tackleBar button{min-height:30px}
+ #fishingCalendar{inset:0;margin:auto;width:min(640px,94vw);padding:12px 15px;column-gap:15px}
+ #fishingCalendar[open]{display:grid;grid-template-columns:40% 1fr;grid-template-rows:auto auto 1fr auto}
+ #lakeOptions,#baitOptions{grid-area:1/2/5/3}
+ #calendarTabs{margin:4px 0 8px}
+ .rarePage{margin:0;padding:8px 10px;align-self:start}
+ .rarePage strong{font-size:13px}.rarePage span{font-size:12px}
+ .rarePage svg{display:none}
+ #fishingCalendar p{margin:4px 0}
+ #baitRow button{padding:4px 10px}
+ .lakeChoice{margin:4px 0}
+ #runsNow{padding-top:5px;margin-top:8px}
+}
+@media(max-height:500px) and (max-width:687px){
+ #angling #rhythm{left:29%;top:52px}
+ #angling[data-stage=ready]:not([data-legend]) #tackleBar{left:73%}
+}
+@media(max-width:560px) and (min-height:501px){
+ body.fishing:has(#angling[data-stage=ready]) aside{
+   flex-direction:row;gap:7px;top:max(171px,24%);right:50%;transform:translate(50%,-50%);
+ }
+ body.fishing:has(#angling[data-stage=ready]) aside span{display:none}
+}
+@media(max-width:405px),(max-height:500px){
+ #calendarArea{font-size:14px;letter-spacing:.015em}
+ .rarePage div{gap:5px;flex-wrap:wrap}
+ .rarePage svg{display:none}
+ .rarePage strong{font-size:clamp(13px,2.64vh,15px);letter-spacing:.03em}
+ #guestState{font-size:11px;padding:2px 5px}
+ #runsNow strong{font-size:14px;letter-spacing:0}
+}
+@media(max-width:350px){
+ #baitRow button{padding:6px 8px;gap:6px}
+ #baitRow small{font-size:10px}
+ #shoalFinder button.rare:is(#school,#solitary){padding:4px 6px;font-size:11px}
+}
