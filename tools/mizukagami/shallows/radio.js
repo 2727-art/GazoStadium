@@ -4,9 +4,12 @@ window.createLakeRadio=function(model,enableSound){
  const $=id=>document.getElementById(id),dial=$('receiver'),nav=$('openRadio');
  const {clock,songs,overlap}=lakeRadioSchedule;
  const station=clock(lakeRadioLengths);
+ // The six masters have different levels after the AM filter. Keep the
+ // same trim throughout a programme, including the overlap between slices.
+ const trimDb={morning:3,day:6,evening:6,night:7.5,music:3};
  const wall=()=>(window.lakeClimate?window.lakeCloud.now:Date.now())/1000;
  const storageKey='mizukagami.radio.volume',powerKey='mizukagami.radio.power';
- let power=false,audible=false,volume=30,ctx,input,gain,duck,amount=1;
+ let power=false,audible=false,volume=30,ctx,input,gain,duck,amount=1,scenery,background=1;
  let interval,epoch=0,origin=0,previous='',restore=false;
  try{
    const saved=localStorage.getItem(storageKey);
@@ -19,17 +22,45 @@ window.createLakeRadio=function(model,enableSound){
    try{localStorage.setItem(powerKey,power?(audible?'on':'muted'):'off');}catch{}
  }
  const sources=new Map(),effects=new Set(),fxCache=new Map();
- function graph(audio,master){
+ function graph({audio,master,scenery:sceneBus}){
    ctx=audio;
+   scenery=sceneBus.gain;
    input=ctx.createGain();input.channelCount=1;input.channelCountMode='explicit';
    function band(type,hz,q,db=0){
      const b=ctx.createBiquadFilter();b.type=type;b.frequency.value=hz;b.Q.value=q;b.gain.value=db;
      return b;
    }
+   // Leave 6 dB of input headroom for the shaper. Restore it linearly
+   // below the knee and round only loud peaks before mixing with the lake.
+   input.gain.value=.5;
+   const peaks=ctx.createWaveShaper();
+   peaks.curve=Float32Array.from({length:2049},(_,i)=>{
+     const x=(i-1024)/512;
+     return Math.abs(x)<=.55?x:Math.sign(x)*(.55+.25*Math.tanh((Math.abs(x)-.55)/.25));
+   });
+   peaks.oversample='2x';
    gain=ctx.createGain();duck=ctx.createGain();
    input.connect(band('highpass',135,.64)).connect(band('peaking',1120,.72,1.35))
-     .connect(band('lowpass',4400,.61)).connect(duck).connect(gain).connect(master);
+     .connect(band('lowpass',4400,.61)).connect(peaks).connect(duck).connect(gain).connect(master);
    gain.gain.value=volume/100;
+ }
+ // Only an audible broadcast makes room in the scenery. A pending download,
+ // a future slice or the tuning click alone should leave the lake untouched.
+ function balance(){
+   if(!ctx)return;
+   const now=ctx.currentTime;
+   let target=1;
+   if(power&&audible&&volume>0){
+     for(const item of sources.values()){
+       if(item.source&&item.at<=now+.02&&now<item.until){
+         target=1/(1+2*volume/100);
+         break;
+       }
+     }
+   }
+   if(target===background)return;
+   scenery.setTargetAtTime(target,now,target<background?.14:.42);
+   background=target;
  }
  async function load(key,signal){
    const res=await fetch('./radio/'+key+'.mp3',{signal});
@@ -86,13 +117,15 @@ window.createLakeRadio=function(model,enableSound){
      source.connect(fade).connect(input);
      const rise=Math.min(duration*.33,offset>.04?.19:entry.join?overlap:.018);
      const fall=Math.min(duration*.48,entry.trimmed?4.25:entry.tail?overlap:.032);
+     const trim=10**(trimDb[entry.music?'music':entry.show.id]/20);
      fade.gain.setValueAtTime(0,start);
-     fade.gain.linearRampToValueAtTime(1,start+rise);
-     fade.gain.setValueAtTime(1,start+duration-fall);
+     fade.gain.linearRampToValueAtTime(trim,start+rise);
+     fade.gain.setValueAtTime(trim,start+duration-fall);
      fade.gain.linearRampToValueAtTime(0,start+duration);
      source.onended=()=>{source.disconnect();fade.disconnect();};
      source.start(start,offset,duration);
-     Object.assign(item,{source,fade,until:start+duration});
+     Object.assign(item,{source,fade,at:start,until:start+duration});
+     balance();
    }).catch(()=>{
      if(sources.get(entry.start)===item)item.retry=performance.now()+2500;
    }).finally(()=>clearTimeout(timeout));
@@ -110,6 +143,7 @@ window.createLakeRadio=function(model,enableSound){
    }
    schedule(current);
    if(current.end-now<5)schedule(next);
+   balance();
    display();
  }
  function restart(){
@@ -117,11 +151,11 @@ window.createLakeRadio=function(model,enableSound){
    if(power&&audible){
      origin=wall()-ctx.currentTime;
      tick();interval=setInterval(tick,250);
-   }else display();
+   }else{balance();display();}
  }
  function sound(output,temporary=false){
    audible=!!output;
-   if(audible&&!ctx)graph(output.audio,output.master);
+   if(audible&&!ctx)graph(output);
    if(!temporary){
      restore=false;
      if(power)remember();
@@ -158,8 +192,8 @@ window.createLakeRadio=function(model,enableSound){
  }
  function mix(speed,stage,camping,touch,voice){
    if(!audible||!power)return;
-   const target=Math.min(stage==='fight'?.25:stage==='bite'?.35:1,
-     voice?.55:touch?.65:1,camping?.8:Math.abs(speed)>.18?.85:1);
+   const target=Math.min(stage==='fight'?.15:stage==='bite'?.2:1,
+     voice?.36:touch?.65:1,camping?.9:Math.abs(speed)>.18?.94:1);
    if(target===amount)return;
    duck.gain.setTargetAtTime(target,ctx.currentTime,target<amount?.048:.48);
    amount=target;
@@ -200,6 +234,7 @@ window.createLakeRadio=function(model,enableSound){
    volume=Number($('radioVolume').value);
    $('radioLevel').value=volume+'%';
    if(gain)gain.gain.setTargetAtTime(volume/100,ctx.currentTime,.025);
+   balance();
  }
  $('radioVolume').value=volume;level();
  $('radioVolume').oninput=level;

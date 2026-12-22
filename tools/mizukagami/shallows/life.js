@@ -124,7 +124,7 @@ window.createLakeLife=function(scene,kit,post,companion){
     }
   }
   // Filtered, independently phased noise bands for near water, far wash and oars.
-  let audio,master,ambient,noise,water,wind,oar,roar,surge,sprayAir,fallsPan,chamber,breach,rumble,soil,plank,enabled=false,lastSound=-1,stride=.25;
+  let audio,master,scenery,ambient,noise,water,wind,oar,roar,surge,sprayAir,fallsPan,chamber,breach,rumble,soil,plank,enabled=false,lastSound=-1,stride=.25;
   let shallows,recordings,catVoice;
   function band(hz,offset,to=ambient){
     const src=audio.createBufferSource(),filter=audio.createBiquadFilter(),gain=audio.createGain();
@@ -330,7 +330,7 @@ window.createLakeLife=function(scene,kit,post,companion){
   function playCampShore(owner){
     const {season,time,weather,habitat}=owner;
     const bus=audio.createGain(),sources=[];
-    bus.gain.value=0;bus.connect(master);
+    bus.gain.value=0;bus.connect(scenery);
     const buffers=campVoices(owner);
     const now=audio.currentTime;
     function loop(buffer,offset){
@@ -714,7 +714,7 @@ window.createLakeLife=function(scene,kit,post,companion){
     // During supper the fishing controls are paused. Crossfade to the
     // same moving water bands, even if sound is first enabled at the fire.
     ambient.gain.setTargetAtTime(0,audio.currentTime,.16);
-    const {bus,layer,fade}=sceneMix(sparks,master);
+    const {bus,layer,fade}=sceneMix(sparks,scenery);
     const log=layer(noise,177,.24),snap=layer(phrase(3,0).buf,0,.23);
     const embers=layer(phrase(3,1).buf,0,.48),hiss=layer(noise,2940,.06);
     const bubbles=layer(sizzle??=frying(),0,.18),cloth=layer(noise,816,-.04);
@@ -1182,9 +1182,12 @@ window.createLakeLife=function(scene,kit,post,companion){
     if(on&&!audio){
       audio=new (window.AudioContext||window.webkitAudioContext)();
       master=audio.createGain();master.gain.value=0;master.connect(audio.destination);
-      ambient=audio.createGain();ambient.connect(master);
+      // One fader above the scene crossfades. Cat calls, bite alerts and
+      // the receiver itself keep their own routes straight to the master.
+      scenery=audio.createGain();scenery.connect(master);
+      ambient=audio.createGain();ambient.connect(scenery);
       // Change the listening order between visits without advancing fishing RNG.
-      recordings=audio.createGain();recordings.connect(master);
+      recordings=audio.createGain();recordings.connect(scenery);
       shallows=createShallowsAudio(audio,recordings,kit.rng(Date.now()>>>0));
       catVoice=createCatVoice(audio,master,kit.rng((Date.now()^0xcafe)>>>0),companion);
       noise=audio.createBuffer(2,4*audio.sampleRate,audio.sampleRate);
@@ -1205,7 +1208,7 @@ window.createLakeLife=function(scene,kit,post,companion){
     if(!audio)return;
     if(on){audio.resume();catVoice.start();}
     master.gain.setTargetAtTime(on?.78:0,audio.currentTime,.04);
-    return on?{audio,master}:null;
+    return on?{audio,master,scenery}:null;
   }
   // The deck has no walker, hull or fishing input; the lake still moves.
   function campAir(t,dt,focus,night,wet){
@@ -1377,7 +1380,7 @@ window.createLakeLife=function(scene,kit,post,companion){
     if(inside!==under){
       under=inside;
       if(!grotto){
-        grotto=audio.createGain();grotto.gain.value=0;grotto.connect(master);
+        grotto=audio.createGain();grotto.gain.value=0;grotto.connect(scenery);
         band(265,.28,grotto).gain.value=.096;
         band(698,1.62,grotto).gain.value=.033;
         band(1800,.86,grotto).gain.value=.009;

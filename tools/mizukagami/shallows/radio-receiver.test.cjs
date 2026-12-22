@@ -8,9 +8,11 @@ const noon=Date.parse('2026-12-22T12:05:55+09:00');
 
 function receiver(){
   const nodes=new Map(),network=[],played=[],pending=[],saved=new Map(),timers=new Set();
-  const param=()=>({setTargetAtTime(){},setValueAtTime(){},linearRampToValueAtTime(){},cancelScheduledValues(){}});
-  const node=()=>({gain:param(),frequency:{},Q:{},connect(dest){return dest;},disconnect(){}});
-  const ctx={currentTime:1,createGain:node,createBiquadFilter:node,resume:async()=>{},
+  const param=()=>({value:1,targets:[],setTargetAtTime(value,at,ramp){this.targets.push({value,at,ramp});this.value=value;},
+    setValueAtTime(){},linearRampToValueAtTime(value){this.peak=Math.max(value,this.peak||0);},cancelScheduledValues(){}});
+  const node=()=>({gain:param(),frequency:{},Q:{},connect(dest){this.dest=dest;return dest;},disconnect(){}});
+  const master=node(),scenery=node(),peaks=node();
+  const ctx={currentTime:1,createGain:node,createBiquadFilter:node,createWaveShaper:()=>peaks,resume:async()=>{},
     decodeAudioData:async key=>({key,duration:30.12}),
     createBufferSource(){return {...node(),start(at,offset,duration){played.push({source:this,key:this.buffer.key,at,offset,duration});},
       stop(){this.stopped=true;}};}};
@@ -26,15 +28,19 @@ function receiver(){
     fetch:(url,{signal})=>{
       if(!signal)return Promise.resolve({ok:true,arrayBuffer:async()=>url});
       network.push(url);
-      return new Promise(resolve=>pending.push({url,signal,finish:(ok=true)=>resolve({ok,arrayBuffer:async()=>url})}));
+      return new Promise(resolve=>{
+        signal.addEventListener('abort',()=>resolve({ok:false}),{once:true});
+        pending.push({url,signal,finish:(ok=true)=>resolve({ok,arrayBuffer:async()=>url})});
+      });
     }});
   vm.runInContext(source('radio-lengths.js'),env);
   env.lakeRadioLengths=win.lakeRadioLengths;
   vm.runInContext(source('radio.js'),env);
-  const enable=()=>radio.sound({audio:ctx,master:node()});
+  const enable=()=>radio.sound({audio:ctx,master,scenery});
   const radio=win.createLakeRadio({setPower(){}},enable);
   const step=sec=>{ctx.currentTime+=sec;win.lakeCloud.now+=sec*1000;for(const fn of timers)fn();};
-  return {radio,step,enable,ctx,network,live:()=>played.filter(e=>e.offset!==undefined&&!e.source.stopped),pending,win,saved,
+  return {radio,step,enable,ctx,network,master,scenery,peaks,live:()=>played.filter(e=>e.offset!==undefined&&!e.source.stopped),pending,win,saved,
+    volume:n=>{const slider=$('radioVolume');slider.value=n;slider.oninput();slider.onchange();},
     power:()=>$('radioPower').onclick(),text:id=>$(id).textContent};
 }
 
@@ -76,4 +82,56 @@ test('a failed fetch backs off and a later decode rejoins the current instant',a
   r.step(1);assert.equal(r.network.length,2);r.pending[1].finish();await flush();
   assert.ok(Math.abs(r.live()[0].offset-18)<.03);
   r.power();
+});
+
+test('only received audio lowers the environment, with a smooth release at zero, mute and power off',async()=>{
+  const r=receiver(),env=r.scenery.gain;
+  r.volume(100);r.power();await flush();
+  assert.equal(env.value,1);
+  r.pending[0].finish();await flush();
+  assert.equal(env.value,1/3);
+  assert.ok(env.targets[0].ramp>0);
+  r.step(1);r.pending[1].finish();await flush();r.step(4.1);
+  assert.equal(env.targets.length,1,'no pumping at the seam');
+  r.volume(50);assert.equal(env.value,.5);
+  r.volume(0);assert.equal(env.value,1);
+  assert.equal(r.peaks.dest.dest.gain.value,0);
+  assert.ok(env.targets.at(-1).ramp>env.targets[0].ramp);
+  r.volume(100);r.radio.sound(null,true);assert.equal(env.value,1);
+  r.enable();assert.equal(env.value,1);
+  r.pending.at(-1).finish();await flush();assert.equal(env.value,1/3);
+  r.radio.sound(null);assert.equal(env.value,1);
+  r.enable();r.pending.at(-1).finish();await flush();
+  assert.equal(env.value,1/3);
+  r.power();assert.equal(env.value,1);
+  assert.equal(r.saved.get('mizukagami.radio.volume'),'100');
+  assert.equal(r.master.gain.targets.length,0);
+});
+
+test('a future decode alone never ducks a missing programme, and a network gap restores the lake',async()=>{
+  const r=receiver(),env=r.scenery.gain;
+  r.power();r.step(1);r.pending[1].finish();await flush();
+  assert.equal(env.value,1);
+  r.pending[0].finish(false);await flush();
+  r.step(4.1);assert.ok(env.value<1);
+  r.step(26);r.pending.at(-1).finish(false);await flush();
+  r.step(4.2);assert.equal(env.value,1);
+  r.power();
+});
+
+test('AM trims match the masters, preserve cue priority and smoothly cap peaks before the master',async()=>{
+  for(const [hour,minute,db] of [[6,0,3],[13,0,6],[17,0,6],[23,0,7.5],[6,18,3]]){
+    const r=receiver();
+    r.win.lakeCloud.now=Date.UTC(2026,11,22,hour-9,minute,5);
+    r.power();r.pending[0].finish();await flush();
+    const entry=r.live()[0],curve=r.peaks.curve;
+    assert.ok(Math.abs(20*Math.log10(entry.source.dest.gain.peak)-db)<.001);
+    assert.equal(curve[1024],0);assert.equal(curve[1152],.25);
+    assert.ok(Math.max(...curve)<.81&&Math.min(...curve)>-.81);
+    const duck=r.peaks.dest.gain;
+    r.radio.mix(0,'bite',false,false,false);assert.ok(duck.value<=.25);
+    r.radio.mix(0,'',false,false,true);assert.ok(duck.value<=.4);
+    r.radio.mix(0,'',false,false,false);assert.equal(duck.value,1);
+    r.power();
+  }
 });
