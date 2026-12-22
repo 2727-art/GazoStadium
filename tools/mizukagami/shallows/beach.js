@@ -32,10 +32,10 @@ window.beachSandMaterial=function(material){
        }`);
  };
 };
-window.createBeach=function(scene,kit,world,post){
+window.createBeach=function(scene,kit,world,post,life){
  const headland=createBeachHeadland(scene,kit,world);
  const shore=createBeachDetail(scene,kit,world);
- const fish=createBeachFish(scene,kit,world,post);
+ const fish=createBeachFish(scene,kit,world,post,life);
  let previous=0;
  function update(t,boat,night,quality,season,tip){
    if(!boat)return;

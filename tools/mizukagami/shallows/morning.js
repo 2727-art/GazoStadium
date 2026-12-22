@@ -181,7 +181,6 @@ window.createTerraceMorning=function(env){
  function gesture(kind,answer=false){
    const duration=timings[kind];
    action={kind,time:0,duration:answer?min(3.05,duration):duration,weight:0,phase:0};
-   if(kind==='yawn')life.cue('yawn');
  }
  function pose(t,dt){
    if(cat.form!==creel.form)cat.setForm(creel.form);
@@ -189,10 +188,9 @@ window.createTerraceMorning=function(env){
    // Finish the reply to a tap before turning back towards a guest.
    const watch=visitors.gaze*(1-smooth(called/.62));
    if(watch>.38){action=null;wait=1.42;}else if(action){
-     const before=action.phase,u=action.phase=clamp((action.time+=dt)/action.duration);
+     const u=action.phase=clamp((action.time+=dt)/action.duration);
      action.weight=smooth(u/.2)*smooth((1-u)/.23)*(1-smooth(watch/.38));
      action.x=.74*sin(u*5.1);action.y=.49*cos(u*3.1);
-     if(action.kind==='call'&&before<.23&&u>=.23)life.cue('reply');
      if(u===1){action=null;wait=2.3;}
    }else if(!watch&&(wait-=dt)<=0){
      const order=seasonal[season],i=lastAction++%(order.length+1);
@@ -247,6 +245,7 @@ window.createTerraceMorning=function(env){
    // Pausing a pose does not pause the shared lake clock.
    syncSky();
    const wet=weather===2;
+   life.waterfront(actor.hero,climate.time,weather,season);
    const night=post.lighting(t,reset?4:dt,climate.time,wet,season,weather,undefined,undefined,dawn);reset=false;
    post.companionLight(cat.light);
    land(t,night,wet,actor.hero,0,null,season);flora(t,night);village(t,night,0);
@@ -367,7 +366,8 @@ window.createTerraceMorning=function(env){
  $('album').addEventListener('close',()=>{if(leave){reveal();focus();}});
  const press=(b,on)=>b.setAttribute('aria-pressed',String(on));
  function focus(){panel.focus({preventScroll:true});}
- function reveal(){quiet=0;resting=0;panel.classList.remove('dim');}
+ let sceneryOnly=false;
+ function reveal(){quiet=0;resting=0;sceneryOnly=false;panel.classList.remove('dim');}
  function tray(open=false){
    menu=open;reveal();
    $('teaDest').hidden=!menu;
@@ -401,6 +401,7 @@ window.createTerraceMorning=function(env){
  function sound(){env.toggle('audio');reveal();paint();focus();}
  function hide(){
    const was=panel.classList.contains('dim');tray();panel.classList.toggle('dim',!was);
+   sceneryOnly=!was;
  }
  $('teaLeave').onclick=()=>tray(!menu);
  for(const b of panel.querySelectorAll('[data-lens]'))b.onclick=()=>chooseView(+b.dataset.lens);
@@ -466,5 +467,6 @@ window.createTerraceMorning=function(env){
  glass.onwheel=e=>{e.preventDefault();zoom=clamp(zoom*exp(-e.deltaY*.001),.83,shooting?3.25:1.54);};
  return {open,beginDay,draw,keys,get visitors(){return visitors;},get active(){return !!leave;},get season(){return season;},get weather(){return weather;},
    get habitat(){return habitat;},get overlook(){return overlook;},
+   get watchingCat(){return !sceneryOnly&&!shooting&&!menu&&!change&&!next&&!sip&&!motion&&lens!==2&&overlook<.3&&!visitors.gaze;},
    get drink(){return drink;},get sip(){return sip;},get lens(){return lens;},get camera(){return cam;}};
 };

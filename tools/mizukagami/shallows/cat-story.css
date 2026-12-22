@@ -1,0 +1,56 @@
+/* This layer is independent of the auto-dimming controls and the photo canvas. */
+#catStory{
+ position:fixed;pointer-events:none;z-index:3;isolation:isolate;
+ right:6%;bottom:calc(max(24px,env(safe-area-inset-bottom)) + 77px);
+ width:clamp(306px,38vw,510px);padding:13px 23px 16px;border-radius:7px 23px 7px 23px;
+ background:linear-gradient(112deg,#09272eea,#0c2b30db 65%,#13292ed1);
+ border:1px solid #ebcb955e;box-shadow:0 5px 24px #03172040,inset 0 0 0 4px #fcdeaa08;
+ font:500 clamp(16px,1.33vw,20px)/1.65 var(--font);letter-spacing:.045em;
+ color:#fff7df;text-shadow:0 1px 3px #0008;
+ animation:storyIn .38s ease-out both;
+}
+#catStory[hidden],body.clean #catStory{display:none}
+#catStory>div{display:flex;align-items:center;gap:9px;color:#f8d598;font-size:.86em;letter-spacing:.14em}
+#catStory svg{width:1em;height:1em}
+#catStory b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:85%}
+#catStory i{height:1px;flex:1;background:linear-gradient(90deg,#f2cf9680,#f2cf9626)}
+#catStory i:after{content:"";float:right;width:5px;height:5px;transform:translateY(-2px) rotate(45deg);background:#efcd91}
+#catStory p{font:inherit;color:inherit;margin:4px 0 0;line-break:strict;text-wrap:balance;white-space:pre-line}
+#catStory p span+span{visibility:hidden}
+#catStory [role=status]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#catStory.fading{animation:storyOut .56s ease-in both}
+@keyframes storyIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@keyframes storyOut{from{opacity:1}to{opacity:0}}
+@media(prefers-reduced-motion:reduce){#catStory,#catStory.fading{animation:none}}
+#config{flex-wrap:wrap}
+#config button{flex:1 0 max-content;padding:0 12px}
+#catStory[data-scene=ready]{bottom:calc(125px + env(safe-area-inset-bottom))}
+#catStory[data-scene=boat]{right:max(7%,145px)}
+#catStory:is([data-scene=rest],[data-scene=terrace]){bottom:calc(138px + env(safe-area-inset-bottom))}
+@media(max-width:940px){
+ #catStory{padding:10px 18px 12px;font-size:15px}
+ #catStory:is([data-scene=ready],[data-scene=wait],[data-scene=quiet]){bottom:calc(170px + env(safe-area-inset-bottom))}
+ #catStory[data-scene=boat]{right:max(14%,142px)}
+}
+@media(max-width:565px) and (min-height:560px){
+ body.aboard #catStory[data-scene=boat]{
+  translate:0;right:auto;left:var(--edge);width:calc(100% - 135px);
+  bottom:calc(121px + env(safe-area-inset-bottom));padding:9px 13px 11px
+ }
+}
+@media(max-width:700px) and (min-height:700px){
+ body.quiet #keepsake{top:max(54px,calc(41px + env(safe-area-inset-top)))}
+ body.quiet #angling #stallBar{top:max(173px,calc(156px + env(safe-area-inset-top)));bottom:auto}
+ #catStory[data-scene=quiet]{bottom:calc(72px + env(safe-area-inset-bottom))}
+}
+@media(max-width:700px) and (min-height:501px){
+ #catStory,#catStory[data-scene=boat]{right:50%;translate:50% 0;width:min(90%,390px)}
+ #catStory[data-scene=boat]{bottom:calc(218px + env(safe-area-inset-bottom))}
+ #catStory:is([data-scene=rest],[data-scene=terrace]){bottom:calc(190px + env(safe-area-inset-bottom))}
+}
+@media(max-height:500px){
+ #catStory,#catStory[data-scene]{bottom:calc(60px + env(safe-area-inset-bottom));right:max(5%,env(safe-area-inset-right));width:min(41%,345px);font-size:14px;line-height:1.5;padding:8px 15px 10px}
+ #catStory[data-scene=boat]{right:14%}
+ #catStory[data-scene=ready]{bottom:calc(86px + env(safe-area-inset-bottom))}
+ #catStory p{margin-top:2px}
+}

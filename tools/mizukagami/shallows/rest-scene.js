@@ -233,7 +233,7 @@ window.createRestScene=function(env,places){
    delay=.56;gesture=null;life.cue('content');
  }
  function action(kind){
-   gesture={kind,weight:0,phase:0,x:0,y:0};phase=0;
+   gesture={kind,weight:0,phase:0,x:0,y:0,seconds:actionLength[kind]};phase=0;
    if(kind==='follow'){heldOff();delay=1.3;}
  }
  function heldOff(){holding=false;petTime=0;drag=0;}
@@ -263,13 +263,11 @@ window.createRestScene=function(env,places){
        if(delay<=0)action((bed?['doze','yawn','groom','tilt']:['tilt','follow','groom','yawn','doze'])[seq++%(bed?4:5)]);
      }
      if(gesture){
-       const prev=phase;
        phase+=dt/actionLength[gesture.kind];gesture.phase=clamp(phase);
        gesture.weight=smooth(min(phase,1-phase)*7);
        if(gesture.kind==='follow'){
          gesture.x=.79*cos(PI*(1.62*phase-.42));gesture.y=.12+.72*cos(3.2*PI*phase-.87);
        }
-       if(gesture.kind==='yawn'&&prev<.33&&phase>=.33)life.cue('yawn');
        if(phase>=1){gesture=null;delay=1.58;}
      }
    }
@@ -317,6 +315,8 @@ window.createRestScene=function(env,places){
    const c=current,m=c.mooring;
    const climate=window.lakeClimate?.current();
    const wet=climate?climate.weather===2:settings.rain;
+   const forward=eye.getWorldDirection(tmp);
+   life.waterfront(m,climate?.time??hour,climate?.weather??(wet?2:0),climate?.season,Math.atan2(forward.x,-forward.z));
    const night=post.lighting(t,dt,climate?.time??hour,wet,undefined,climate?.weather,m,climate?.season);
    land(t,night,wet,m,0,null,climate?.season);village(t,night,0);flora(t,night);
    const bob=.023*sin(t*2.07)+.012*cos(t*3.04);

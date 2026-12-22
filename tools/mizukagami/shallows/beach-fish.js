@@ -1,7 +1,7 @@
 'use strict';
 // Local +Z points from the peduncle toward the nose. All fish in a shoal
 // follow the same current, at different phases, depths and lateral offsets.
-window.createBeachFish=function(scene,kit,world,post){
+window.createBeachFish=function(scene,kit,world,post,life){
  const T=THREE,{sin,cos,atan2,hypot,PI,min,max,exp}=Math,tau=PI*2;
  const rng=kit.rng(128763),rand=(a,b)=>a+(b-a)*rng(),clamp=x=>max(0,min(1,x));
  const group=new T.Group();group.name='白砂の浜・浅瀬の魚群';group.visible=false;scene.add(group);
@@ -172,6 +172,7 @@ window.createBeachFish=function(scene,kit,world,post){
        motion.setXYZW(i++,beat,.69+.35*min(1.35,speed)+.23*f.dive,0,f.turn);
        if(t>=nextRise&&f.leader&&d<10&&y>-.205&&(!activeFloat||hypot(activeFloat.x-px,activeFloat.z-pz)>2.4)){
          post.ripple(px,pz,t,.175);nextRise=t+4.1+.72*f.seed;
+         life?.waterContact('ripple.wav',px,pz);
        }
      }
      fish.count=i;fish.visible=i>0;

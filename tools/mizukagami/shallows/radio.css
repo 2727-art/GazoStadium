@@ -1,0 +1,77 @@
+#openRadio.lit{color:#ffdb83;background:#56391cf2;box-shadow:inset 0 0 10px #ffaf4038,0 0 9px #ffca7e66}
+#guideRadio{margin-top:5px;padding:0 18px}
+#receiver{width:min(456px,94vw);max-height:94dvh;padding:19px 23px 16px;background:radial-gradient(ellipse at top left,#285254,#102e35 63%,#0a232a);color:#ffedc9;overscroll-behavior:contain}
+#receiver [hidden]{display:none}
+#receiver header,#receiver .radioReadout>div{display:flex;justify-content:space-between;align-items:center}
+#receiver header{margin-bottom:12px}
+#receiver header small{color:#edc887;font:bold 12px Georgia,serif;letter-spacing:.15em}
+#receiver h2{margin:2px 0 0;font-size:23px;letter-spacing:.17em}
+#radioClose{font:24px/1 Georgia,serif;color:#efdcb7}
+#receiver button:focus-visible,#receiver input:focus-visible{outline:2px solid #ffe1a5;outline-offset:2px}
+#receiver .radioCase{
+ display:grid;grid-template-columns:30% 1fr;gap:12px 14px;align-items:center;padding:15px;
+ background:linear-gradient(118deg,#f5c07a20,#37190e36),repeating-linear-gradient(178deg,#30150826 0 1px,transparent 1px 4px,#efab5540 5px,transparent 6px 9px),linear-gradient(#86532c,#694124 54%,#492a1b);
+ box-shadow:inset 0 0 0 3px #4522139c,inset 0 0 8px #2c190d,0 5px 9px #030b1066;
+ border:1px solid #d4a56a;border-radius:13px
+}
+.radioSpeaker{height:64px;background:radial-gradient(circle,#25170c 1px,transparent 1.7px) 0 0/5px 5px,radial-gradient(circle,#21170c 1px,transparent 1.7px) 2.5px 2.5px/5px 5px,linear-gradient(117deg,#9c7248,#62432c);border:2px solid #c79356;border-radius:8px;box-shadow:0 1px 1px #260f08,inset 0 1px 5px #311708}
+.radioGlass{position:relative;height:64px;border-radius:7px;border:3px solid #362215;box-shadow:0 1px 1px #d2a764,inset 0 1px 8px #241806a3;color:#503721;background:#b39567;transition:background .25s;overflow:hidden}
+.lit .radioGlass{background:radial-gradient(ellipse at bottom,#fff3ba,#ffcb6e 86%);box-shadow:0 0 12px #ffad477d,inset 0 1px 7px #6d391755}
+.radioGlass div{position:absolute;inset:7px 5% auto;display:flex;justify-content:space-between;font:bold 11px Georgia,serif;font-variant-numeric:lining-nums}
+.radioGlass b{color:#832318}
+.radioGlass i{position:absolute;inset:24px 6% auto;height:12px;border-bottom:1px solid;background:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 8px) bottom/100% 65% no-repeat,repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 32px)}
+.radioGlass strong{position:absolute;bottom:5px;left:6%;font:bold 10px Georgia,serif;letter-spacing:.16em}
+.radioGlass em{position:absolute;width:2px;top:20px;bottom:0;left:72%;background:#bb3919;box-shadow:0 0 3px #9e210664}
+#radioPower{padding:0 3px;gap:5px;white-space:nowrap;background:linear-gradient(#493126,#261910);color:#ffe3ac;border-color:#d9ac6e;font-size:12px}
+#radioPower svg{width:15px;height:15px}
+#radioPower[aria-pressed=true] svg{color:#ffda6e;filter:drop-shadow(0 0 3px #ffb100)}
+.radioCase label{display:flex;gap:6px;align-items:center;white-space:nowrap;min-width:0;font-size:12px}
+#radioVolume{cursor:pointer;accent-color:#ffd38c;min-width:0;flex:1;width:100%;height:31px}
+#radioLevel{min-width:34px;text-align:right;font-variant-numeric:tabular-nums}
+.radioReadout{margin:16px 0 12px;padding-left:12px;border-left:2px solid #bb995c}
+.radioReadout b,#receiver time,#receiver small{font-size:11px;color:#c6d3c4;letter-spacing:.06em}
+.lit .radioReadout b{color:#ffda87}
+#radioTitle,#radioItem{display:block;margin-top:4px}
+#radioTitle{font:600 17px/1.4 var(--font)}
+#radioItem{min-height:1.5em;line-height:1.6;font-size:13px;color:#d2e5dc}
+#radioUnmute{padding:0 17px;font-size:13px;min-height:34px;margin:0 0 12px}
+#radioNext{display:block;margin-top:10px;padding-top:9px;border-top:1px solid #ffe2a42e;color:#e3c48a;font-size:12px;line-height:1.55}
+#radioState::before{display:inline-block;content:"";width:6px;height:6px;border-radius:50%;margin:0 7px 1px 0;background:#83928b}
+#receiver.receiving #radioState::before{background:#ffd689;box-shadow:0 0 7px #ffc766aa}
+#receiver footer{font:12px var(--font);color:#e2bc85;text-align:center;letter-spacing:.08em;margin-top:10px}
+@media(max-width:425px){
+ body.fishing #hud #place .kicker span{display:none}
+ #receiver{padding:15px}
+ #receiver .radioCase{grid-template-columns:98px 1fr;padding:10px;gap:10px}
+ #radioTitle{font-size:15px}
+ .radioGlass div{font-size:9px}
+ #radioPower{font-size:11px}
+ .radioCase label{gap:2px;font-size:11px}
+}
+@media(max-width:384px){
+ #hud nav{gap:2px}
+ #hud nav button,#hud nav #creel,#hud nav #time{min-width:31px;width:31px}
+ .radioGlass span:nth-child(2),.radioGlass span:nth-child(4){display:none}
+ .radioGlass b{position:absolute;left:75%;transform:translateX(-50%)}
+ .radioGlass span:nth-child(3){margin-right:18%}
+ #receiver{padding:12px}
+}
+@media(min-width:701px) and (max-width:820px){
+ #hud nav{gap:4px}
+ #hud nav button,#hud nav #time{width:37px;min-width:37px;height:37px;min-height:37px;padding:0}
+ #hud nav #time span{display:none}
+}
+@media(min-width:701px) and (max-width:1170px) and (min-height:541px){
+ #hud #compass{top:68px}
+}
+@media(max-height:480px) and (min-width:660px){
+ #receiver{width:min(790px,94vw);padding:13px 18px;column-gap:20px;grid-template-columns:1fr 1fr}
+ #receiver[open]{display:grid}
+ #receiver header{grid-column:1/-1}
+ #receiver h2{font-size:18px;display:inline;margin-left:10px}
+ #receiver .radioCase{grid-column:1;grid-row:2;padding:9px;gap:8px;grid-template-columns:100px 1fr}
+ #receiver .radioReadout{grid-column:2;grid-row:2;margin:5px 0;align-self:center}
+ #receiver :is(footer,#radioUnmute){grid-column:1/-1}
+ #radioUnmute{margin:8px auto 0}
+ #radioTitle{font-size:15px}
+}

@@ -1,5 +1,5 @@
 'use strict';
-window.createLakeLife=function(scene,kit,post){
+window.createLakeLife=function(scene,kit,post,companion){
   const T=THREE, rnd=kit.rng(2103), {sin,cos,max,min,PI}=Math;
   const dummy=new T.Object3D();
   function batch(name,geometry,material,n){
@@ -53,9 +53,11 @@ window.createLakeLife=function(scene,kit,post){
     splashes[cursor++%4]={x,z,birth:t};
     dip();
   }
-  function dip(){
+  function dip(speed){
     if(enabled&&audio.currentTime-lastSound>.15){
       const now=audio.currentTime;lastSound=now;
+      // splash() also uses this fallback, but a float is not an oar.
+      if(speed!==undefined&&shallows.row(speed))return;
       if(returnPhase==='sail')voyage?.dip(now);
       const v=oar.gain;
       v.cancelScheduledValues(now);v.setValueAtTime(.001,now);
@@ -123,6 +125,7 @@ window.createLakeLife=function(scene,kit,post){
   }
   // Filtered, independently phased noise bands for near water, far wash and oars.
   let audio,master,ambient,noise,water,wind,oar,roar,surge,sprayAir,fallsPan,chamber,breach,rumble,soil,plank,enabled=false,lastSound=-1,stride=.25;
+  let shallows,recordings,catVoice;
   function band(hz,offset,to=ambient){
     const src=audio.createBufferSource(),filter=audio.createBiquadFilter(),gain=audio.createGain();
     gain.gain.value=0;filter.type='bandpass';filter.frequency.value=hz;filter.Q.value=.89;
@@ -210,7 +213,8 @@ window.createLakeLife=function(scene,kit,post){
   }
   function purr(amount){
     if(!enabled)return;
-    const next=max(0,min(1,amount));
+    let next=max(0,min(1,amount));
+    if(catVoice.purr(next))next=0;
     if(next===purrLevel)return;
     if(!throat)throat=makePurr();
     throat.setTargetAtTime(.071*next,audio.currentTime,next>purrLevel?.095:.04);
@@ -349,6 +353,7 @@ window.createLakeLife=function(scene,kit,post){
       osc.frequency.value=hz;depth.gain.value=amount;
       osc.connect(depth).connect(param);osc.start(now);sources.push(osc);
     }
+    let airBus=bus;
     function airBand(hz,q,volume,period,drift,offset,pulse=0){
       const tone=audio.createBiquadFilter(),gain=audio.createGain();
       tone.type='bandpass';tone.frequency.value=hz;tone.Q.value=q;
@@ -356,7 +361,7 @@ window.createLakeLife=function(scene,kit,post){
       modulate(tone.frequency,.72/period,hz*drift);
       modulate(gain.gain,1/period,volume*(pulse?.45:.36));
       if(pulse)modulate(gain.gain,pulse,volume*.44);
-      loop(noise,(offset+gust())%noise.duration).connect(tone).connect(gain).connect(bus);
+      loop(noise,(offset+gust())%noise.duration).connect(tone).connect(gain).connect(airBus);
     }
     // The fire and the meal have their own nearby sounds.
     if(season===3)airBand(152,.81,.077*[.76,1,.85,.49][time],6.04,.28,.14);
@@ -365,6 +370,8 @@ window.createLakeLife=function(scene,kit,post){
       airBand(1670,.86,.029,4.56,.19,.32);
       airBand(3780,1.76,.017,3.76,.07,1.26);
     }
+    // Weather and seasonal wildlife stay above the water fallback.
+    airBus=audio.createGain();airBus.connect(bus);
     if(habitat==='青の深み'){
       airBand(312,.75,.066,5.2,.33,2.31);
       airBand(1180,.83,.034,6.1,.21,.37);
@@ -386,7 +393,7 @@ window.createLakeLife=function(scene,kit,post){
     if(habitat==='滝下の瀬')airBand(446,.77,.12,5.28,.13,2.77);
     if(openWater)airBand(158,2.8,.056,4.48,.09,2.7);
     bus.gain.setTargetAtTime(campVolume(owner),now,.127);
-    return {owner,fade(){
+    return {owner,water:airBus.gain,fade(){
       const t=audio.currentTime;
       bus.gain.setTargetAtTime(0,t,.09);
       sources[0].onended=()=>bus.disconnect();
@@ -564,6 +571,7 @@ window.createLakeLife=function(scene,kit,post){
     return buf;
   }
   function greeting(bus,rate=1,soft=false){
+    if(catVoice.say('answer')!==false)return;
     const src=audio.createBufferSource();src.buffer=trill(hearth,soft);
     src.playbackRate.value=rate;
     src.connect(bus);src.start();
@@ -628,9 +636,11 @@ window.createLakeLife=function(scene,kit,post){
         content=.53+.34*pulse(1.98,1.66)-.51*pulse(5.36,1.1);
       }else if(stage==='sleep'){
         // Match the 2.9 second rise and fall of the sleeping cat's ribs.
-        const flow=cos(2*PI*s/2.9);
-        inhale=.58*max(0,flow);exhale=.78*max(0,-flow);
-        content=.13+.39*Math.exp(-s*.52);
+        if(!catVoice.sleep(s,previous)){
+          const flow=cos(2*PI*s/2.9);
+          inhale=.58*max(0,flow);exhale=.78*max(0,-flow);
+          content=.13+.39*Math.exp(-s*.52);
+        }
       }else if(stage==='wake'){
         inhale=.46*pulse(.42,.37)+pulse(2.55,.49);
         exhale=.7*pulse(1.53,.44)+1.23*pulse(3.86,.68);
@@ -655,6 +665,7 @@ window.createLakeLife=function(scene,kit,post){
     return {mix,fade,season:month,weather};
   }
   function bedtime(stage,seconds=0,progress=0,climate=null,cat){
+    if(bedStage==='sleep'&&stage!=='sleep')catVoice?.wake();
     const previous=stage===bedStage?bedSeconds:-1;
     bedStage=stage;bedSeconds=seconds;
     if(!stage||!enabled){
@@ -719,12 +730,14 @@ window.createLakeLife=function(scene,kit,post){
         shore=playCampShore({season,time,weather,habitat});
         drop=now+.46;echo=now+2.38;
       }
+      const field=habitat!=='灯りの浅瀬'&&shallows.natural;
+      shore.water.setTargetAtTime(field?0:1,now,.18);
       if(weather===2&&now>=drop){
         drop=now+.44+sparks()*.89;
         ring(now,668+511*sparks(),.84,.006,.079,bus);
         ring(now+.12,424+260*sparks(),1.58,.005,.086,bus);
       }
-      if(habitat==='竜の淵'&&now>=echo){
+      if(!field&&habitat==='竜の淵'&&now>=echo){
         echo=now+13+sparks()*5;
         ring(now,130.8,.72,.0068,4.5,bus,.98);
         ring(now+.64,129.1,.71,.003,5.1,bus,1.04);
@@ -774,11 +787,15 @@ window.createLakeLife=function(scene,kit,post){
     if(elapsed<0||!enabled){
       if(campfire){
         campfire.fade();campfire=null;purr(0);
+        recordings.gain.setTargetAtTime(1,audio.currentTime,.22);
         ambient.gain.setTargetAtTime(under?0:1,audio.currentTime,.13);
       }
       return;
     }
-    campfire??=makeCamp();
+    if(!campfire){
+      campfire=makeCamp();
+      recordings.gain.setTargetAtTime(.54,audio.currentTime,.22);
+    }
     campfire.mix(elapsed,previous,environment);
   }
   // The terrace shares the lake's wind and water. Keep the season, the
@@ -794,10 +811,11 @@ window.createLakeLife=function(scene,kit,post){
     const rim=audio.createStereoPanner(),eaves=audio.createStereoPanner();
     rim.pan.value=.32;rim.connect(bus);eaves.connect(bus);
     const seasons=[];
-    let month=-1,sky=-1,hour=-1,drop=0,call=0;
+    let month=-1,sky=-1,hour=-1,drop=0,call=0,recorded=false;
     let stream=0,foliage=0,low=0;
     function landscape(k,w,at,time){
-      if(month!==k||sky!==w||hour!==time){
+      if(month!==k||sky!==w||hour!==time||recorded!==shallows.natural){
+        recorded=shallows.natural;
         if(!seasons[k]){
           const {buf,starts}=phrase(k,0);
           const pos=starts.length?starts[Math.floor(porch()*starts.length)]:0;
@@ -805,9 +823,9 @@ window.createLakeLife=function(scene,kit,post){
         }
         if(month>=0&&month!==k)seasons[month].setTargetAtTime(0,at,.14);
         const voice=k===2?[1,.63,1.12,1.2][time]:[1,.72,.5,.09][time];
-        seasons[k].setTargetAtTime([.81,.71,.62,.22][k]*[1,.61,.25,.34,.74][w]*voice,at,.17);
-        stream=[.77,.53,.39,.24][k]*[1,1.15,.44,.28,.93][w];
-        foliage=[.51,.62,.93,.13][k]*[1,.45,.88,.24,.82][w];
+        seasons[k].setTargetAtTime(recorded&&k===0?0:[.81,.71,.62,.22][k]*[1,.61,.25,.34,.74][w]*voice,at,.17);
+        stream=recorded?0:[.77,.53,.39,.24][k]*[1,1.15,.44,.28,.93][w];
+        foliage=recorded?0:[.51,.62,.93,.13][k]*[1,.45,.88,.24,.82][w];
         low=[.012,.026,.013,.029,.02][w];
         if(sky!==w){drop=at+.21;call=at+.86;}
         month=k;sky=w;hour=time;
@@ -887,7 +905,7 @@ window.createLakeLife=function(scene,kit,post){
   }
   // One short, mono phrase at a time, panned with the animal, including
   // during a camera turn. Keep this RNG independent of the morning sounds.
-  const wild=kit.rng(38819),reply=kit.rng(79106);
+  const wild=kit.rng(38819);
   let guest=null;
   function visitorPhrase(kind,moving,answer){
     const rate=24000,buf=audio.createBuffer(1,rate,rate),wave=buf.getChannelData(0);
@@ -982,29 +1000,28 @@ window.createLakeLife=function(scene,kit,post){
     g.bus.gain.setTargetAtTime(min(1,max(0,level)),at,.034);
     g.side.pan.setTargetAtTime(min(1,max(-1,pan)),at,.049);
     g.phase=phase;
+    if(at>=g.answerAt){
+      // Use the visitor's clock so leaving the terrace drops the reply.
+      if(phase==='notice')catVoice.say('trill');
+      g.answerAt=undefined;
+    }
     const moving=phase==='arrive'||phase==='leave';
     const answer=changed&&phase==='notice';
     if(moving?!changed:at-g.last<.78||(!answer&&at<g.next))return;
     if(!moving){g.last=at;g.next=at+11+6*wild();}
-    function play(buffer,rate,side,when){
-      const src=audio.createBufferSource();
-      src.buffer=buffer;src.playbackRate.value=rate;
-      src.connect(side);g.voices.add(src);
-      src.onended=()=>{
-        src.disconnect();g.voices.delete(src);
-        if(side!==g.side)side.disconnect();
-        if(guest!==g&&!g.voices.size)g.bus.disconnect();
-      };
-      src.start(when);
-    }
-    play(visitorPhrase(kind,moving,answer),.96+.08*wild(),g.side,at);
+    const src=audio.createBufferSource();
+    src.buffer=visitorPhrase(kind,moving,answer);
+    src.playbackRate.value=.96+.08*wild();
+    src.connect(g.side);g.voices.add(src);
+    src.onended=()=>{
+      src.disconnect();g.voices.delete(src);
+      if(guest!==g&&!g.voices.size)g.bus.disconnect();
+    };
+    src.start(at);
     if(answer&&reunion&&!g.greeted){
       g.greeted=true;
-      // Let the animal finish its call before the cat answers from the
-      // left cushion. Leaving the deck cancels this scheduled source too.
-      const left=audio.createStereoPanner();left.pan.value=-.55;left.connect(g.bus);
       const delay={king:.72,tit:.77,duck:.98,otter:.84}[kind]??.9;
-      play(trill(reply,true),.96+.05*reply(),left,at+delay);
+      g.answerAt=at+delay;
     }
   }
   // Near the portal, the low call follows the swimming model in stereo.
@@ -1078,6 +1095,7 @@ window.createLakeLife=function(scene,kit,post){
   }
   function blueSplash(x,z,strength){
     if(!enabled||!noise||!audio||!lakeWorld.inBlue(last.eye.x,last.eye.z))return;
+    if(shallows.event('leap.wav',x,z,strength))return;
     const dx=x-last.eye.x,dz=z-last.eye.z,d=Math.hypot(dx,dz);
     const scale=strength*(1-.51*quietMix)*min(1,13/max(1,d));
     const pan=audio.createStereoPanner();pan.connect(ambient);
@@ -1111,6 +1129,7 @@ window.createLakeLife=function(scene,kit,post){
   }
   function flushBirds(x,z){
     if(!enabled||!noise||!audio)return;
+    if(shallows.event('flight.mp3',x,z))return;
     const at=audio.currentTime,gain=.8*max(0,1-Math.hypot(x-last.eye.x,z-last.eye.z)/15);
     if(!gain)return;
     const pan=audio.createStereoPanner();
@@ -1155,6 +1174,7 @@ window.createLakeLife=function(scene,kit,post){
   function sound(on){
     if(!on){
       hush();quiet(0);visitor(null);camp(-1);
+      catVoice?.stop();shallows?.leave(true);
       voyage?.fade();voyage=null;
       bedside?.fade();bedside=null;
       terrace?.fade();terrace=null;
@@ -1163,6 +1183,10 @@ window.createLakeLife=function(scene,kit,post){
       audio=new (window.AudioContext||window.webkitAudioContext)();
       master=audio.createGain();master.gain.value=0;master.connect(audio.destination);
       ambient=audio.createGain();ambient.connect(master);
+      // Change the listening order between visits without advancing fishing RNG.
+      recordings=audio.createGain();recordings.connect(master);
+      shallows=createShallowsAudio(audio,recordings,kit.rng(Date.now()>>>0));
+      catVoice=createCatVoice(audio,master,kit.rng((Date.now()^0xcafe)>>>0),companion);
       noise=audio.createBuffer(2,4*audio.sampleRate,audio.sampleRate);
       const hiss=kit.rng(97356);
       for(let i=0;i<2;i++){
@@ -1176,13 +1200,12 @@ window.createLakeLife=function(scene,kit,post){
       fallsPan=audio.createStereoPanner();fallsPan.connect(ambient);
       roar=band(128,.56,fallsPan);surge=band(535,1.13,fallsPan);sprayAir=band(2690,3.71,fallsPan);
       soil=band(1390,.3);plank=band(225,3.25);
-      // The first unmute can occur while the outdoor simulation is paused.
-      water.gain.value=last.water;wind.gain.value=last.wind;
     }
     enabled=on;
     if(!audio)return;
-    if(on)audio.resume();
+    if(on){audio.resume();catVoice.start();}
     master.gain.setTargetAtTime(on?.78:0,audio.currentTime,.04);
+    return on?{audio,master}:null;
   }
   // The deck has no walker, hull or fishing input; the lake still moves.
   function campAir(t,dt,focus,night,wet){
@@ -1220,20 +1243,25 @@ window.createLakeLife=function(scene,kit,post){
       // The low rumble carries down the channel. The fine hiss is
       // audible only in the basin, with a soft bearing as the eye turns.
       const dx=-20-eye.x,dz=eye.z+68,d=Math.hypot(dx,dz);
-      const forest=lakeWorld.hollowMix(eye.x,eye.z);
+      // Keep the original mix in the shallows, indoors, and when a recording
+      // fails. Fade its synthesized bands down under the new field recordings.
+      const natural=shallows.natural;
+      const recorded=natural&&shallows.outsideDock;
+      const hushed=stroll.room||terrace||recorded;
+      const forest=recorded?0:lakeWorld.hollowMix(eye.x,eye.z);
       forestSound(forest*(1-.56*quietMix),now,t,night);
-      const proximity=max(0,min(1,(48-d)/40))*(stroll.room||terrace?0:1)*(1-.54*quietMix)*(1-.93*forest);
+      const proximity=max(0,min(1,(48-d)/40))*(hushed?0:1)*(1-.54*quietMix)*(1-.93*forest);
       const wash=proximity*(.94+.065*sin(t*1.27)+.046*cos(t*.71));
       fallsPan.pan.setTargetAtTime(.51*(dx*cos(look)-dz*sin(look))/max(1,d),now,.14);
       roar.gain.setTargetAtTime(.24*wash,now,.24);
       surge.gain.setTargetAtTime(.128*wash*proximity,now,.19);
       sprayAir.gain.setTargetAtTime(.045*wash*proximity**2*(1+.123*sin(2.88*t)),now,.14);
-      inTheDeep(now,eye,look,stroll.room||terrace);
-      atTheBeach(eye,look,t,now,stroll.room||terrace);
-      inTheStrait(eye,look,t,now,stroll.room||terrace);
-      onOpenWater(eye,look,t,now,stroll.room||terrace);
-      inTheEddy(eye,look,t,now,stroll.room||terrace);
-      const grove=max(0,min(1,(25-Math.hypot(eye.x+44,eye.z+14))/12))*(1-.58*quietMix);
+      inTheDeep(now,eye,look,hushed);
+      atTheBeach(eye,look,t,now,hushed);
+      inTheStrait(eye,look,t,now,hushed);
+      onOpenWater(eye,look,t,now,hushed);
+      inTheEddy(eye,look,t,now,hushed);
+      const grove=recorded?0:max(0,min(1,(25-Math.hypot(eye.x+44,eye.z+14))/12))*(1-.58*quietMix);
       if(grove&&!reeds)reeds=band(1210,.61);
       if(reeds)reeds.gain.setTargetAtTime(.044*grove*(.8+.22*sin(t*1.38)+.17*cos(t*2.81)),now,.22);
       if(grove>.22&&now>warble&&night<.65){
@@ -1244,9 +1272,9 @@ window.createLakeLife=function(scene,kit,post){
         warble=now+6+5*breeze();
       }
       voyage?.mix(t,boat.speed||0,!!stroll.room);
-      water.gain.setTargetAtTime(last.water*(1-.44*forest),now,.16);
-      wind.gain.setTargetAtTime(last.wind,now,.14);
-      if(quietMix>0)shore(now);
+      water.gain.setTargetAtTime(natural?0:last.water*(1-.44*forest),now,.16);
+      wind.gain.setTargetAtTime(natural?.047*rainMix:last.wind,now,.14);
+      if(quietMix>0&&!natural)shore(now);
     }
   }
   function cue(kind){
@@ -1313,6 +1341,7 @@ window.createLakeLife=function(scene,kit,post){
       return;
     }
     if(kind==='yawn'){
+      if(catVoice.say('yawn')!==false)return;
       if(!breath)breath=band(923,.88,master).gain;
       const now=audio.currentTime;
       breath.cancelScheduledValues(now);
@@ -1373,5 +1402,19 @@ window.createLakeLife=function(scene,kit,post){
       nextFoot=now+.34;
     }
   }
-  return {update,dip,splash,blueSplash,sound,cue,purr,quiet,homeward,bedtime,morning,camp,campAir,visitor,flushBirds,gallery};
+  // Callers outside the open lake keep their own existing mixes.
+  return {update,dip,splash,blueSplash,sound,cue,purr,quiet,homeward,bedtime,morning,camp,campAir,visitor,flushBirds,gallery,
+    get catSpeaking(){return !!catVoice?.speaking;},
+    waterfront(eye,hour,weather,season,yaw){if(enabled)shallows.update(eye,hour,weather,season,quietMix,yaw);},
+    waterContact(file,x,z,size){if(enabled)shallows.event(file,x,z,size);},
+    idlePose(t,dt,allowed){return enabled&&catVoice.idlePose(t,dt,allowed);},
+    replyDue(){return enabled&&catVoice.replyDue();},
+    observeCat(visible){
+      if(!enabled)return;
+      const watch=visible&&companion.root.visible?companion.watch:null;
+      const name=catVoice.observe(watch);
+      if(name===false&&watch?.gesture?.kind==='yawn')cue('yawn');
+      return name;
+    }
+  };
 };

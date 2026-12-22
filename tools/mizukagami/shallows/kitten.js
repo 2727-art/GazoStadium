@@ -1293,9 +1293,12 @@
           if(lean>.001)reach(lean,-5.24-.71*g,2.74+g+(4.21+2.8*young-1.5*adult)*lift,14.28+1.6*g+.81*tap,-.46*lift);
           twitch=w*pulse(p,.71,.07);tail.rotation.x-=.14*lift;
         }else if(kind==='call'){
-          // Two soft replies, each with its own jaw, ears and tail movement.
+          // A recorded meow has one syllable. Keep the original silent
+          // animation, ear twitch and tail movement in all other scenes.
           const hello=w*windowed(p,.035,.19,.72,.96);
-          const syllable=hello*(pulse(p,.298,.112+.061*adult)+.68*(1-adult)*pulse(p,.586,.083));
+          const syllable=hello*(gesture.syllable?
+            pulse((p-.18)*(gesture.seconds||gesture.duration),gesture.syllable==='reply'?.225:gesture.syllable==='sweet'?.197:.3,gesture.syllable==='reply'?.17:.22):
+            pulse(p,.298,.112+.061*adult)+.68*(1-adult)*pulse(p,.586,.083));
           if(young&&hello>.001)reach(hello,-6,8+1.49*syllable,14.6,-.78);
           if(adult)head.rotation.y+=.234*hello;
           head.rotation.x-=.096*hello+.126*syllable;
@@ -1966,6 +1969,8 @@
     }
     // The same small habits show up on the bow and in a lap. A strike, a
     // tracked fish or an authored gesture always has priority over idle motion.
+    // Expose the accent of the existing idle pose to the narrator, even with sound off.
+    let manner=false;
     function lakeManner(t,watch,weight,love,side,lap){
       const u=t*(1.04+.14*young-.24*grown)+.68*coatId;
       const beat=sin(2.4*u),near=!!watch.close,attention=weight*(1-love);
@@ -1974,6 +1979,7 @@
       let blink=0,gazeX=eyeX*weight,gazeY=0;
       const soft=love*(1-.18*grown);
       if(coatId===0){
+        manner=turn>.56;
         head.rotation.z+=.16*turn+.128*soft;
         head.position.x-=.52*turn+soft*(.64+.34*beat);
         head.position.z+=.51*turn+.48*soft;
@@ -1982,6 +1988,7 @@
         blink=.742*attention*hold(u%7.4,1.7,2.16,2.42,2.86);
       }else if(white){
         const nod=attention*hold(u%8.6,1.91,3.02,4.31,5.34);
+        manner=nod>.58;
         head.position.y-=.84*nod+.48*soft;
         head.rotation.x+=.176*nod;
         head.rotation.z-=.128*weight;
@@ -1989,6 +1996,7 @@
         blink=.14*attention+.83*nod;
       }else if(black){
         const follow=.218*sin(1.63*u)*attention;
+        manner=abs(follow)>.15;
         head.rotation.y+=follow+.07*soft*side;
         head.rotation.x-=.116*attention+.08*turn+.11*soft;
         gazeX+=.32*sin(1.63*u+.41)*attention;
@@ -1996,6 +2004,7 @@
         for(const {ear,s} of ears)ear.rotation.y+=.115*s*attention*cos(3.92*u+s);
       }else if(silver){
         const tilt=attention*(.301*hold(u%7.43,.25,.94,2.53,3.33)-.167*hold(u%7.43,3.31,4.06,5.37,6.43));
+        manner=tilt>.18;
         head.rotation.z-=tilt+.163*soft;
         gazeX-=.78*tilt;
         for(const {ear,s} of ears)if(s<0)ear.rotation.z+=.177*turn+.16*soft;
@@ -2004,11 +2013,13 @@
         head.rotation.x+=.127*turn;
         head.rotation.y-=.084*turn;
         head.rotation.z+=.116*soft*sin(3.28*u);
+        manner=tap>.4;
         toes[0].toe.position.y+=1.11*tap;
         toes[0].toe.position.z+=.86*turn;
         tail.rotation.y-=.14*tap+.12*weight*cos(u*2.04);
         gazeY=-.164*turn;
       }else{
+        manner=turn>.56;
         head.rotation.z+=.197*turn+.087*soft;
         head.rotation.x-=.105*turn;
         head.position.y+=.41*turn;
@@ -2135,6 +2146,7 @@
     let lastLevel=-1,listenFrom=-1,alertness=0,lastTime=0,wasClose=false,wasInBed=false;
     const gaze = t => .5 + .5*Math.tanh(4.4*sin(.545*t-1.89));
     function pose(t,detail,dt,speed,jump,watch) {
+      manner=false;
       if(lastLevel!==detail){
         for(const [strands,total,skin,full,map] of levels){
           skin.geometry=detail>0?full:map;
@@ -2284,7 +2296,7 @@
       ? (t,dt=0,speed=0,jump=0,detail=2,trail)=>pose(t,detail,dt,speed,clamp(jump),trail)
       : (t,detail=2,watch)=>{watchAtShutter=watch;pose(t,detail,0,0,0,watch);};
     update(0);
-    return {root:mount,head,pad,press,playFlower,coatId,signature,light:furLight.value,update,setForm,get watch(){return watchAtShutter;},get form(){return form;}};
+    return {root:mount,head,pad,press,playFlower,coatId,signature,light:furLight.value,update,setForm,get manner(){return manner;},get watch(){return watchAtShutter;},get form(){return form;}};
   }
 })();
 

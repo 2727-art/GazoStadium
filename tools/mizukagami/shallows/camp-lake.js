@@ -85,6 +85,7 @@ window.createCampLake=function(env){
    tender.root.position.set(12.94,.024*sin(2.07*t)+.012*cos(t*3.04),-2.34);
    tender.root.rotation.set(.014*sin(t*1.5),.019*cos(t),-.026*cos(t*1.74),'YXZ');
    tender.update(t,0,0,night,true,1);
+   life.waterfront(habitat==='灯りの浅瀬'?null:focus,time,weather,season,yaw+pan);
    land(t,night,weather!==0&&weather!==4,focus,t-startTime+1.2,null,season,null,yaw);
    life.campAir(t,dt,focus,night,wet);
    env.seasons(season,t,cam,weather);

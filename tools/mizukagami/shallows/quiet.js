@@ -118,7 +118,8 @@ window.createLakesideTime=function(scene,kit,line,boat,cat,petting,life,settings
  }
  function begin(){
    let kind;
-   if(line.quiet&&quietIndex<quietSequence.length)kind=quietSequence[quietIndex++];
+   if(line.quiet&&!settings.calm&&line.drift>28&&previous!=='call'&&life.replyDue())kind='call';
+   else if(line.quiet&&quietIndex<quietSequence.length)kind=quietSequence[quietIndex++];
    else if(!settings.calm&&!line.quiet&&index%3===0)kind=favorite;
    else if(!line.quiet&&line.pace<2&&!(line.focus>.5))kind='tilt';
    else if(!index)kind='groom';
@@ -158,10 +159,9 @@ window.createLakesideTime=function(scene,kit,line,boat,cat,petting,life,settings
      if(delay>0)return;
      begin();
    }
-   const p=pose,last=p.phase;
+   const p=pose;
    p.phase=clamp(p.phase+dt/p.seconds);
    p.weight=ease(clamp(min(p.phase,1-p.phase)*p.seconds/.46));
-   if(p.kind==='yawn'&&last<.33&&p.phase>=.33)life.cue('yawn');
    if(p.kind==='follow'){
      p.x=.83*cos(PI*(1.62*p.phase-.42));
      p.y=.12+.74*cos(3.2*PI*p.phase-.87);

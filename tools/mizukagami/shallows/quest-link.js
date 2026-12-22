@@ -23,6 +23,11 @@ window.lakeLink=(()=>{
  }
  function coat(){
    if(window.lakeCloud)return lakeCloud.cat.coatId;
+   // The unsaved water preview can show any companion without changing the pier choice.
+   if(demo==='water'){
+     const preview=new URLSearchParams(location.search).get('coat');
+     if(/^[0-5]$/.test(preview))return Number(preview);
+   }
    try{
      const code=localStorage.getItem(coatKey);
      return code===null?0:/^[0-5]$/.test(code)?Number(code):-1;

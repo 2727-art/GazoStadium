@@ -34,6 +34,10 @@ test("release bundles all nine views and the town pier, using the shared SDK and
   const files = await release;
   const stats = await validate(files);
   assert.equal([...files.keys()].filter(name => name.startsWith("views/")).length, 9);
+  const mixer=files.get("shallows-audio.js").toString();
+  const banks=new Set([...mixer.matchAll(/(?:bed|cue):'([a-z]+\.(?:mp3|wav))'/g)].map(m=>m[1]));
+  assert.equal(banks.size,17);
+  for(const file of banks)assert.ok(files.has("sound/"+file),file);
   assert.ok(stats.largest <= 25 * 1024 * 1024);
   assert.equal(files.get("lake-sky.js").toString(), await read("functions/quest-lake-sky.js"));
   assert.match(files.get("lake-cloud.js").toString(), /import\('\.\.\/shop-network\.mjs\?v=/);
@@ -41,6 +45,12 @@ test("release bundles all nine views and the town pier, using the shared SDK and
   const html = files.get("index.html").toString();
   assert.ok(html.includes("lake-cloud.js?v=") && html.includes("lake.js?v="));
   assert.ok(!html.includes("demoBadge") && !html.includes("体験版"));
+  assert.ok(!html.includes("radioTry") && !html.includes("radioMorning") && !html.includes("架空の順位"));
+  const station = require("../tools/mizukagami/shallows/radio-clock.js");
+  assert.ok(html.includes('radio-episodes.js?v=') && !html.includes('radioClip'));
+  assert.deepEqual([...files.keys()].filter(name => name.startsWith("radio/")).sort(),
+    station.catalogue.map(clip => "radio/" + clip + ".mp3").sort());
+  assert.ok(![...files.keys()].some(name => /^radio\/(?:rank|cm|.*-(?:open|talk|letter))/.test(name)));
   assert.equal([...files.keys()].filter(name => name.endsWith(".html")).join(), "index.html");
   assert.deepEqual([...files.keys()].filter(name => /^(sdk|trial|demo|scripts|tools|tmp)\//.test(name)), []);
 });

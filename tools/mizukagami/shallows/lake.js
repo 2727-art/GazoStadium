@@ -63,9 +63,9 @@
  const landscape=lakeWorld.build(scene,kit),village=createVillage(scene,kit),flora=createFlora(scene,kit,lakeWorld.ground);
  const skiff=createSkiff(kit),tender=createSkiff(kit,true),cat=createKitten(kit);
  skiff.root.add(cat.root);scene.add(skiff.root,tender.root);
- const life=createLakeLife(scene,kit,post);
+ const life=createLakeLife(scene,kit,post,cat);
  const wake=createSkiffWake(scene,kit,post);
- const hollow=createHollow(scene,kit,lakeWorld,post);
+ const hollow=createHollow(scene,kit,lakeWorld,post,life);
  const strait=createStrait(scene,kit,lakeWorld);
  const eddy={walls:createEddyWalls(scene,kit,lakeWorld),spray:createEddySpray(scene,kit,lakeWorld),giant:createEddyGiant(scene,kit,lakeWorld)};
  const blue=createBlue(scene,kit,lakeWorld,post,life);
@@ -74,14 +74,21 @@
  const stroll=createStroll(scene,kit,pilot,notify,changeMode);
  const onTouch=matchMedia('(pointer:coarse)').matches;
  const settings={rain:false,audio:false,quality:onTouch,calm:matchMedia('(prefers-reduced-motion:reduce)').matches};
- const beach=createBeach(scene,kit,lakeWorld,post);
+ const receiver=createBoatRadio(skiff,kit);
+ const radio=createLakeRadio(receiver,()=>{if(!settings.audio)toggle('audio');});
+ function setSound(on,temporary=false){radio.sound(life.sound(on),temporary);}
+ const beach=createBeach(scene,kit,lakeWorld,post,life);
  const cove=createReedCove(scene,kit,lakeWorld,post,life);
  function land(t,night,wet,focus,passage,pose,season=1,tip=null,viewYaw=yaw){
    landscape(t,night,wet,focus,passage,pose);
+   const head=scene.userData.serpent;
+   if(head&&passage>0&&!pose)life.waterContact('shadow.mp3',head.x,head.z,head.power);
    cove.update(t,focus,night,settings.quality,season,tip,wet);
    beach.update(t,focus,night,settings.quality,season,tip);
    eddy.walls.update(t,focus,night,settings.quality,season);
    eddy.giant.update(t,focus,night,settings.quality,season,viewYaw);
+   const giant=eddy.giant.gazeTarget;
+   if(giant)life.waterContact('pass.mp3',giant.point.x,giant.point.z);
    eddy.spray.update(t,focus,night,settings.quality,season);
    blue.update(t,focus,night,settings.quality,season,viewYaw);
    strait.update(t,focus,night,settings.quality,season);
@@ -119,6 +126,7 @@
  const friend=createFriend(kit,renderer,post,creel,line,life,release,notify,cat,settings);
  const petting=createPetting(scene,kit,cat,skiff,line,life,settings,creel.petDemo);
  const quiet=createLakesideTime(scene,kit,line,boat,cat,petting,life,settings,creel,release);
+ const story=createCatStory(cat,creel,settings);
  let allSeasons;
  const getSeasons=()=>allSeasons??=createSeasons(scene,kit);
  const memories=createMemories(canvas,line,cat,petting,creel,release,quiet,calendar,visit,notify);
@@ -165,6 +173,8 @@
  function companion(sailing,dt,paused){
    post.companionLight(cat.light);
    if(!visit.inside)stroll.catLight.copy(cat.light);
+   const idlePose=life.idlePose(t,dt,sailing&&!paused&&!settings.calm&&!calendar.open&&(!line.active||line.stage==='ready'&&!line.quiet)&&
+     !homeward.active&&!journey.active&&abs(boat.speed)<.08&&abs(boat.turn)<.05);
    if(line.active&&petting.draw(t,dt,camera,aspect,paused))return;
    const seat=line.seat,root=cat.root;
    if(seat){
@@ -183,7 +193,7 @@
    const look=hooked?1.29:line.stage==='catch'?-1.23:
      -.17-1.04*cos(1.07*t);
    glance+=(look-glance)*(1-exp(-dt*4.5));
-   const g=line.gesture;
+   const g=line.gesture||idlePose;
    const glanceAtPlayer=glance+(-1.15-glance)*(g?.weight||0);
    let watch=line.active?{yaw:glanceAtPlayer,alert:line.alert,gesture:g,assist:line.quiet?null:line.assist,
      lift:line.stage==='catch'?.43:hooked?.11:.045+.33*(g?.weight||0)}:null;
@@ -216,12 +226,16 @@
    }
    if((line.active||sailing)&&!settings.calm){
      watch={...watch,lake:true,angling:line.active,busy:hooked};
+     if(idlePose)watch.gesture=idlePose;
    }
    const overhead=!line.active&&state.progress<.44;
    cat.update(t,overhead?(settings.quality?0:1):settings.quality?1:2,watch);
  }
  function anglerTitle(){
-   if(line.active)$('place').querySelector('.kicker').textContent='水鏡の大水域　／　釣り Lv.'+creel.angler.level;
+   if(!line.active)return;
+   const prefix=document.createElement('span');
+   prefix.textContent='水鏡の大水域　／　';
+   $('place').querySelector('.kicker').replaceChildren(prefix,'釣り Lv.'+creel.angler.level);
  }
  creel.changes.addEventListener('change',anglerTitle);
  function fishing(on){
@@ -295,7 +309,7 @@
    if(key==='rain'){calendar.wet(settings.rain?0:2);return;}
    settings[key]=!settings[key];pressed(key,settings[key]);
    if(key==='quality')resize();
-   if(key==='audio')life.sound(settings.audio);
+   if(key==='audio')setSound(settings.audio);
  }
  function resetLook(){watchHeading=null;state.yaw=0;state.pitch=-.121;state.fovZoom=1;state.portrait=false;}
  let hintTimer;
@@ -758,6 +772,12 @@
  }
  $('close').onclick=()=>panel.close();
  $('guide').onclick=showPanel;
+ function showRadio(){
+   if(panel.open)panel.close();
+   if(document.querySelector('dialog[open]'))return;
+   release();radio.show();
+ }
+ $('openRadio').onclick=$('guideRadio').onclick=showRadio;
  $('above').onclick=()=>view(false);
  $('aboard').onclick=()=>view(true);
  $('stop').onclick=halt;
@@ -880,6 +900,7 @@
    returnHome:(commit,site)=>homeward.open(commit,landings.destination(site))});
  const input={KeyW:'up',KeyS:'down',KeyA:'left',KeyD:'right',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'};
  addEventListener('keydown',e=>{
+   if(radio.open)return;
    if(rods.active||lakeMap.open||calendar.open||market.keys(e))return;
    if((e.code==='KeyO'||e.code==='KeyX')&&!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.isComposing&&
       !e.target.closest?.('input,textarea,select,[contenteditable]')&&
@@ -1034,7 +1055,11 @@
  };
  for(const ev of ['pointerdown','pointermove','focusin'])addEventListener(ev,quiet.wake);
  for(const ev of ['pointerdown','pointermove','focusin'])addEventListener(ev,()=>{if(homeward.active)homeward.wake();if(goodnight.active&&!morning.active)goodnight.wakeUI();});
+ // Wait for click: Android can retarget the synthetic tap to a newly opened dialog.
+ let radioTap=false;
+ canvas.onclick=()=>{if(radioTap){radioTap=false;showRadio();}};
  canvas.onpointerdown=e=>{
+   radioTap=false;
    if(e.button!==0||goodnight.active)return;
    canvas.setPointerCapture(e.pointerId);
    if(!touches.size&&line.active&&line.stage==='bite'){
@@ -1086,6 +1111,10 @@
    if(!touches.delete(e.pointerId)||dragged||(!line.active&&state.progress!==+state.fp))return;
    if(document.body.classList.contains('clean')){document.body.classList.remove('clean');return;}
    if(line.quiet||journey.active||homeward.active||goodnight.active)return;
+   if(stroll.mode==='boat'&&(!line.active||['ready','wait','miss'].includes(line.stage))&&
+     receiver.hit(camera,2*e.clientX/canvas.clientWidth-1,1-2*e.clientY/canvas.clientHeight)){
+     radioTap=true;return;
+   }
    if(line.active){
      // Hooks and reels belong to the press that began after the bite.
      // Releasing an earlier gesture must never start reeling on its own.
@@ -1120,7 +1149,8 @@
  addEventListener('blur',()=>{release();touches.clear();});
  addEventListener('resize',resize);
  document.addEventListener('visibilitychange',()=>{
-   if(settings.audio)life.sound(!document.hidden);
+   if(document.hidden)story.clear();
+   if(settings.audio)setSound(!document.hidden,true);
    if(document.hidden){if(goodnight.active||homeward.active||homeward.choosing||journey.active)release();else halt();}
  });
 
@@ -1132,7 +1162,7 @@
  function simulate(dt){
    const drive=clamp(held('up')-held('down')+stick.y,-1,1);
    const rudder=clamp(held('right')-held('left')+stick.x,-1,1);
-   const paused=document.hidden||rods.active||market.opened||lakeMap.hold||homeward.choosing||rest.openDialog||memories.open||panel.open||quiet.menu||creel.modal.open||friend.busy;
+   const paused=document.hidden||radio.open||rods.active||market.opened||lakeMap.hold||homeward.choosing||rest.openDialog||memories.open||panel.open||quiet.menu||creel.modal.open||friend.busy;
    if(!line.active&&!paused){
      if(goodnight.active){if(!document.hidden)goodnight.advance(t,dt);}
      else if(homeward.active){if(!document.hidden)homeward.advance(t,dt);}
@@ -1153,6 +1183,7 @@
    const origin=homeward.origin||goodnight.climate;
    const weather=origin?.weather??calendar.weather,season=origin?.season??calendar.season;
    const hour=origin?.time??state.time,wet=weather===2;
+   life.waterfront(stroll.room||goodnight.active?null:walking?stroll.hero:boat,hour,weather,season,yaw);
    const skyEffect=weather===1||weather===3||weather===4?weather:undefined;
    const night=post.lighting(t,resetLights?4:dt,hour,wet,undefined,skyEffect,boat,season,!!goodnight.climate);
    resetLights=false;
@@ -1196,11 +1227,20 @@
      boat.heading+(state.fp?(watchHeading??state.yaw):0));
    calendar.sync();
    companion(sailing,dt,paused);
+   const still=sailing&&abs(speed)<.08&&abs(turn)<.05;
+   const reading=!paused&&!calendar.open&&!homeward.active&&!journey.active&&!goodnight.active&&!trip&&!$('notice').classList.contains('show');
+   let moment=still&&'boat';
+   if(line.active){
+     const waiting=line.stage==='wait'||line.stage==='ready';
+     moment=!line.alert&&!line.assist&&(line.quiet?'quiet':waiting&&line.stage);
+   }
+   const voice=life.observeCat(moment&&!paused&&!calendar.open&&!journey.active&&!homeward.active&&!goodnight.active);
+   story.update(dt,reading&&moment,voice);
    friend.showFace(dt,paused);
    const hideRower=homeward.cinematic?!homeward.rower:line.active||stroll.hideRower||(state.progress>.81&&stroll.mix<.38);
    skiff.update(t,speed,turn,night,hideRower&&!holding,sailing&&!line.active?pilot.tuck():1,holding);
    if(line.active)quiet.flight(camera,aspect);
-   if(wake(t,dt,skiff,boat,night,settings.quality,sailing&&!line.active))life.dip();
+   if(wake(t,dt,skiff,boat,night,settings.quality,sailing&&!line.active))life.dip(speed);
    motion+=(speed-motion)*(1-exp(-3.1*dt));
    life.update(t,dt,boat,night,wet,stroll,visit.watching,yaw);
    const destination=walking?stroll.goal:target;
@@ -1265,6 +1305,12 @@
    previous=now;if(!atlas.active&&!prints.active&&!gallery.active&&!(market.camping&&(document.hidden||market.frozen)))t+=dt;
    try{
      calendar.tick();
+     radio.mix(boat.speed,line.active?line.stage:'',market.camping,petting.touching,life.catSpeaking);
+     if(market.camping||prints.active||atlas.active||gallery.active||
+        friend.eating||friend.previewing){
+       story.clear();life.observeCat(false);
+       if(!market.camping)life.waterfront(null);
+     }
      if(market.camping){
        canvas.dataset.mode='camp';market.draw(document.hidden?0:dt,aspect);frames++;
        requestAnimationFrame(frame);return;
@@ -1281,6 +1327,7 @@
      if(reached?.kind==='camp'){
        voyage.finish(reached);
        if(market.camping){
+         story.clear();
          canvas.dataset.mode='camp';market.draw(0,aspect);frames++;
          requestAnimationFrame(frame);return;
        }
@@ -1292,9 +1339,14 @@
        lastUI=-1;
      }else if(reached&&reached.kind!=='camp')rest.arrive(reached);
      if(lakeMap.open)lakeMap.update(t);
-     if(morning.active)morning.draw(t,document.hidden?0:dt,aspect);
-     else if(rest.active)rest.draw(t,dt,aspect);
-     else if(friend.eating||friend.previewing){
+     if(morning.active){
+       morning.draw(t,document.hidden?0:dt,aspect);
+       const voice=life.observeCat(morning.active&&!memories.open);
+       story.update(dt,morning.active&&morning.watchingCat&&!memories.open&&'terrace',voice);
+     }else if(rest.active){
+       rest.draw(t,dt,aspect);
+       story.update(dt,rest.active&&rest.watchingCat&&'rest',life.observeCat(rest.active&&rest.watchingCat));
+     }else if(friend.eating||friend.previewing){
        canvas.dataset.mode=friend.eating?'meal':'appearance';
        friend.draw(t,dt,aspect,settings.quality);
      }else simulate(dt);
@@ -1395,6 +1447,7 @@
      const {x,z,heading}=destinations[key]();
      const port=key==='lower';
      preset(port?3:2);
+     if(params.get('radio')==='live')setTime(lakeSky.current(Date.now()).time);
      pilot.place(x,z,heading);
      state.mapYaw=port?3.03:heading;
      state.pitch=({lower:-.125,beach:-.28,falls:-.035,blue:-.06,eddy:-.23})[key]??-.145;

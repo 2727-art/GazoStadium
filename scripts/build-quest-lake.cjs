@@ -22,7 +22,16 @@ const textures = {
   views: "beach blue cove dragon eddy falls hollow lower strait",
   gear: "astral-crown bronze-edge crescent-saber crystal-rapier dawn-brand drake-scale ember-brand frost-fang hunting-saber iron-shield iron-sword marlin-sword mirror-ice oak-round ore-kite pearl-shield rim-buckler silver-wing star-ring sun-disc wood-shield wood-sword",
 };
-const assets = ["vendor/three.LICENSE.txt", "kitten-detail/pier.mjs"];
+const assets = ["vendor/three.LICENSE.txt", "kitten-detail/pier.mjs",
+  "sound/lake.mp3", "sound/morning.mp3", "sound/shore.mp3", "sound/leaves.mp3",
+  "sound/oar.wav", "sound/call.wav", "sound/purr.wav", "sound/yawn.wav",
+  "sound/reply.wav", "sound/sweet.wav", "sound/trill.wav", "sound/breath.wav",
+  "sound/cove.mp3", "sound/flight.mp3", "sound/beach.mp3", "sound/ripple.wav",
+  "sound/hollow.mp3", "sound/maple.wav", "sound/strait.mp3", "sound/surf.mp3",
+  "sound/blue.mp3", "sound/leap.wav", "sound/falls.mp3", "sound/mist.mp3",
+  "sound/eddy.mp3", "sound/pass.mp3", "sound/dragon.mp3", "sound/shadow.mp3"];
+const radio = require(path.join(source, "radio-clock.js"));
+for (const clip of radio.catalogue) assets.push("radio/" + clip + ".mp3");
 for (const [dir, names] of Object.entries(textures)) {
   for (const name of names.split(" ")) assets.push(dir + "/" + name + (dir === "views" ? ".jpg" : ".png"));
 }
@@ -56,7 +65,8 @@ async function collect() {
 
 async function validate(files) {
   const required = ["index.html", "lake.js", "lake-sky.js", "lake-cloud.js", "creel.js", "quest-link.js",
-    "vendor/three.min.js", "town/meeting-scene.mjs", ...assets];
+    "vendor/three.min.js", "town/meeting-scene.mjs", "radio-episodes.js", "radio-clock.js",
+    "radio-lengths.js", "radio.js", ...assets];
   for (const name of required) if (!files.has(name)) throw Error("Missing lake asset: " + name);
   const page = files.get("index.html").toString();
   for (const [tag, , name] of page.matchAll(linked)) {

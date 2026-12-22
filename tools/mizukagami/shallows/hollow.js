@@ -1,5 +1,5 @@
 'use strict';
-window.createHollow=function(scene,kit,world,post){
+window.createHollow=function(scene,kit,world,post,life){
  const grove=createHollowGrove(scene,kit,world);
  const moss=createHollowMoss(scene,kit,world);
  const oak=createDrownedOak(scene,kit,world);
@@ -46,7 +46,10 @@ window.createHollow=function(scene,kit,world,post){
      const z=s.z+.54*sin(1.72*air+a)+.12*sin(.38*t+a)+drift*.058;
      const d=hypot(x-boat.x,z-boat.z),clear=max(0,min(1,(d-1.75)*1.46));
      const size=s.size*max(0,min(1,age*2,(k-age)*.49,clear,tip?hypot(x-tip.x,z-tip.z)*2:1));
-     if(fall<=0&&s.last>0&&dt>0&&drift<.11&&size>.05&&d<17)post.ripple(x,z,t,.17*size/.14);
+     if(fall<=0&&s.last>0&&dt>0&&drift<.11&&size>.05&&d<17){
+       post.ripple(x,z,t,.17*size/.14);
+       life?.waterContact('maple.wav',x,z,size);
+     }
      s.last=fall;
      pose.position.set(x,h,z);
      pose.rotation.set(1.28*sin(air*4.5)*cos(a+air),a+t*.12+air*s.rate,.047*sin(t*2.76+a)+1.02*sin(air*3.26));

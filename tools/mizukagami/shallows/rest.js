@@ -377,5 +377,6 @@ window.createRestTime=function(env){
    sample('小屋が見える湖岸',-4,-6.8,Math.PI,0,2,2,['basket','flowers']);
  }
  return {open,draw,hud,sampleJourney,arrive:site=>begin(site,false,true),get list(){return list();},get openDialog(){return book.open||desk.open;},
+   get watchingCat(){return !editing&&!discard&&!manager.arriving&&desk.dataset.view!=='2';},
    get active(){return desk.open;},get current(){return current;},get manager(){return manager;}};
 };
