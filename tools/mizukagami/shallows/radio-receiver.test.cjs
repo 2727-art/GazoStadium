@@ -6,10 +6,10 @@ const source=file=>fs.readFileSync(path.join(__dirname,file),'utf8');
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 const noon=Date.parse('2026-12-22T12:05:55+09:00');
 
-function receiver(){
-  const nodes=new Map(),network=[],played=[],pending=[],saved=new Map(),timers=new Set();
+function receiver(saved=new Map()){
+  const nodes=new Map(),network=[],played=[],pending=[],timers=new Set();
   const param=()=>({value:1,targets:[],setTargetAtTime(value,at,ramp){this.targets.push({value,at,ramp});this.value=value;},
-    setValueAtTime(){},linearRampToValueAtTime(value){this.peak=Math.max(value,this.peak||0);},cancelScheduledValues(){}});
+    setValueAtTime(value){this.value=value;},linearRampToValueAtTime(value){this.peak=Math.max(value,this.peak||0);},cancelScheduledValues(){}});
   const node=()=>({gain:param(),frequency:{},Q:{},connect(dest){this.dest=dest;return dest;},disconnect(){}});
   const master=node(),scenery=node(),peaks=node();
   const ctx={currentTime:1,createGain:node,createBiquadFilter:node,createWaveShaper:()=>peaks,resume:async()=>{},
@@ -36,10 +36,16 @@ function receiver(){
   vm.runInContext(source('radio-lengths.js'),env);
   env.lakeRadioLengths=win.lakeRadioLengths;
   vm.runInContext(source('radio.js'),env);
-  const enable=()=>radio.sound({audio:ctx,master,scenery});
+  vm.runInContext(source('sound-settings.js'),env);
+  const levels={environment:node(),effects:node(),cat:node()};
+  const enable=()=>{
+    const out={audio:ctx,master,scenery,levels};
+    mixer.sound(out);radio.sound(out);
+  };
   const radio=win.createLakeRadio({setPower(){}},enable);
+  const mixer=win.createLakeMixer(radio,enable);
   const step=sec=>{ctx.currentTime+=sec;win.lakeCloud.now+=sec*1000;for(const fn of timers)fn();};
-  return {radio,step,enable,ctx,network,master,scenery,peaks,live:()=>played.filter(e=>e.offset!==undefined&&!e.source.stopped),pending,win,saved,
+  return {$,radio,mixer,levels,step,enable,ctx,network,master,scenery,peaks,live:()=>played.filter(e=>e.offset!==undefined&&!e.source.stopped),pending,win,saved,
     volume:n=>{const slider=$('radioVolume');slider.value=n;slider.oninput();slider.onchange();},
     power:()=>$('radioPower').onclick(),text:id=>$(id).textContent};
 }
@@ -134,4 +140,66 @@ test('AM trims match the masters, preserve cue priority and smoothly cap peaks b
     r.radio.mix(0,'',false,false,false);assert.equal(duck.value,1);
     r.power();
   }
+});
+
+test('four faders are independent, retain a silent legacy receiver and restore on a fresh visit',()=>{
+  const saved=new Map([['mizukagami.radio.volume','0']]);
+  const r=receiver(saved),{$}=r;
+  assert.deepEqual(['environment','effects','mixCat','mixRadio','radio'].map(id=>$(id+'Level').value),
+    ['70%','80%','100%','0%','0%']);
+  const change=(name,n)=>{
+    const slider=$(name+'Volume');slider.value=n;slider.oninput();slider.onchange();
+  };
+  change('environment',18);change('mixCat',0);change('mixRadio',77);
+  assert.equal($('radioLevel').value,'77%');
+  assert.equal(saved.get('mizukagami.radio.volume'),'77');
+  assert.deepEqual(r.network,[]);
+  r.enable();
+  const gains=({levels})=>Object.values(levels).map(n=>n.gain.value);
+  assert.deepEqual(gains(r),[.18,.8,0]);
+  change('effects',54);
+  assert.deepEqual(gains(r),[.18,.54,0]);
+  r.volume(33);
+  assert.equal($('mixRadioLevel').value,'33%');
+  $('mixAuto').checked=false;$('mixAuto').onchange();
+  const again=receiver(saved);again.enable();
+  assert.deepEqual(gains(again),[.18,.54,0]);
+  assert.equal(again.peaks.dest.dest.gain.value,.33);
+  assert.equal(again.$('mixAuto').checked,false);
+  again.$('mixReset').onclick();
+  assert.deepEqual(gains(again),[.7,.8,1]);
+  assert.equal(again.peaks.dest.dest.gain.value,.5);
+  assert.equal(again.$('mixAuto').checked,true);
+  assert.equal(receiver(saved).$('radioLevel').value,'50%');
+  assert.deepEqual(again.network,[]);
+});
+
+test('auto attenuation can be bypassed mid-programme without restarting it or changing saved ambience',async()=>{
+  const r=receiver();r.power();r.pending[0].finish();await flush();
+  const playing=r.live()[0],auto=r.$('mixAuto');
+  assert.equal(r.scenery.gain.value,.5);
+  auto.checked=false;auto.onchange();
+  r.volume(100);
+  assert.equal(r.scenery.gain.value,1);
+  assert.equal(r.levels.environment.gain.value,.7);
+  auto.checked=true;auto.onchange();
+  assert.equal(r.scenery.gain.value,1/3);
+  assert.equal(r.live()[0],playing);
+  assert.equal(r.network.length,1);
+  for(const key of ['effectsVolume','mixCatVolume']){
+    const el=r.$(key);el.value=0;el.oninput();
+  }
+  r.radio.mix(0,'bite',false,true,true);
+  assert.equal(r.peaks.dest.gain.value,1);
+  r.power();
+  assert.equal(r.scenery.gain.value,1);
+});
+
+test('blocked device storage does not prevent adjusting sound or restoring defaults',()=>{
+  const denied=()=>{throw Error('denied');};
+  const r=receiver({get:denied,set:denied});
+  r.enable();r.volume(4);
+  assert.equal(r.$('mixRadioLevel').value,'4%');
+  r.$('mixReset').onclick();
+  assert.equal(r.$('radioLevel').value,'50%');
 });

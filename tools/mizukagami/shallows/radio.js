@@ -8,12 +8,10 @@ window.createLakeRadio=function(model,enableSound){
  // same trim throughout a programme, including the overlap between slices.
  const trimDb={morning:3,day:6,evening:6,night:7.5,music:3};
  const wall=()=>(window.lakeClimate?window.lakeCloud.now:Date.now())/1000;
- const storageKey='mizukagami.radio.volume',powerKey='mizukagami.radio.power';
- let power=false,audible=false,volume=30,ctx,input,gain,duck,amount=1,scenery,background=1;
+ const powerKey='mizukagami.radio.power';
+ let power=false,audible=false,levels,ctx,input,gain,duck,amount=1,scenery,background=1;
  let interval,epoch=0,origin=0,previous='',restore=false;
  try{
-   const saved=localStorage.getItem(storageKey);
-   if(saved!==null&&/^\d{1,3}$/.test(saved))volume=Math.min(100,Number(saved));
    const state=localStorage.getItem(powerKey);
    restore=state==='on';
    power=restore||state==='muted';
@@ -42,7 +40,7 @@ window.createLakeRadio=function(model,enableSound){
    gain=ctx.createGain();duck=ctx.createGain();
    input.connect(band('highpass',135,.64)).connect(band('peaking',1120,.72,1.35))
      .connect(band('lowpass',4400,.61)).connect(peaks).connect(duck).connect(gain).connect(master);
-   gain.gain.value=volume/100;
+   gain.gain.value=levels.radio/100;
  }
  // Only an audible broadcast makes room in the scenery. A pending download,
  // a future slice or the tuning click alone should leave the lake untouched.
@@ -50,10 +48,10 @@ window.createLakeRadio=function(model,enableSound){
    if(!ctx)return;
    const now=ctx.currentTime;
    let target=1;
-   if(power&&audible&&volume>0){
+   if(levels.auto&&power&&audible&&levels.radio>0){
      for(const item of sources.values()){
        if(item.source&&item.at<=now+.02&&now<item.until){
-         target=1/(1+2*volume/100);
+         target=1/(1+2*levels.radio/100);
          break;
        }
      }
@@ -192,8 +190,8 @@ window.createLakeRadio=function(model,enableSound){
  }
  function mix(speed,stage,camping,touch,voice){
    if(!audible||!power)return;
-   const target=Math.min(stage==='fight'?.15:stage==='bite'?.2:1,
-     voice?.36:touch?.65:1,camping?.9:Math.abs(speed)>.18?.94:1);
+   const target=Math.min(!levels.effects?1:stage==='fight'?.15:stage==='bite'?.2:1,
+     !levels.cat?1:voice?.36:touch?.65:1,camping?.9:Math.abs(speed)>.18?.94:1);
    if(target===amount)return;
    duck.gain.setTargetAtTime(target,ctx.currentTime,target<amount?.048:.48);
    amount=target;
@@ -230,15 +228,11 @@ window.createLakeRadio=function(model,enableSound){
    $('radioNext').textContent='このあと　'+stamp(upcoming.start)+'　'+upcoming.show.title+
      (upcoming.show.id==='evening'?'　第'+upcoming.number+'回':'');
  }
- function level(){
-   volume=Number($('radioVolume').value);
-   $('radioLevel').value=volume+'%';
-   if(gain)gain.gain.setTargetAtTime(volume/100,ctx.currentTime,.025);
+ function setMix(values){
+   if(gain&&levels.radio!==values.radio)gain.gain.setTargetAtTime(values.radio/100,ctx.currentTime,.025);
+   levels={...values};
    balance();
  }
- $('radioVolume').value=volume;level();
- $('radioVolume').oninput=level;
- $('radioVolume').onchange=()=>{try{localStorage.setItem(storageKey,String(volume));}catch{}};
  $('radioPower').onclick=switchPower;
  $('radioUnmute').onclick=enableSound;
  $('radioClose').onclick=()=>dial.close();
@@ -254,7 +248,7 @@ window.createLakeRadio=function(model,enableSound){
  let refresh;
  display();
  dial.onclose=()=>clearInterval(refresh);
- return {sound,mix,get open(){return dial.open;},show(){
+ return {sound,mix,setMix,get open(){return dial.open;},show(){
    display();dial.showModal();dial.scrollTop=0;
    clearInterval(refresh);refresh=setInterval(display,1000);
  }};

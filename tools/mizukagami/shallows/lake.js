@@ -76,7 +76,12 @@
  const settings={rain:false,audio:false,quality:onTouch,calm:matchMedia('(prefers-reduced-motion:reduce)').matches};
  const receiver=createBoatRadio(skiff,kit);
  const radio=createLakeRadio(receiver,()=>{if(!settings.audio)toggle('audio');});
- function setSound(on,temporary=false){radio.sound(life.sound(on),temporary);}
+ const mixer=createLakeMixer(radio,()=>toggle('audio'));
+ function setSound(on,temporary=false){
+   const output=life.sound(on);
+   mixer.sound(output);
+   radio.sound(output,temporary);
+ }
  const beach=createBeach(scene,kit,lakeWorld,post,life);
  const cove=createReedCove(scene,kit,lakeWorld,post,life);
  function land(t,night,wet,focus,passage,pose,season=1,tip=null,viewYaw=yaw){
@@ -768,8 +773,12 @@
    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
  }
  function showPanel(){
-   release();document.body.classList.remove('clean');panel.showModal();
+   release();document.body.classList.remove('clean');panel.showModal();panel.scrollTop=0;
  }
+ panel.onkeydown=e=>{
+   if(e.code==='KeyM'&&!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.isComposing)toggle('audio');
+   e.stopPropagation();
+ };
  $('close').onclick=()=>panel.close();
  $('guide').onclick=showPanel;
  function showRadio(){

@@ -45,11 +45,24 @@ function setup(fail=new Set(),coatId=0,form=0){
       stop(t){this.stopAt=t;}};}};
   vm.runInNewContext(source,env);
   vm.runInNewContext(voices,env);
-  const voice=env.window.createCatVoice(ctx,{},()=>.4,{coatId,form});
-  const sound=env.window.createShallowsAudio(ctx,{},()=>.4);
+  const buses={cat:{},environment:{},effects:{}};
+  const voice=env.window.createCatVoice(ctx,buses.cat,()=>.4,{coatId,form});
+  const sound=env.window.createShallowsAudio(ctx,buses.environment,()=>.4,buses.effects);
   const tick=(t,pt=dock,hour=1,rain=0)=>{ctx.currentTime=t;sound.update(pt,hour,rain,2,0);};
-  return {sound,voice,ctx,tick,requests,of:name=>starts.filter(s=>s.buffer===name)};
+  return {sound,voice,ctx,tick,requests,buses,of:name=>starts.filter(s=>s.buffer===name)};
 }
+
+test('water, oar strokes and cat voices follow separate controls, including after moving',async()=>{
+  const {sound,voice,tick,buses,of}=setup();
+  tick(0);voice.start();await settle();tick(1);
+  sound.row(2);voice.say('call');
+  assert.equal(of('lake.mp3')[0].out.dest,buses.environment);
+  assert.equal(of('oar.wav')[0].out.dest,buses.effects);
+  assert.equal(of('sweet.wav')[0].out.dest,buses.cat);
+  tick(2,away);await settle();tick(3,away);sound.row(3);
+  assert.equal(of('cove.mp3')[0].out.dest,buses.environment);
+  assert.equal(of('oar.wav')[1].out.dest,buses.effects);
+});
 
 test('the dock keeps its shore, leaves and morning mix, fading out indoors',async()=>{
   const {sound,tick,requests,of}=setup();

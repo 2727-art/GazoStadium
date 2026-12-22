@@ -44,7 +44,7 @@ window.createHomecoming=function(env){
  }
  function audioLabel(){
    $('homeMusic').setAttribute('aria-pressed',String(settings.audio));
-   $('homeMusic').querySelector('span').textContent='環境音 '+(settings.audio?'オン':'オフ');
+   $('homeMusic').querySelector('span').textContent='音 '+(settings.audio?'オン':'オフ');
    $('homeMusic').querySelector('use').setAttribute('href',settings.audio?'#i-onseason':'#i-offseason');
  }
  function open(commit=null,site=null){

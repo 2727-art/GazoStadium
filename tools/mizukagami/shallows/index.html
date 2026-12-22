@@ -42,6 +42,7 @@
 <link rel="stylesheet" href="./lake-cloud.css">
 <link rel="stylesheet" href="./cat-story.css">
 <link rel="stylesheet" href="./radio.css">
+<link rel="stylesheet" href="./sound-settings.css">
 </head>
 <body>
 <canvas id="lake" tabindex="0" aria-label="水鏡の大水域。ミニマップか0で広域マップを開き、目的地を選んで自動航行。WASD、方向キー、水面のタップで操船。Eで乗り降り。地面を押して散策。Vで視点切替。"></canvas>
@@ -142,7 +143,7 @@
    <button id="creel" title="魚籠（B）" aria-label="魚籠を開く"><svg><use href="#i-creel"/></svg><span id="bagCount">0</span></button>
    <button id="time" title="時間帯を変える（T）"><svg><use href="#i-sun"/></svg><span>夕暮れ</span></button>
    <button id="openRadio" title="水鏡放送・AMラジオ" aria-label="AMラジオを開く" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M4 7 18 2M3 7h18v14H3zM4 12h16m-6-4v3m-8 4v3m3-3v3m3-3v3"/><circle cx="17" cy="16.5" r="2"/></svg></button>
-   <button id="audio" title="環境音とラジオの消音切替（M）" aria-label="環境音とラジオ" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Z"/><path class="on" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="off" d="m16 9 6 6m-6 0 6-6"/></svg></button>
+   <button id="audio" title="全体の音を切り替える（M）" aria-label="全体の音" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Z"/><path class="on" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="off" d="m16 9 6 6m-6 0 6-6"/></svg></button>
    <button id="hide" title="景色だけを見る（H）" aria-label="操作表示を隠す"><svg><use href="#i-hide"/></svg></button>
    <button id="guide" title="操作と設定（/）" aria-label="操作と設定"><svg><use href="#i-book"/></svg></button>
  </nav>
@@ -246,7 +247,7 @@
  <section id="nightHud" hidden aria-label="今日も、おつかれさま。">
   <div id="nightVeil"></div>
   <div id="nightControls">
-   <button id="nightAudio" aria-label="環境音（M）" title="環境音（M）"><svg><use href="#i-offseason"/></svg></button>
+   <button id="nightAudio" aria-label="全体の音（M）" title="全体の音（M）"><svg><use href="#i-offseason"/></svg></button>
    <button id="nightStop" aria-label="演出を終える（Esc）" title="演出を終える（Esc）">×</button>
   </div>
   <div id="nightCaption" role="status"></div>
@@ -293,7 +294,7 @@
   <div><small><span id="teaOrigin"></span><span id="teaClimate"></span></small><h2>朝のひととき</h2></div>
  </div>
  <div id="teaTools">
-  <button id="teaSound" title="環境音（M）" aria-label="環境音" aria-pressed="false"><svg><use href="#i-offseason"/></svg></button>
+  <button id="teaSound" title="全体の音（M）" aria-label="全体の音" aria-pressed="false"><svg><use href="#i-offseason"/></svg></button>
   <button id="teaHide" title="景色だけを見る（H）" aria-label="操作表示を隠す"><svg><use href="#i-hide"/></svg></button>
   <button id="teaLeave" title="席を立つ（Esc）" aria-label="席を立つ" aria-controls="teaDest" aria-expanded="false"><svg><use href="#i-door"/></svg><span>席を立つ</span></button>
  </div>
@@ -354,7 +355,7 @@
    </svg>
    <span><strong>景色を楽しむ帰港</strong><small>沖をゆっくり巡り、猫と夕景を眺める</small></span><svg class="optionArrow"><use href="#i-arrow"/></svg>
   </button>
-  <footer><button id="homeMusic" aria-pressed="false"><svg><use href="#i-offseason"/></svg><span>環境音 オフ</span></button><button id="instantPier">出航点へすぐ戻る</button><span id="homeFromCamp" hidden></span></footer>
+  <footer><button id="homeMusic" aria-pressed="false"><svg><use href="#i-offseason"/></svg><span>音 オフ</span></button><button id="instantPier">出航点へすぐ戻る</button><span id="homeFromCamp" hidden></span></footer>
  </section>
 </dialog>
 <dialog id="restBook" aria-labelledby="restTitle">
@@ -381,7 +382,7 @@
   </div>
   <div class="skyTools">
    <button id="restTime" title="ひと休みの時間帯（T）"><svg><use href="#i-sun"/></svg><span></span></button>
-   <button id="restSound" title="環境音（M）" aria-label="環境音"><svg><use href="#i-offseason"/></svg></button>
+   <button id="restSound" title="全体の音（M）" aria-label="全体の音"><svg><use href="#i-offseason"/></svg></button>
    <button id="restHome" title="帰港方法を選ぶ（R）" aria-label="帰港方法を選ぶ"><svg><use href="#i-home"/></svg></button>
    <button id="restMenu" title="登録した場所に戻る" aria-label="登録した場所に戻る"><svg><use href="#i-place"/></svg></button>
    <button id="restClose" title="ひと休みを終える（Esc）" aria-label="ひと休みを終える">×</button>
@@ -528,7 +529,7 @@
   <button id="campAlbum" title="アルバム（I）" aria-label="焚き火のアルバム" aria-keyshortcuts="I" aria-haspopup="dialog"><svg><use href="#i-photo"/></svg></button>
   <button id="campWide" aria-pressed="false" aria-label="景色と手元を切り替える" title="景色を眺める（V）"><svg><use href="#i-eye"/></svg><span>景色を眺める</span></button>
   <button id="campSky" aria-expanded="false" aria-controls="campPalette" title="湖の暦（Y）"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M2.8 10h18M8 3v4m8-4v4M8 15h2m4 0h2"/></svg>湖の暦</button>
-  <button id="campAudio" aria-label="環境音の切り替え"><svg><use href="#i-offseason"/></svg></button>
+  <button id="campAudio" aria-label="全体の音を切り替える"><svg><use href="#i-offseason"/></svg></button>
   <button id="campSkip">スキップ</button>
  </div>
  <section id="campPalette" hidden aria-labelledby="campPaletteTitle">
@@ -671,7 +672,7 @@
    <div><small>釣り小屋　地下水族館</small><h2 id="gaTitle"></h2></div>
   </div>
   <div id="gaCorner">
-   <button id="gaAudio" title="環境音（M）" aria-label="環境音"></button>
+   <button id="gaAudio" title="全体の音（M）" aria-label="全体の音"></button>
    <button id="gaHide" title="景色だけを見る（H）" aria-label="操作を隠す"><svg><use href="#i-hide"/></svg></button>
    <button id="gaExit" title="小屋へ戻る（E）"><svg><use href="#i-door"/></svg><span>小屋へ</span></button>
   </div>
@@ -903,7 +904,7 @@
     <i></i><strong>AM</strong><em></em>
    </div>
    <button id="radioPower" aria-pressed="false" autofocus><svg viewBox="0 0 24 24"><path d="M12 2v10M7 5a9 9 0 1 0 10 0"/></svg><span>電源を入れる</span></button>
-   <label for="radioVolume">音量 <input id="radioVolume" type="range" min="0" max="100" value="30"><output id="radioLevel" for="radioVolume">30%</output></label>
+   <label for="radioVolume">音量 <input id="radioVolume" type="range" min="0" max="100" value="50"><output id="radioLevel" for="radioVolume">50%</output></label>
  </div>
  <section class="radioReadout" aria-live="polite">
   <div><b id="radioState"></b><time id="radioTime"></time></div>
@@ -911,15 +912,41 @@
   <span id="radioItem"></span>
   <span id="radioNext"></span>
  </section>
- <button id="radioUnmute" hidden>環境音とラジオの消音を解除</button>
+ <button id="radioUnmute" hidden>全体の消音を解除</button>
  <footer>湖のほとりから、あなたのそばへ。</footer>
 </dialog>
-<dialog id="panel">
+<dialog id="panel" aria-labelledby="guideTitle">
  <form method="dialog"><button aria-label="閉じる">×</button></form>
  <div class="kicker">水鏡の大水域</div>
- <h2>操作と設定</h2>
- <button id="guideRadio">水鏡放送　AMラジオを開く</button>
- <p>船首のラジオか上のラジオマークでも開けます。電源を入れると日本時間の放送を途中から受信します。閉じても放送は続きます。M で環境音と一緒に消音できます。</p>
+ <h2 id="guideTitle">操作と設定</h2>
+ <section id="soundMix" aria-labelledby="mixHeading">
+  <header><h3 id="mixHeading">音響設定</h3>
+   <button id="mixSound" title="全体の音を切り替える（M）"><svg aria-hidden="true"><use id="mixSoundIcon" href="#i-offseason"/></svg><span id="mixSoundText">音を出す</span></button>
+  </header>
+  <div class="mixRow">
+   <label for="environmentVolume"><svg aria-hidden="true"><use href="#i-wave"/></svg>環境音</label>
+   <input id="environmentVolume" type="range" min="0" max="100" value="70">
+   <output id="environmentLevel" for="environmentVolume">70%</output>
+  </div>
+  <div class="mixRow">
+   <label for="effectsVolume"><svg aria-hidden="true"><use href="#i-rod"/></svg>効果音</label>
+   <input id="effectsVolume" type="range" min="0" max="100" value="80">
+   <output id="effectsLevel" for="effectsVolume">80%</output>
+  </div>
+  <div class="mixRow">
+   <label for="mixCatVolume"><svg aria-hidden="true"><use href="#i-paw"/></svg>なかまの猫</label>
+   <input id="mixCatVolume" type="range" min="0" max="100" value="100">
+   <output id="mixCatLevel" for="mixCatVolume">100%</output>
+  </div>
+  <div class="mixRow">
+   <label for="mixRadioVolume"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7 18 2M3 7h18v14H3Z"/><circle cx="8" cy="14" r="2.6"/><path d="M14 12h4m-4 4h4"/></svg>AMラジオ</label>
+   <input id="mixRadioVolume" type="range" min="0" max="100" value="50">
+   <output id="mixRadioLevel" for="mixRadioVolume">50%</output>
+  </div>
+  <label class="mixCheck"><input type="checkbox" id="mixAuto" checked>ラジオ受信中は環境音を自動で抑える</label>
+  <footer><button id="guideRadio">AMラジオを開く</button><button id="mixReset">初期設定に戻す</button></footer>
+ </section>
+ <p>音量はこの端末に保存されます。M で音全体を切り替えられます。ラジオは電源を入れると日本時間の放送を途中から受信し、画面を閉じても流れ続けます。</p>
  <p>ミニマップか 0 で広域マップを開き、地名を選んで「自動航行する」を押します。地図を開いている間は 1〜9 でも行き先を選べます。釣り中は G で竿をしまってから開きます。</p>
  <p>航行中は地図から行き先を変更できます。スペースで一時停止・再開、方向キーで手動操船に戻ります。</p>
  <p>いつもの場所へはハートのピン（J）、小屋に帰るときは家のマーク（R）を押します。</p>
@@ -933,18 +960,18 @@
  <p>肉球のマーク（N）で、なかまのレベルとスキルを確認できます。スキルは自動で発動し、食事をしない日が続いても経験値は減りません。</p>
  <h3>朝のひととき</h3>
  <p>小屋や玄関の近くで C を押すと、テラスに季節の一杯が用意されています。Space でひと口、1〜3 または V で「手元」「猫」「景色」を切り替えます。</p>
- <p>猫を押すとこちらを向きます。M で環境音、H で表示切り替え。「出航する」で船へ。「席を立つ」か Esc で小屋や湖岸へ戻れます。</p>
+ <p>猫を押すとこちらを向きます。M で全体の音、H で表示切り替え。「出航する」で船へ。「席を立つ」か Esc で小屋や湖岸へ戻れます。</p>
  <h3>湖畔の訪問者</h3>
  <p>「景色」で湖を眺めていると、朝の空模様や季節に合わせて動物が訪れます。顔なじみの子には猫が特別な挨拶をします。自動撮影がオンなら、動物と猫が一緒に写る瞬間をアルバムに残します。</p>
  <p>Z で自由撮影。ドラッグで見回し、＋と−でズーム、Space で動きを止めます。F で撮影し、I でアルバムを開きます。</p>
  <h3>地下水族館</h3>
  <p>小屋で Q を押して地下へ。1〜3 で水槽、4 で大物の魚拓、5 で竜の額へ猫と歩きます。魚拓帳から通常魚は全長順に4尾、リヴァイアサンは1尾を額に合わせて飾ります。実寸は魚類図鑑で確認できます。</p>
  <h3>今日も、おつかれさま。</h3>
- <p>帰港後は「一日を終える」（Y）でそのまま就寝します。小屋を歩いているときは長椅子を押しても眠れます。猫が寝つくと、やがて朝になります。「寝顔を眺める」を選ぶと「朝へ」を押すまで夜が続きます。M で環境音、H で表示切り替え、Esc で演出を終えます。</p>
+ <p>帰港後は「一日を終える」（Y）でそのまま就寝します。小屋を歩いているときは長椅子を押しても眠れます。猫が寝つくと、やがて朝になります。「寝顔を眺める」を選ぶと「朝へ」を押すまで夜が続きます。M で全体の音、H で表示切り替え、Esc で演出を終えます。</p>
  <p>小屋で眠ると猫と一緒に朝を迎えます。「出航する」で船まで歩いて沖へ出ます。目覚めのひとときが終わると日本時間に戻ります。移動中に Esc を押すと手動操作に戻ります。</p>
  <h3>ふたりの帰り道</h3>
  <p>屋外で家のマークか R を押します。「こもれびの街へ」で釣果を持って街の船着き場に戻れます。「通常の帰港」で小屋に直行。「景色を楽しむ帰港」では、猫と沖を巡って帰ります。桟橋からすぐに操船したいときは「出航点へすぐ戻る」を選びます。</p>
- <p>M で環境音、V で視点切り替え、スペースで一時停止・再開、Esc で中止。沖を巡る途中で「通常の帰港へ」に切り替えられます。小屋では「小屋で過ごす」ですぐに散策できます。</p>
+ <p>M で全体の音、V で視点切り替え、スペースで一時停止・再開、Esc で中止。沖を巡る途中で「通常の帰港へ」に切り替えられます。小屋では「小屋で過ごす」ですぐに散策できます。</p>
  <h3>席をとっておいたよ</h3>
  <p>「いつもの場所」（J）で行き先の「向かう」を選ぶと、自動で船を進めます。上陸すると、光る肉球に沿って猫が先を歩きます。陸続きの場所へは歩いて向かいます。</p>
  <p>移動中は V で視点切り替え、スペースで一時停止・再開、Esc で中止。猫が席をとったら「隣に座る」か Enter でくつろげます。休憩を終えると到着地点から遊べます。</p>
@@ -1008,7 +1035,7 @@
 <script src="./buildings.js"></script><script src="./flora.js"></script><script src="./craft-detail.js"></script><script src="./tailor.js"></script><script src="./portrait.js"></script><script src="./angler-hands.js"></script>
 <script src="./skiff-wake.js"></script><script src="./boat.js"></script><script src="./kitten.js"></script>
 <script src="./boat-radio.js"></script><script src="./radio-episodes.js"></script><script src="./radio-clock.js"></script>
-<script src="./radio-lengths.js"></script><script src="./radio.js"></script>
+<script src="./radio-lengths.js"></script><script src="./radio.js"></script><script src="./sound-settings.js"></script>
 <script src="./shallows-audio.js"></script>
 <script src="./cat-voice.js"></script>
 <script src="./life.js"></script><script src="./chart.js"></script><script src="./pilot.js"></script>

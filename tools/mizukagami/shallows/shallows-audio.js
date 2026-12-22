@@ -1,6 +1,6 @@
 'use strict';
 // Each mix owns its playing sources. Decoding never schedules playback.
-window.createLakeSamples=function(ctx,bus){
+window.createLakeSamples=function(ctx,bus,routes={}){
   const clips=new Map(),loading=new Set(),missing=new Set(),playing=new Set();
   let wanted;
   // Only the waterfront limits its decoded cache. A departed source keeps
@@ -27,14 +27,15 @@ window.createLakeSamples=function(ctx,bus){
     const buffer=clips.get(file);
     if(!buffer)return null;
     const source=ctx.createBufferSource(),gain=ctx.createGain();
+    const destination=routes[file]??bus;
     source.buffer=buffer;source.playbackRate.value=rate;
     gain.gain.value=level;
     const side=pan!=null&&ctx.createStereoPanner?ctx.createStereoPanner():null;
     source.connect(gain);
     if(side){
       side.pan.value=pan;
-      gain.connect(side);side.connect(bus);
-    }else gain.connect(bus);
+      gain.connect(side);side.connect(destination);
+    }else gain.connect(destination);
     if(loop){
       source.loop=true;
       if(typeof loop==='number'){
@@ -71,9 +72,11 @@ window.createLakeSamples=function(ctx,bus){
 };
 
 // The waves follow the shoreline. Cat sounds follow the companion instead.
-window.createShallowsAudio=function(ctx,ambient,random){
+window.createShallowsAudio=function(ctx,ambient,random,effects=ambient){
   const {min,max,abs}=Math;
-  const {clips,loading,missing,load,play,fade,stopAll,retain}=window.createLakeSamples(ctx,ambient);
+  // Share the cache and area transitions, but let the player's strokes
+  // stay audible when the surrounding water has been turned down.
+  const {clips,loading,missing,load,play,fade,stopAll,retain}=window.createLakeSamples(ctx,ambient,{'oar.wav':effects});
   // Seconds exclude the 240 ms of wrapped audio on each side of each bed.
   const areas={
     灯りの浅瀬:{bed:'lake.mp3',seconds:36},
