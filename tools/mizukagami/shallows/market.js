@@ -355,6 +355,11 @@ window.createFishingMarket=function({line,creel,calendar,campPlaces,returnHome,m
    if(!view.open){
      const {season,time,weather}=calendar.conditions();
      environment={season,time,weather,habitat:line.spot.habitat};
+     // @preview-only
+     if(creel.campDemo&&new URLSearchParams(location.search).has('embers')){
+       Object.assign(environment,{season:2,time:3,weather:0});
+     }
+     // @end-preview
    }
    scene.start(record,form,environment);
  }

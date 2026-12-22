@@ -50,6 +50,7 @@ window.createCampScene=function(kit,post,shore){
   shadow(seat,0,0,43,39);
   const decor=createCampDecor(kit,scene,seat,kitty.pad,shadow);
   const fire=createCampFire(kit);
+  const flamePosition=vec();
   add(scene,fire.root,19,.65,0);
   shadow(scene,19,0,66,61);
   const base=group(deck,19,.015,0);
@@ -664,14 +665,17 @@ window.createCampScene=function(kit,post,shore){
     decor.update(t,1-day);
     atmosphere(t,elapsed);
     // Use the actual light on the spit for the cornea and guard hairs too.
-    const intensity=fire.update(t,cook,serve,lightweight,live);
+    const intensity=fire.update(t,cook,serve,lightweight,live,shore.wind(live));
     kitty.light.copy(skylight).addScaledVector(emberTint,intensity/1770);
+    kitty.firelight(t,intensity,fire.light.getWorldPosition(flamePosition));
     feed(t,elapsed,lightweight,serve,reward,calm);
     dine(elapsed,serve);
     const cooking=smooth((elapsed-1.1)/2.4)*(1-smooth((elapsed-5.9)/1.8));
     const focus={wide:0,pair:.15,cat:.85,fire:1}[frame?.lens]??cooking;
-    shore.draw(aspect,wide,focus,eye,aim,frame);
-    post.interior(scene,camera);
+    camera.updateMatrixWorld();
+    flamePosition.project(camera);
+    shore.draw(aspect,wide,focus,eye,aim,frame,undefined,flamePosition.x,intensity);
+    post.interior(scene,camera,calm?null:fire);
   }
   function end(){decorate(null);shore.end();}
   return {start,weather,draw,decorate,end,setForm:kitty.setForm,

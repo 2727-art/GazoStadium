@@ -15,6 +15,7 @@ const textures = {
   "angler-detail": "cloth hair leather skin straw",
   "craft-detail": "braid bronze plank polish",
   "fish-detail": "fin scales swim",
+  "ember-detail": "charcoal convection",
   "kitten-detail": "fleece iris leather",
   "land-detail": "bark cedar glaze leaf mineral strata",
   "light-detail": "air canopy mist",
@@ -53,7 +54,7 @@ async function collect() {
     if (name === "quest-link.js") data = await fs.readFile(path.join(__dirname, "quest-lake-link.js"));
     else if (name === "lake-sky.js") data = await fs.readFile(path.join(root, "functions/quest-lake-sky.js"));
     else data = await read(name);
-    if (name === "creel.js" || name === "lake.js") data = Buffer.from(publicCode(data.toString()));
+    if (name === "creel.js" || name === "lake.js" || name === "market.js") data = Buffer.from(publicCode(data.toString()));
     files.set(name, data);
   }
   html = html.replace(linked, (_, prefix, name) => prefix + name + "?v=" + version(files.get(name)) + '"');

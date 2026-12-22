@@ -63,6 +63,14 @@
     // Positive for light reflected off a tank, negative for the brass frames.
     const galleryLight={value:new T.Vector2()};
     const furLight={value:new T.Vector3(1.,.548,.212)};
+    // Only the dining rig can sit by the hearth. Other meals leave the
+    // fourth component at zero. Position and eye reflections use world cm.
+    const hearth=dining?{value:new T.Vector4(0,0,0,0)}:null;
+    function firelight(t,intensity,position){
+      if(!hearth)return;
+      hearth.value.set(position?.x??19+.94*sin(4.6*t),position?.y??13.85+.65*sin(8.2*t),
+        position?.z??0,min(1.5,max(0,intensity/1770)));
+    }
     if(!pier)furLight.value.set(.31,.31,.31);
     const choice=town?townCoat:pier?pierIndex:window.lakeLink?.coat?.();
     const coatId=Number.isInteger(choice)&&choice>=0&&choice<6?choice:0;
@@ -150,22 +158,46 @@
     // the sun and moon as the camera turns.
     coat.defines={...coat.defines,LAKE_COAT:pier?0:1};
     if(pierMaps)coat.defines.PIER_FLEECE=1;
+    if(hearth)coat.defines.DINING_COAT=1;
     const press={value:new T.Vector4(0,0,0,0)};
     coat.onBeforeCompile=shader=>{
       // Soft contact in the outer coat, in world metres. Displace only
       // the surface under the fingertips without affecting ears or eyes.
       shader.uniforms.crownTouch=press;
+      if(hearth)shader.uniforms.hearth=hearth;
       shader.uniforms.napTex={value:pierMaps?.fleece??makeNap(kit)};
-      shader.vertexShader='attribute vec2 tuft; varying vec2 coatPart; uniform vec4 crownTouch; varying vec3 furPos; varying float contactShade;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      shader.vertexShader=`
+        attribute vec2 tuft; varying vec2 coatPart; uniform vec4 crownTouch; varying vec3 furPos; varying float contactShade;
+        #ifdef DINING_COAT
+        varying float pinna;
+        #endif
+      `+shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
         furPos=position;coatPart=tuft;
+        #ifdef DINING_COAT
+        // Ear-local thickness follows the ear pivot through every twitch.
+        // Keep the thick base and the rolled outer seam opaque.
+        pinna=0.;
+        if(tuft.x>2.5){
+          coatPart.x=0.;
+          float ridge=abs(position.x)+.54*position.y;
+          pinna=smoothstep(1.1,5.6,position.y)*(1.-smoothstep(5.1,6.2,ridge));
+        }
+        #endif
         vec3 fromFinger=(modelMatrix*vec4(position,1.)).xyz-crownTouch.xyz;
         float r2=dot(fromFinger,fromFinger);
         contactShade=crownTouch.w*(1.-smoothstep(.00003,.0048,r2));
         transformed-=normal*.37*contactShade;
       `);
       shader.uniforms.coatAge=coatAge;shader.uniforms.furLight=furLight;shader.uniforms.galleryLight=galleryLight;
-      shader.fragmentShader='uniform float coatAge; uniform sampler2D napTex; uniform vec3 furLight; uniform vec2 galleryLight; varying vec2 coatPart; varying vec3 furPos; varying float contactShade;\n'+shader.fragmentShader;
+      shader.fragmentShader=`
+        uniform float coatAge; uniform sampler2D napTex; uniform vec3 furLight; uniform vec2 galleryLight;
+        varying vec2 coatPart; varying vec3 furPos; varying float contactShade;
+        #ifdef DINING_COAT
+        uniform vec4 hearth;
+        varying float pinna;
+        #endif
+      `+shader.fragmentShader;
       // The ribbon normals follow the coat on both sides of the blade.
       shader.fragmentShader=shader.fragmentShader
         .replace('#include <color_fragment>',`
@@ -262,6 +294,22 @@
             float pool=galleryLight.x*(.19+.81*smoothstep(.67,1.53,wave));
             outgoingLight+=furLight*pool*(.049+.19*rim+.096*diffuseColor.g)*(.18+.82*top)*flicker;
           }
+          #ifdef DINING_COAT
+          if(hearth.w>0.){
+            // The point light already shades the undercoat. Separate the
+            // thin tips against the sky without bleaching the lit flank.
+            vec3 toFire=(viewMatrix*vec4(hearth.xyz,1.)).xyz+vViewPosition;
+            float incidence=dot(normal,normalize(toFire));
+            float flux=hearth.w*min(1.42,1810./(dot(toFire,toFire)+370.));
+            float strandLight=smoothstep(-.33,.65,incidence)*(.23+.77*rim);
+            float tips=(.064*rim+.31*coatPart.y)*flicker*strandLight;
+            float headroom=1./(1.+1.58*max(outgoingLight.r,outgoingLight.g));
+            outgoingLight+=vec3(1.,.45,.117)*flux*headroom*tips*(1.-contactShade);
+            // Grazing fire shines through the thin part of a turned ear.
+            float wrap=1.-smoothstep(-.6,.46,incidence);
+            outgoingLight+=vec3(.29,.047,.014)*pinna*flux*wrap*headroom*(.83+.26*down);
+          }
+          #endif
           #include <opaque_fragment>
         `);
     };
@@ -351,14 +399,15 @@
           return {p,n,...fn(p,n)};
         });
       }
-      function finish(){
+      function finish(ear=false){
         const build=(pos,norm,tint)=>{
           const g=new T.BufferGeometry();
           g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
           g.setAttribute('normal',new T.Float32BufferAttribute(norm,3));
           g.setAttribute('color',new T.Float32BufferAttribute(tint,3));
           const part=new Uint8Array(2*pos.length/3);
-          if(radial||acrossBack)for(let i=0;i<part.length;i+=2)part[i]=acrossBack?2:1;
+          const region=ear&&hearth?3:acrossBack?2:radial?1:0;
+          if(region)for(let i=0;i<part.length;i+=2)part[i]=region;
           if(pos===strands)for(let i=5;i<part.length;i+=6)part[i]=1;
           g.setAttribute('tuft',new T.BufferAttribute(part,2));
           return mesh(parent,g,coat);
@@ -844,8 +893,10 @@
       const glass=new T.MeshStandardMaterial({roughness:.48});
       if(pierMaps)glass.defines={...glass.defines,PIER_IRIS:1};
       if(!pier)glass.defines={...glass.defines,LAKE_CORNEA:1};
+      if(hearth)glass.defines={...glass.defines,DINING_EYE:1};
       glass.onBeforeCompile=shader=>{
         if(pierMaps)shader.uniforms.irisTissue={value:pierMaps.iris};
+        if(hearth)shader.uniforms.hearth=hearth;
         Object.assign(shader.uniforms,{
           pigment:{value:irisColor},innerTint:{value:C([0xff8c36,0x98afff,0xff7a26,0xc49444,0xbd7733,0xb2ca45][coatId])},
           gazeCentre:{value:pupil.position},dilation:{value:pupil.scale},lidOpen:lid,eyeSide:{value:s},lightTime,furLight,bedsideLight,galleryLight,glint,coatAge
@@ -857,6 +908,9 @@
           uniform vec3 pigment,innerTint,gazeCentre,dilation,furLight;
           uniform float lidOpen,eyeSide,lightTime,bedsideLight,coatAge;
           uniform vec2 galleryLight,glint;
+          #ifdef DINING_EYE
+          uniform vec4 hearth;
+          #endif
           #ifdef PIER_IRIS
           uniform sampler2D irisTissue;
           #endif
@@ -967,6 +1021,29 @@
               liner*=.32+.68*furLight;
               wet*=.22+.78*furLight.g;
             #endif
+            #ifdef DINING_EYE
+            if(hearth.w>0.){
+              // Project the reflected ray onto a vertical patch of flame.
+              // Each convex lens finds its own reflection as the head turns.
+              vec3 toFire=(viewMatrix*vec4(hearth.xyz,1.)).xyz+vViewPosition;
+              float distanceToFire=max(1.,length(toFire));
+              vec3 aim=toFire/distanceToFire;
+              vec3 across=normalize(cross(aim,viewMatrix[1].xyz));
+              vec2 q=vec2(dot(reflected,across),dot(reflected,cross(across,aim)));
+              q*=clamp(distanceToFire/40.,.72,1.56);
+              float seen=smoothstep(.80,.95,dot(reflected,aim));
+              float sway=.024*sin(4.6*lightTime)+.011*sin(9.31*lightTime);
+              q.x-=sway*(1.+3.5*q.y);
+              float heat=softSpot(q/vec2(.185,.246));
+              vec2 flame=vec2(.064,.132)+.72*aa;
+              float core=softSpot(q/flame);
+              float tongue=softSpot((q-vec2(.11,.067+sway))/(.66*flame));
+              float coal=softSpot((q+vec2(.022,.18))/vec2(.17,.039));
+              vec3 reflection=vec3(.31,.073,.012)*heat+vec3(1.85,1.09,.38)*core
+                +vec3(1.,.41,.092)*tongue+vec3(.54,.123,.023)*coal;
+              gloss+=reflection*seen*hearth.w*smoothstep(.05,.25,top);
+            }
+            #endif
             if(glint.x>.001){
               // A warm spark crossing the dome. Leave the animal's iris colour intact.
               vec2 spark=p-vec2(.27-.16*glint.y,.17+.07*glint.y);
@@ -1006,7 +1083,7 @@
         c.lerp(C(0x9f494e),clamp(.72-v)*inside*.65);
         return {p,n,c,d:vec(-1.27*f,.93,.38),l:.98-.81*inside};
       });
-      pinna.finish();
+      pinna.finish(true);
       const hairs=joint(ear,0,0,0),down=tux||calico&&s<0?color(0xa39696):paw;
       for(let i=0;i<15;i++){
         const x=(rnd()-.5)*5,y=rnd()*1.67;
@@ -2296,7 +2373,7 @@
       ? (t,dt=0,speed=0,jump=0,detail=2,trail)=>pose(t,detail,dt,speed,clamp(jump),trail)
       : (t,detail=2,watch)=>{watchAtShutter=watch;pose(t,detail,0,0,0,watch);};
     update(0);
-    return {root:mount,head,pad,press,playFlower,coatId,signature,light:furLight.value,update,setForm,get manner(){return manner;},get watch(){return watchAtShutter;},get form(){return form;}};
+    return {root:mount,head,pad,press,playFlower,coatId,signature,light:furLight.value,firelight,update,setForm,get manner(){return manner;},get watch(){return watchAtShutter;},get form(){return form;}};
   }
 })();
 

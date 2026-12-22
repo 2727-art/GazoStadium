@@ -6,6 +6,7 @@ window.createCampPier=function(scene,kit){
  const root=new T.Group(),lamps=[],fireScale=.022;
  root.name='ふたりの焚き火・水上桟橋';root.visible=false;scene.add(root);
  let decor,props,fire,firelight,paper,spill;
+ const breeze=new T.Vector2(),spot=new T.Vector3(),glow=new T.Vector4();
  function build(){
    const put=(parent,o,x=0,y=0,z=0)=>{parent.add(o);o.position.set(x,y,z);return o;};
    const deck=put(root,new T.Group(),0,.53),timber=put(deck,new T.Group());
@@ -132,7 +133,7 @@ window.createCampPier=function(scene,kit){
    fire=createCampFire(kit);
    put(deck,fire.root,.64,.028,-6.9);fire.root.scale.setScalar(fireScale);
    // Point-light range and power are world values, independent of root scale.
-   firelight=fire.root.children.find(o=>o.isPointLight);
+   firelight=fire.light;
    firelight.distance=136*fireScale;
  }
  function show(site){
@@ -148,13 +149,17 @@ window.createCampPier=function(scene,kit){
  }
  function update(t,night,light){
    if(!root.visible||!fire)return;
-   decor.update(t,night);fire.update(t,0,1,light);
+   const wind=scene.userData.lakeWind,a=root.rotation.y;
+   breeze.set(wind.x*cos(a)-wind.y*sin(a),wind.x*sin(a)+wind.y*cos(a));
+   decor.update(t,night);fire.update(t,0,1,light,undefined,breeze);
+   firelight.getWorldPosition(spot);
+   scene.userData.pierGlow=glow.set(spot.x,spot.y,spot.z,firelight.intensity/1770);
    firelight.intensity*=fireScale*fireScale;
    paper.emissiveIntensity=.81+.92*night+.056*sin(14*t);
    spill.opacity=(.07+.36*night)*(.96+.034*sin(11*t));
    for(let i=0;i<lamps.length;i++)
      lamps[i].material.opacity=.32+.53*night+.043*sin(t*7+i);
  }
- function hide(){root.visible=false;}
+ function hide(){root.visible=false;scene.userData.pierGlow=null;}
  return {show,update,hide,root};
 };

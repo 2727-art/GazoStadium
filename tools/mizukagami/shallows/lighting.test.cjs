@@ -30,6 +30,16 @@ function fixture(){
     return {values,night,dawn:u.dawnLight.value,rain:u.rain.value,snow:u.snowfall.value,cloud:u.overcast.value};
   };
 }
+test("wind stays bounded across long sessions, with the same gust direction in rain",()=>{
+  const env=vm.createContext({window:{}});
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'render.js'),'utf8'),env);
+  const wind=env.window.lakeBreeze;
+  for(let t=0;t<86400;t+=.793){
+    const dry=wind(t,0,new T.Vector2()),rain=wind(t,1,new T.Vector2());
+    assert.ok(dry.length()>=.349&&rain.length()<=2.91);
+    assert.ok(dry.multiplyScalar(1.7).distanceTo(rain)<1e-12);
+  }
+});
 test("all nine lake views follow the shared sky through local time boundaries and across seasons",()=>{
   const frame=fixture();
   for(const [x,z] of [[-30,-11],[6,-12],[38,-10],[-50,-34],[-1,-31],[51,-44],[-20,-51],[-20,-94],[25,-62]]){

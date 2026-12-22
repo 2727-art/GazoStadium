@@ -53,7 +53,7 @@ async function build({integrated=false}={}){
   await fs.copyFile(path.join(root,"functions/quest-lake-sky.js"),path.join(lake,"lake-sky.js"));
   await files(src,lake,name=>name==="index.html"||/\.(js|css)$/.test(name));
   for(const dir of ["vendor","views","gear","angler-detail","craft-detail","fish-detail","kitten-detail",
-    "land-detail","light-detail","water-detail","sound","radio"]){
+    "land-detail","light-detail","water-detail","ember-detail","sound","radio"]){
     await fs.cp(path.join(src,dir),path.join(lake,dir),{recursive:true});
   }
   await stageHarbor(lake);

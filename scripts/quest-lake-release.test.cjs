@@ -33,6 +33,8 @@ test("the Functions package excludes the entire operator and trial directory", (
 test("release bundles all nine views and the town pier, using the shared SDK and sky", async () => {
   const files = await release;
   const stats = await validate(files);
+  for (const map of ["charcoal", "convection"]) assert.ok(files.has("ember-detail/" + map + ".png"));
+  assert.doesNotMatch(files.get("market.js").toString(), /has\(['"]embers['"]\)/);
   assert.equal([...files.keys()].filter(name => name.startsWith("views/")).length, 9);
   const mixer=files.get("shallows-audio.js").toString();
   const banks=new Set([...mixer.matchAll(/(?:bed|cue):'([a-z]+\.(?:mp3|wav))'/g)].map(m=>m[1]));

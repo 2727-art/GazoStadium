@@ -33,7 +33,9 @@ window.lakeSurfaceShader=`
  uniform float clock,night,rain,velocity,fogAmount,detail,aerial,evening,weatherVeil;
  uniform vec3 sunDir,sunTint,mist;
  uniform vec2 pixel;
+ uniform vec2 lakeWind;
  uniform vec4 hull,rings[16];
+ uniform vec4 campGlint,bankGlow;
  vec3 world(vec2 coord,float z){
    vec4 w=toWorld*vec4(coord*2.-1.,z*2.-1.,1.);
    return w.xyz/w.w;
@@ -78,29 +80,43 @@ window.lakeSurfaceShader=`
    return mix(src,glow,.84*vapour*(1.-exp(-stride*integral*.151)));
  }
  #endif
- vec2 rippleSlope(vec2 p,float t,float pix){
+ // These are the same six-metre tiles and propagation phases for slopes
+ // and focused light. A gust deflects the wave trains by centimetres, never
+ // by wind speed times the age of the session.
+ const mat2 crossTurn=mat2(.8,.6,-.6,.8);
+ vec2 waveDrift(vec2 p,float t){
+   return noise2d(p*.92+vec2(t*.22,-t*.15))-.18*lakeWind;
+ }
+ vec2 primaryBand(vec2 st,float t){return st-vec2(.023,.058)*t;}
+ vec2 crossingBand(vec2 st,float t){return crossTurn*st*1.69+vec2(.032,.073)*t;}
+ vec3 rippleSlope(vec2 p,float t,float pix,float breeze){
    vec2 slope=vec2(0.);
+   float peak=0.;
    // Anisotropic wind waves grow finer towards their crests. Suppress
    // wavelengths shorter than the local pixel footprint at grazing angles.
-   vec2 drift=noise2d(p*.92+vec2(t*.22,-t*.15));
+   vec2 drift=waveDrift(p,t);
    if(fieldsReady>.5){
      // Counter-moving trains in world metres. Rotate the second gradient
      // back into world space. Mip filtering damps unresolved capillaries.
-     const mat2 turn=mat2(.8,.6,-.6,.8);
      vec2 st=(p+.15*drift)/6.;
-     vec3 wind=texture2D(windField,st-vec2(.023,.058)*t).rgb;
-     vec2 crossSea=texture2D(windField,turn*st*1.69+vec2(.032,.073)*t).rg;
+     vec3 wind=texture2D(windField,primaryBand(st,t)).rgb;
+     vec2 crossSea=texture2D(windField,crossingBand(st,t)).rg;
      vec2 a=(wind.xy-128./255.)*.47619;
-     vec2 b=(crossSea-128./255.)*turn*.47619;
+     vec2 b=(crossSea-128./255.)*crossTurn*.47619;
      vec2 swell=vec2(.009,.015)*sin(dot(p,vec2(2.6,4.2))+t*2.12+1.4*drift.x)
               +vec2(-.011,.007)*cos(dot(p,vec2(-4.1,2.3))-t*2.61);
-     float fetch=.74+.44*noise2d(p*.39-vec2(.083,.12)*t).x+.28*wind.z;
+     // Patches of still water amongst short ripples. The blue channel
+     // stores crest phase in quadrature with the actual wave slopes.
+     vec2 air=noise2d(p*.39-vec2(.083,.12)*t-.12*lakeWind);
+     float gust=smoothstep(-.31,.32,air.x+.36*air.y);
+     float fetch=(.47+.52*gust+.29*wind.z)*(.86+.26*breeze);
+     peak=(wind.z-.5)*fetch;
      vec2 n=swell+fetch*(.39*a+.23*b);
      if(detail>.5){
        vec2 fine=texture2D(windField,st*4.72+a*.031-vec2(.088,.162)*t).rg;
-       n+=(fine-128./255.)*(.042+.045*wind.z)*fetch;
+       n+=(fine-128./255.)*(.026+.062*wind.z+.022*gust)*fetch;
      }
-     slope=n*(1.+.22*rain);
+     slope=n*(1.+.13*rain);
    }else{
      vec2 b=p+.24*drift;
      vec2 n=vec2(.014,.024)*sin(dot(p,vec2(3.1,5.3))+t*2.14+drift.x*.5);
@@ -115,9 +131,11 @@ window.lakeSurfaceShader=`
        n+=fine*(noise2d((p+drift*.052)*vec2(12.,34.)+t*vec2(1.4,-2.1))*vec2(.023,.044)
               +.011*cos(r*vec2(62.,81.)-t*vec2(5.2,6.1)));
      }
-     slope=n;
+     slope=n*(.89+.24*breeze);
    }
-   return slope;
+   // Strengthen slopes facing the gust without rotating the entire lake.
+   slope+=.024*dot(slope,lakeWind)*lakeWind;
+   return vec3(slope,peak);
  }
  // Backtrace a floating raft of foam through the local velocity field.
  // The fine cellular seams break into bubbles between broader white patches.
@@ -214,11 +232,9 @@ window.lakeSurfaceShader=`
    if(fieldsReady>.5){
      // Blend adjacent ray-density slices in linear light. Keep the
      // caustics attached to the bottom when the eye or boat turns.
-     vec2 wind=vec2(.023,.058)*t;
-     vec2 warp=noise2d(ground*.85-vec2(.32,.45)*t)*.026;
-     vec2 uv=ground/6.+warp;
-     vec3 energy=texture2D(fluxField,uv-wind).rgb;
-     vec3 other=texture2D(fluxField,mat2(.8,.6,-.6,.8)*uv*1.36+vec2(.032,.073)*t).rgb;
+     vec2 uv=(ground+.15*waveDrift(ground,t))/6.;
+     vec3 energy=texture2D(fluxField,primaryBand(uv,t)).rgb;
+     vec3 other=texture2D(fluxField,crossingBand(uv,t)).rgb;
      energy=(energy*energy*.72+other*other*.46)/(.31*.31);
      float light=mix(energy.r,energy.g,smoothstep(.14,1.46,depth));
      light=mix(light,energy.b,smoothstep(.94,2.65,depth));
@@ -336,6 +352,13 @@ window.lakeSurfaceShader=`
  bool submerged(vec3 pt,vec3 base,float level){
    return pt.y<level-.006&&abs(pt.y-base.y)<1.4;
  }
+ // Both polarizations of the dielectric interface. The transmitted
+ // cosine is already available from Snell's ray used for refraction.
+ float waterReflectance(float air,float water){
+   vec2 a=vec2(.75019*air,air),b=vec2(water,.75019*water);
+   vec2 reflectance=(a-b)/(a+b);
+   return .5*dot(reflectance,reflectance);
+ }
  void main(){
    vec3 src=texture2D(photo,q).rgb;
    float depth=texture2D(zBuffer,q).x;
@@ -369,7 +392,8 @@ window.lakeSurfaceShader=`
    float dist=length(w-origin);
    vec2 p=w.xz;
    float t=clock;
-   float footprint=max(length(dFdx(p)),length(dFdy(p)));
+   vec2 waterDx=dFdx(p),waterDy=dFdy(p);
+   float footprint=max(length(waterDx),length(waterDy));
    float inlet=smoothstep(18.,32.,-p.x)*smoothstep(-35.,-26.,p.y);
    float vortex=smoothstep(78.,93.,-p.y)*(1.-smoothstep(-4.,2.,p.x));
    float forest=stillReach(p)*(1.-vortex);
@@ -378,7 +402,9 @@ window.lakeSurfaceShader=`
    float strait=(1.-smoothstep(9.,14.,abs(p.x)))*smoothstep(19.,25.,-p.y)*smoothstep(-45.,-40.,p.y);
    // The pattern follows the fast water to the south. Long filaments
    // compress into ridges as the flow narrows, then spread downstream.
-   vec2 n=rippleSlope(p,t,footprint);
+   float breeze=smoothstep(.22,2.68,length(lakeWind));
+   vec3 waves=rippleSlope(p,t,footprint,breeze);
+   vec2 n=waves.xy;
    n*=1.-.36*inlet-.53*shoal-.32*strait;
    if(offshore>.001){
      // Long fetch across the cirque, with short capillary ripples
@@ -406,11 +432,16 @@ window.lakeSurfaceShader=`
    n*=1.-.14*weatherVeil-.34*vapour-.1*snowfall+.27*rain*weatherVeil;
    #endif
    // Fine wavelets break the vertical light columns into glimmers.
-   vec2 crest=noise2d(p*vec2(9.,69.)+vec2(t*.73,-2.9*t));
-   vec2 phase=noise2d(p*vec2(2.4,15.)+t*.63);
-   float comb=.46*sin(85.*p.y+sin(p.x*6.+t*1.4)+phase.x*11.+t*4.1);
+   // Allow the broad crests to glint from a distance, but taper the
+   // millimetre-scale noise before it strobes when seen edge-on.
+   float fineBands=1.-smoothstep(.01,.042,footprint);
+   float midBands=1.-smoothstep(.026,.115,footprint);
+   vec2 crest=noise2d(p*vec2(9.,69.)+vec2(t*.73,-2.9*t))*fineBands;
+   vec2 phase=noise2d(p*vec2(2.4,15.)+t*.63)*midBands;
+   float comb=.46*sin(85.*p.y+sin(p.x*6.+t*1.4)+phase.x*11.+t*4.1)*fineBands
+             +.71*waves.z;
    float flicker=mix(.89,.075+3.9*smoothstep(.22,.81,comb+crest.x*1.55+phase.y*1.32),
-                      1.-smoothstep(.028,.14,footprint));
+                      .38*midBands+.62*fineBands);
    float froth=0.;
    vec2 fromBoat=p-hull.xy;
    float along=dot(fromBoat,hull.zw);
@@ -441,25 +472,32 @@ window.lakeSurfaceShader=`
      n+=radial/max(.03,range)*strength*(.051*sin(u)+.013*sin(1.88*u+along));
      lip+=strength*.153*pow(crestLine,5.)*(.75+.56*phase.x);
    }
+   // Surface drift moves the rings only a few centimetres per second.
+   // Keep the first splash pinned to the oar or float, even in a squall.
+   vec2 driftRate=lakeWind*.021*(1.-.84*forest-.45*inlet);
    for(int i=0;i<16;i++){
      vec4 r=rings[i];float age=t-r.z;
      if(age<0.||age>=2.8||r.w<.0001)continue;
-     vec2 delta=p-r.xy;
+     vec2 delta=p-r.xy-driftRate*age;
      float d2=dot(delta,delta);
      if(d2>10.24)continue;
      float d=sqrt(d2);
+     vec2 radial=delta/max(.015,d);
+     // The radial bandwidth, not the longer dimension of the pixel,
+     // limits visibility of each arc when looking across the water.
+     float across=max(abs(dot(radial,waterDx)),abs(dot(radial,waterDy)));
+     float resolved=1.-smoothstep(.035,.107,across);
      if(fieldsReady>.5){
        // Filter the radius explicitly so the age axis stays sharp.
        vec2 uv=(vec2(d/3.2,age/2.8)*511.+.5)/512.;
        vec3 packet=textureLod(impulse,uv,0.).rgb;
        vec2 wave=(packet.rg-128./255.)*1.613;
-       float resolved=1.-smoothstep(.04,.165,footprint);
-       float power=r.w*resolved;
-       n+=delta/max(.015,d)*power*(.209*wave.x+.034*packet.b);
-       lip+=power*(max(0.,wave.y)*.32+.085*packet.b);
+       float front=packet.b*(1.-smoothstep(.067,.21,across));
+       n+=radial*r.w*(.209*wave.x*resolved+.034*front);
+       lip+=r.w*(max(0.,wave.y)*.32*resolved+.085*front);
      }else{
        float a=d-age*.94;
-       float e=exp(-a*a*16.)*max(0.,1.-age*.38)*r.w;
+       float e=exp(-a*a*16.)*max(0.,1.-age*.38)*r.w*resolved;
        n+=.131*delta/max(.1,d)*cos(a*46.)*e;
        froth+=e*.16*max(0.,sin(a*46.));
      }
@@ -527,27 +565,38 @@ window.lakeSurfaceShader=`
    vec2 uv=bounded(mirUV,offset);
    vec3 bounce=texture2D(reflection,uv).rgb;
    if(detail>.5){
-     // Short footprint along the crest to soften just the broken edges.
-     vec2 span=offset*.045;
+     // A moving reflected outline stretches where adjacent facets turn
+     // through different angles. Filter along that stretch, not across
+     // the whole image. Two taps suffice, including at the fishing angle.
+     vec2 du=dFdx(offset),dv=dFdy(offset);
+     vec2 stretch=dot(du,du)>dot(dv,dv)?du:dv;
+     vec2 span=.24*stretch+.031*offset;
+     span*=min(1.,3.5/max(.01,length(span/max(pixel,vec2(1.e-6)))));
      vec3 b1=texture2D(reflection,uv+span).rgb;
      vec3 b2=texture2D(reflection,uv-span).rgb;
-     bounce=.68*bounce+.16*(b1+b2);
+     bounce=.58*bounce+.21*(b1+b2);
    }
    float ndv=clamp(dot(v,normal),0.,1.);
-   float fresnel=.038+.94*pow(1.-ndv,4.32);
-   float sheen=(.056+.76*max(0.,v.y-ndv))*aerial*fade;
-   fresnel+=sheen;
-   // Preserve bright reflected light even where the two surfaces mix.
-   float shine=max(0.,bounce.r-bounce.b*1.6);
-   bounce*=1.+min(2.,shine*1.2)*(.7*night+.36*evening);
-   // Snell's law for air -> water. Retain the art-directed positions of
-   // fish and floats under a flat surface, refract the wave perturbation.
    vec3 ray=refract(-v,normal,.75019);
    vec3 flatRay=refract(-v,vec3(0.,1.,0.),.75019);
+   float fresnel=.018+.964*waterReflectance(ndv,-dot(normal,ray));
+   float sheen=(.056+.76*max(0.,v.y-ndv))*aerial*fade;
+   fresnel+=sheen;
+   // Keep the thin paths from lamps, sunset and moonlight visible across
+   // the dark water. Limit the lift to bright grazing reflections.
+   float shine=max(0.,bounce.r-bounce.b*1.6);
+   float luminous=smoothstep(.045,.26,max(bounce.r,bounce.b));
+   float lightPath=.24*luminous*(night+evening)*(1.-ndv)*(1.-ndv);
+   bounce*=1.+min(2.,shine*1.2)*(.7*night+.36*evening)+lightPath;
+   // Snell's law for air -> water. Retain the art-directed positions of
+   // fish and floats under a flat surface, refract the wave perturbation.
    float thickness=max(.0,w.y-ground.y);
-   float pathToBed=min(4.,thickness/max(.55,-ray.y));
    float strength=mix(1.36,.78,max(strait,vortex))*(1.-.44*abyss);
-   vec4 hit=toScreen*vec4(ground+(ray-flatRay)*pathToBed*strength,1.);
+   // Compare both rays at the same depth. Comparing equal-length rays
+   // instead would push submerged details off their plane as waves pass.
+   vec2 deflection=ray.xz/max(.55,-ray.y)-flatRay.xz/max(.55,-flatRay.y);
+   vec2 travel=deflection*min(3.4,thickness)*strength;
+   vec4 hit=toScreen*vec4(ground+vec3(travel.x,0.,travel.y),1.);
    vec2 bend=hit.xy/max(.001,hit.w)*.5+.5-q;
    // Keep the fine silhouettes of the sandbar shoal connected to their fins.
    bend*=1.-.49*shoal;
@@ -569,16 +618,25 @@ window.lakeSurfaceShader=`
    // A ray entering water bends down, limiting the optical path even
    // at a low viewing angle. Retain extra attenuation in deep water.
    float depthBelow=max(0.,w.y-sw.y);
-   float optical=mix(h,min(h,depthBelow/max(.6,-ray.y)),.64);
-   vec3 trans=exp(-optical*vec3(1.03,.43,.36));
+   float optical=mix(h,min(h,depthBelow/max(.6,-ray.y)),.71);
+   // Daylight penetrates the clear margin. As the bed falls away, blue
+   // and green outlast the red of wood and stones below the surface.
+   float margin=(1.-smoothstep(.17,2.46,depthBelow))*(1.-.81*rain);
+   vec3 trans=exp(-optical*(vec3(1.03,.43,.36)-margin*vec3(.16,.062,.042)));
    float dark=smoothstep(.26,1.,night);
    vec3 deep=mix(vec3(.003,.21,.179),vec3(.002,.057,.137),smoothstep(.3,3.3,-sw.y));
    vec3 jade=mix(vec3(.014,.343,.237),vec3(.002,.105,.144),smoothstep(.23,3.3,-sw.y));
    deep=mix(deep,jade,basin)+vec3(.038,.35,.27)*rapids.w;
    deep*=waterTint*vec3(1.-night*.65,1.-dark*.9-evening*.51,1.-dark*.61-evening*.25)*(1.-rain*.36);
-   float caustic=rays(sw.xz+sunDir.xz*depthBelow*.61,t,depthBelow);
-   caustic*=mix(.39,1.,smoothstep(.0,.47,abs(normalize(cross(dx,dy)).y)));
+   // Back-project a submerged point to where sunlight crossed the surface.
+   // At sunset the refracted angle is bounded by the critical angle.
+   vec3 sunRay=refract(-sunDir,vec3(0.,1.,0.),.75019);
+   float caustic=rays(sw.xz-sunRay.xz*(depthBelow/max(.6,-sunRay.y)),t,depthBelow);
+   vec3 bedNormal=cross(dx,dy);
+   float exposure=abs(dot(sunRay,bedNormal))*inversesqrt(max(1.e-16,dot(bedNormal,bedNormal)));
+   caustic*=mix(.28,1.,smoothstep(.05,.64,exposure));
    float causticLight=(1.-rain*.84-.62*overcast)*(1.-night*.78)*(1.-min(1.,shade)*.79);
+   causticLight*=.91+.18*breeze;
    bed*=vec3(.85,1.,.89)*(1.+caustic*causticLight*1.9);
    vec3 lake=mix(deep,bed,trans)*(1.-min(1.,shade)*.66);
    lake+=vec3(.134,.21,.101)*exp(-.65*h)*caustic*causticLight;
@@ -767,7 +825,7 @@ window.lakeSurfaceShader=`
    if(night>.03&&fp>.01){
      float lit=glint(w,v,normal,vec3(-5.9,2.3,2.4),1.52)*1.48;
      lit+=glint(w,v,normal,vec3(11.,2.4,3.7),1.31);
-     lit+=glint(w,v,normal,vec3(3.,1.23,4.8),.41)*(.9+.19*sin(t*9.45));
+     lit+=glint(w,v,normal,bankGlow.xyz,.41)*bankGlow.w;
      lit+=.84*glint(w,v,normal,vec3(-3.05,1.37,-4.85),.15);
      lit+=.72*glint(w,v,normal,vec3(10.05,1.37,-4.85),.15);
      c+=vec3(1.,.285,.034)*lit*night*fp*1.39*(1.-resident*.83)*fade*flicker*(1.-min(1.,shade));
@@ -775,7 +833,10 @@ window.lakeSurfaceShader=`
    vec3 halfDir=normalize(v+sunDir);
    vec3 error=normal-halfDir;
    float err=dot(error,error);
-   float spec=exp(-err*1420.)*4.1+exp(-err*133.)*.12;
+   // Spread an unresolved sun disc into a softer lobe at equal energy.
+   // On nearby water retain individual sparkles on the capillary slopes.
+   float focus=1./(1.+(1.-fineBands)*(.79+.91*breeze)+.56*rain);
+   float spec=exp(-err*1420.*focus)*(4.1*focus)+exp(-err*133.)*.12;
    // Windward facets catch sky light when seen from above. Attenuate
    // unresolved bands in the distance and keep dark pools sheltered.
    float facets=smoothstep(.037,.086,dot(normal.xz,normalize(sunDir.xz))+.018*crest.y);
@@ -796,6 +857,12 @@ window.lakeSurfaceShader=`
    vec3 whitewater=mix(vec3(.77,1.08,1.14),vec3(.11,.235,.39),night);
    whitewater*=mix(vec3(1.),sunTint,.42)*(1.-.51*rain)*(1.-min(1.,shade)*.52);
    c=mix(c,whitewater,rapids.z*fade);
+   if(campGlint.w>0.&&dist<10.){
+     float facets=glint(w,v,normal,campGlint.xyz,.33);
+     float pool=glint(w,v,normal,campGlint.xyz,1.16);
+     float reach=(1.-smoothstep(5.5,10.,dist))*(.12+.88*night+.34*evening);
+     c+=vec3(1.,.32,.056)*reach*campGlint.w*(.54*facets+.062*pool);
+   }
    c=mix(c,mist,1.-exp(-dist*dist*fogAmount*fogAmount*.42));
    if(lightReady>.5){
      c=shoreLight(c,w,origin,normal,1.);

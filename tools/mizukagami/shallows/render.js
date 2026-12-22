@@ -9,6 +9,14 @@ window.lakeSkyBlend=function(){
    mist:weight(1),rain:weight(2),snow:weight(3),cloud:weight(4)};
 };
 
+// Metres per second in lake XZ. Sample the same continuous gust at both
+// cameras, even when the background shore is throttled or a photo is held.
+window.lakeBreeze=function(t,rain,out){
+ const speed=(1.03+.39*Math.sin(.53*t)+.21*Math.cos(1.13*t)+.08*Math.sin(2.73*t))*(1+.70*rain);
+ const angle=.61+.63*Math.sin(.21*t)+.24*Math.sin(.83*t);
+ return out.set(-Math.cos(angle)*speed,-Math.sin(angle)*speed);
+};
+
 // The lake is composed from two live camera renders. No panorama, baked reflection
 // or screen backdrop. The main pass also supplies the underwater depth and color.
 window.createLakeRenderer = function(renderer,scene,kit) {
@@ -39,6 +47,9 @@ window.createLakeRenderer = function(renderer,scene,kit) {
     toWorld:un(new T.Matrix4()),toMirror:un(new T.Matrix4()),rings:un(footprints),
     pixel:un(new T.Vector2()),hull:un(new T.Vector4()),velocity:un(0),fogAmount:un(.015),aerial:un(0)};
  U.sanctum=un(0);U.serpent=un(v3(24,-64,0));
+ U.lakeWind=un(new T.Vector2());U.campGlint=un(new T.Vector4(0,0,0,0));
+ scene.userData.lakeWind=U.lakeWind.value;
+ U.bankGlow=un(new T.Vector4(3,1.23,4.8,1));scene.userData.bankGlow=U.bankGlow.value;
  U.cells=un(lakeCaustics(kit));U.detail=un(1);U.evening=un(0);
  // Only numerical fields are precomputed. The lake, sky, reflections and
  // underwater objects come from the two live renders below. Keep the
@@ -132,15 +143,57 @@ window.createLakeRenderer = function(renderer,scene,kit) {
     }
  `);
  const portrait=un(0);
- const final=screen({zBuffer:U.zBuffer,portrait,layer:un(equator.texture),bloom:un(bloom.texture),pixel:U.pixel,night:U.night,aerial:U.aerial},`
+ // Bound the shimmer in projected hearth coordinates. The opaque depth
+ // buffer rejects both ends of a displacement at the fish/utensil edges.
+ const plume=un(new T.Vector4()),refraction=un(new T.Vector4()),cutoff=un(new T.Vector4());
+ const airFlow=un(noise),base=v3(),tip=v3();
+ function hotAir(cam,fire){
+   plume.value.z=0;
+   if(!fire)return;
+   base.set(0,8,0).applyMatrix4(fire.root.matrixWorld).applyMatrix4(cam.matrixWorldInverse);
+   tip.set(0,39,0).applyMatrix4(fire.root.matrixWorld).applyMatrix4(cam.matrixWorldInverse);
+   if(base.z>=-1||tip.z>=-1)return;
+   const m=cam.projectionMatrix.elements;
+   const z=x=>.5*(1-m[10]-m[14]/x);
+   cutoff.value.set(z(base.z-1),z(base.z-6),z(tip.z-1),z(tip.z-6));
+   const radius=-5.2*m[0]/base.z;
+   base.applyMatrix4(cam.projectionMatrix);tip.applyMatrix4(cam.projectionMatrix);
+   if(tip.y-base.y<.008)return;
+   plume.value.set(.5+.5*base.x,.5+.5*base.y,radius,.5*(tip.y-base.y));
+   refraction.value.set(fire.clock.value,fire.draft.value.x*.119,fire.heat.value*(U.detail.value ? .014 : .009),
+     .5*(tip.x-base.x)/radius);
+   airFlow.value=fire.flow.value;
+ }
+ const final=screen({plume,refraction,cutoff,airFlow,zBuffer:U.zBuffer,portrait,layer:un(equator.texture),bloom:un(bloom.texture),pixel:U.pixel,night:U.night,aerial:U.aerial},`
    varying vec2 q;uniform sampler2D layer,bloom,zBuffer;uniform vec2 pixel;uniform float night,aerial,portrait;
+   uniform sampler2D airFlow;
+   uniform vec4 plume,refraction,cutoff;
+   vec2 throughHeat(){
+     if(plume.z<=0.)return q;
+     vec2 p=(q-plume.xy)/plume.zw;
+     float h=p.y;
+     if(h<=0.||h>=1.)return q;
+     p.x-=h*(refraction.w+refraction.y*h);
+     if(abs(p.x)>1.24)return q;
+     vec2 depth=mix(cutoff.xy,cutoff.zw,h);
+     float gate=smoothstep(depth.x,depth.y,texture2D(zBuffer,q).r);
+     vec2 uv=p*vec2(.41,1.04)-vec2(.032,.62)*refraction.x;
+     vec2 a=texture2D(airFlow,uv).rg-.5;
+     vec2 b=texture2D(airFlow,uv*1.82+.22*a+vec2(.21,.31)*refraction.x).gr-.5;
+     float density=smoothstep(0.,.23,h)*(1.-smoothstep(.38,1.,h))*
+       (1.-smoothstep(.12,1.16,abs(p.x+.43*a.x)+.22*h));
+     vec2 shift=(a+.46*b)*vec2(1.,.49*pixel.y/pixel.x)*plume.z*refraction.z;
+     shift=clamp(shift,-pixel*2.8,pixel*2.8)*density*gate;
+     float safe=smoothstep(depth.x,depth.y,texture2D(zBuffer,q+shift).r);
+     return q+shift*safe;
+   }
    void main(){
      vec4 b=texture2D(bloom,q);
      for(int i=0;i<8;i++){
        vec2 dir=vec2(cos(float(i)*.7854),sin(float(i)*.7854));
        b+=texture2D(bloom,q+dir*pixel*7.);
      }
-     vec3 c=texture2D(layer,q).rgb;
+     vec3 c=texture2D(layer,throughHeat()).rgb;
      float focus=aerial*smoothstep(.29,.52,abs(q.y-.485));
      if(focus>.01){
        vec3 edge=c;
@@ -274,6 +327,7 @@ window.createLakeRenderer = function(renderer,scene,kit) {
     if(live)rain=live.rain;
     else rain+=((wet?1:0)-rain)*a;
     U.rain.value=rain;
+    window.lakeBreeze(t,rain,U.lakeWind.value);
     const eddy=focus?lakeWorld.eddyMix(focus.x,focus.z):0;
     const deep=focus?lakeWorld.twilight(focus.x,focus.z):0;
     const strait=focus?lakeWorld.straitMix(focus.x,focus.z):0;
@@ -373,17 +427,22 @@ window.createLakeRenderer = function(renderer,scene,kit) {
    makeWindow:()=>new T.WebGLRenderTarget(1152,448,{type:data,depthBuffer:false}),
    // Share the outdoor linear-light pipeline, including multisampling,
    // bloom and colour grading. No water plane is composited indoors.
-   interior(room,cam){
+   interior(room,cam,fire=null){
      portrait.value=0;
      shafts.value.set(0,0,0);U.aerial.value=0;
      renderer.shadowMap.needsUpdate=true;
      renderer.setRenderTarget(raw);renderer.render(room,cam);
+     hotAir(cam,fire);
      blur.material.uniforms.layer.value=final.material.uniforms.layer.value=raw.texture;
      renderer.setRenderTarget(bloom);renderer.render(blur,flat);
      renderer.setRenderTarget(null);renderer.render(final,flat);
      blur.material.uniforms.layer.value=final.material.uniforms.layer.value=equator.texture;
    },
-   draw(cam,boat,speed,windowTarget=null,focus=0) {
+   draw(cam,boat,speed,windowTarget=null,focus=0,hearth=null) {
+     plume.value.z=0;
+     if(hearth&&windowTarget)U.campGlint.value.copy(hearth);
+     else if(!windowTarget&&scene.userData.pierGlow)U.campGlint.value.copy(scene.userData.pierGlow);
+     else U.campGlint.value.w=0;
      portrait.value=U.detail.value*focus;
      const density=scene.fog.density;
      U.aerial.value=Math.min(1,Math.max(0,(cam.position.y-4)/17));

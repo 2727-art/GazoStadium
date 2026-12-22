@@ -845,19 +845,10 @@
     fire.position.set(cx,1.444,cz);
     root.add(porch,fire);
     const firemist=halo(cx,1.03,cz,3.51,1,0xff761e);
-    const flameColors = [new T.Color(0xff5411),new T.Color(0xffbf28)];
-    const flameShape = new T.ConeGeometry(1,1,7,3);
-    for(let i=0;i<flameShape.attributes.position.count;i++) {
-      const p=flameShape.attributes.position;
-      p.setX(i,p.getX(i)+.28*Math.sin(p.getY(i)*7));
-    }
-    const flames=new T.InstancedMesh(flameShape,new T.MeshBasicMaterial({toneMapped:false}),11);
-    const flamePose=new T.Object3D();
-    flames.position.set(cx,.798,cz);
-    flames.instanceMatrix.setUsage(T.DynamicDrawUsage);
-    flames.boundingSphere = new T.Sphere(vec(0,.52,0),1.17);
-    for(let i=0;i<flames.count;i++) flames.setColorAt(i,flameColors[i%2]);
-    root.add(flames);
+    const flames=createCampFire(kit,true);
+    flames.root.position.set(cx,.534,cz);
+    flames.root.scale.set(.055,.072,.055);
+    root.add(flames.root);
     const smoke=[];
     for(let j=0;j<8;j++) {
       const cloud = new T.Sprite(new T.SpriteMaterial({map:kit.halo,transparent:true,depthWrite:false,color:0xfbe4cb}));
@@ -879,7 +870,11 @@
     inside.rotation.y=pi;inside.position.set(-4,1.69,2.94);root.add(inside);
     return function animateVillage(t,night=0,open=0){
       for(let i=0;i<2;i++)doorPanels[i].position.x=(i?1:-1)*.59*open;
-      const pulse=Math.sin(11*t)*.12+Math.sin(t*22+.9)*.07;
+      const wind=scene.userData.lakeWind;
+      const pulse=flames.update(t,wind)-1;
+      fire.position.x=cx+.049*wind.x+.035*Math.sin(t*3.54);
+      fire.position.z=cz+.049*wind.y;
+      scene.userData.bankGlow.set(fire.position.x,1.23,fire.position.z,1+pulse);
       pane.emissiveIntensity=.15+2.75*night;
       bulb.emissiveIntensity=.55+night*2.95;
       coals.emissiveIntensity=1.07+pulse;
@@ -887,25 +882,15 @@
       fire.intensity=(.42+night*4.53)*(1+pulse);
       for (const [o,power] of lights) o.material.opacity=power*(.068+.932*night);
       firemist.material.opacity=.52+night*.54+pulse;
-      for(let i=0;i<flames.count;i++) {
-        const h=.98-.053*i+.145*Math.cos(t*9+i*4)+.055*Math.sin(t*19+i*2);
-        const r=.215-.008*i;
-        const a=i*2.4;
-        flamePose.scale.set(r,h,r);
-        flamePose.position.set(i*.034*Math.cos(a),h/2,i*.034*Math.sin(a));
-        flamePose.rotation.set(.204*Math.sin(t*5.2+i*.77),t*.54+i,-.12*Math.cos(a));
-        flamePose.updateMatrix();
-        flames.setMatrixAt(i,flamePose.matrix);
-      }
-      flames.instanceMatrix.needsUpdate=true;
       for(let i=0;i<p.count;i++){
         const f=(t*(.39+i%6*.081)+i*.635)%1;
-        p.setXYZ(i,cx+Math.sin(i*19+f*3)*(.18+f*.31),.926+f*(.83+(i%7)*.156),cz+Math.cos(i*11+f*2)*.28);
+        p.setXYZ(i,cx+Math.sin(i*19+f*3)*(.18+f*.31)+wind.x*f*f*.32,
+          .926+f*(.83+(i%7)*.156),cz+Math.cos(i*11+f*2)*.28+wind.y*f*f*.32);
       }
       p.needsUpdate=true;
       smoke.forEach((s,i)=>{
         const a=(i/8+t*.154)%1;
-        s.position.set(chimney[0]+a*a*1.3+.157*Math.sin(a*9+t),7.294+a*3.6,chimney[1]+a*.435);
+        s.position.set(chimney[0]+a*a*wind.x*1.38+.157*Math.sin(a*9+t),7.294+a*3.6,chimney[1]+a*wind.y*.94);
         s.scale.setScalar(.71+a*3.31);
         s.material.opacity=.39*Math.sin(pi*a)*(1-night*.42);
       });

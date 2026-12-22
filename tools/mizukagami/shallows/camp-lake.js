@@ -43,6 +43,13 @@ window.createCampLake=function(env){
  }));
  lens.frustumCulled=false;
  let config,dirty=true,last=-100,startTime=0;
+ const breeze=new THREE.Vector2(),bankWind=new THREE.Vector2();
+ const glint=new THREE.Vector4(),ray=new THREE.Vector3();
+ function wind(live){
+   const yaw=banks[config.habitat][3];
+   window.lakeBreeze(env.now(),live?.rain??+(config.weather===2),breeze);
+   return bankWind.set(breeze.x*cos(yaw)+breeze.y*sin(yaw),breeze.y*cos(yaw)-breeze.x*sin(yaw));
+ }
  const hidden=[];
  function start(next,timeline){
    if(timeline)startTime=timeline.water-timeline.since;
@@ -52,7 +59,7 @@ window.createCampLake=function(env){
  // Frame changes must reach the water and its reflection even when the
  // meal clock is stopped or the shore normally skips a rendering pass.
  let lastLens,lastX,lastY;
- function draw(aspect,wide,close,eye,aim,frame=null,t=env.now()){
+ function draw(aspect,wide,close,eye,aim,frame=null,t=env.now(),fireX=0,power=0){
    const light=settings.quality;
    const lensName=frame?.lens,panX=frame?.x??0,panY=frame?.y??0,zoom=frame?.zoom??1;
    const changed=lastLens!==lensName||lastX!==panX||lastY!==panY||cam.zoom!==zoom;
@@ -99,7 +106,13 @@ window.createCampLake=function(env){
      for(const item of env.foreground()){
        if(item?.visible){item.visible=false;hidden.push(item);}
      }
-     post.draw(cam,focus,0,buffer);
+     // Project the foreground fire into the different lens of the lake
+     // camera. Confine the warm response to the near, wind-ruffled water.
+     ray.set(fireX,-.43,.5).unproject(cam).sub(cam.position).normalize();
+     const reach=min(8,(cam.position.y+.54)/max(.09,-ray.y));
+     const edge=max(0,min(1,1.45-Math.abs(fireX)));
+     glint.set(focus.x+ray.x*reach,.54,focus.z+ray.z*reach,power/1770*edge);
+     post.draw(cam,focus,0,buffer,0,glint);
    }finally{
      for(const item of hidden)item.visible=true;
      hidden.length=0;
@@ -110,5 +123,5 @@ window.createCampLake=function(env){
  function end(){
    config=null;env.restore();
  }
- return {start,draw,end,texture:soft.texture,snapshot:()=>({water:last,since:last-startTime})};
+ return {start,draw,end,wind,texture:soft.texture,snapshot:()=>({water:last,since:last-startTime})};
 };
