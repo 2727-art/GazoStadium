@@ -13,7 +13,7 @@ window.createFishAtlas=function({kit,renderer,post,creel,settings,life,release})
    '長いひげと、光を透かす扇のような尾びれ。',
    '金の角をいただき、深い藍の鱗に青い光を宿す。'
  ];
- const size=r=>(r.cm>=100?(r.cm/100).toFixed(1)+' m':r.cm.toFixed(1)+' cm');
+ const size=r=>(r.species===5?(r.cm/100).toFixed(1)+' m':r.cm.toFixed(1)+' cm');
  const num=n=>String(n).padStart(2,'0');
  const date=r=>lakeCycle.catchStamp(r.at,'atlas');
  const caughtCount=group=>group.length&&(window.lakeCloud?.count(group[0].species)||group.length);
@@ -29,6 +29,7 @@ window.createFishAtlas=function({kit,renderer,post,creel,settings,life,release})
    const info=local(i);
    if(!info)return i===5?'伝説':'共通種';
    if(info.rare)return info.school?'希少な魚群':'希少な魚影';
+   if(info.migrant)return info.school?'回遊する魚群':'回遊する魚影';
    return info.school?'魚群':'単独の魚影';
  }
  const conditions=document.createElement('small');
@@ -36,7 +37,7 @@ window.createFishAtlas=function({kit,renderer,post,creel,settings,life,release})
  $('atlasDate').after(conditions);
  const filter=document.createElement('select');
  filter.id='atlasRegion';
- filter.setAttribute('aria-label','図鑑を希少魚・発見状況・生息地で絞り込む');
+ filter.setAttribute('aria-label','図鑑を希少魚・回遊魚・発見状況・生息地で絞り込む');
  filter.setAttribute('aria-controls','atlasList');
  list.before(filter);
  const emptyNote=$('atlasEmpty').querySelector('p'),intro=emptyNote.innerHTML;
@@ -44,10 +45,11 @@ window.createFishAtlas=function({kit,renderer,post,creel,settings,life,release})
    const value=filter.value;
    for(const entry of list.children){
      const i=+entry.dataset.species;
-     entry.hidden=value==='caught'?entry.disabled:value==='rare'?!local(i)?.rare:!!value&&habitat(i)!==value;
+     entry.hidden=value==='caught'?entry.disabled:value==='rare'||value==='migrant'?!local(i)?.[value]:!!value&&habitat(i)!==value;
    }
    if(!creel.catalog.length){
      if(value==='rare')emptyNote.innerHTML='季節、時間帯、天候を手がかりに<br>希少な魚を探そう。<br>金色の文字は好みの餌です。';
+     else if(value==='migrant')emptyNote.innerHTML='生息地で回遊魚を探そう。<br>魚影が見えなくても、解放済みなら<br>自由投げで出会えます。';
      else if(value==='湖全域')emptyNote.innerHTML='各地で出会える五種の魚。<br>魚影を選ばず、好きな場所に投げてみよう。';
      else if(value)emptyNote.replaceChildren(value+'でボートを止めよう。',document.createElement('br'),'「魚群」と「魚影」で違う魚に出会えます。');
      else emptyNote.innerHTML=intro;
@@ -59,7 +61,7 @@ window.createFishAtlas=function({kit,renderer,post,creel,settings,life,release})
  filter.onchange=()=>{applyRegion();sound();};
  function regions(){
    const old=filter.value,areas=new Map();
-   let count=0,rareCount=0,rareTotal=0;
+   let count=0,rareCount=0,rareTotal=0,migrantCount=0,migrantTotal=0;
    for(const [i,group] of species.entries()){
      const area=habitat(i);
      if(!areas.has(area))areas.set(area,{found:0,total:0});
@@ -67,10 +69,12 @@ window.createFishAtlas=function({kit,renderer,post,creel,settings,life,release})
      stats.total++;
      if(group.length){count++;stats.found++;}
      if(local(i)?.rare){rareTotal++;if(group.length)rareCount++;}
+     if(local(i)?.migrant){migrantTotal++;if(group.length)migrantCount++;}
    }
    filter.replaceChildren(new Option('全種 '+count+'/'+species.length,''),new Option('発見済み '+count,'caught'));
    filter.options[1].disabled=!count;
    if(rareTotal)filter.append(new Option('希少魚 '+rareCount+'/'+rareTotal,'rare'));
+   if(migrantTotal)filter.append(new Option('回遊魚 '+migrantCount+'/'+migrantTotal,'migrant'));
    const places=document.createElement('optgroup');
    places.label='エリア固有の魚';
    for(const area of new Set(['湖全域',...species.map((_,i)=>local(i)?.habitat),'竜の淵'])){

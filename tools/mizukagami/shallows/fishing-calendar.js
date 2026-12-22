@@ -8,7 +8,7 @@ window.lakeFishery=(()=>{
    const guest=native(habitat);
    if(!guest)return null;
    const {season,time,weather}=cfg;
-   const view=lakeSky.forecast(guests.indexOf(guest),guest,cfg,canFish);
+   const view=lakeSky.forecast(guests.indexOf(guest),guest,cfg,canFish,lakeSpecies);
    const abundance=[1.12,1,.84,.69][season]*[1.22,1,.91,.72][time]*[1,.9,1.24,.75,1.06][weather];
    const pace=[.97,1,1.04,.76][season]*[1.06,1,.97,.84][time]*[1,.89,1.14,.82,.97][weather];
    const depth=[.01,0,.022,.035][season]+[0,.01,.002,.016][time]+[0,.008,-.011,.025,.004][weather];
@@ -26,8 +26,15 @@ window.createFishingCalendar=function({state,settings,setTime,pressed,release,cr
  const $=id=>document.getElementById(id),cycle=lakeCycle;
  const modal=$('fishingCalendar'),readout=$('calendarReadout'),lure=$('baitReadout');
  const panes=[$('lakeOptions'),$('baitOptions')],tabs=[$('chooseSeason'),$('chooseBait')];
- const live=window.lakeClimate;
- let period,minute;
+ const live=window.lakeClimate,cloud=window.lakeCloud;
+ const specials={
+   giant:{icon:3,level:1,hint:'体長をもう一度抽選し、大きい方を採用'},
+   rare:{icon:1,level:2,hint:'この水域の希少魚の確率を練り餌から＋15ポイント（最大60%）'},
+   gold:{icon:4,level:8,hint:'通常の抽選で、さらに10%の確率で黄金ニシキを引き寄せる'},
+   dragon:{icon:2,level:50,hint:'釣り上げると、帰港後の海竜戦の発生率が3倍'},
+ };
+ let special=null;
+ let period=live?undefined:lakeSky.current(Date.now()).run,minute;
  let season=1,weather=0,bait=0,tab=0,shoals,line,stamp='',openShop;
  const conditions=()=>({season,time:state.time,weather:settings.rain?2:weather,bait});
  const key=()=>((season*4+state.time)*5+(settings.rain?2:weather));
@@ -39,7 +46,11 @@ window.createFishingCalendar=function({state,settings,setTime,pressed,release,cr
  let available=access(),revision=0;
  const shoalKey=()=>[key(),revision,period,bait].join('/');
  function tick(){
-   if(!live)return;
+   if(!live){
+     const run=Math.floor(Date.now()/300000);
+     if(run!==period){period=run;shoals?.refresh();if(modal.open)paint();}
+     return;
+   }
    const next=live.current();
    const now=Math.floor(lakeCloud.now/60000);
    if(now===minute&&next.run===period)return;
@@ -75,15 +86,15 @@ window.createFishingCalendar=function({state,settings,setTime,pressed,release,cr
  }
  function sync(){
    if(!line?.active||line.stage!=='ready'||line.legend){stamp='';return;}
-   const next=shoalKey()+'-'+bait+'-'+creel.baitCount(bait)+'-'+line.spot.habitat+'-'+shoals.lock;
+   const next=shoalKey()+'-'+creel.baitCount(bait)+'-'+line.spot.habitat+'-'+shoals.lock+'-'+special;
    if(next===stamp)return;
    stamp=next;
    const f=forecast();
    readout.textContent=describe();
    $('calendarOpen').classList.toggle('inSeason',f.visiting);
    $('calendarOpen').title='湖の暦（Y）　'+f.guest.name+'　釣りLv.'+lakeProgress.fishLevels[f.guest.id]+'　'+f.guest.guide;
-   lure.textContent=cycle.baits[bait]+(bait?' ×'+creel.baitCount(bait):'');
-   $('baitTool').innerHTML=icon(bait);
+   lure.textContent=cycle.specialBaits[special]??cycle.baits[bait]+(bait?' ×'+creel.baitCount(bait):'');
+   $('baitTool').innerHTML=icon(specials[special]?.icon??bait);
    $('baitOpen').classList.toggle('needBait',!creel.baitCount(bait));
  }
  function show(n){
@@ -107,22 +118,26 @@ window.createFishingCalendar=function({state,settings,setTime,pressed,release,cr
      $('lakeStamp').textContent=live.label()+'　日本時間';
      $('lakeSkyNow').textContent=describe();
      $('guestOdds').hidden=!unlocked;
-     $('guestOdds').textContent=unlocked?'自由投げでの遭遇率　'+chance+'%':'';
+     const odds=special==='rare'?Math.min(60,chance+15):chance;
+     $('guestOdds').textContent=unlocked?'自由投げでの遭遇率　'+odds+'%':'';
    }
    $('calendarNow').textContent=ids.map(id=>lakeSpecies[id].name).join('　·　');
-   $('calendarTip').textContent=visiting?'金色の輪を選べば、今の餌でも狙えます。':
+   $('calendarTip').textContent=special?cycle.specialBaits[special]+'は自由投げ専用です。魚影を狙うには特殊餌を解除してください。':
+     visiting?'金色の輪を選べば、今の餌でも狙えます。':
      !unlocked?'解放後は、季節を問わずこの場所で出会えます。':
      cfg.bait===guest.bait?'好物の餌で遭遇率が上がっています。自由投げで狙えます。':
      '季節を問わず、自由投げで出会えます。「'+cycle.baits[guest.bait]+'」で確率アップ。';
-   $('baitTip').textContent=target?target.name+'の好物は「'+cycle.baits[lakeFishery.preferred(target.id)]+'」':'普通の魚は好物を使うと早く寄ってきます';
+   $('baitTip').textContent=special?'餌を選び直すと、特殊餌の使用を取り消します。':
+     target?target.name+'の好物は「'+cycle.baits[lakeFishery.preferred(target.id)]+'」':'普通の魚は好物を使うと早く寄ってきます';
+   if(cloud&&tab===2)paintSpecial(fish,guest,unlocked);
    tabs.forEach((el,i)=>{el.setAttribute('aria-pressed',i===tab);panes[i].hidden=i!==tab;});
    for(const el of modal.querySelectorAll('[data-cycle]')){
      const field=el.dataset.cycle,i=+el.value;
-     el.setAttribute('aria-pressed',cfg[field]===i);
+     el.setAttribute('aria-pressed',cfg[field]===i&&!(field==='bait'&&special));
      if(field==='weather'&&i===3)el.disabled=season!==3;
      if(field==='bait'){
        const match=target&&lakeFishery.preferred(target.id)===i;
-       el.querySelector('em').textContent=!creel.baitCount(i)?'購入へ':i===bait?'使用中':match?'好物':'';
+       el.querySelector('em').textContent=!creel.baitCount(i)?'購入へ':!special&&i===bait?'使用中':match?'好物':'';
        el.querySelector('b').textContent=nameOf(i);
        el.classList.toggle('soldOut',!creel.baitCount(i));
        el.classList.toggle('favored',!!match);
@@ -130,9 +145,42 @@ window.createFishingCalendar=function({state,settings,setTime,pressed,release,cr
    }
  }
  function nameOf(i){return cycle.baits[i]+(i?'　×'+creel.baitCount(i):'　∞');}
- function equip(i){
+ function equip(i,key=null){
    if(!creel.baitCount(i)||!line.active||line.stage!=='ready'||line.legend)return false;
-   bait=i;shoals.refresh();sync();shoals.caption();return true;
+   bait=i;special=key;shoals.refresh();sync();shoals.caption();return true;
+ }
+ function paintSpecial(fish,guest,unlocked){
+   $('specialTip').textContent=fish?'自由投げ専用です。まず魚影の指定を解除してください。':
+     special?'「'+cycle.specialBaits[special]+'」を選択中。魚影や竜を狙うときは解除してください。':
+     '次の自由投げで1個使い、練り餌に戻ります。';
+   $('specialReset').hidden=!fish&&!special;
+   $('specialReset').textContent=fish?'魚影の指定を解除':'解除して練り餌に戻す';
+   for(const [key,option] of Object.entries(specials)){
+     const n=cloud.specialCount(key),button=option.button;
+     const reason=key==='rare'&&!unlocked?'希少魚 Lv.'+lakeProgress.fishLevels[guest.id]+'から':
+       creel.angler.level<option.level?'Lv.'+option.level+'から':
+       key==='dragon'&&cloud.dragonPending?'海竜戦が待機中':!n?'未所持':'';
+     button.disabled=!!reason||!!fish;
+     button.setAttribute('aria-pressed',key===special);
+     button.querySelector('b').textContent=cycle.specialBaits[key]+'　×'+n;
+     button.querySelector('em').textContent=reason||(key===special?'選択中':'');
+   }
+ }
+ if(cloud){
+   panes.push($('specialOptions'));tabs.push($('chooseSpecial'));
+   $('chooseSpecial').hidden=$('specialHelp').hidden=false;
+   for(const [key,option] of Object.entries(specials)){
+     const button=option.button=document.createElement('button');
+     button.type='button';button.dataset.special=key;
+     button.innerHTML=icon(option.icon)+'<span><b></b><small>'+option.hint+'</small></span><em></em>';
+     button.onclick=()=>{if(!button.disabled&&equip(0,key))modal.close();};
+     $('specialRow').append(button);
+   }
+   $('specialReset').onclick=()=>{
+     if(selected()){shoals.reset();shoals.caption();}
+     else equip(0);
+     paint();
+   };
  }
  function shop(i){
    if(modal.open)modal.close();
@@ -183,6 +231,8 @@ window.createFishingCalendar=function({state,settings,setTime,pressed,release,cr
    if(modal.open)paint();
  });
  return {tick,equip,icon,shop,attach(fn){openShop=fn;},bind(l,s){line=l;shoals=s;},conditions,key,shoalKey,show,sync,forecast,wet,
+   get special(){return special;},clearSpecial(){special=null;},
+   get run(){return period;},
    dawn({season,weather}){if(!live)applyClimate(season,0,weather);},
    get open(){return modal.open;},
    sample(habitat){const g=lakeFishery.native(habitat);season=g.season;setTime(g.time);wet(g.weather);},get season(){return season;},get weather(){return settings.rain?2:weather;},get bait(){return bait;}};

@@ -28,11 +28,18 @@ window.kittenGrowth=(()=>{
    return {exp,level,base,next,form:unlocked(exp),max:exp===cap,ratio:exp===cap?1:(exp-base)/(next-base),
      learned:skills.filter(s=>s.at<=level),upcoming:skills.find(s=>s.at>level)};
  }
- function preview(exp,fish){
-   const points=([12,18,14,21,26][fish.species]??lakeSpecies[fish.species].exp)+Math.min(5,Math.floor(fish.cm/10));
-   const before=progress(exp),after=progress(exp+points);
+ function change(from,to){
+   const before=progress(from),after=progress(to);
    const unlock=after.form>before.form?forms[after.form]:null;
    return {before,after,unlock,gain:after.exp-before.exp,learned:after.learned.slice(before.learned.length)};
  }
- return {cap,maxLevel,forms,unlocked,skills,progress,preview,threshold:level=>levels[level-1]};
+ const thresholdForFirstSkill=levels[skills[0].at-1];
+ function preview(exp,fish){
+   // Old inventory keeps its full value, including the first meal.
+   const base=[12,18,14,21,26][fish.species]??lakeSpecies[fish.species].exp;
+   const points=base+Math.min(5,Math.floor(fish.cm/10));
+   const gain=fish.rewardVersion!==2?points:exp===0?thresholdForFirstSkill:Math.max(2,Math.round(points/7));
+   return change(exp,exp+gain);
+ }
+ return {cap,maxLevel,forms,unlocked,skills,progress,change,preview,threshold:level=>levels[level-1]};
 })();

@@ -2,7 +2,16 @@
 
 const {CROWN_DAILY_MATCH_LIMIT}=require("./crown-circuit");
 const DAILY_ACTIONS = new Set(["claimDaily", "guildBait", "claimProofSupplies"]);
-const goals = {fishing:{target:10,reward:30}, dungeon:{target:3,reward:20}};
+const goals = {fishing:{target:10,reward:5}, dungeon:{target:3,reward:20}};
+// A previously paid request must still parse before its receipt can be replayed.
+const legacyFishingReward = 30;
+// Only the server's migrated save opts a player into the lake economy.
+// The client protocol version is also sent by ordinary town players.
+const rewardLimit=(state,quest)=>quest==="fishing"&&state.fishing?.schemaVersion!==2
+  ?legacyFishingReward:goals[quest].reward;
+// Old same-day records can contain up to 30 Pay. Keep the original spend and
+// claimed flag intact and apply the current cap to both quotes and new payouts.
+const payable=(limit,{spent})=>Number.isSafeInteger(spent)&&spent>0?Math.min(spent,limit):0;
 const proofSupplies=Object.freeze({herb:2,bait:10,scroll:1});
 const starterQuantity = 3;
 const dayMs = 86400000;
@@ -22,7 +31,7 @@ function parseDaily(order,data,invalid) {
   order.day=data.day;
   if (order.action==="claimDaily") {
     if (typeof data.quest!=="string" || !Object.hasOwn(goals,data.quest) || !Number.isSafeInteger(data.expectedReward) ||
-      data.expectedReward<1 || data.expectedReward>goals[data.quest].reward)invalid();
+      data.expectedReward<1 || data.expectedReward>(data.quest==="fishing"?legacyFishingReward:goals[data.quest].reward))invalid();
     order.quest=data.quest;order.expectedReward=data.expectedReward;
   }
 }
@@ -38,7 +47,7 @@ function recordDailyActivity(state,order,{event,payment},time) {
     key="spent";increment=-payment.delta;
   } else return;
   const daily=recordFor(state,time);
-  const entry=daily[quest], limit=key==="spent"?goals[quest].reward:goals[quest].target;
+  const entry=daily[quest], limit=key==="spent"?rewardLimit(state,quest):goals[quest].target;
   if (daily.day!==jstDay(time) || entry.claimed || entry[key]>=limit)return;
   state.guildDaily={...daily,[quest]:{...entry,[key]:Math.min(limit,entry[key]+increment)}};
 }
@@ -57,7 +66,8 @@ function dailyView(state,balance,time,proofProgress) {
   const quests={};
   for (const [quest,goal] of Object.entries(goals)) {
     const entry=daily[quest];
-    quests[quest]={...goal,...entry,payable:entry.spent};
+    const reward=rewardLimit(state,quest);
+    quests[quest]={...entry,...goal,reward,payable:payable(reward,entry)};
   }
   const claimed=daily.proofClaimed===true;
   const proof=claimed || proofProgress!==undefined?
@@ -91,9 +101,10 @@ function applyDaily(state,order,{balance,receivedAt,now,proofProgress},requireSt
   const quest=order.quest,entry=daily[quest];
   requireState(!entry.claimed,"この依頼の報酬は受取済みです。");
   requireState(entry.progress>=goals[quest].target,"依頼の目標を達成してから報告してください。");
-  requireState(entry.spent>0 && entry.spent===order.expectedReward,"今日の購入費と受取額を確認してください。");
+  const amount=payable(rewardLimit(state,quest),entry);
+  requireState(amount>0 && amount===order.expectedReward,"今日の購入費と受取額を確認してください。");
   state.guildDaily={...daily,[quest]:{...entry,claimed:true}};
-  return {event:{type:"guildDaily",quest,amount:entry.spent},
-    payment:{kind:"quest_daily_"+quest,target:quest,delta:entry.spent}};
+  return {event:{type:"guildDaily",quest,amount},
+    payment:{kind:"quest_daily_"+quest,target:quest,delta:amount}};
 }
 module.exports={DAILY_ACTIONS,parseDaily,recordDailyActivity,dailyView,applyDaily,jstDay,proofMatchCount};

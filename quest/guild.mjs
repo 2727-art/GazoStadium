@@ -5,6 +5,7 @@ import {createGuildBlessings} from './guild-blessings.mjs?v=quest-altar-1';
 import {createGuildTackle} from './guild-tackle.mjs?v=angler-v1';
 import {ACCESSORIES} from './accessories.mjs?v=leviathan-v1';
 import {accessoryCard} from './accessory-ui.mjs?v=leviathan-v1';
+import {townPool} from './town-fishing-rules.mjs';
 import {createCompanionJournal} from './companion-journal.mjs?v=rare-cave-v1';
 import {createGuildGrade} from './guild-grade.mjs?v=quest-altar-1';
 
@@ -157,7 +158,7 @@ export function createGuild({game,trade,redraw,refresh,readRankPage,fresh}) {
         if(!count)continue;
         const worn=carried && view.equippedAccessories?.includes(design.id);
         const label=carried?(full?'倉庫が満杯':worn && count===1?'外して預ける':'1個預ける'):'1個引き出す';
-        rows.push(accessoryCard(design,{count,worn,label,disabled:locked || Boolean(carried && full),
+        rows.push(accessoryCard(design,{count,worn,label,small:townPool(view.fishing?.speciesGuide),disabled:locked || Boolean(carried && full),
           activate:()=>trade({action:carried?'depositAccessory':'withdrawAccessory',accessoryId:design.id})}));
       }
       if(rows.length)list.replaceChildren(...rows);

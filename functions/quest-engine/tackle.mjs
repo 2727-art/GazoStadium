@@ -15,6 +15,10 @@ export const BAITS = {
   dragon:{name:'海竜の餌', cost:3, minLevel:50, detail:'海竜との遭遇率が3倍。初討伐まで1/1,000、以降は1/4,000。'},
 };
 
+// The first seasonal visitor in the lake is unlocked at Lv.30. A river
+// player on the classic pool can still exchange rare bait from Lv.2.
+export const baitExchangeLevel=(key,lakeRules)=>lakeRules&&key==='rare'?30:BAITS[key].minLevel;
+
 export const MAX_UPGRADE = 20;
 export const UPGRADES = {
   power: {name:'剛力', step:1,   unit:'%',  detail:'巻く力が上がります。'},

@@ -39,6 +39,7 @@ window.createAngling=function(scene,kit,post,life,boat,s,creel,notify,seekDragon
  }
  function bait(on){
    if(state.spot?.dragon&&['ready','miss'].includes(state.stage)){
+     if(shoals.calendar.special)return shoals.calendar.show(2);
      if((on??!state.legend)&&!canChallenge())return;
      shoals.reset();dragon.bait(on);
    }
@@ -135,6 +136,7 @@ window.createAngling=function(scene,kit,post,life,boat,s,creel,notify,seekDragon
  }
  function close(){
    if(!state.active)return;
+   shoals.calendar.clearSpecial();
    abandon();
    drop();resetSignal();dragon.clear();shoals.reset();pressing=false;
    rig.root.visible=false;state.active=false;state.seat=null;state.stage='idle';
@@ -188,14 +190,16 @@ window.createAngling=function(scene,kit,post,life,boat,s,creel,notify,seekDragon
      $('catchSize').textContent=(record.cm/100).toFixed(1);
      $('catchSize').nextSibling.textContent=' m';
      $('catchPlace').textContent='伝説の釣果　／　'+record.spot;
-     $('catchStatus').classList.toggle('hasLoot',!!record.gearId);
-     $('catchStatus').textContent=lakeLink.describe(record)||'猫と釣り上げました　·　'+record.seconds.toFixed(1)+'秒';
+     const loot=lakeLink.describe(record);
+     $('catchStatus').classList.toggle('hasLoot',!!loot);
+     $('catchStatus').textContent=loot||'猫と釣り上げました　·　'+record.seconds.toFixed(1)+'秒';
    }else if(name==='catch'){
      $('catchSize').nextSibling.textContent=' cm';
      creel.keep(record);
      $('catchSpecies').textContent=creel.name(record);
      $('catchSize').textContent=record.cm.toFixed(1);
-     $('catchPlace').textContent=(lakeSpecies[record.species].rare?'希少魚　／　':'釣り上げました　／　')+record.spot;
+     const species=lakeSpecies[record.species];
+     $('catchPlace').textContent=(species.rare?'希少魚　／　':species.migrant?'回遊魚　／　':'釣り上げました　／　')+record.spot;
      syncCatch();
    }
    if(['casting','bite','catch','miss'].includes(name))life.cue(name);
@@ -268,6 +272,7 @@ window.createAngling=function(scene,kit,post,life,boat,s,creel,notify,seekDragon
        if(state.legend&&!canChallenge())return;
        shoals.refresh();
        conditions=shoals.calendar.conditions();
+       if(!cloud)conditions.run=shoals.calendar.run;
 
        if(!state.legend&&!creel.useBait(conditions.bait)){
          if(state.stage!=='ready'){
@@ -279,7 +284,14 @@ window.createAngling=function(scene,kit,post,life,boat,s,creel,notify,seekDragon
          if(cloud.cast&&!await cloud.endPrevious())return;
          const {kind,habitat}=state.spot;
          const target=state.legend?5:shoals.lock??null;
-         const start=await cloud.send('castLake',{kind,habitat,target,...conditions,bait:state.legend?0:conditions.bait});
+         const special=shoals.calendar.special;
+         // A pending order is retried by request ID in lake-cloud. Never
+         // repeat a guild portion on a recast, miss or new fishing visit.
+         if(special&&(target!==null||conditions.bait!==0||!cloud.specialCount(special)||
+           special==='dragon'&&cloud.dragonPending))return shoals.calendar.show(2);
+         const start=await cloud.send('castLake',{kind,habitat,target,...conditions,bait:state.legend?0:conditions.bait,
+           ...(special?{specialBait:special}:{})});
+         if(special)shoals.calendar.clearSpecial();
          if(!start||!cloud.cast)return;
          cast=cloud.cast;trace=[];hooked=null;
          conditions={season:cast.season,time:cast.time,weather:cast.weather,bait:cast.bait};
@@ -330,7 +342,7 @@ window.createAngling=function(scene,kit,post,life,boat,s,creel,notify,seekDragon
      if(!state.legend){
        record=cast?cloud.specimen(cast):creel.roll(p,level,shoals.lock,conditions);
        duel=createFishFight(record,state.rod,level,state.support);state.stars=duel.stars;
-       state.fishLength=record.cm*.01;
+       state.fishLength=lakeProgress.nearLength(record.cm*.01);
        prize=createPrizeFish(kit,record);scene.add(prize.root);
      }
      rollTime=Math.random();
@@ -454,7 +466,7 @@ window.createAngling=function(scene,kit,post,life,boat,s,creel,notify,seekDragon
    }
    if(prize&&(wait||bite||fight)){
      // Follow the very same fish from beneath the float to the landing pose.
-     const o=prize.root, length=record.cm*.01;
+     const o=prize.root, length=state.fishLength;
      const approach=wait?1-ease(phase):0;
      const twist=.22*sin(t*(fight?13:5))+(fight?.33:0);
      const run=length*.46+approach*.79;
@@ -475,7 +487,7 @@ window.createAngling=function(scene,kit,post,life,boat,s,creel,notify,seekDragon
      // Frame the catch above the XP card, leaving the cat visible below.
      temp.set(0,(aspect<.8?.58:.505)*distance/camera.projectionMatrix.elements[5],-distance).applyQuaternion(camera.quaternion).add(camera.position);
      o.position.copy(target).lerp(temp,u);o.position.y+=arc*.79+.014*sin(t*2.4)*u;
-     o.scale.setScalar((1-u)*record.cm*.01+u*scale);
+     o.scale.setScalar((1-u)*state.fishLength+u*scale);
      o.quaternion.copy(camera.quaternion);
      o.rotateY(turn+.16*sin(t*1.86));
      o.rotateZ((1-u)*1.23+.055*sin(t*3.31));

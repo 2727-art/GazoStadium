@@ -14,7 +14,7 @@ const replaceSdk=code=>code.replace(/https:\/\/www\.gstatic\.com\/firebasejs\/[\
 const extension={".html":"text/html",".js":"text/javascript",".mjs":"text/javascript",".css":"text/css",
   ".png":"image/png",".webp":"image/webp",".jpg":"image/jpeg",".svg":"image/svg+xml",".woff2":"font/woff2",
   ".json":"application/json",".txt":"text/plain",".mp3":"audio/mpeg",".ogg":"audio/ogg",".wav":"audio/wav"};
-async function build(){
+async function build({integrated=false}={}){
   const tmp=path.join(root,"tmp");
   await fs.mkdir(tmp,{recursive:true});
   const out=await fs.mkdtemp(path.join(tmp,"quest-lake-web-"));
@@ -38,6 +38,17 @@ async function build(){
   const town=path.join(root,"quest");
   await files(town,quest,name=>name==="index.html"||/\.(mjs|css)$/.test(name));
   await fs.cp(path.join(town,"assets"),path.join(quest,"assets"),{recursive:true});
+  if(integrated){
+    // The trial must show the same gear rules and settlement messages as
+    // the integrated lake. Keep standalone audio/sky previews independent.
+    const files=await require("../../scripts/build-quest-lake.cjs").collect();
+    for(const [name,data] of files){
+      const file=path.join(lake,name);
+      await fs.mkdir(path.dirname(file),{recursive:true});
+      await fs.writeFile(file,/\.(m?js|html)$/.test(name)?replaceSdk(data.toString()):data);
+    }
+    return out;
+  }
   const src=path.join(root,"tools/mizukagami/shallows");
   await fs.copyFile(path.join(root,"functions/quest-lake-sky.js"),path.join(lake,"lake-sky.js"));
   await files(src,lake,name=>name==="index.html"||/\.(js|css)$/.test(name));
@@ -64,19 +75,20 @@ async function trial(req,res){
   if(!lookup.ok)throw Error();
   const user=(await lookup.json()).users?.[0];
   if(!user?.localId||user.disabled||user.email||user.phoneNumber||user.providerUserInfo?.length)throw Error();
-  await require("./quest-trial-credit.cjs").grantTrialCredit(user.localId);
-  res.writeHead(204);res.end();
+  const advanced=req.url==="/trial/advanced";
+  const {granted}=await require("./quest-trial-credit.cjs").grantTrialCredit(user.localId,advanced);
+  res.writeHead(advanced&&!granted?409:204);res.end();
 }
 
 async function serve(){
   if(!isLocal())throw Error("The local demo project and emulator suite are required.");
-  const out=await build();
+  const out=await build({integrated:true});
   await fs.mkdir(path.join(out,"trial"));
   await fs.copyFile(path.join(__dirname,"quest-trial.html"),path.join(out,"trial/index.html"));
   const server=http.createServer(async(req,res)=>{
     try{
       if(req.headers.host!==new URL(origin).host)throw Error();
-      if(req.method==="POST"&&req.url==="/trial/start")return await trial(req,res);
+      if(req.method==="POST"&&["/trial/start","/trial/advanced"].includes(req.url))return await trial(req,res);
       if(!["GET","HEAD"].includes(req.method))throw Error();
       const url=new URL(req.url,origin);
       if(url.origin!==origin)throw Error();

@@ -8,8 +8,9 @@ const vm=require("node:vm");
 const {randomUUID}=require("node:crypto");
 const {parseLake,applyLake,validLakeCast,validLakeFish,validLakeSpecies,catForm}=require("../quest-lake");
 const {convertProgress,progressView}=require("../quest-fishing-progress");
-const {species,catLevel,regions,forecast,reward,value}=require("../quest-lake-species");
+const {species,catLevel,regions,forecast,reward,legacyReward,feedPoints,value}=require("../quest-lake-species");
 const {landed,rods}=require("../quest-lake-fight");
+const dragonTrace=require("./helpers/quest-dragon-trace.cjs");
 const {initialFishing}=require("../quest-fishing");
 const {invalidReason}=require("../quest-fishing-save");
 
@@ -21,7 +22,7 @@ const web={document:{getElementById:()=>element},createDragonSpray:()=>({clear:i
 web.window=web;
 web.lakeSky=require("../quest-lake-sky");
 vm.createContext(web);
-for(const file of ["species","fishing-levels","fishing-calendar","growth","fish-fight","dragon-line"]){
+for(const file of ["species","fishing-levels","fishing-calendar","growth","fish-fight"]){
   vm.runInContext(script(file),web,{filename:file+".js"});
 }
 
@@ -73,25 +74,11 @@ function small(state){
 // Exercise the unmodified browser mechanics. The tests supply only a simple
 // player policy and the input samples which cross the actual callable boundary.
 function traceFor(c,{rescue=false,dt=1/60}={}){
+  if(c.species===5)return dragonTrace(c,{rescue,dt});
   const {power,strength}=rods[c.rod];
   const rod={power:power+c.rodLevel*5,strength:strength+c.rodLevel*5};
   const trace=[];
   let retried=false;
-  if(c.species===5){
-    const line={rod,support:c.support,legend:true,progress:c.catLevel>=5?.20:.04,stage:"fight"};
-    const duel=web.createDragonLine(null,null,{cue:inert},null,line,null,{changes:{addEventListener:inert}});
-    duel.enter("casting");
-    while(line.progress<1&&trace.length<13000){
-      const hold=!line.rush||rescue&&!retried;
-      trace.push(hold?dt:-dt);
-      if(!duel.fight(dt,hold,c.catLevel)){
-        assert.ok(rescue&&!retried);
-        duel.rescue();retried=true;
-      }
-    }
-    assert.equal(line.progress,1);
-    return trace;
-  }
   const duel=web.createFishFight({species:c.species,cm:c.lengthMm/10,seed:c.seed},rod,c.catLevel,c.support);
   while(duel.mode!=="done"&&trace.length<13000){
     const hold=!duel.rush||rescue&&!retried;
@@ -108,11 +95,21 @@ function traceFor(c,{rescue=false,dt=1/60}={}){
 
 test("catalogue, unlocks, forecasts, rarity, rewards and cat growth match the nominated designs",()=>{
   const rows=readFileSync(path.join(root,"design/phase-1/species.csv"),"utf8").trim().split(/\r?\n/).slice(17);
-  assert.equal(rows.length,species.length);
+  // The original 33 IDs stay fixed. The next 22 mirror historical river keys.
+  assert.equal(rows.length,33);
+  assert.equal(species.length,55);
+  const river=require("../quest-fishing").fishingView(initialFishing(),0).speciesGuide.slice(2);
   for(const t of species){
-    const [,speciesId,index,name,level]=rows[t.id].split(",");
-    assert.ok(validLakeSpecies(speciesId));
-    assert.deepEqual([t.speciesId,t.id,t.name,t.level],[speciesId,Number(index),name,Number(level)]);
+    assert.ok(validLakeSpecies(t.speciesId));
+    if(t.id<rows.length){
+      const [,speciesId,index,name,level]=rows[t.id].split(",");
+      assert.deepEqual([t.speciesId,t.id,t.name,t.level],[speciesId,Number(index),name,Number(level)]);
+    }else{
+      const original=river[t.id-33];
+      assert.deepEqual([t.speciesId,t.name,t.level],["lake-"+original.speciesId,original.name,original.level]);
+      assert.equal(t.region,web.lakeSpecies[t.id].region);
+      assert.equal(regions[t.region],web.lakeSpecies[t.id].habitat);
+    }
     assert.equal(t.level,web.lakeProgress.fishLevels[t.id]);
     if(t.id===5)continue;
     const f=web.lakeSpecies[t.id];
@@ -121,8 +118,15 @@ test("catalogue, unlocks, forecasts, rarity, rewards and cat growth match the no
     for(let mm=t.lo*10;mm<=t.hi*10;mm++){
       const record={species:t.id,cm:mm/10};
       assert.equal(reward(t.id,mm),web.lakeProgress.reward(record));
-      assert.equal(value(t.id,mm),Math.round((10+1.2*record.cm)*(f.rare?3:t.id>=6?1.25:1)));
+      assert.equal(legacyReward(t.id,mm),web.lakeProgress.legacyReward(record));
+      assert.equal(value(t.id,mm),f.migrant?Math.round(20+Math.min(180,record.cm*.6)):
+        Math.round((10+1.2*record.cm)*(f.rare?3:t.id>=6?1.25:1)));
       assert.equal(t.exp+Math.min(5,Math.floor(mm/100)),web.kittenGrowth.preview(0,record).gain);
+      const plan={...record,rewardVersion:2};
+      const points=feedPoints(t.id,mm,10,2);
+      assert.ok(points>=2&&points<=6);
+      assert.equal(points,web.kittenGrowth.preview(10,plan).gain);
+      assert.equal(web.kittenGrowth.preview(0,plan).gain,10);
     }
   }
   assert.equal(validLakeSpecies("minnow"),false);
@@ -145,7 +149,7 @@ test("all nine regions accept browser fights, consume rare bait once and retain 
   const state=fixture(54000,2856),f=state.fishing;
   f.lake.rod="master";f.lake.upgrades.master=3;
   f.lake.baits={flower:20,shrimp:20,silver:20,glow:20};
-  for(const t of species.slice(6)){
+  for(const t of species.slice(6,33)){
     const habitat=regions[t.region];
     const climate=t.rare?{season:t.season,time:t.time,weather:t.weather,bait:t.bait}:{};
     const c=begin(state,{...cast,habitat,...climate,target:t.id});
@@ -191,7 +195,8 @@ test("unlocked fish alone are not enough: reject forged choices, conditions, bai
   deny(state,cast);
   deny(state,{action:"equipRod",rod:"oak"});
   const reel={action:"reelLake",castId:c.id,direction:opposite(c)};
-  for(const extra of ["gearId","coins","fish","rank","xp","seed","caughtAt","cost","success","duration"]){
+  for(const extra of ["gearId","coins","fish","rank","xp","seed","caughtAt","cost","success","duration","rewardVersion",
+    "lootVersion","accessoryId","equippedAccessories","dragonOffer","legendInvited","bossTicket"]){
     deny(state,{...cast,[extra]:77},/invalid/);
     deny(state,{...reel,[extra]:77},/invalid/);
   }
@@ -211,9 +216,9 @@ test("common species, fishing and companion skills use the real equipment snapsh
   const expected=web.lakeProgress.bonus({weapon:{id:"marlin-sword",level:3},shield:{id:"pearl-shield",level:2}});
   const tickets=[0,12,44,62,87];
   for(const i of tickets.keys()){
-    const draw=[99,tickets[i],99,99];
+    const draw=[99,99,tickets[i],99,99];
     const c=begin(state,{...cast,target:null},1000,n=>draw.shift()??n-1);
-    // A ticket below 32 in the second draw would choose a local resident.
+    // Skip the visitor and migrant draws before choosing a common species.
     assert.equal(c.species,i);
     assert.equal(c.speciesId,species[i].speciesId);
     assert.equal(c.weaponId,state.equipped.weapon);
@@ -225,13 +230,13 @@ test("common species, fishing and companion skills use the real equipment snapsh
   }
   const current=progressView(state.fishing);
   assert.equal(current.lifetimeCatches,22986);
-  const draw=[99,12,99,0];
+  const draw=[99,99,12,99,0];
   const rare=begin(state,{...cast,target:null},1000,n=>draw.shift()??n-1);
   assert.equal(rare.goldenBonus,true);
   assert.equal(rare.species,4);
   assert.equal(finish(state,traceFor(rare)).type,"lakeCatch");
   const noSupport=fixture(22981,0);
-  const another=[99,12,99,0];
+  const another=[99,99,12,99,0];
   assert.equal(begin(noSupport,{...cast,target:null},1000,n=>another.shift()??n-1).species,1);
 });
 
@@ -249,7 +254,7 @@ test("dragon follows the three real runs without bag, resale, meal or record eff
     assert.ok(!landed(c,trace.slice(0,-1)),"final reeling step missing");
     const result=finish(state,trace);
     assert.equal(result.type,"lakeLegend");
-    assert.equal(result.exp,70);
+    assert.equal(result.exp,8);
     assert.equal(result.legend.id,c.id);
     assert.equal(result.legend.lengthMm,22000);
     assert.equal(result.legend.seconds,Math.round(trace.length*dt*10)/10);
@@ -302,6 +307,26 @@ test("fast forwarding, the wrong hook, abandoned line, missing input and expirat
   assert.equal(f.lake.cast.id,second.id);
 });
 
+test("old casts and stored fish keep their credit across a mixed basket and a manual cat form",()=>{
+  const state=fixture(801,1300),f=state.fishing,cat=f.lake.companion;
+  cat.selectedForm=0;cat.auto=false;
+  const old=begin(state);
+  delete old.rewardVersion;
+  assert.equal(invalidReason(state),null);
+  const previous=finish(state);
+  assert.equal(previous.exp,6);
+  assert.equal(previous.fish.rewardVersion,undefined);
+  const fresh=small(state);
+  assert.equal(fresh.rewardVersion,2);
+  assert.equal(f.progressV2.lakeXp,7);
+  const dinner=fish=>({action:"feedCat",fishId:fish.id,shared:false});
+  deny(state,{...dinner(fresh),rewardVersion:1});
+  assert.equal(play(state,dinner(fresh)).gain,2);
+  assert.equal(play(state,dinner(previous.fish)).gain,11);
+  assert.deepEqual([cat.exp,cat.selectedForm,cat.auto],[1313,0,false]);
+  assert.equal(invalidReason(state),null);
+});
+
 test("paid bait, locked rods, stale upgrade quotes and overflows cannot create money",()=>{
   const state=fixture(0),lake=state.fishing.lake;
   const buy={action:"buyLakeBait",bait:4,quantity:1,expectedCost:18};
@@ -314,22 +339,24 @@ test("paid bait, locked rods, stale upgrade quotes and overflows cannot create m
   assert.equal(lake.baits.glow,999);
   assert.equal(lake.coins,82018);
   deny(state,buy);
-  const improve={action:"upgradeRod",rod:"bamboo",level:0,expectedCost:6};
-  deny(state,{...improve,rod:"oak",expectedCost:9});
+  const improve={action:"upgradeRod",rod:"bamboo",level:0,expectedCost:100};
+  deny(state,{...improve,expectedCost:6});
+  deny(state,{...improve,rod:"oak",expectedCost:300});
   deny(state,{action:"equipRod",rod:"oak"});
   for(const rod of ["toString","__proto__","prototype","silver",null,["oak"]])deny(state,{action:"equipRod",rod});
   play(state,improve);
-  assert.equal(lake.coins,82012);
+  assert.equal(lake.coins,81918);
   deny(state,improve);
   const max=fixture(54000);
-  max.fishing.lake.coins=1000;
+  max.fishing.lake.coins=41400;
+  assert.deepEqual(Object.values(rods).map(t=>t.cost),[100,300,700,1800,4000]);
   for(const [rod,{cost}] of Object.entries(rods)){
     play(max,{action:"equipRod",rod});
     for(let level=0;level<3;level++)play(max,{...improve,rod,level,expectedCost:cost*(level+1)});
     assert.equal(max.fishing.lake.upgrades[rod],3);
     deny(max,{...improve,rod,level:3,expectedCost:cost*4});
   }
-  assert.equal(max.fishing.lake.coins,622);
+  assert.equal(max.fishing.lake.coins,0);
 });
 
 test("sales are atomic and earned G cannot include a river catch or displayed fish",()=>{
@@ -394,7 +421,7 @@ test("feeding uses one fish, unlocks looks, remembers a chosen form and permits 
   const state=fixture(801,web.kittenGrowth.threshold(10)-1),f=state.fishing,lake=f.lake,cat=lake.companion;
   const eat=(fish,shared=false)=>({action:"feedCat",fishId:fish.id,shared});
   const first=small(state);
-  const growth=web.kittenGrowth.preview(cat.exp,{species:first.species,cm:first.lengthMm/10});
+  const growth=web.kittenGrowth.preview(cat.exp,{species:first.species,cm:first.lengthMm/10,rewardVersion:first.rewardVersion});
   deny(state,{...eat(first),exp:3000});
   assert.equal(play(state,eat(first)).gain,growth.gain);
   assert.equal(cat.exp,growth.after.exp);
@@ -423,7 +450,7 @@ test("only valid stored lake specimens are spendable, and only valid casts can s
   const state=fixture(),f=state.fishing;
   const fish=small(state);
   for(const patch of [{speciesId:"minnow"},{species:5},{name:"メダカ"},{origin:"river-v1"},
-    {ruleset:"river-v2"},{lengthMm:22000},{seed:-1},{location:"gallery9"},{price:99999},
+    {ruleset:"river-v2"},{rewardVersion:null},{rewardVersion:3},{lengthMm:22000},{seed:-1},{location:"gallery9"},{price:99999},
     {gearId:"star-ring"},{healingRank:"EX"},{habitatId:"大渦"},{capturedAt:1,caughtAt:null}]){
     const changed={...fish,...patch};
     assert.equal(validLakeFish(changed),false);
@@ -432,7 +459,7 @@ test("only valid stored lake specimens are spendable, and only valid casts can s
   }
   f.fish[0]=fish;
   const c=begin(state);
-  for(const patch of [{id:""},{species:99},{support:null},{support:{...c.support,reel:99}},
+  for(const patch of [{id:""},{species:99},{rewardVersion:1},{support:null},{support:{...c.support,reel:99}},
     {rod:"master"},{rodLevel:4},{catLevel:100},{kind:"duel"},{startedAt:1},
     {endsAt:c.endsAt+1},{baitCount:1},{baitId:"shrimp"},{speciesId:"goby"},{direction:"up"},
     {weaponId:1},{shieldId:"/other"},{goldenBonus:1},{goldenBonus:true}]){
@@ -444,11 +471,11 @@ test("only valid stored lake specimens are spendable, and only valid casts can s
 test("star tiers advance exact fractional fishing progress, with no second credit for a meal or sale",()=>{
   const state=fixture(801),f=state.fishing;
   const fish=small(state);
-  assert.deepEqual([f.xp,f.progressV2.wholeXp,f.progressV2.carryNum,f.progressV2.carryDen],[801,76,1600,45000]);
+  assert.deepEqual([f.xp,f.progressV2.wholeXp,f.progressV2.carryNum,f.progressV2.carryDen],[801,71,1600,45000]);
   play(state,{action:"sellLakeFish",fishIds:[fish.id],expectedPrice:fish.price});
   assert.equal(progressView(f).lifetimeCatches,802);
   play(state,{action:"feedCat",fishId:small(state).id,shared:true});
-  assert.deepEqual([f.xp,f.progressV2.wholeXp,f.progressV2.carryNum,f.progressV2.carryDen],[801,82,1600,45000]);
+  assert.deepEqual([f.xp,f.progressV2.wholeXp,f.progressV2.carryNum,f.progressV2.carryDen],[801,72,1600,45000]);
   const high=fixture(53999);
   small(high);
   assert.equal(progressView(high.fishing).xp,20000);
@@ -459,7 +486,200 @@ test("star tiers advance exact fractional fishing progress, with no second credi
   assert.equal(progressView(high.fishing).level,99);
 });
 
-test("no trial freebies, real gear tickets and recovery ranks are server-only rolls",()=>{
+test("equipment gates are inclusive and only winning landings add a single new item",()=>{
+  for(const [xp,ticket,expected] of [
+    [6869,0,null],[6870,0,"pearl-shield"],[6870,1,"pearl-shield"],[6870,2,null],
+    [17137,2,null],[17138,2,"marlin-sword"],[54000,3,null],
+  ]){
+    const state=fixture(xp);
+    state.gear.push({id:"old",gearId:"pearl-shield",level:3});
+    const before=structuredClone(state.gear),c=begin(state);
+    assert.equal(c.lootVersion,1);
+    let draws=0;
+    const order={action:"reelLake",castId:c.id,direction:opposite(c)};
+    const result=play(state,order,3000,n=>{
+      if(n===10000){draws++;return ticket;}
+      return n-1;
+    });
+    assert.equal(draws,Number(xp>=6870));
+    assert.equal(result.gearId,expected);
+    assert.deepEqual(state.gear,expected?before.concat({id:"angler-"+c.id,gearId:expected,level:0}):before);
+    deny(state,order);
+    assert.equal(invalidReason(state),null);
+  }
+});
+
+test("lake accessory ticket totals, level gates, habitat pools and cat bonus are independent of river rates",()=>{
+  const {ACCESSORIES,rollLakeAccessory}=require("../quest-engine/accessories.mjs");
+  for(const [level,spot,bonus,expected] of [
+    [1,0,false,[500,0,0,0]],[9,1,false,[500,0,0,0]],[10,1,false,[500,150,0,0]],
+    [29,2,true,[500,150,0,0]],[30,2,true,[500,150,40,0]],[49,2,true,[500,150,40,0]],
+    [50,0,true,[500,150,40,5]],[90,1,true,[500,150,40,5]],[99,2,false,[500,150,40,5]],[99,2,true,[500,150,40,15]],
+  ]){
+    const tally={R:0,SR:0,SSR:0,LR:0};
+    for(let ticket=0;ticket<100000;ticket++){
+      const id=rollLakeAccessory(n=>n===100000?ticket:n-1,spot,level,bonus);
+      if(!id)continue;
+      const design=ACCESSORIES[id];
+      assert.ok(design.spot===undefined||design.spot===spot);
+      tally[design.rank]++;
+    }
+    assert.deepEqual(Object.values(tally),expected);
+  }
+  for(const legacy of [true,false]){
+    const state=fixture(0),c=begin(state);
+    if(legacy)delete c.lootVersion;
+    const result=play(state,{action:"reelLake",castId:c.id,direction:opposite(c)},3000,n=>n===100000?620:n-1);
+    assert.equal(!!result.accessoryId,legacy);
+  }
+});
+
+const blind=specialBait=>({...cast,target:null,specialBait});
+const withStock=(xp=54000)=>{
+  const state=fixture(xp);
+  state.fishing.tackle={rod:0,bait:{giant:2,gold:3,rare:4,dragon:5},upgrades:{}};
+  state.fishing.lake.baits={glow:3};
+  return state;
+};
+const draws=(...values)=>n=>values.shift()??n-1;
+
+test("one consumable per accepted free cast, no charge for invalid choices; length is snapshotted",()=>{
+  const state=withStock(0),f=state.fishing;
+  for(const key of ["gold","rare","dragon","paste","toString","*",null,["giant"]])deny(state,blind(key));
+  deny(state,{...blind("giant"),bait:4});
+  deny(state,{...blind("giant"),target:8});
+  deny(state,{...dragon,specialBait:"dragon"});
+  state.equippedAccessories=["whale-ring"];
+  const c=begin(state,blind("giant"),1000,draws(0,99,1,80,60));
+  assert.equal(c.species,0);
+  assert.equal(c.lengthMm,200);
+  assert.equal(c.baitId,"guild-giant");
+  assert.equal(c.baitCount,1);
+  assert.equal(invalidReason(state),null);
+  for(const extra of [{lootVersion:2},{bait:2},{specialBait:"rare"},{specialBait:"toString"},{baitCount:0}])
+    assert.equal(validLakeCast({...c,...extra}),false);
+  state.equippedAccessories=[];
+  const fish=finish(state).fish;
+  assert.equal(fish.lengthMm,200);
+  assert.equal(fish.specialBait,"giant");
+  assert.equal(validLakeFish(fish),true);
+  assert.equal(validLakeFish({...fish,bait:4}),false);
+  begin(state,blind("giant"));
+  assert.equal(finish(state,[],1,"miss").type,"lakeMiss");
+  assert.deepEqual(f.tackle.bait,{giant:0,rare:4,gold:3,dragon:5});
+  assert.deepEqual(f.lake.baits,{glow:3});
+  assert.equal(f.bait,3);
+  deny(state,blind("giant"));
+  assert.equal(invalidReason(state),null);
+});
+
+test("guest, gold and compass bonuses only change eligible blind draws, without forging a cat bonus",()=>{
+  deny(withStock(22694),blind("rare"),/Lv.50/);
+  deny(withStock(1249),blind("gold"),/Lv.8/);
+  deny(withStock(22694),blind("dragon"),/Lv.50/);
+  const sighting={...blind("rare"),time:3};
+  for(const ticket of [59,60]){
+    const c=begin(withStock(22695),sighting,1000,draws(ticket,99,0));
+    assert.equal(c.species===25,ticket<60);
+  }
+  for(const [worn,ticket,gold] of [[false,9,true],[false,10,false],[true,14,true],[true,15,false]]){
+    const state=withStock(1250);
+    if(worn)state.equippedAccessories=["koi-necklace"];
+    const c=begin(state,blind("gold"),1000,draws(99,0,99,ticket));
+    assert.equal(c.species===4,gold);
+    assert.equal(c.goldenBonus,false);
+  }
+  const state=withStock();
+  state.equippedAccessories=["seeker-compass"];
+  const f=state.fishing;
+  const migrants=species.filter(t=>t.migrant&&t.region===1);
+  f.journal[migrants[0].speciesId]={count:1,species:migrants[0].id,maxLengthMm:300};
+  const sizes=[],roll=draws(99,0,4);
+  const c=begin(state,{...cast,target:null},1000,n=>{sizes.push(n);return roll(n);});
+  assert.equal(sizes[2],1+4*(migrants.length-1));
+  assert.equal(c.species,migrants[1].id);
+  assert.equal(begin(withStock(),{...cast,target:8}).species,8);
+});
+
+test("sea dragon bait triples the encounter roll only on a landing and cannot overwrite a pending battle",()=>{
+  for(const wins of [0,1]){
+    const threshold=wins?3:12;
+    for(const ticket of [threshold-1,threshold]){
+      const state=withStock(22695),f=state.fishing;
+      state.leviathan={wins,encounter:null};
+      const c=begin(state,blind("dragon"),1000,draws(99,99,0,99));
+      assert.equal(c.species,0);
+      const order={action:"reelLake",castId:c.id,direction:opposite(c)};
+      const roll=n=>n===12000?ticket:n-1;
+      const {dragonOffer}=play(state,order,3000,roll);
+      assert.equal(!!dragonOffer,ticket<threshold);
+      assert.equal(f.lake.dragonOffer,dragonOffer?c.id:undefined);
+      if(dragonOffer)deny(state,blind("dragon"),/海竜の気配/);
+      assert.equal(f.tackle.bait.dragon,4);
+      assert.equal(state.leviathan.encounter,null);
+      assert.equal(invalidReason(state),null);
+    }
+  }
+  const state=withStock();
+  begin(state,blind("dragon"));
+  finish(state,[],10,"miss");
+  assert.equal(state.fishing.lake.dragonOffer,undefined);
+});
+
+test("a veteran's old line, outstanding invitation, first new challenge, release, replay and repeat are independent",()=>{
+  const state=withStock(47743),f=state.fishing,lake=f.lake;
+  const {applyHarbor}=require("../quest-harbor");
+  const {applyLeviathan}=require("../quest-leviathan");
+  const requireState=(ok,message)=>assert.ok(ok,message);
+  const harbor=action=>applyHarbor(state,{action},{now:50000},requireState);
+  const release=id=>{
+    harbor("returnTown");
+    assert.equal(state.leviathan.encounter.id,id);
+    assert.equal(state.leviathan.encounter.phase,"offer");
+    applyLeviathan(state,{command:"release",revision:0,encounterId:id},{},{requireState});
+    harbor("departLake");
+    assert.equal(invalidReason(state),null);
+  };
+  state.leviathan={wins:2,encounter:null};
+  lake.rod="dragon";
+  lake.payRemainder=73;
+  const old=begin(state,dragon);
+  delete old.lootVersion;
+  assert.equal(finish(state,traceFor(old)).dragonOffer,undefined);
+  assert.equal(lake.legendInvited,undefined);
+  const pending=lake.dragonOffer=randomUUID();
+  const waiting=begin(state,dragon);
+  assert.equal(finish(state,traceFor(waiting)).dragonOffer,undefined);
+  assert.equal(lake.legendInvited,undefined);
+  assert.equal(lake.dragonOffer,pending);
+  assert.equal(f.tackle.bait.rare,4);
+  release(pending);
+  const c=begin(state,dragon),trace=traceFor(c);
+  const first=finish(state,trace);
+  assert.equal(first.dragonOffer,true);
+  assert.equal(first.rareBaitGift,10);
+  assert.equal(f.tackle.bait.rare,14);
+  assert.equal(lake.legendInvited,true);
+  assert.equal(lake.dragonOffer,c.id);
+  assert.equal(f.fish.length,0);
+  deny(state,{action:"reelLake",castId:c.id,direction:opposite(c),trace});
+  release(c.id);
+  const next=begin(state,dragon);
+  assert.equal(finish(state,traceFor(next)).dragonOffer,undefined);
+  assert.equal(lake.dragonOffer,undefined);
+  assert.equal(lake.legendCount,4);
+  assert.equal(lake.payRemainder,73);
+  assert.equal(state.leviathan.wins,2);
+  assert.equal(f.journal["lake-leviathan"].count,4);
+  assert.equal(f.tackle.bait.dragon,5);
+  assert.equal(f.tackle.bait.rare,14);
+  assert.deepEqual(f.lake.baits,{glow:3});
+  assert.equal(invalidReason(state),null);
+  lake.legendInvited="true";
+  assert.ok(invalidReason(state));
+});
+
+test("a pre-adjustment line keeps its original gear tickets and recovery ranks",()=>{
   const novice=fixture(0);
   const ordinary=small(novice);
   assert.equal(ordinary.healingRank,undefined);
@@ -471,7 +691,9 @@ test("no trial freebies, real gear tickets and recovery ranks are server-only ro
   ];
   for(const [xp,gearTicket,healTicket,gear,rank] of cases){
     const state=fixture(xp),c=begin(state);
-    const roll=n=>n===300000?gearTicket:healTicket;
+    delete c.lootVersion;
+    assert.equal(invalidReason(state),null);
+    const roll=n=>n===300000?gearTicket:n===1000?healTicket:n-1;
     const event=play(state,{action:"reelLake",castId:c.id,direction:opposite(c)},3000,roll);
     assert.equal(event.gearId,gear);
     assert.equal(event.fish.gearId??null,gear);

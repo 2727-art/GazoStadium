@@ -1,5 +1,6 @@
 import {RODS,BAITS,rodStats} from './tackle.mjs?v=angler-v1';
 import {drawRodPreview,drawBaitIcon} from './rod-art.mjs?v=angler-v1';
+import {unavailableBait} from './town-fishing-rules.mjs';
 
 // Bait choice belongs to this visit. Only the server can debit a bait or grant a rod.
 export function createRiverKit(dialog,refresh) {
@@ -38,13 +39,13 @@ export function createRiverKit(dialog,refresh) {
       info.append(title,detail);row.append(pic,info,amount);
       row.addEventListener('click',()=>{selected=key;show(false);});
       options.append(row);
-      rows.set(key,{row,amount,min:bait.minLevel});
+      rows.set(key,{row,amount,detail,bait});
     }
   }
-  function paint(state,blocked) {
+  function paint(state,blocked,small) {
     const tackle=state?.tackle,idx=tackle?.rod??0,rod=RODS[idx];
     const count=key=>key?tackle?.bait?.[key]??0:state?.bait??0;
-    if(selected && (!count(selected) || state.level<BAITS[selected].minLevel))selected='';
+    if(selected && (unavailableBait(selected,small) || !count(selected) || state.level<BAITS[selected].minLevel))selected='';
     const key=state?.cast?state.cast.specialBait||'':selected;
     const special=BAITS[key];
     const rodName=(idx===0?'':rod.rank+' ')+rod.name;
@@ -66,13 +67,17 @@ export function createRiverKit(dialog,refresh) {
       const {power,relief,quick,time}=rodStats(tackle);
       el('kit-stats').textContent=idx===0?'最初の一本。いつでも使えます。':
         ['巻く力 ＋'+power+'%','張り −'+relief+'%',quick?'見切り ＋'+quick+'ms':'',time?'制限 ＋'+time+'秒':''].filter(Boolean).join('　');
-      for(const [id,{row,amount,min}] of rows) {
-        row.disabled=blocked||!count(id)||state.level<min;
+      for(const [id,{row,amount,detail,bait}] of rows) {
+        const held=unavailableBait(id,small);
+        row.hidden=held && !count(id);
+        row.disabled=held||blocked||!count(id)||state.level<bait.minLevel;
+        detail.textContent=held?'大水域専用。湖で魚影を指定しない一投に使えます。':bait.detail;
         row.setAttribute('aria-pressed',String(selected===id));
-        amount.textContent=state.level<min?'Lv.'+min+'～':count(id)+'個';
+        amount.textContent=!held && state.level<bait.minLevel?'Lv.'+bait.minLevel+'～':count(id)+'個';
       }
     }
-    return {key,name:special?.name||'餌',available:count(key)>0,open:!panel.hidden};
+    const hasAlternative=Object.keys(BAITS).some(id=>!unavailableBait(id,small) && count(id)>0 && state.level>=BAITS[id].minLevel);
+    return {key,name:special?.name||'餌',available:count(key)>0,open:!panel.hidden,hasAlternative};
   }
   toggle.addEventListener('click',()=>show(panel.hidden));
   el('river-kit-close').addEventListener('click',()=>show(false));

@@ -135,7 +135,8 @@ window.createLakeMap=function({world,pilot,stroll,visit,creel,journey,release,de
    $('mapFish').replaceChildren(...locals.map(f=>{
      const span=document.createElement('span'),caught=creel.catalog.some(r=>r.species===f.id);
      span.classList.toggle('logged',caught);
-     span.title=(f.school?'魚群':'単独の魚影')+(caught?'・図鑑に記録済み':'・未発見');
+     span.classList.toggle('migrant',!!f.migrant);
+     span.title=(f.migrant?'回遊魚・':'')+(f.school?'魚群':'単独の魚影')+(caught?'・図鑑に記録済み':'・未発見');
      const locked=!creel.canFish(f.id),needed=lakeProgress.fishLevels[f.id];
      if(locked)span.title+='・釣りLv.'+needed+'で解放';
      span.textContent=(caught?'✓ ':'')+f.name+(locked?' Lv.'+needed:'');

@@ -61,7 +61,7 @@ const lakeSky=(()=>{
     const matches=Number(fish.season===c.season)+Number(fish.time===c.time)+Number(fish.weather===c.weather);
     return (fish.bait===c.bait?[6,14,30,80]:[1,4,12,45])[matches];
   }
-  function forecast(region,guest,c,canFish){
+  function forecast(region,guest,c,canFish,catalogue=[]){
     const {season,time,weather}=c,first=6+region*2,resident=first+1;
     const unlocked=canFish(guest.id),chance=unlocked?odds(guest,c):0;
     // A single draw per area and five-minute interval. Switching bait only
@@ -76,7 +76,14 @@ const lakeSky=(()=>{
       if(change%2===0)ids[0]=(season+weather+region+time)%2?2:0;
       else ids[1]=passing;
     }
-    return {region,ids,resident,guest,unlocked,visiting,chance};
+    // One five-minute sighting every quarter hour. A seasonal guest keeps
+    // priority in its slot. The other migrants remain available by blind cast.
+    const migrants=catalogue.filter(f=>f?.migrant&&f.region===region&&canFish(f.id)).map(f=>f.id);
+    if(migrants.length&&c.run%3===1){
+      const id=migrants[Math.floor(c.run/3)%migrants.length],slot=catalogue[id].school?0:1;
+      if(ids[slot]!==guest.id)ids[slot]=id;
+    }
+    return {region,ids,resident,guest,unlocked,visiting,chance,migrants};
   }
   return {current,clock,blend,label,draw,odds,forecast};
 })();

@@ -88,8 +88,11 @@ window.createGalleryTanks=function(kit,scene,creel){
        const lane=levels.findIndex((v,n)=>!used.has(n));
        if(lane<0)break;
        used.add(lane);
-       const m=createPrizeFish(kit,r,true),size=.39+r.cm*.017;
+       // Keep the original scale for all 0–96 cm catches. Offshore trophies
+       // need room to turn at the pane, independently of their atlas length.
+       const m=createPrizeFish(kit,r,true),size=min(2.32,.39+r.cm*.017);
        const scale=size*(index?.84:1),reach=width/2-scale*.72-.28;
+       const depth=r.species>=33?max(1.13,.84+scale*.5):1.13;
        const phase=(lane%2?PI:0)+[.04,-.43,.67,.81,-.76,.15,.32,-.92,-.81,.46,-.18,-.36][lane];
        const speed=(.54+(.5+.5*cos(r.seed))*.23)/reach,origin=time;
        m.root.scale.setScalar(scale);root.add(m.root);
@@ -97,7 +100,7 @@ window.createGalleryTanks=function(kit,scene,creel){
          const a=phase+(t-origin)*speed;
          const s=sin(a),c=cos(a);
          const y=levels[lane]*height+.108*sin(2.12*a+lane*1.3)+.046*cos(1.63*t+lane);
-         v.set(reach*s,y,-1.13+.435*c+.115*sin(lane*1.8));
+         v.set(reach*s,y,-depth+.435*c+.115*sin(lane*1.8));
        }
        display.set(r.id,{...m,r,lane,pose,scale,point:V()});
      }

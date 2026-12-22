@@ -20,7 +20,11 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
 class Element extends EventTarget {
   dataset={};
-  querySelector(){return new Element();}
+  fields=new Map();
+  querySelector(selector){
+    if(!this.fields.has(selector))this.fields.set(selector,new Element());
+    return this.fields.get(selector);
+  }
   querySelectorAll(){return [];}
   click(){this.dispatchEvent(new Event("click"));}
   append(){} prepend(){} replaceChildren(){} setAttribute(){} toggleAttribute(){}
@@ -33,6 +37,8 @@ function fixture(t) {
     tabs[name].dataset.guildTab=name;
   }
   const dialog=$("guild-dialog"),retry=new Element();
+  const cards={};
+  $("guild-quests").append=row=>{cards[row.dataset.quest]=row;};
   const species=[];
   $("companion-species").append=button=>species.push(button);
   $("companion-detail").scrollIntoView=()=>{};
@@ -43,10 +49,10 @@ function fixture(t) {
     querySelector:s=>s.startsWith("dialog[open]") && dialog.open?dialog:null,
     querySelectorAll:s=>s==="[data-trade-retry]"?[retry]:[],
   });
-  const sent=[],replies=[];
+  const sent=[],replies=[],orders=[];
   const window=new Element();
-  window.requestShop=({action})=>{
-    sent.push(action);
+  window.requestShop=order=>{
+    sent.push(order.action);orders.push(order);
     const reply=Promise.withResolvers();
     replies.push(reply);
     return reply.promise;
@@ -60,8 +66,31 @@ function fixture(t) {
   const snapshot={ownerUid:"guest",gear:[],equipped:{},balance:500,sequence:0,fishing:{serverNow:0},
     guildDaily:{quests:{fishing:{},dungeon:{}},serverNow:0,resetsAt:1e7},guildBlessings:{balance:0,ranks:{}}};
   const storage={...snapshot,guildStorage:{capacity:10,maxCapacity:100,gear:[],nextCost:500}};
-  return {$,shop,open,close,sent,replies,retry,tabs,snapshot,storage,species};
+  return {$,shop,open,close,sent,replies,retry,tabs,snapshot,storage,species,cards,orders};
 }
+
+test("guild shows and requests the capped fishing reimbursement for an existing angler",async t=>{
+  const {dailyView}=require("../quest-guild-daily");
+  const {open,replies,cards,snapshot,orders}=fixture(t);
+  const day="2026-12-22";
+  const state={fishing:{schemaVersion:2},guildDaily:{day,starterClaimed:false,
+    fishing:{progress:10,spent:30,claimed:false},dungeon:{progress:3,spent:20,claimed:false}}};
+  const quote=()=>({...snapshot,guildDaily:dailyView(state,500,Date.parse(day+"T12:00:00+09:00"))});
+  const initial=open();await tick();
+  replies.shift().resolve(quote());await initial;
+  const button=cards.fishing.querySelector("[data-claim]");
+  assert.match(cards.fishing.querySelector("[data-budget]").textContent,/最大5 Pay/);
+  assert.match(cards.dungeon.querySelector("[data-budget]").textContent,/最大20 Pay/);
+  assert.equal(button.textContent,"5 Payを受け取る");
+  assert.equal(button.disabled,false);
+  button.click();await tick();
+  assert.equal(orders.at(-1).action,"claimDaily");
+  assert.equal(orders.at(-1).expectedReward,5);
+  state.guildDaily.fishing.claimed=true;
+  replies.shift().resolve({...quote(),balance:505,sequence:1});await tick();
+  assert.equal(button.disabled,true);
+  assert.equal(button.textContent,"本日分は受取済み");
+});
 
 test("only opening storage requests its contents, including when the first guild read is still in flight",async t=>{
   const {open,close,replies,sent,tabs,$,snapshot,storage}=fixture(t);

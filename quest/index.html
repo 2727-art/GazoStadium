@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#131b28">
   <title>貼り合いクエスト｜貼り合いスタジアム</title>
-  <link rel="stylesheet" href="./quest.css?v=quest-ranks-v1">
-  <link rel="stylesheet" href="./river.css?v=angler-save-v2">
+  <link rel="stylesheet" href="./quest.css?v=lake-daily-1">
+  <link rel="stylesheet" href="./river.css?v=town-pool-1">
   <link rel="stylesheet" href="./wardrobe.css?v=wardrobe-v1">
   <link rel="stylesheet" href="./guild-tackle.css?v=angler-v1">
 </head>
@@ -263,7 +263,7 @@
         <button class="item-button" type="button" id="buy-bait-bulk" disabled>50個買う</button>
       </div>
     </div>
-    <h3 class="bag-gear-title">魚の買取</h3><p class="quest-rule">魚種と体長で値が決まります。焼き魚にする魚は「取り置き」で残せます。</p>
+    <h3 class="bag-gear-title">魚の買取</h3><p class="quest-rule">川の魚は魚種と体長で値が決まります。焼き魚にする魚は「取り置き」で残せます。</p>
     <div id="fish-bulk" hidden>
       <button id="fish-bulk-open" class="item-button" type="button" aria-controls="fish-bulk-review" aria-expanded="false"></button>
       <div id="fish-bulk-review" role="group" aria-labelledby="fish-bulk-question" hidden>
@@ -272,6 +272,37 @@
       </div>
     </div>
     <div id="fish-market"></div>
+    <section id="lake-market" class="sale-box" aria-labelledby="lake-market-title" hidden>
+      <h3 id="lake-market-title">水鏡の大水域</h3>
+      <p id="lake-market-wallet"></p>
+      <p id="lake-market-today" hidden></p>
+      <details>
+        <summary id="lake-market-rate"></summary>
+        <div id="lake-market-bands" hidden></div>
+        <p id="lake-market-progress"></p>
+        <p id="lake-market-next"></p>
+        <p>大水域で釣った魚だけが昇格の対象です。売った後も図鑑と釣果の記録は残ります。</p>
+      </details>
+      <p id="lake-market-carry"></p>
+      <div id="lake-market-select" hidden>
+        <button type="button" id="lake-market-all" class="item-button">すべて選択</button>
+        <div id="lake-stock"></div>
+        <p id="lake-market-summary" role="status"></p>
+        <div class="sale-actions">
+          <button type="button" id="lake-sell-g" class="item-button"></button>
+          <button type="button" id="lake-sell-pay" class="item-button"></button>
+        </div>
+      </div>
+      <div id="lake-sale-review" role="group" aria-labelledby="lake-sale-question" hidden>
+        <p id="lake-sale-question"></p>
+        <ul id="lake-sale-fish"></ul>
+        <p id="lake-sale-outcome"></p>
+        <div class="sale-actions">
+          <button type="button" id="lake-sale-cancel" class="item-button">選び直す</button>
+          <button type="button" id="lake-sale-confirm" class="primary">売却を確定</button>
+        </div>
+      </div>
+    </section>
     <p data-trade-status role="status" class="trade-status"></p><button type="button" data-trade-retry class="trade-retry" hidden>再確認する</button>
   </dialog>
   <dialog id="fishing-dialog" aria-labelledby="fishing-title">
@@ -300,8 +331,8 @@
       <canvas class="river-effects" aria-hidden="true"></canvas>
       <div id="river-targets" hidden>
         <button type="button" data-river-spot="0"><span><b>浅瀬</b><small>食材集め</small></span></button>
-        <button type="button" data-river-spot="1"><span><b>深み</b><small>大物狙い</small></span></button>
-        <button type="button" data-river-spot="2"><span><b>急流</b><small>希少種狙い</small></span></button>
+        <button type="button" data-river-spot="1"><span><b>深み</b><small data-town-hint="サイズ狙い">大物狙い</small></span></button>
+        <button type="button" data-river-spot="2"><span><b>急流</b><small data-town-hint="腕試し">希少種狙い</small></span></button>
       </div>
       <b id="river-cue" aria-hidden="true" hidden>!</b>
       <section id="river-fight" aria-label="魚との駆け引き" hidden>
@@ -322,7 +353,7 @@
       <div id="river-trophy" aria-hidden="true" hidden><img alt=""><strong></strong></div>
       <section id="river-creel-list" aria-label="魚籠の中身" hidden></section>
     </div>
-    <p id="golden-fishing-spot" hidden>✦ 金鱗の魚が釣れやすい場所です。急流の「金の波紋」ではLRアクセサリーの確率が3倍！</p>
+    <p id="golden-fishing-spot" hidden>✦ 金鱗の魚が釣れやすい場所です。<span data-pool="classic">急流の「金の波紋」ではLRアクセサリーの確率が3倍！</span></p>
     <p id="rod-prompt" role="status">魚影を選んで餌を1個使おう。</p>
     <div id="rod-controls" class="river-actions" hidden>
       <button type="button" id="river-hook" disabled>竿を引く</button>
@@ -377,14 +408,21 @@
       <div class="angler-progress"><meter id="angler-meter" min="0" max="1" value="0" aria-label="釣り経験値"></meter><small id="angler-progress-text"></small></div>
       <p id="next-fish" class="quest-rule" hidden></p>
       <p id="fish-basket-note" class="quest-rule"></p>
-      <p class="quest-rule">浅瀬は食材集め、深みは大物、急流は希少な魚が狙い目です。魚が走る回数は順に1回、2回、3回。深みと急流にはそれぞれ限定の魚がいます。釣り図鑑で確認してみましょう。</p>
+      <p class="quest-rule" data-pool="classic">浅瀬は食材集め、深みは大物、急流は希少な魚が狙い目です。魚が走る回数は順に1回、2回、3回。深みと急流にはそれぞれ限定の魚がいます。釣り図鑑で確認してみましょう。</p>
+      <p class="quest-rule" data-pool="town" hidden>浅瀬は食材集め、深みは大きめの小魚、急流は巻き取りの腕試しに。魚が走る回数は順に1回、2回、3回です。どこでもメダカとハゼは1 Pay、1%で掛かる黄金メダカは3 Pay。金鱗の効果は経験値にかかります。</p>
       <p class="quest-rule">季節の目印がある魚影は巻く力が1.25倍になります。季節と時間帯は街と同じ日本時間で自動的に切り替わります。</p>
     </details>
-    <details><summary>川辺の海竜</summary><p class="quest-rule">釣りLv.50から、魚を釣るとリヴァイアサンが現れることがあります。どの川岸・時間帯も初討伐まで1/3,000、討伐後は1/12,000です。海竜の餌を使うと遭遇率が3倍になります。初討伐で永久アクセサリー「海竜の真珠」となかま加入権、再討伐でLR装備が手に入ります。</p></details>
+    <details data-pool="classic"><summary>川辺の海竜</summary><p class="quest-rule">釣りLv.50から、魚を釣るとリヴァイアサンが現れることがあります。どの川岸・時間帯も初討伐まで1/3,000、討伐後は1/12,000です。海竜の餌を使うと遭遇率が3倍になります。初討伐で永久アクセサリー「海竜の真珠」となかま加入権、再討伐でLR装備が手に入ります。</p></details>
+    <details data-pool="town" hidden><summary>大物を狙うなら、水鏡の大水域へ</summary>
+      <p class="quest-rule">船着き場でボートを手に入れ、なかまの猫と湖の9つの釣り場へ。湖の魚は湖畔の売店や街の道具屋で売れます。以前に街で釣った大物も道具屋で売れます。<span id="town-lake-closed" hidden>出航は大水域の公開中に限ります。</span></p>
+      <p class="quest-rule">ギルドの特殊餌は大水域の「自由投げ」で、次の一投に1個使えます。ボート入手後、幻魚の餌は釣りLv.30から、海竜の餌はLv.50から交換できます。どちらも大水域専用です。幻魚の餌を使うには、その釣り場の希少魚を解放しましょう。</p>
+      <p class="quest-rule">釣りLv.50から湖で魚を釣ると、まれに帰港後の海竜戦に誘われます。初討伐まで1/3,000、討伐後は1/12,000。海竜の餌で3倍になります。初討伐で永久装備「海竜の真珠」となかまの加入権、再討伐でLR装備を獲得できます。戦わずにリリースもできます。</p>
+      <p class="quest-rule">釣りLv.90から「竜の淵」の船上でリヴァイアサンを狙えます。新ルールで初めて釣り上げると、過去の釣果を問わず一度だけ、幻魚の餌10個と海竜戦への招待が届きます。すでに招待を受けている場合、この特典は次の航海以降に残ります。</p>
+    </details>
     <details id="fish-unlocks" hidden><summary>釣り図鑑 <small id="fish-unlocks-count"></small></summary>
       <p class="journal-note">魚を売ったり焼いたりしたあとも、釣った数と最大サイズの記録は残ります。</p>
       <p class="quest-rule" id="cooking-fish-guide" hidden></p>
-      <p id="inro-note" class="quest-rule" hidden>太公望の印籠で、解放済みの魚を1種指定できます。その魚がいる釣り場で、抽選の重みが10倍になります。</p>
+      <p id="inro-note" class="quest-rule" hidden data-town-hint="太公望の印籠でメダカかハゼを指定すると、抽選の重みが10倍になります。黄金メダカの確率は固定です。">太公望の印籠で、解放済みの魚を1種指定できます。その魚がいる釣り場で、抽選の重みが10倍になります。</p>
       <div class="journal-filters" role="group" aria-label="釣獲状況で絞り込み">
         <button type="button" data-journal-filter="all" aria-pressed="true">すべて</button>
         <button type="button" data-journal-filter="caught" aria-pressed="false">釣獲済み</button>
@@ -392,6 +430,7 @@
       </div>
       <div class="journal-filters" id="journal-spots" role="group" aria-label="釣り場で絞り込み" hidden>
         <button type="button" data-journal-spot="all" aria-pressed="true">全釣り場</button>
+        <button type="button" data-journal-spot="town" aria-pressed="false" hidden>街の川</button>
         <button type="button" data-journal-spot="1" aria-pressed="false">深み限定</button>
         <button type="button" data-journal-spot="2" aria-pressed="false">急流限定</button>
       </div>
@@ -405,12 +444,16 @@
           <small class="journal-guide"><span data-fish-level></span> · <span data-fish-price></span> <span data-fish-trophy></span></small>
         </div></li>
       </template>
-      <p class="quest-rule">釣り限定装備の抽選は釣り成功時に1回。真珠貝の盾はLv.3から15万分の1、カジキの剣はLv.5から30万分の1です。</p>
+      <p class="quest-rule" data-pool="classic">釣り限定装備の抽選は釣り成功時に1回。真珠貝の盾はLv.3から15万分の1、カジキの剣はLv.5から30万分の1です。</p>
+      <p class="quest-rule" data-pool="town" hidden>水鏡の大水域で釣りに成功するたび、釣り限定装備を1回抽選します。真珠貝の盾は釣りLv.20から1/5,000、カジキの剣は釣りLv.40から1/10,000です。</p>
     </details>
     <details id="accessory-guide"><summary>釣り限定アクセサリー</summary>
+      <p class="quest-rule" data-pool="town" hidden>水鏡の大水域で入手できます。浅瀬は葦の入江・灯りの浅瀬・白砂の浜、深みは沈み木の淵・青の深み・竜の淵、急流は島間の瀬・滝下の瀬・大渦です。</p>
       <p class="quest-rule">Lv.1から釣り成功時に最大1個入手できます。道具袋で装備すると効果を発揮します。SSRとLRは倒れても残る永久装備です。</p>
-      <dl class="accessory-rates"><div><dt>R</dt><dd>0.50%</dd></div><div><dt>SR</dt><dd>0.10%</dd></div><div><dt>SSR</dt><dd>0.020%</dd></div><div><dt>LR</dt><dd>0.002%</dd></div></dl>
-      <p class="quest-rule">確率はランクごとの合計です。急流の「金の波紋」に投げると<strong>LRは3倍の0.006%</strong>になります。釣り場限定の品も、装備すればどの釣り場でも使えます。</p>
+      <dl class="accessory-rates" data-pool="classic"><div><dt>R</dt><dd>0.50%</dd></div><div><dt>SR</dt><dd>0.10%</dd></div><div><dt>SSR</dt><dd>0.020%</dd></div><div><dt>LR</dt><dd>0.002%</dd></div></dl>
+      <dl class="accessory-rates" data-pool="town" hidden><div><dt>R<br>Lv.1〜</dt><dd>0.50%</dd></div><div><dt>SR<br>Lv.10〜</dt><dd>0.15%</dd></div><div><dt>SSR<br>Lv.30〜</dt><dd>0.040%</dd></div><div><dt>LR<br>Lv.50〜</dt><dd>0.005%</dd></div></dl>
+      <p class="quest-rule" data-pool="classic">確率はランクごとの合計です。急流の「金の波紋」に投げると<strong>LRは3倍の0.006%</strong>になります。釣り場限定の品も、装備すればどの釣り場でも使えます。</p>
+      <p class="quest-rule" data-pool="town" hidden>確率はランクごとの合計です。釣りLv.50から、急流で猫の支援によって黄金ニシキが掛かると、LRは3倍の0.015%になります。</p>
       <div class="journal-filters" role="group" aria-label="アクセサリーが釣れる場所">
         <button type="button" data-accessory-spot="all" aria-pressed="true">すべて</button>
         <button type="button" data-accessory-spot="0" aria-pressed="false">浅瀬</button>
@@ -679,7 +722,7 @@
       <dt>戦利品を売る</dt><dd>洞窟から持ち帰った従来の剣や盾は初日から鍛冶屋で売れます。通常査定は1点1〜3 Pay、日本時間の1日につき合計15 Payまでです。冒険者Lv.、生還済みの階、拾った階がすべて50・70・90の各段階に届くと、通常枠を使わず深層価格で売れます。複数のランクを選んでまとめて売ることも、不要な1点を捨てることもできます。残したい品は取り置きしてください。</dd>
       <dt>街でHPを回復する</dt><dd>階段や巻物で街に戻ると、残ったHPを引き継ぎます。薬草は5 PayでHPを最大10、上薬草は15 Payで最大30回復します。血喰いの魔剣を装備中は、どちらも回復量が半分になります。広場北の宿屋は一泊15 Pay（薬草3個分）で全回復し、薬草の回復量が10ならHPが31以上、12なら37以上減っていれば宿の方が割安です。所持金が足りなければ手持ちの分で泊まれます。</dd>
       <dt>焚き火で魚を焼く</dt><dd>広場の南西、橋の北東にある焚き火では、一日中、釣った魚を焼けます。同じ魚種は2匹まで、炭火の串飾りを装備すると5匹まで一緒に焼けます。魚を選ぶと焼き上がりのランクと回復量がわかります。焼き魚はその場か道具袋から食べられ、洞窟でも戦闘の合間にHPを回復できます。日が暮れると川辺に火の明かりが広がります。</dd>
-      <dt>川辺で釣る</dt><dd>街の川岸で水面に向かって歩くと、釣りを選べます。最初の餌は3個。ウキが沈んで「！」が出たら、「竿を引く！」か水面を一度だけ押します。早押し・連打・時間切れでは魚が逃げ、投げた餌は戻りません。道具屋で餌を買い、魚を売れます。累計54,000釣りEXPで最高Lv.99になります。</dd>
+      <dt>川辺で釣る</dt><dd>街の川岸で水面に向かって歩くと、釣りを選べます。最初の餌は3個。ウキが沈んで「！」が出たら、「竿を引く！」か水面を一度だけ押します。早押し・連打・時間切れでは魚が逃げ、投げた餌は戻りません。道具屋で餌を買い、魚を売れます。<span data-pool="classic">累計54,000釣りEXPで最高Lv.99になります。</span><span data-pool="town" hidden>街の小魚は焚き火で焼くとHP回復に役立ちます。黄金メダカの出現率は1%です。大物や釣り限定の剣・盾を狙うなら船着き場から水鏡の大水域へ。</span></dd>
       <dt>魚との駆け引き</dt><dd>長押しで糸を巻き、制限時間内に魚の体力をゼロにすると釣り上げられます。魚が走ったら指を離し、糸が緩むまで待ちましょう。素早く離すと次の巻き始めは力が1.3倍。連打や押し続けで糸の張りが100%になると糸が切れます。途中で閉じると魚が逃げます。釣りレベルが上がるほど大物や高レベルの魚も巻きやすくなります。</dd>
       <dt>釣り竿と特殊餌</dt><dd>ギルドの「釣具交換」で貼り合いの証を使います。竹の釣竿から順に新しい竿へ持ち替え、太公望の釣竿になると剛力・柔軟・俊敏・集中を各20段階まで強化できます。倒れても竿と強化は残ります。川釣りの右上にある「餌」を押すと竿の効果を確認し、使う餌を選べます。特殊餌は通常の餌に代えて1投に1個使います。</dd>
       <dt>金色の魚影を狙う</dt><dd>朝・昼・夜に各20分間、街の川の一か所が金色に光ります。光る水面に向かって餌を投げると、釣り成功時に25%で金鱗の魚が釣れます。ほかの水面や時間帯では1%です。黄金の餌ならそれぞれ35%、11%になります。どの魚種にも金鱗があり、基本の釣りEXPは普通の魚が1、金鱗が5です。</dd>
@@ -714,10 +757,13 @@
       "./game-core.mjs?v=goddess-v1": "./game-core.mjs?v=quest-altar-1",
       "./game-core.mjs?v=wardrobe-v1": "./game-core.mjs?v=quest-altar-1",
       "./battle.mjs?v=shield-counter-v1": "./battle.mjs?v=quest-altar-1",
-      "./guild.mjs?v=rare-cave-v1": "./guild.mjs?v=quest-altar-1",
-      "./guild.mjs?v=wardrobe-v1": "./guild.mjs?v=quest-altar-1",
-      "./guild.mjs?v=guild-storage-v1": "./guild.mjs?v=quest-altar-1",
-      "./companion-journal.mjs?v=rare-cave-v1": "./companion-journal.mjs?v=quest-ranks-v2",
+      "./guild.mjs?v=rare-cave-v1": "./guild.mjs?v=town-pool-1",
+      "./guild.mjs?v=wardrobe-v1": "./guild.mjs?v=town-pool-1",
+      "./guild.mjs?v=guild-storage-v1": "./guild.mjs?v=town-pool-1",
+      "./guild.mjs?v=quest-altar-1": "./guild.mjs?v=town-pool-1",
+      "./guild-tackle.mjs?v=angler-v1": "./guild-tackle.mjs?v=lake-rewards-1",
+      "./tackle.mjs?v=angler-v1": "./tackle.mjs?v=lake-rewards-1",
+      "./companion-journal.mjs?v=rare-cave-v1": "./companion-journal.mjs?v=town-pool-1",
       "./companion-skills.mjs?v=companion-skills-v1": "./companion-skills.mjs?v=quest-ranks-v2",
       "./companion-skills.mjs?v=companion-skills-v2": "./companion-skills.mjs?v=quest-ranks-v2",
       "./companion-skills.mjs?v=shield-counter-v1": "./companion-skills.mjs?v=quest-ranks-v2",
@@ -736,8 +782,11 @@
       "./goddess-combat.mjs": "./goddess-combat.mjs?v=quest-altar-1",
       "./goddess-ui.mjs?v=companion-skills-v2": "./goddess-ui.mjs?v=quest-altar-1",
       "./peer-walk.mjs?v=rare-cave-v1": "./peer-walk.mjs?v=quest-altar-1",
-      "./quest-shop.mjs?v=dungeon-walk-events-v1": "./quest-shop.mjs?v=angler-save-v2",
-      "./quest-shop.mjs?v=wardrobe-v1": "./quest-shop.mjs?v=angler-save-v2",
+      "./town-lake-market.mjs": "./town-lake-market.mjs?v=lake-daily-1",
+      "./lake-buyback.mjs": "./lake-buyback.mjs?v=lake-daily-1",
+      "./quest-shop.mjs?v=dungeon-walk-events-v1": "./quest-shop.mjs?v=lake-buyback-1",
+      "./quest-shop.mjs?v=wardrobe-v1": "./quest-shop.mjs?v=lake-buyback-1",
+      "./quest-shop.mjs?v=angler-save-v2": "./quest-shop.mjs?v=lake-buyback-1",
       "./town-lobby.mjs?v=quest-facilities-v1": "./town-lobby.mjs?v=angler-save-v2",
       "./shop-network.mjs?v=rare-cave-v1": "./shop-network.mjs?v=angler-save-v2",
       "./shop-network.mjs?v=wardrobe-v1": "./shop-network.mjs?v=angler-save-v2",
@@ -746,18 +795,20 @@
       "./dungeon-sfx.mjs?v=rare-cave-v1": "./dungeon-sfx.mjs?v=quest-altar-1",
       "./guild-blessings.mjs?v=rare-cave-v1": "./guild-blessings.mjs?v=quest-altar-1",
       "./action-reply.mjs?v=facility-refresh-v1": "./action-reply.mjs?v=wardrobe-v1",
-      "./fishing.mjs?v=wallet-reads-v1": "./fishing.mjs?v=angler-save-v2",
-      "./fishing.mjs?v=quest-altar-1": "./fishing.mjs?v=angler-save-v2",
-      "./river-fishing.mjs?v=angler-v1": "./river-fishing.mjs?v=angler-save-v2",
-      "./river-fishing.mjs?v=quest-altar-1": "./river-fishing.mjs?v=angler-save-v2",
+      "./fishing.mjs?v=wallet-reads-v1": "./fishing.mjs?v=lake-buyback-1",
+      "./fishing.mjs?v=quest-altar-1": "./fishing.mjs?v=lake-buyback-1",
+      "./river-fishing.mjs?v=angler-v1": "./river-fishing.mjs?v=town-pool-1",
+      "./river-fishing.mjs?v=quest-altar-1": "./river-fishing.mjs?v=town-pool-1",
+      "./river-kit.mjs?v=angler-v1": "./river-kit.mjs?v=lake-rewards-1",
+      "./lake/species.js": "./lake/species.js?v=town-pool-1",
       "./river-renderer.mjs?v=angler-v1": "./river-renderer.mjs?v=angler-relics-v1",
       "./river-winding.mjs?v=angler-v1": "./river-winding.mjs?v=river-sfx-v1",
-      "./fish-journal.mjs?v=wallet-reads-v1": "./fish-journal.mjs?v=angler-save-v2",
-      "./fish-journal.mjs?v=rare-cave-v1": "./fish-journal.mjs?v=angler-save-v2",
-      "./fish-journal.mjs?v=quest-altar-1": "./fish-journal.mjs?v=angler-save-v2",
-      "./accessories.mjs?v=leviathan-v1": "./accessories.mjs?v=angler-relics-v1",
-      "./accessories.mjs?v=campfire-batch-v2": "./accessories.mjs?v=angler-relics-v1",
-      "./accessory-ui.mjs?v=leviathan-v1": "./accessory-ui.mjs?v=angler-relics-v1",
+      "./fish-journal.mjs?v=wallet-reads-v1": "./fish-journal.mjs?v=lake-buyback-1",
+      "./fish-journal.mjs?v=rare-cave-v1": "./fish-journal.mjs?v=lake-buyback-1",
+      "./fish-journal.mjs?v=quest-altar-1": "./fish-journal.mjs?v=lake-buyback-1",
+      "./accessories.mjs?v=leviathan-v1": "./accessories.mjs?v=lake-rewards-1",
+      "./accessories.mjs?v=campfire-batch-v2": "./accessories.mjs?v=lake-rewards-1",
+      "./accessory-ui.mjs?v=leviathan-v1": "./accessory-ui.mjs?v=lake-rewards-1",
       "./gear-catalog.mjs?v=doll-relic-v1": "./gear-catalog.mjs?v=quest-altar-1",
       "./gear-abilities.mjs?v=doll-relic-v1": "./gear-abilities.mjs?v=wardrobe-v1",
       "./forge.mjs?v=leviathan-v1": "./forge.mjs?v=quest-altar-1",

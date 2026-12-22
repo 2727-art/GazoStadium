@@ -112,7 +112,7 @@ test('通信中断で再送する購入操作は同じ所有者の同じ番号�
   assert.equal(reload.pendingOrder('owner'),null);
 });
 
-function fishOnce(state,serial,prize=299999,heal=999){
+function fishOnce(state,serial,prize=9999,heal=999){
   const requestId='town-lake-catch-'+serial;
   const cast={action:'castLake',habitat:'灯りの浅瀬',kind:'boat',season:1,time:1,weather:0,bait:0,target:8};
   applyLake(state,parseLake(cast,invalid),{now:1000,receivedAt:1000,requestId,roll:n=>n-1,
@@ -121,13 +121,15 @@ function fishOnce(state,serial,prize=299999,heal=999){
   assert.deepEqual(current.support,supportFor(state));
   const reel={action:'reelLake',castId:current.id,direction:current.direction==='left'?'right':'left',trace:[]};
   const {event}=applyLake(state,parseLake(reel,invalid),{now:41000,receivedAt:41000,
-    roll:n=>n===300000?prize:heal},check);
+    roll:n=>n===10000?prize:n===1000?heal:n-1},check);
   assert.equal(event.type,'lakeCatch');
   return event.fish;
 }
 
 test('本編の装備を持って出航し、釣果による装備獲得と猫の成長を帰港後も残す',()=>{
-  const state=inventory(801),{fishing}=state;
+  const state=inventory(17138),{fishing}=state;
+  const before=progressView(fishing);
+  assert.equal(before.level,40);
   harbor(state,adopt(4));harbor(state,{...buy,expectedCost:0});harbor(state,depart);
   const shield=fishOnce(state,1,0),sword=fishOnce(state,2,2);
   assert.equal(shield.gearId,'pearl-shield');assert.equal(sword.gearId,'marlin-sword');
@@ -145,14 +147,14 @@ test('本編の装備を持って出航し、釣果による装備獲得と猫�
   assert.equal(fishing.lake.meals,1);
   assert.deepEqual(fishing.fish,[shield,sword]);
   assert.equal(fishing.journal[snack.speciesId].count,3);
-  assert.equal(progressView(fishing).lifetimeCatches,804);
+  assert.equal(progressView(fishing).lifetimeCatches,before.lifetimeCatches+3);
   assert.equal(state.gear.length,4);
 });
 
 test('帰港後にHPを回復できるのは、魚籠の未保護の湖魚だけ。食事後も図鑑が残る',()=>{
   const state=inventory(99000);
   harbor(state,adopt());harbor(state,{...buy,expectedCost:0});harbor(state,depart);
-  const stock=[0,20,27,29].map((ticket,i)=>fishOnce(state,i,299999,ticket));
+  const stock=[0,20,27,29].map((ticket,i)=>fishOnce(state,i,9999,ticket));
   harbor(state,back);
   const journal=structuredClone(state.fishing.journal);
   for(const [i,fish] of stock.entries()){
@@ -190,7 +192,7 @@ test('湖の画面は本編の釣果、装備、なかまを読み、食事後�
     window:globalThis,addEventListener(){},setInterval(){},document:{getElementById:()=>dialog,
       createElement:()=>({setAttribute(){}}),body:{append(){}},addEventListener(){}},
     sessionStorage:{getItem:k=>pending.get(k),setItem:(k,v)=>pending.set(k,v),removeItem:k=>pending.delete(k)},
-    lakeSky,lakeClimate:null,lakeCycle:null,lakeSpecies:null,lakeCloud:null,testTransport:{requestShop,shopOwner:async()=>owner}
+    lakeSky,lakeClimate:null,lakeCycle:null,lakeSpecies:null,lakeCloud:null,lakeBuybackQuote:null,lakePayBands:null,testTransport:{requestShop,shopOwner:async()=>owner}
   };
   for(const [k,value] of Object.entries(web)){
     const previous=Object.getOwnPropertyDescriptor(globalThis,k);
@@ -198,8 +200,8 @@ test('湖の画面は本編の釣果、装備、なかまを読み、食事後�
     t.after(()=>{if(previous)Object.defineProperty(globalThis,k,previous);else delete globalThis[k];});
   }
   const hook=registerHooks({resolve(spec,context,next){
-    if(context.parentURL?.endsWith('/lake-cloud.js') && spec==='../lake-equipment.mjs')
-      return next('../../../quest/lake-equipment.mjs',{...context,parentURL:import.meta.url});
+    if(context.parentURL?.endsWith('/lake-cloud.js') && ['../lake-equipment.mjs','../lake-buyback.mjs?v=lake-daily-1'].includes(spec))
+      return next('../../../quest/'+spec.slice(3),{...context,parentURL:import.meta.url});
     if(context.parentURL?.endsWith('/lake-cloud.js') && spec.startsWith('../shop-network.mjs'))
       return {url:'data:text/javascript,export const {shopOwner,requestShop}=globalThis.testTransport',shortCircuit:true};
     return next(spec,context);
@@ -208,6 +210,8 @@ test('湖の画面は本編の釣果、装備、なかまを読み、食事後�
   await import('../shallows/species.js');
   await import('../shallows/lake-cloud.js');
   assert.equal(await lakeCloud.connect(),true);
+  assert.equal(lakeBuybackQuote(lakeCloud.buyback,1).units,1);
+  assert.deepEqual(lakePayBands(40).map(b=>b.rate),[40,20,10,4]);
   assert.deepEqual(lakeClimate.current(),lakeSky.current(41000));
   const initial=lakeCloud.read();
   assert.equal(lakeCloud.cat.coatId,2);

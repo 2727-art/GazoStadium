@@ -486,6 +486,21 @@
   <button data-desk="sell"><svg><use href="#i-coin"/></svg>魚を売る</button>
   <button data-desk="roast"><svg><use href="#i-embers"/></svg>焚き火</button>
  </div>
+ <div id="stallTender" hidden>
+  <div role="group" aria-label="買取の受け取り方">
+   <button data-tender="gold" aria-pressed="true">Gで売る</button>
+   <button data-tender="pay" aria-pressed="false">AnjuPayで売る</button>
+  </div>
+  <div id="stallPayInfo" hidden>
+   <div><b id="stallTier"></b><span id="stallBalance"></span></div>
+   <details id="stallBands" hidden>
+    <summary id="stallToday"></summary>
+    <div id="stallRates"></div>
+    <small>街と湖の合計です。G売却は対象外です。</small>
+   </details>
+   <div id="stallTargets"></div>
+  </div>
+ </div>
  <div id="stallSub"><span id="stallHeading"></span><button id="freeBait" hidden>練り餌を使う</button><button id="stallCommon" hidden>希少魚以外を選択</button></div>
  <div id="stallStock" role="group" aria-label="商品と魚籠"></div>
  <div id="stallOffer">
@@ -494,7 +509,7 @@
    <button id="lessBait" aria-label="1個減らす">−</button><strong id="portions">1</strong><button id="moreBait" aria-label="1個増やす">＋</button>
    <button data-amount="5">5個</button><button data-amount="10">10個</button>
   </div>
-  <div id="stallTotal"></div><p id="stallNote"></p>
+  <div id="stallTotal"></div><p id="stallNote" aria-live="polite"></p>
   <div id="stallMessage" role="status"></div>
   <div id="stallActions"><button id="stallSecondary"></button><button class="lakeGold" id="stallAction"></button></div>
  </div>
@@ -573,7 +588,7 @@
 </dialog>
 <dialog id="fishingCalendar" aria-label="湖の暦と餌箱">
  <header><span id="calendarArea"></span><button id="calendarClose" aria-label="閉じる">×</button></header>
- <div id="calendarTabs"><button id="chooseSeason">湖の暦</button><button id="chooseBait">餌箱</button></div>
+ <div id="calendarTabs"><button id="chooseSeason">湖の暦</button><button id="chooseBait">餌箱</button><button id="chooseSpecial" hidden>特殊餌</button></div>
  <section class="rarePage">
   <div><svg><use href="#i-fish"/></svg><strong id="calendarName"></strong><small id="guestState"></small></div>
   <span id="rareConditions"></span>
@@ -595,6 +610,12 @@
  <div id="baitOptions" hidden>
   <p id="baitTip"></p><div id="baitRow"></div>
   <button id="restock"><svg><use href="#i-stall"/></svg>餌を買い足す</button>
+ </div>
+ <div id="specialOptions" hidden>
+  <p id="specialTip"></p>
+  <div id="specialRow"></div>
+  <button id="specialReset" hidden></button>
+  <p>街のギルドで「貼り合いの証」と交換できます。</p>
  </div>
  <button class="lakeGold" id="calendarDone">釣りに戻る</button>
 </dialog>
@@ -784,7 +805,7 @@
    </svg>
    <div><small>水鏡の大水域</small><h2 id="atlasTitle">魚類図鑑</h2></div>
   </div>
-  <div class="atCount">発見した魚<span><b id="atlasCount">0</b> / 33 種</span></div>
+  <div class="atCount">発見した魚<span><b id="atlasCount">0</b> / 55 種</span></div>
   <div id="atlasList"></div>
   <div id="atlasFoot"></div>
  </section>
@@ -956,7 +977,7 @@
  <dl><dt>0</dt><dd>広域マップ</dd><dt>E</dt><dd>上陸・船に戻る</dd><dt>W / S ・ ↑ / ↓</dt><dd>前進・後退</dd><dt>A / D ・ ← / →</dt><dd>左旋回・右旋回</dd><dt>Space ・ V</dt><dd>停止・視点切替</dd><dt>ホイール / ピンチ</dt><dd>拡大・縮小</dd><dt>T ・ R ・ H</dt><dd>時刻・帰港・表示</dd></dl>
  <h3>猫の成長</h3>
  <p>Lv.10で若猫、Lv.30で成猫の姿が解放されます。肉球のマーク（N）から「姿を選ぶ」で見比べられます。解放した姿を選ぶとそのままの姿で過ごし、「レベルに合わせて成長」をオンにすると今のレベルの姿に戻ります。</p>
- <p>釣果画面や魚籠（B）から「猫にあげる」を選びます。あげた魚は1匹ずつ魚籠からなくなり、猫が経験値を得ます。最初の1匹で、次の一投からアタリの直前に耳を立てて知らせてくれます。</p>
+ <p>釣果画面や魚籠（B）から「猫にあげる」を選びます。最初の1匹で「耳ぴくサイン」を覚え、次の一投からアタリの直前に耳を立てて知らせてくれます。魚ごとに得られる経験値は、あげる前に確認できます。</p>
  <p>肉球のマーク（N）で、なかまのレベルとスキルを確認できます。スキルは自動で発動し、食事をしない日が続いても経験値は減りません。</p>
  <h3>朝のひととき</h3>
  <p>小屋や玄関の近くで C を押すと、テラスに季節の一杯が用意されています。Space でひと口、1〜3 または V で「手元」「猫」「景色」を切り替えます。</p>
@@ -993,8 +1014,9 @@
  <p>船上、桟橋、南岸の浜、小島の水辺で「釣りをする」（G）。魚名や輪を押すか、1 で魚群、2 で単独の魚影を選んで「ここに投げる」を押します。ドラッグで選択を解除し、好きな方向に投げられます。Space で投げ、ウキが沈んだら魚が走る逆方向を押します。魚が右に走ったら左です。← と →、A と D、画面下のボタン、水面の左右が使えます。</p>
  <p>小魚は合わせるだけで釣れます。「巻く」が出たら Space か水面を長押し。「突進が来る！」で指を離し、合図が「巻く」に戻ったら再び長押しします。糸が張りすぎると切れ、緩みすぎると針が外れます。</p>
  <h3>釣りレベルと装備　／　B・U</h3>
- <p>魚を釣ると釣りEXPがたまり、狙える魚と釣竿が増えます。魚籠（B）で次の解放、図鑑（O）で魚ごとの必要レベルを確認できます。猫の経験値は魚をあげると増えます。</p>
- <p>投げる前や一投のあとに「釣竿」（U）を押すと鍛冶屋が開きます。竹で始め、樫はLv.10、水晶は20、竜鱗は50、太公望は99で解放。強化は各竿＋3まで、1段ごとに巻き取り力と糸の強度が5ずつ上がります。</p>
+ <p>大水域では、魚の種類や大きさに応じて1・2・4・6・8の釣りEXPを獲得します。希少魚はさらに＋1 EXP。魚籠（B）で次の解放、図鑑（O）で魚ごとの必要レベルを確認できます。</p>
+ <p>投げる前や一投のあとに「釣竿」（U）を押すと鍛冶屋が開きます。竹で始め、樫はLv.10、翡翠は20、龍鱗は50、太公望は99で解放。強化は各竿＋3まで、1段ごとに巻き取り力と糸の強度が5ずつ上がります。</p>
+ <p>強化には魚の売却で得たGを使います。＋1の費用は竹から順に100、300、700、1,800、4,000 G。＋2は初回の2倍、＋3は3倍です。</p>
  <p>「本編装備」で持っている武器と盾を選ぶと、巻き取りが速くなったり糸にかかる負荷が減ったりします。カジキの剣は突進する大物にも効き、竜特効はリヴァイアサン戦で働きます。「街の鍛冶屋へ」で強化できます。</p>
  <p>釣った魚は魚籠（B）に入ります。「小屋の水槽へ」で桟橋に移動し、水槽前まで自動で歩きます。水槽を眺めながら「魚を入れる」で選んだ魚を6匹まで展示できます。餌は消費しません。</p>
  <h3>湖の宝物と街の道具袋　／　B</h3>
@@ -1013,14 +1035,17 @@
  <p>桟橋、南の湖岸、島に船を寄せ、「上陸」が光ったら押します。陸では地面を押して移動するか、画面の向きに合わせて方向キーやスティックで歩けます。ドラッグで見回せます。</p>
  <p>「船に戻る」で猫と一緒に船まで歩いて戻ります。途中で方向キーを押すと散策を続けられます。</p>
  <h3>湖畔の売店と焚き火　／　V</h3>
+ <p id="stallPayHelp" hidden>「魚を売る」で、GかAnjuPayを選べます。釣りレベル、大水域での累計釣果、図鑑の登録魚種数がすべて目標に届くと基本単価が上がります。AnjuPayでの買取は街と湖で合算し、1日の売却数が増えると段階的に単価が下がります。売却数は日本時間0時にリセットされ、1 Pay未満の端数は翌日も繰り越します。</p>
  <p>釣り画面で「餌を買う」「魚を売る」「焚き火」を選べます。練り餌と竜の餌は無料です。ほかの餌は一投に1個使います。魚は売ったり焼いたりしても図鑑に残ります。売店と食事の間、アタリまでの時間は止まります。</p>
  <p>食事中の「景色を眺める」（V）で湖を広く見渡せます。「湖の暦」（Y）で日本時間と空模様を確認できます。景色をタップするか H で操作表示を隠し、もう一度同じ操作で戻します。</p>
  <p>焚き火のカメラ（Z）で時間を止め、構図を選び、ドラッグや拡大で位置を調整してからシャッター（F）を押します。Space で動きを再開できます。アルバム（I）の「焚き火」には、食事や景色を楽しむ「何気ない思い出」と自分で撮った写真が並びます。</p>
  <h3>希少魚と餌　／　Y・E</h3>
  <p>日本時間に合わせて季節と時間帯が移り、毎時00分と30分に全エリア共通の天候が決まります。投げた後はその一投の条件が変わりません。</p>
  <p>「湖の暦」（Y）で希少魚の好条件と自由投げでの遭遇率を確認できます。解放後は季節を問わず、魚影を選ばずに投げても出会えます。「餌箱」（E）で好物を選ぶと確率が上がります。金色の輪が出たら、その魚を直接狙えます。</p>
+ <p id="specialHelp" hidden>ギルドで交換した餌は「餌箱」→「特殊餌」から選びます。次の自由投げで1個使い、自動で練り餌に戻ります。投げる前に同じ画面で解除できます。海竜の餌を使うと、帰港後の海竜戦に出会いやすくなります。竜の淵の「竜を狙う」は無料です。新ルールで初めて竜を釣り上げると、幻魚の餌10個と海竜戦への招待が届きます。すでに招待があるときは、次の航海以降に持ち越せます。</p>
  <h3>魚類図鑑　／　O</h3>
- <p>共通5種、各地の固有18種と希少9種、リヴァイアサンを自動で記録します。一覧をエリア別に絞り込めます。釣り上げた魚は猫にあげたり湖に帰したりしても記録に残ります。「釣果」で同じ種類の別の個体を選べます。ドラッグで回転、右ドラッグか2本指で移動、ホイールやピンチで拡大。「大きさ比較」では、実際の全長を使い、プレイヤーと猫を同じ縮尺で並べます。H で表示の切り替え、R で視点を戻せます。</p>
+ <p>共通5種、各地の固有18種、希少9種、回遊魚22種とリヴァイアサンの全55種を自動で記録します。回遊魚の行き先は広域マップで確認できます。魚影を見つけて狙うほか、解放済みのエリアでは自由に投げても掛かります。</p>
+ <p>一覧をエリア別に絞り込めます。釣り上げた魚は猫にあげたり湖に帰したりしても記録に残ります。「釣果」で同じ種類の別の個体を選べます。ドラッグで回転、右ドラッグか2本指で移動、ホイールやピンチで拡大。「大きさ比較」では、実際の全長を使い、プレイヤーと猫を同じ縮尺で並べます。H で表示の切り替え、R で視点を戻せます。</p>
  <h3>リヴァイアサンを釣る　／　F</h3>
  <p>釣りLv.90から挑戦できます。竜の淵で G を押し、「竜を狙う」で竜の餌を選んでから Space で投げます。岩に近い場所では「竜の釣り場へ」で開けた水面に移動できます。青いウキに大きな影が近づき、食いついたら竜の走る逆方向に合わせます。</p>
  <p>「巻く」で長押し、「離す」で手を離します。突進中に巻き続けると糸が切れ、長く緩めたままにすると逃げます。猫の耳にも注目してみてください。3度の突進をしのいで手元まで寄せると、魚籠の「伝説」に全長と所要時間が残ります。Space で湖に帰せます。</p>

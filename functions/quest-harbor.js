@@ -34,13 +34,18 @@ function parseHarbor(data,invalid){
   return order;
 }
 
-function applyHarbor(state,order,{balance},requireState){
+function applyHarbor(state,order,{balance,now},requireState){
   const {action}=order, f=state.fishing, lake=f.lake, cat=lake.companion;
   if(action==="returnTown"){
     requireState(lake.away===true,"すでに街に戻っています。");
     // Ending an unfinished cast does not refund consumed bait.
     delete lake.cast;
     lake.away=false;
+    if(lake.dragonOffer){
+      state.leviathan={wins:state.leviathan?.wins??0,encounter:{
+        id:lake.dragonOffer,phase:"offer",revision:0,startedAt:now}};
+      delete lake.dragonOffer;
+    }
     return {event:{type:"returned"}};
   }
   if(action==="renameCat"||action==="setCatForm"){

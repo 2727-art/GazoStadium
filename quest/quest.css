@@ -579,6 +579,22 @@ img[data-illustrated="true"] { image-rendering:auto; }
 #fish-bulk-open { width:100%; }
 #fish-bulk-review { padding:10px; border:1px solid #77714f; background:#303c37; }
 #fish-bulk-review p { margin:0 0 8px; font-size:14px; line-height:1.6; }
+#lake-market { overflow-wrap:anywhere; }
+#lake-market h3 { margin:0; font-size:16px; }
+#lake-market details { background:#203239; padding:7px 9px; font-size:13px; }
+#lake-market summary { cursor:pointer; color:var(--gold); line-height:1.7; }
+#lake-market-wallet,#lake-market-today { word-break:keep-all; text-wrap:balance; }
+#lake-market-rate { word-break:keep-all; }
+#lake-market-bands:not([hidden]) { display:grid; grid-template-columns:repeat(auto-fit,minmax(9.2em,1fr)); gap:4px 6px; margin:6px 0; color:var(--mint); }
+#lake-market-wallet,#lake-sale-outcome { color:var(--mint); }
+#lake-stock,#lake-sale-fish { max-height:min(32vh,18rem); overflow:auto; }
+#lake-sale-fish { padding-left:1.4em; font-size:13px; line-height:1.7; }
+#lake-stock .item-button { flex:none; }
+#lake-stock .fish-sale { gap:6px; padding:7px; font-size:14px; }
+#lake-stock [aria-pressed=true] { background:#43564a; color:var(--cream); border-color:var(--mint); }
+#lake-stock img { width:34px; }
+#lake-market .sale-actions button { min-width:0; }
+#lake-market .item-button { min-height:40px; }
 .fish-reserve { display:flex; align-items:center; gap:5px; min-height:30px; color:var(--cream); font-size:13px; cursor:pointer; }
 .fish-reserve input { margin:0; accent-color:var(--gold); }
 #board-records h3 { display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #736749; margin:16px 0 5px; padding-bottom:5px; font-size:16px; } #board-records h3 small { color:var(--gold); font-size:11px; }

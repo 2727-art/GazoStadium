@@ -44,7 +44,7 @@ window.createFishingShoals=function(scene,kit,world,boat,stroll,calendar,cat){
      const species=lakeSpecies[groups[i].species];
      el.classList.toggle('rare',!!species.rare);
      rings[i].classList.toggle('rare',!!species.rare);
-     el.querySelector('span').textContent=(species.rare?'希少':'')+(i?'魚影':'魚群');
+     el.querySelector('span').textContent=(species.rare?'希少':species.migrant?'回遊':'')+(i?'魚影':'魚群');
      el.querySelector('b').textContent=species.name;
      el.setAttribute('aria-label',species.name+'を狙う');
      el.style.setProperty('--fin',species.accent);
@@ -56,6 +56,7 @@ window.createFishingShoals=function(scene,kit,world,boat,stroll,calendar,cat){
  }
  function select(index){
    if(!player?.active||player.legend||player.stage!=='ready'||!groups[index])return false;
+   if(calendar.special){calendar.show(2);return false;}
    chosen=chosen===groups[index]?null:groups[index];
    // Recenter a manually panned view so both runs remain in sight.
    if(chosen){player.yaw=site.yaw;player.zoom=1;}
@@ -64,7 +65,7 @@ window.createFishingShoals=function(scene,kit,world,boat,stroll,calendar,cat){
  }
  tags.forEach((el,i)=>{el.onclick=rings[i].onclick=()=>select(i);});
  function caption(){
-   const key=(chosen?.species??'free')+'-'+calendar.bait;
+   const key=(chosen?.species??'free')+'-'+(calendar.special??calendar.bait);
    if(lastKey===key)return;
    lastKey=key;
    for(let i=0;i<2;i++){
@@ -77,6 +78,7 @@ window.createFishingShoals=function(scene,kit,world,boat,stroll,calendar,cat){
 
    const favorite=f&&lakeFishery.preferred(f.id)===calendar.bait;
    $('castText').textContent=
+      calendar.special?lakeCycle.specialBaits[calendar.special]+'　·　次の一投だけ使う':
       f?f.name+'を狙う　·　'+(favorite?'好物の餌':'もう一度選ぶと解除'):
       guest?'金色の輪に希少魚　·　魚名を選んで狙う':'魚影を選んで狙う　·　ドラッグで自由に投げる';
    $('cast').querySelector('span').textContent=chosen?'ここに投げる':'投げる';
@@ -212,7 +214,7 @@ window.createFishingShoals=function(scene,kit,world,boat,stroll,calendar,cat){
      const dive=phase*2+i*1.8;
      f.x=g.ray.x+ca*u+sa*v;f.z=g.ray.z+sa*u-ca*v;
      f.heading=a+dir+.025*sin(seed+phase*3);
-     f.length=fish.hi*.01*(school?1.16+.15*sin(i*2.4):1.08);
+     f.length=lakeProgress.nearLength(fish.hi*.01*(school?1.16+.15*sin(i*2.4):1.08));
      f.y=(school?-.135:-.194)-g.depth-.026*sin(dive);
      // Derive the phase from time and identity, not the current instance
      // index. Neighbours keep their stroke as the leader leaves for the bait.
@@ -225,7 +227,7 @@ window.createFishingShoals=function(scene,kit,world,boat,stroll,calendar,cat){
      if(shape){
        // Keep dorsal tips and long upper tail lobes below the interface
        // as the fish banks. The final approach to the bait overrides this.
-       const reach=max(shape[0]+shape[5],shape[7]*(fish.id===31?1.46:1)+.035);
+       const reach=max(shape[0]+shape[5],shape[7]*(fish.id===31||fish.id===48?1.46:1)+.035);
        f.y=min(f.y,-reach*f.length-.015);
      }
      g.fish.push(f);

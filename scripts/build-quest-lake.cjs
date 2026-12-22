@@ -45,7 +45,7 @@ async function collect() {
   const files = new Map();
   const read = name => fs.readFile(path.join(source, name));
   let html = publicCode((await read("index.html")).toString())
-    .replace("<!-- @lake-help -->", "<p>釣りLv.3から「真珠貝の盾」、Lv.5からは「カジキの剣」も、釣果と一緒に手に入ることがあります。</p>");
+    .replace("<!-- @lake-help -->", "<p>釣り成功時、釣りLv.20から「真珠貝の盾」が5,000分の1、Lv.40から「カジキの剣」が10,000分の1で手に入ります。装飾品の抽選は別に行います。</p>");
   for (const [, , name] of html.matchAll(linked)) {
     if (!/^(?:[a-z0-9-]+\.(?:js|css)|vendor\/three\.min\.js)$/.test(name)) throw Error("Invalid lake entry: " + name);
     if (files.has(name)) throw Error("Duplicate lake entry: " + name);

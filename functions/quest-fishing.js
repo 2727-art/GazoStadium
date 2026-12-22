@@ -3,6 +3,8 @@
 const {randomInt} = require("node:crypto");
 const {progressView,creditRiverCatch}=require("./quest-fishing-progress");
 const {validLakeFish}=require("./quest-lake");
+const {species:lakeSpecies,regions}=require("./quest-lake-species");
+const {buybackView}=require("./quest-lake-buyback");
 const silhouettes=require("./quest-fish-silhouettes");
 const {isGoldenWater}=require("./quest-engine/river-event.mjs");
 const {makeFight,simulateFight,MAX_INPUTS}=require("./quest-engine/river-fight.mjs");
@@ -70,7 +72,12 @@ const species = [
   {id:"oarfish",name:"リュウグウノツカイ",level:90,weight:1,min:3500,max:7350,basePrice:12,trophyMm:7000,trophyPrice:220},
   {id:"star-sovereign",name:"星冠のヌシ",level:99,weight:1,min:5600,max:9400,basePrice:20,trophyMm:9000,trophyPrice:400},
 ];
-const bySpecies=new Map(species.map(fish=>[fish.id,fish]));
+// Keep the original catalogue for legacy saves, outstanding casts and
+// reappraising old trophies. The new town pool never mutates that catalogue.
+const goldMinnow={id:"gold-minnow",name:"黄金メダカ",level:1,min:24,max:45,basePrice:3};
+const bySpecies=new Map([...species,goldMinnow].map(fish=>[fish.id,fish]));
+const commonTownFish=species.filter(f=>f.id==="minnow"||f.id==="goby");
+const isCommonTownFish=id=>commonTownFish.some(f=>f.id===id);
 const riverSpeciesName=id=>bySpecies.get(id)?.name;
 const inBag=fish=>fish.location===undefined||fish.location==="bag";
 function isRiverFish(fish){
@@ -83,6 +90,7 @@ function isRiverFish(fish){
 function validRiverCast(fishing){
   const c=fishing.cast;
   if(!c)return false;
+  if(c.townPool!==undefined&&(c.townPool!==true||fishing.schemaVersion!==2))return false;
   if(c.spot!==undefined && (!Number.isInteger(c.spot)||c.spot<0||c.spot>2))return false;
   if(c.specialBait!==undefined && (!Object.hasOwn(BAITS,c.specialBait)||
       !Number.isSafeInteger(fishing.tackle?.bait?.[c.specialBait])))return false;
@@ -100,6 +108,13 @@ function validRiverCast(fishing){
 const speciesGuide=species.map(({id:speciesId,name,level,exclusiveSpot,basePrice=1,trophyMm=null,trophyPrice=null})=>({
   speciesId,name,level,basePrice,trophyMm,trophyPrice,...(exclusiveSpot!==undefined?{exclusiveSpot}:{}),
 }));
+const townGuide=[
+  ...speciesGuide.map(f=>{
+    const migrant=lakeSpecies.find(t=>t.riverId===f.speciesId);
+    return migrant?{...f,town:false,lakeRegion:regions[migrant.region]}:{...f,town:true};
+  }),
+  {speciesId:goldMinnow.id,name:goldMinnow.name,level:1,town:true,basePrice:goldMinnow.basePrice,trophyMm:null,trophyPrice:null},
+];
 // Also reappraise old, unsold catches when they are shown or sold.
 function appraise(fish) {
   if(fish.origin==="lake-v2")return fish;
@@ -252,7 +267,8 @@ function fishingProgress(fishing) {
 // Only expose a normalized outline alongside the replay parameters. The
 // species, name and measured length stay with the server until landing.
 function publicFight({spot,durationMs,power,runs,relief=0,quick=0,startedAt,expiresAt,fish}) {
-  return {spot,durationMs,power,runs,relief,quick,startedAt,expiresAt,silhouette:silhouettes[fish.speciesId]};
+  const silhouette=silhouettes[fish.speciesId===goldMinnow.id?"minnow":fish.speciesId];
+  return {spot,durationMs,power,runs,relief,quick,startedAt,expiresAt,silhouette};
 }
 function publicCast(cast) {
   return cast?{id:cast.id,biteAt:cast.biteAt,endsAt:cast.endsAt,direction:cast.direction,
@@ -269,13 +285,14 @@ function fishingCharms(fishing) {
 }
 function fishingView(fishing,now,includeGuide=true) {
   return {bait:fishing.bait,tackle:tackleView(fishing),...fishingCharms(fishing),...(fishing.xpRemainder?{xpRemainder:fishing.xpRemainder}:{}),...fishingProgress(fishing),maxLevel:MAX_LEVEL,
+    ...(fishing.schemaVersion===2?{lakeBuyback:buybackView(fishing,now)}:{}),
     journal:fishing.journal,journalReady:Boolean(fishing.journal && !fishing.journalMigration),
-    ...(includeGuide?{speciesGuide,cookingTiers}:{}),meals:mealCounts(fishing),
+    ...(includeGuide?{speciesGuide:fishing.schemaVersion===2?townGuide:speciesGuide,cookingTiers}:{}),meals:mealCounts(fishing),
     fish:fishing.fish.filter(isRiverFish).map(includeGuide?fishWithRecipe:appraise),best:fishing.best?appraise(fishing.best):null,capacity:BASKET_CAPACITY,nextCastAt:fishing.nextCastAt,serverNow:now,
     cast:publicCast(fishing.cast),bonusSpot:fishing.cast?null:fishing.bonusSpot ?? null};
 }
 
-function fishingActivityView(fishing,order,event) {
+function fishingActivityView(fishing,order,event,now=Date.now()) {
   // A state read in another tab can expire a cast without advancing the sequence.
   const patch={cast:publicCast(fishing.cast),bonusSpot:fishing.cast?null:fishing.bonusSpot ?? null};
   if(order.action==="castLine")Object.assign(patch,{bait:fishing.bait,tackle:tackleView(fishing),nextCastAt:fishing.nextCastAt});
@@ -284,6 +301,7 @@ function fishingActivityView(fishing,order,event) {
     Object.assign(patch,fishingCharms(fishing));
     if(event.baitBonus)patch.bait=fishing.bait;
     Object.assign(patch,{xpRemainder:fishing.xpRemainder ?? 0,journal:{[speciesId]:fishing.journal[speciesId]}},fishingProgress(fishing));
+    if(fishing.schemaVersion===2)patch.lakeBuyback=buybackView(fishing,now);
     if(fishing.best?.id===event.fish.id)patch.best=appraise(fishing.best);
   }
   if(order.action==="eatMeal" || order.command?.action==="meal")patch.meals=mealCounts(fishing);
@@ -312,9 +330,13 @@ function fishingWeight(fish,spot) {
 
 function makeCatch(level,roll,cast,fishing) {
   const {spot,specialBait,accessories=[]}=cast;
+  // Roll the 3 Pay fish separately. The compass and the chosen species can
+  // change which ordinary fish bites, never multiply the 1% payout chance.
+  const rareTown=cast.townPool&&roll(100)===0;
   const seek=accessories.includes("seeker-compass") && !fishing.journalMigration;
   const target=accessories.includes("taikobo-inro")?fishing.targetSpeciesId:null;
-  const available=species.filter(fish=>fish.level<=level && (fish.exclusiveSpot===undefined || fish.exclusiveSpot===spot));
+  const available=cast.townPool?commonTownFish:
+    species.filter(fish=>fish.level<=level && (fish.exclusiveSpot===undefined || fish.exclusiveSpot===spot));
   // Fund habitat tickets from the two common species so the odds of each
   // existing rare catch stay the same, even with rare bait.
   let habitatTickets=0;
@@ -333,12 +355,12 @@ function makeCatch(level,roll,cast,fishing) {
     return weight;
   });
   let pick=roll(tickets.reduce((sum,n)=>sum+n,0));
-  const fish=available.find((_,i)=>(pick-=tickets[i])<0);
+  const fish=rareTown?goldMinnow:available.find((_,i)=>(pick-=tickets[i])<0);
   const oldCap=STARTING_THRESHOLDS.length;
   const earlyLevels=Math.max(0,Math.min(level,oldCap)-fish.level);
   const baseMax=fish.max*(1+earlyLevels*0.09);
   const advancedProgress=Math.max(0,level-Math.max(oldCap,fish.level))/(MAX_LEVEL-oldCap);
-  const largest=Math.floor(baseMax*(1+advancedProgress*0.24));
+  const largest=cast.townPool?fish.max:Math.floor(baseMax*(1+advancedProgress*0.24));
   const range=largest-fish.min;
   // Each extra draw stays within this species' current level cap.
   const lower=cast.blessing?Math.ceil(range*.9):0;
@@ -368,6 +390,8 @@ function cookCatches(fishing,fishIds,requireState) {
   }
   return {event:{type:"cookFishBatch",count:selected.length,meals}};
 }
+
+const lakeOnlyBait=(f,key)=>f?.schemaVersion===2&&(key==="rare"||key==="dragon");
 
 function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,bossTicket,healForMeal,getFishingWater},requireState) {
   const f=state.fishing;
@@ -400,7 +424,8 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,bossT
     if(order.speciesId===null)delete f.targetSpeciesId;
     else {
       const species=bySpecies.get(order.speciesId);
-      requireState(species && species.level<=fishingProgress(f).level,"解放済みの魚を選んでください。");
+      requireState(species && species!==goldMinnow && (f.schemaVersion!==2||isCommonTownFish(species.id)) &&
+        species.level<=fishingProgress(f).level,"街で狙える魚を選んでください。");
       f.targetSpeciesId=species.id;
     }
     return {event:{type:"fishingTarget",speciesId:order.speciesId}};
@@ -408,6 +433,8 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,bossT
   if (order.action==="exchangeTackle") {
     expireCast(f,receivedAt);
     requireState(!f.cast,"釣りを終えてからギルドで交換してください。");
+    if(order.kind==="bait"&&lakeOnlyBait(f,order.item))
+      requireState(f.lake?.boat,"大水域専用の餌は船着き場でボートを手に入れてから交換できます。");
     return applyExchange(state,order,fishingProgress(f).level,requireState);
   }
   if (order.action==="buyBait") {
@@ -455,6 +482,7 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,bossT
     const {rod,bait}=tackleView(f),special=order.specialBait;
     requireState((order.rod ?? 0)===rod,"釣竿が変わりました。ページを再読み込みしてください。");
     if(special) {
+      requireState(!lakeOnlyBait(f,special),"街ではこの餌を使えません。水鏡の大水域で使いましょう。");
       checkBaitLevel(special,fishingProgress(f).level,requireState);
       requireState(Number.isSafeInteger(bait[special]) && bait[special]>0,"選んだ特殊餌がありません。使う餌を選び直してください。");
     } else requireState(f.bait>0,"餌がありません。道具屋で基本の餌を買えます。");
@@ -465,7 +493,9 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,bossT
     const harvest=prayer?.kind==="harvest" || prayer?.kind==="dual";
     const extra=harvest?Math.max(0,Math.min(HARVEST_WINDOW_BONUS,prayer.expiresAt-ordinaryEnd)):0;
     f.cast={id:requestId,startedAt:now,biteAt,endsAt:ordinaryEnd+extra,direction:roll(2)?"right":"left"};
-    if(f.schemaVersion===2)Object.assign(f.cast,{kind:"river",ruleset:"river-v2",baitId:special??"basic",baitCount:1});
+    // Only migrated saves use the new rules. A cast already in progress at
+    // cutover has no marker and finishes with the original fish and rewards.
+    if(f.schemaVersion===2)Object.assign(f.cast,{kind:"river",ruleset:"river-v2",townPool:true,baitId:special??"basic",baitCount:1});
     // Lock all fishing bonuses to the cast, even if a second tab swaps gear.
     const worn=state.equippedAccessories ?? [];
     if(worn.length)f.cast.accessories=[...worn];
@@ -541,14 +571,14 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,bossT
   if(trophyMm && fish.lengthMm>=trophyMm && worn.includes("trophy-pin"))fish.reserved=true;
   const journalMilestone=catchMilestone(fish.lengthMm,f.journal[fish.speciesId]?.maxLengthMm);
   let gearId=null;
-  if (level>=3) {
+  if (!cast.townPool && level>=3) {
     // Two shield tickets and one sword ticket in a separate draw for a successful catch.
     const ticket=roll(300000);
     if (ticket<2)gearId="pearl-shield";
     else if (ticket===2 && level>=5)gearId="marlin-sword";
   }
   if (gearId)state.gear.push({id:"angler-"+cast.id,gearId,level:0});
-  const accessoryId=rollAccessory(roll,cast.spot,cast.goldenWater);
+  const accessoryId=cast.townPool?null:rollAccessory(roll,cast.spot,cast.goldenWater);
   if(accessoryId)addAccessory(state.accessories ??= {},accessoryId,1,requireState);
   const prayer=activeShrinePrayer(state.shrinePrayer,receivedAt);
   const harvest=prayer?.kind==="harvest" || prayer?.kind==="dual";
@@ -569,7 +599,7 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,bossT
   if (!f.best || fish.lengthMm>f.best.lengthMm)f.best=fish;
   // The shadow follows a successful catch. It never replaces its fish, XP or equipment.
   const tickets=(state.leviathan?.wins?1:4)*(cast.specialBait==="dragon"?3:1);
-  if(level>=50 && (bossTicket ?? roll(12000))<tickets) {
+  if(!cast.townPool && level>=50 && (bossTicket ?? roll(12000))<tickets) {
     state.leviathan={wins:state.leviathan?.wins ?? 0,encounter:{
       id:cast.id,phase:"offer",revision:0,startedAt:now,...(cast.shore?{shore:cast.shore}:{})
     }};
@@ -590,4 +620,4 @@ function refundCast(fishing,acceptedAt) {
 
 module.exports={FISHING_ACTIONS,baitPrices,cookingTiers,initialFishing,initializeFishingJournal,recordJournalFish,catchMilestone,
   riverSpeciesName,isRiverFish,validRiverCast,
-  parseFishing,applyFishing,fishingView,fishingActivityView,fishWithRecipe,expireCast,refundCast};
+  parseFishing,applyFishing,lakeOnlyBait,fishingView,fishingActivityView,fishWithRecipe,expireCast,refundCast};

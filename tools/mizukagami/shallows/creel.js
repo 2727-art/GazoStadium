@@ -39,7 +39,7 @@ window.createCreel=function(visit,notify,travel,offer){
    });
    return {coins,bait};
  }
- const forgeBase=[6,9,12,16,20];
+ const forgeBase=[100,300,700,1800,4000];
  const validRod=i=>Number.isInteger(i)&&i>=0&&i<forgeBase.length;
  function loadRods(data){
    return {equipped:validRod(data?.equipped)?data.equipped:0,
@@ -169,7 +169,7 @@ window.createCreel=function(visit,notify,travel,offer){
  }else if(sceneryDemo||coveDemo||beachDemo||hollowDemo||straitDemo||blueDemo||eddyDemo||chartDemo||shoalDemo){
    choice=0;
    if(tackleDemo)rods=loadRods({equipped:4,levels:[0,1,2,2,3]});
-   if(rodDemo||progressDemo||tackleDemo){purse.coins=500;purse.bait.fill(25,1);}
+   if(rodDemo||progressDemo||tackleDemo){purse.coins=forgeBase.reduce((sum,cost)=>sum+cost*6,0);purse.bait.fill(25,1);}
  }else if(sample==='looks'){
    exp=kittenGrowth.forms[2].exp;
  }else if(petDemo||quietDemo||strollDemo){
@@ -178,10 +178,16 @@ window.createCreel=function(visit,notify,travel,offer){
      id:'stroll-'+species,species,cm,seed:2000+species*2471,display:true,spot:'灯りの浅瀬',at:Date.now()
    }));
  }else if(demo&&!dragonDemo&&!fallsDemo&&!placeDemo){
-   exp=(milestone?kittenGrowth.threshold(milestone.at):kittenGrowth.forms[2].exp)-5;
-   records=[{id:'growth-sample',species:1,seed:1607,cm:30.4,spot:'ボート',at:Date.now(),display:false}];
+   const sampleFish={id:'growth-sample',species:1,seed:1607,cm:30.4,spot:'ボート',at:Date.now(),display:false,rewardVersion:2};
+   const goal=milestone?kittenGrowth.threshold(milestone.at):kittenGrowth.forms[2].exp;
+   const first=kittenGrowth.threshold(2);
+   exp=goal===first?0:goal-kittenGrowth.preview(first,sampleFish).gain;
+   records=[sampleFish];
  }
- if(demo)angler=rules.progress(rules.cap);
+ if(demo){
+   for(const fish of [...records,...archivedFish])fish.rewardVersion=2;
+   angler=rules.progress(rules.cap);
+ }
  if(progressDemo){
    // Start one small catch short of a landmark without touching the regular save.
    const params=new URLSearchParams(location.search);
@@ -190,7 +196,7 @@ window.createCreel=function(visit,notify,travel,offer){
      return Number.isInteger(n)&&n>0&&n<=99?n:fallback;
    }
    const level=trial('level',9),cat=trial('cat',12);
-   angler=rules.progress(level===99?rules.cap:rules.thresholds[level+1]-6);
+   angler=rules.progress(level===99?rules.cap:rules.thresholds[level+1]-rules.reward({species:0,cm:15}));
    exp=kittenGrowth.threshold(cat);
  }
  // @end-preview
@@ -207,7 +213,7 @@ window.createCreel=function(visit,notify,travel,offer){
  // One source of truth per catch. An ordinary fish is either in inventory
  // or archived after feeding, cooking, or selling. Released dragons already have their own log.
  // This also imports old catches without rewriting the save on startup.
- const specimen=({id,species,cm,seed,spot,at,conditions,healingRank,gearId})=>({id,species,cm,seed,spot,at,conditions,healingRank,gearId});
+ const specimen=({id,species,cm,seed,spot,at,conditions,healingRank,gearId,rewardVersion})=>({id,species,cm,seed,spot,at,conditions,healingRank,gearId,rewardVersion});
  function indexCatches(){
    catalog=[...archivedFish,...records.map(specimen),...legends.map(r=>({...r,species:5,seed:361865}))];
    catalog.sort((a,b)=>a.at-b.at);
@@ -227,8 +233,11 @@ window.createCreel=function(visit,notify,travel,offer){
      const seen=new Set();let n=0;
      function validFish(r){
        if(!r||typeof r.id!=='string'||!r.id||seen.has(r.id)||!Number.isInteger(r.species)||!species[r.species]||
-         !Number.isFinite(r.cm)||r.cm<1||r.cm>100||!Number.isFinite(r.seed)||!Number.isFinite(r.at)||
+         !Number.isFinite(r.cm)||!Number.isFinite(r.seed)||!Number.isFinite(r.at)||
          Math.abs(r.at)>8640000000000000||typeof r.spot!=='string')return false;
+       // Keep accepting older local specimens, including archived records.
+       const f=lakeSpecies[r.species];
+       if(f.migrant ? r.cm<f.lo||r.cm>f.hi : r.cm<1||r.cm>100)return false;
        if(typeof r.conditions!=='string'||r.conditions.length>48)delete r.conditions;
        seen.add(r.id);return true;
      }
@@ -268,7 +277,7 @@ window.createCreel=function(visit,notify,travel,offer){
        kept=Array.isArray(saved.keptRods)?saved.keptRods.filter(validRod):[];
      }else{
        const old=[...records,...archivedFish];
-       angler=rules.progress(old.reduce((sum,r)=>sum+rules.reward(r),legends.length*rules.reward({species:5})));
+       angler=rules.progress(old.reduce((sum,r)=>sum+rules.legacyReward(r),legends.length*rules.legacyReward({species:5})));
        kept=rods.levels.flatMap((n,i)=>n||i===rods.equipped?[i]:[]);
      }
      if(!canRod(rods.equipped))rods.equipped=0;
@@ -315,22 +324,25 @@ window.createCreel=function(visit,notify,travel,offer){
    let index=chances.findIndex(w=>(k-=w)<0);
    const view=lakeFishery.forecast(spot.habitat,cfg,canFish),present=view?.ids||[];
    const locked=present.includes(selected);
-   const residents=present.filter(id=>id>=6&&!lakeSpecies[id].rare);
+   const residents=present.filter(id=>id>=6&&!lakeSpecies[id].rare&&!lakeSpecies[id].migrant);
    if(locked)index=selected;
    else if(view?.chance&&Math.random()*100<view.chance)index=view.guest.id;
+   else if(view?.migrants.length&&Math.random()<.2)index=view.migrants[Math.floor(Math.random()*view.migrants.length)];
    else if(residents.length&&Math.random()<.32)index=residents[Math.random()<.64?0:residents.length-1];
-   const goldenBonus=!locked&&!lakeSpecies[index].rare&&level>=50&&index!==4&&chances[4]>0&&Math.random()*total<chances[4];
+   const goldenBonus=!locked&&!lakeSpecies[index].rare&&!lakeSpecies[index].migrant&&level>=50&&index!==4&&chances[4]>0&&Math.random()*total<chances[4];
    if(goldenBonus)index=4;
    const [,lo,hi]=species[index];
    const seed=Math.floor(Math.random()*2147483647);
-   return {id:Date.now().toString(36)+'-'+seed,species:index,seed,goldenBonus,conditions:lakeCycle.describe(cfg),
+   return {id:Date.now().toString(36)+'-'+seed,species:index,seed,goldenBonus,rewardVersion:2,conditions:lakeCycle.describe(cfg),
      cm:Math.round((lo+(hi-lo)*Math.random())*10)/10,spot:index>=6&&spot.label==='ボート'?spot.habitat+'・船上':spot.label,at:Date.now(),display:false};
  }
  function keep(r){
    if(cloud)return;
    read();
    if(records.some(f=>f.id===r.id)||archivedFish.some(f=>f.id===r.id)||legends.some(f=>f.id===r.id))return;
-   r.at=Date.now();if(!demo)lakeLink.reward(quest,r,angler.level);credit(r);records.push(r);justLanded=false;save();
+   r.at=Date.now();r.rewardVersion=2;
+   if(!demo)lakeLink.reward(quest,r,angler.level);
+   credit(r);records.push(r);justLanded=false;save();
  }
  function landDragon(spot,seconds){
    if(cloud)return legends.at(-1);
@@ -364,17 +376,28 @@ window.createCreel=function(visit,notify,travel,offer){
  function value(r){
    if(cloud&&Number.isSafeInteger(r.price))return r.price;
    const fish=lakeSpecies[r.species];
+   if(fish?.migrant)return Math.round(20+Math.min(180,r.cm*.6));
    return fish?Math.round((10+1.2*r.cm)*(fish.rare?3:r.species>=6?1.25:1)):0;
  }
- function sell(ids,quote){
+ function sell(ids,quote,pay=null){
    // Re-read once and commit the entire selection with its payment. Never
    // silently sell a subset if another window moved or ate a specimen.
    read();
    const chosen=new Set(ids);
-   const take=bag().filter(f=>chosen.has(f.id));
+   const take=bag().filter(f=>chosen.has(f.id)&&!f.reserved);
+   if(!ids.length||chosen.size!==ids.length||take.length!==ids.length){sync();return false;}
+   if(pay){
+     // Keep the original terms through confirmation, even for a zero-Pay
+     // transfer. A changed quote must never fall back to a sale for G.
+     const live=cloud?.buyback;
+     if(!live||live.rate!==pay.rate||live.remainder!==pay.remainder||live.day!==pay.day||live.sold!==pay.sold||
+       quote!==lakeBuybackQuote(live,ids.length).price){sync();return false;}
+     return cloud.send('sellLakeFish',{fishIds:ids,currency:'pay',expectedPrice:quote,
+       ...(pay.day?{expectedDay:pay.day,expectedSold:pay.sold}:{}),
+       expectedRate:pay.rate,expectedRemainder:pay.remainder});
+   }
    const amount=take.reduce((sum,f)=>sum+value(f),0);
-   if(!amount||quote!==amount||chosen.size!==ids.length||take.length!==ids.length||
-     !Number.isSafeInteger(purse.coins+amount)){sync();return false;}
+   if(!amount||quote!==amount||!Number.isSafeInteger(purse.coins+amount)){sync();return false;}
    if(cloud)return cloud.send('sellLakeFish',{fishIds:ids,expectedPrice:quote});
    records=records.filter(r=>!chosen.has(r.id));
    for(const r of take)archivedFish.push(specimen(r));
@@ -388,8 +411,13 @@ window.createCreel=function(visit,notify,travel,offer){
      return null;
    }
    if(cloud){
-     const fish=records[index],result=kittenGrowth.preview(exp,fish);
-     return cloud.send('feedCat',{fishId:id,shared}).then(view=>view?{...result,fish}:null);
+     const fish=records[index];
+     return cloud.send('feedCat',{fishId:id,shared}).then(view=>{
+       if(view?.event?.type!=='catMeal')return null;
+       // Another tab may have fed the cat since this preview was shown.
+       const after=view.fishing.lake.companion.exp;
+       return {...kittenGrowth.change(after-view.event.gain,after),fish};
+     });
    }
    const [fish]=records.splice(index,1),result=kittenGrowth.preview(exp,fish);
    archivedFish.push(specimen(fish));
@@ -597,6 +625,7 @@ window.createCreel=function(visit,notify,travel,offer){
    get angler(){return angler;},get support(){return support;},setSupport,canRod,canFish,progressDemo,
    get rods(){return rods;},equipRod,upgradeRod,rodCost,rodDemo,
    campDemo,marketDemo,prices,maxBait,baitCount,buy,useBait,sell,value,get coins(){return purse.coins;},
+   get buyback(){return cloud?.buyback;},
    rareDemo,shoalDemo,chartDemo,eddyDemo,blueDemo,straitDemo,hollowDemo,beachDemo,coveDemo,corridorDemo,galleryDemo,galleryLimits,galleryNames,galleryStock,roomStock:tank,moveFish,
    printDemo,atlasDemo,speciesNames,observe:null,get catalog(){return catalog;},
    landDragon,leviathanDemo,get legends(){return legends;},

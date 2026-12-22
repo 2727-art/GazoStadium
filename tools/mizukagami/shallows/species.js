@@ -4,6 +4,7 @@
 window.lakeCycle=Object.freeze({
  seasons:['春','夏','秋','冬'],times:['朝','昼','夕暮れ','夜'],weather:['晴れ','霧','小雨','雪','曇り'],
  baits:['練り餌','花練り','川エビ','銀の小魚','夜光虫'],
+ specialBaits:Object.freeze({giant:'巨魚の餌',rare:'幻魚の餌',gold:'黄金の餌',dragon:'海竜の餌'}),
  // Read the original catch timestamp in Japan. Archived maxima without
  // a recorded time use zero and must not acquire a fictitious date.
  catchStamp(at,style='short'){
@@ -26,8 +27,9 @@ window.lakeCycle=Object.freeze({
    if(cfg)return this.describe({season:cfg.season,time:item.time,weather:cfg.weather??(item.season===3?3:item.rain?2:0)});
    return this.times[item.time]+'　·　'+(item.rain?'小雨':'晴れ');
  },
- describe({season,time,weather,bait}){
-   return [this.seasons[season],this.times[time],this.weather[weather],this.baits[bait]].filter(Boolean).join('・');
+ describe({season,time,weather,bait,specialBait}){
+   const lure=this.specialBaits[specialBait]??this.baits[bait];
+   return [this.seasons[season],this.times[time],this.weather[weather],lure].filter(Boolean).join('・');
  }
 });
 window.lakeSpecies=(()=>{
@@ -77,5 +79,35 @@ window.lakeSpecies=(()=>{
    const guide=lakeCycle.describe({season,time,weather,bait});
    list.push(Object.freeze({id,habitat,name,body,color,accent,lo,hi,exp,note,rare:true,school,season,time,weather,bait,guide}));
  });
+ // Stable IDs 33–54 mirror quest-lake-species. The town journal also loads
+ // this file on its own, without the fishing calendar.
+ const migrants=[
+   ["スズキ",2,1,27,72,1,21,false,"#578d89","#d4ece6","小屋の灯りに集まる小魚を追い、桟橋の下から現れる。"],
+   ["マダイ",3,2,22,85,0,23,false,"#dc707b","#ffdba8","白砂を掘り、砂の中の小さなエビを探す。"],
+   ["ブリ",4,4,53,120,1,26,false,"#28647e","#f5cc49","島と島の間を走る潮に沿って、金の線がひらめく。"],
+   ["ニシキゴイ",5,0,28,82,4,25,false,"#ee6a32","#fff6db","睡蓮の合間にのぞく朱と白のまだら模様が目印。"],
+   ["カジキ",6,5,110,320,2,28,false,"#195190","#9edcff","青い沖で長い吻を突き上げ、波を切る。"],
+   ["オイカワ",7,1,7.5,19.5,2,12,true,"#75cad1","#ed8574","浅瀬を群れで横切る。光の加減で頬が赤く見える。"],
+   ["アユ",10,6,10,32,2,15,true,"#759361","#ffd640","滝壺から流れ出す水に逆らい、岩についた藻を食む。"],
+   ["カジカ",15,4,6.5,23.5,3,14,true,"#936443","#dabb81","岩陰から岩陰へ短い距離を移る、砂色の小さな魚。"],
+   ["イワナ",20,6,18,63,3,22,false,"#435458","#ffc885","水煙の向こうで、背中に散った淡い斑点が光る。"],
+   ["紅龍アロワナ",25,0,38,94,4,26,false,"#be3c2e","#f9ad4f","葦の先に止まった虫を、水面から跳び上がって狙う。"],
+   ["サクラマス",30,6,32,89.5,1,26,false,"#7b98ae","#f5b2c1","滝下で身を翻すたび、銀色の腹に桜色が差す。"],
+   ["オオウナギ",40,3,65,190,3,28,false,"#414651","#c8c489","沈んだ幹に沿って長い体をくねらせる。"],
+   ["黄金ドラド",45,2,45,135,1,27,false,"#ecab21","#fa5428","浅瀬へ獲物を追い込む、力強い黄金の追い手。"],
+   ["イトウ",50,3,70,180,1,28,false,"#916f63","#c65f47","流木の下の冷たい水から、赤い尾をひと振りして飛び出す。"],
+   ["ピラルク",55,0,130,345,4,30,false,"#237665","#e86748","息継ぎで水面に顔を出し、睡蓮の葉を大きく揺らす。"],
+   ["チョウザメ",60,7,125,330,3,30,false,"#345467","#b5c9c7","渦の底を背中の硬い突起が列になって通り過ぎる。"],
+   ["巨大ナマズ",70,3,100,300,3,31,false,"#504c57","#dead65","暗い淵で、長いひげが倒木の向こうまで伸びる。"],
+   ["雷鳴のトビウオ",75,4,48,165,2,28,false,"#4367ca","#f8ed74","波頭から胸びれを広げ、岩島の間を滑空する。"],
+   ["クロマグロ",80,5,135,318,1,30,false,"#102e56","#c4dff0","深い青に溶ける背と、光を跳ね返す銀の腹を持つ。"],
+   ["月影のエイ",85,8,160,415,0,31,false,"#47397d","#a9e1ff","沈んだ石柱を縫うように、幅広いひれで羽ばたく。"],
+   ["リュウグウノツカイ",90,7,350,735,3,31,false,"#aac8da","#ff5363","渦の縁を赤い背びれが絹の帯のように巡る。"],
+   ["星冠のヌシ",99,8,560,940,4,32,false,"#242761","#f7ca61","竜の淵の古い石門をくぐると、冠のような金色のひれが浮かぶ。"],
+ ];
+ for(const [name,level,region,lo,hi,body,exp,school,color,accent,note] of migrants){
+   const habitat=entries[region*2][0],id=list.length;
+   list.push(Object.freeze({id,name,level,region,habitat,lo,hi,body,exp,school,color,accent,note,migrant:true}));
+ }
  return Object.freeze(list);
 })();

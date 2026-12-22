@@ -32,6 +32,98 @@ function fixture(xp=0,remainder=0,catches=0){
   return {state,f:state.fishing,act};
 }
 
+test("town has one 3 Pay ticket in 100 at every spot, independent of level and equipped charms",()=>{
+  for(const [spot,xp] of [0,801,54000].entries()){
+    const {f,state,act}=fixture(xp);
+    state.equippedAccessories=["seeker-compass","taikobo-inro","whale-ring"];
+    f.bait=100;
+    f.targetSpeciesId="minnow";
+    const gear=structuredClone(state.gear);
+    for(const id of ["koi","gold-minnow"])assert.throws(()=>act({action:"setFishingTarget",speciesId:id},now));
+    for(let ticket=0;ticket<100;ticket++){
+      const start=now+40000*ticket,castId=randomUUID();
+      act({action:"castLine",spot,requestId:castId},start);
+      const hit=f.cast.biteAt+20;
+      act({action:"reelLine",direction:"left",castId},hit,n=>n===100?ticket:max(n));
+      const order=landingOrder(fishingView(f,hit).cast);
+      const {event}=rules.apply(state,order,{now:hit+order.elapsedMs,receivedAt:hit+order.elapsedMs,roll:()=>0,bossTicket:0});
+      assert.equal(event.type,"catch");
+      assert.equal(event.gearId,null);
+      assert.equal(event.accessoryId,undefined);
+      assert.ok(!state.leviathan?.encounter);
+      assert.ok(event.fish.lengthMm<=180);
+      assert.equal(event.fish.price,ticket===0?3:1);
+      assert.ok(ticket===0?event.fish.speciesId==="gold-minnow":["minnow","goby"].includes(event.fish.speciesId));
+    }
+    assert.deepEqual(state.gear,gear);
+    assert.equal(f.journal["gold-minnow"].count,1);
+    assert.equal(f.bait,0);
+    const order={action:"sellFishBatch",fishIds:f.fish.map(x=>x.id),expectedPrice:102};
+    assert.equal(rules.apply(state,order,{now,receivedAt:now}).payment.delta,102);
+    assert.throws(()=>rules.apply(state,order,{now,receivedAt:now}));
+    assert.equal(progressView(f).lifetimeCatches,100);
+    assert.equal(invalidReason(state),null);
+  }
+});
+
+test("an outstanding old cast and protected trophies retain their former settlement and recipe",()=>{
+  const {f,state,act}=fixture(54000,0,1);
+  const id=randomUUID(),old={id,speciesId:"star-sovereign",name:"星冠のヌシ",lengthMm:9200,price:400,reserved:true};
+  f.journal={"star-sovereign":{count:1,maxLengthMm:9200}};
+  f.best={...old};f.fish.push(old);
+  const castId=randomUUID();
+  act({action:"castLine",spot:2,requestId:castId},now);
+  delete f.cast.townPool; // an outstanding V2 line from before redistribution
+  const hit=f.cast.biteAt+30;
+  act({action:"reelLine",castId,direction:"left"},hit);
+  const land=landingOrder(fishingView(f,hit).cast);
+  const caught=act(land,hit+land.elapsedMs);
+  assert.equal(caught.fish.speciesId,"star-sovereign");
+  assert.equal(caught.fish.price,400);
+  assert.equal(f.journal["star-sovereign"].count,2);
+  assert.deepEqual(f.fish[0],old);
+  assert.equal(fishingView(f,now).fish[0].cookRank,"LR");
+  const context={now:hit+30000,receivedAt:hit+30000};
+  const sale={action:"sellFish",fishId:id,expectedPrice:400};
+  assert.throws(()=>rules.apply(state,sale,context));
+  act({action:"setFishReserved",fishId:id,reserved:false},context.now);
+  assert.equal(rules.apply(state,sale,context).payment.delta,400);
+  act({action:"cookFish",fishId:castId},context.now);
+  assert.equal(f.meals.LR,1);
+  assert.equal(invalidReason(state),null);
+});
+
+test("lake loot and a single optional battle reach town without starting combat on the boat",()=>{
+  const {state,f}=fixture(22695,0,100);
+  const check=(order,at)=>({requestId:randomUUID(),receivedAt:at,now:at,bossTicket:0,
+    roll:n=>order.action==="reelLake"?0:max(n)});
+  const harbor=action=>applyHarbor(state,action,{now,balance:0},requireState);
+  harbor({action:"buyBoat",expectedCost:0});
+  harbor({action:"adoptCat",coatId:0,name:"ミナ"});
+  harbor({action:"departLake"});
+  const play=(order,at)=>applyLake(state,order,check(order,at),requireState).event;
+  let first;
+  for(let i=0;i<2;i++){
+    const at=now+i*4000;
+    play({action:"castLake",habitat:"灯りの浅瀬",kind:"boat",bait:0,target:8},at);
+    const order={action:"reelLake",direction:"left",castId:f.lake.cast.id,trace:[]};
+    const loot=play(order,at+2000);
+    first??=order.castId;
+    assert.equal(loot.gearId,"pearl-shield");
+    assert.ok(loot.accessoryName);
+    assert.equal(state.accessories[loot.accessoryId],i+1);
+    assert.equal(f.lake.dragonOffer,first);
+    assert.ok(!state.leviathan?.encounter);
+    assert.throws(()=>play(order,at+2000));
+    assert.equal(invalidReason(state),null);
+  }
+  harbor({action:"returnTown"});
+  assert.equal(state.leviathan.encounter.id,first);
+  assert.equal(state.leviathan.encounter.phase,"offer");
+  assert.equal(f.lake.dragonOffer,undefined);
+  assert.equal(invalidReason(state),null);
+});
+
 test("a bonus river catch, a lake catch, then a second river fight retain the correct count and raw career XP",()=>{
   const {state,f,act}=fixture(801,67,59);
   assert.throws(()=>applyHarbor(state,{action:"buyBoat",expectedCost:0},{balance:0},requireState));
@@ -112,14 +204,16 @@ test("lake fish cannot be appraised, cooked, reserved or batch sold as river fis
 
 test("the same cast reserves and returns exactly one special bait on a duel, including the fight phase",()=>{
   const {f,act}=fixture(801,57,39);
-  f.tackle={rod:1,bait:{rare:1}};
+  f.tackle={rod:1,bait:{giant:1,rare:1}};
   const castId=randomUUID();
-  act({action:"castLine",rod:1,specialBait:"rare",spot:2,requestId:castId},now);
+  assert.throws(()=>act({action:"castLine",rod:1,specialBait:"rare",spot:2,requestId:castId},now));
+  assert.equal(f.tackle.bait.rare,1);
+  act({action:"castLine",rod:1,specialBait:"giant",spot:2,requestId:castId},now);
   const time=f.cast.biteAt+100;
   act({action:"reelLine",castId,direction:"left"},time);
-  assert.equal(f.tackle.bait.rare,0);
+  assert.equal(f.tackle.bait.giant,0);
   assert.ok(refundCast(f,time+100));
-  assert.equal(f.tackle.bait.rare,1);
+  assert.deepEqual(f.tackle.bait,{rare:1,giant:1});
   assert.equal(f.bait,3);
   assert.equal(refundCast(f,time+101),false);
   assert.equal(progressView(f).lifetimeCatches,39);

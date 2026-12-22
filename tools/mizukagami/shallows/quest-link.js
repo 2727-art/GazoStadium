@@ -134,7 +134,9 @@ window.lakeLink=(()=>{
  const design=f=>lakeProgress.gear.find(g=>g.id===f.gearId);
  function describe(f){
    const gear=design(f),t=tier(f);
-   return [gear&&gear.name+' 入手',t&&t.rank+' 回復魚　HP＋'+t.hp].filter(Boolean).join('　');
+   return [gear&&gear.name+' 入手',f.accessoryName&&f.accessoryName+' 入手',t&&t.rank+' 回復魚　HP＋'+t.hp,
+     f.rareBaitGift&&'幻魚の餌 ×'+f.rareBaitGift,
+     f.dragonOffer&&'海竜の気配…街に戻ると挑戦できます'].filter(Boolean).join('　');
  }
  function meals(fish){
    const list=[];

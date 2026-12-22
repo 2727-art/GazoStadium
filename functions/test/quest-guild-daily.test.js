@@ -5,7 +5,7 @@ const {parseDaily,applyDaily,recordDailyActivity,dailyView}=require("../quest-gu
 
 const beforeMidnight=Date.parse("2026-11-30T23:59:59+09:00");
 const nextDay=beforeMidnight+1000;
-const makeState=()=>({run:null,fishing:{bait:0,fish:[],cast:null}});
+const makeState=()=>({run:null,fishing:{schemaVersion:2,bait:0,fish:[],cast:null}});
 const requireState=(ok,msg)=>{if(!ok)throw Error(msg);};
 const view=(s,t=beforeMidnight,balance=0)=>dailyView(s,balance,t);
 const claim=(s,quest,amount,t=beforeMidnight,day=view(s,t).day)=>applyDaily(s,
@@ -14,6 +14,21 @@ const bought=(s,item,price,t=beforeMidnight)=>recordDailyActivity(s,{action:item
   {payment:{kind:"quest_item_purchase",target:item,delta:-price}},t);
 const caught=(s,t=beforeMidnight)=>recordDailyActivity(s,{action:"reelLine"},{event:{type:"catch",fish:{id:"from-server"}}},t);
 const victory=(s,action="runTurn")=>recordDailyActivity(s,{action},{event:{type:"battle",outcome:"victory"}},beforeMidnight);
+
+test("the public town keeps its 30 Pay limit until the server migrates the player's fishing record",()=>{
+  const s=makeState();
+  delete s.fishing.schemaVersion;
+  for(let n=0;n<10;n++)caught(s);
+  bought(s,"bait",50);
+  assert.deepEqual(view(s).quests.fishing,{target:10,progress:10,spent:30,claimed:false,reward:30,payable:30});
+  const migrated=structuredClone(s);
+  migrated.fishing.schemaVersion=2;
+  assert.throws(()=>claim(migrated,"fishing",30));
+  assert.equal(claim(migrated,"fishing",5).payment.delta,5);
+  assert.equal(claim(s,"fishing",30).payment.delta,30);
+  s.fishing.schemaVersion=2;
+  assert.throws(()=>claim(s,"fishing",5),/受取済み/);
+});
 
 test("daily goals use verified catches or victories and only reimburse the corresponding purchases",()=>{
   const s=makeState();
@@ -37,8 +52,61 @@ test("daily goals use verified catches or victories and only reimburse the corre
   assert.throws(()=>claim(s,"dungeon",5));
   for(let i=0;i<12;i++)caught(s);
   for(let i=0;i<8;i++)bought(s,"bait",5);
-  assert.deepEqual(view(s).quests.fishing,{target:10,reward:30,progress:10,spent:30,claimed:false,payable:30});
-  assert.deepEqual(claim(s,"fishing",30).payment,{kind:"quest_daily_fishing",target:"fishing",delta:30});
+  assert.deepEqual(view(s).quests.fishing,{target:10,reward:5,progress:10,spent:5,claimed:false,payable:5});
+  assert.throws(()=>claim(s,"fishing",30));
+  assert.deepEqual(claim(s,"fishing",5).payment,{kind:"quest_daily_fishing",target:"fishing",delta:5});
+});
+
+test("old fishing spend survives the lower cap, stale quotes fail and previously paid days cannot be paid again",()=>{
+  const day=view(makeState()).day;
+  const old={day,starterClaimed:true,proofClaimed:true,
+    fishing:{progress:10,spent:30,claimed:false},dungeon:{progress:3,spent:20,claimed:false}};
+  const s={...makeState(),guildDaily:structuredClone(old)};
+  const stale={day,quest:"fishing",expectedReward:30};
+  const order={action:"claimDaily"};
+  parseDaily(order,stale,assert.fail); // Prior operation receipts still use this fingerprint.
+  assert.deepEqual(order,{action:"claimDaily",...stale});
+  assert.deepEqual(view(s).quests.fishing,{...old.fishing,target:10,reward:5,payable:5});
+  bought(s,"bait",50);
+  assert.throws(()=>claim(s,"fishing",30),/受取額/);
+  assert.throws(()=>claim(s,"fishing",6),/受取額/);
+  assert.deepEqual(s.guildDaily,old);
+  const paid=claim(s,"fishing",5);
+  assert.equal(paid.event.amount,5);
+  assert.equal(paid.payment.delta,5);
+  assert.deepEqual(s.guildDaily,{...old,fishing:{...old.fishing,claimed:true}});
+  assert.throws(()=>claim(s,"fishing",5),/受取済み/);
+  assert.equal(claim(s,"dungeon",20).payment.delta,20);
+  const already={...makeState(),guildDaily:{...old,fishing:{...old.fishing,claimed:true}}};
+  const original=structuredClone(already);
+  assert.equal(view(already).quests.fishing.claimed,true);
+  assert.throws(()=>claim(already,"fishing",5),/受取済み/);
+  assert.throws(()=>claim(already,"fishing",30),/受取済み/);
+  assert.deepEqual(already,original);
+  for(const spent of ["30",6.5,-1]){
+    const damaged={...makeState(),guildDaily:{...old,fishing:{...old.fishing,spent}}};
+    assert.equal(view(damaged).quests.fishing.payable,0);
+    assert.throws(()=>claim(damaged,"fishing",5),/受取額/);
+  }
+});
+
+test("only basic town bait is reimbursed up to 5 Pay per JST day, with no minimum payout",()=>{
+  const s=makeState();
+  for(let i=0;i<10;i++){
+    recordDailyActivity(s,{action:"reelLake"},{event:{type:"lakeCatch",fish:{}}},beforeMidnight);
+  }
+  recordDailyActivity(s,{action:"buyLakeBait"},{payment:{kind:"quest_item_purchase",delta:-20}},beforeMidnight);
+  assert.deepEqual(view(s).quests.fishing,{target:10,reward:5,progress:0,spent:0,claimed:false,payable:0});
+  for(let i=0;i<10;i++)caught(s);
+  bought(s,"bait",2);
+  assert.equal(view(s).quests.fishing.payable,2);
+  assert.throws(()=>claim(s,"fishing",5));
+  assert.equal(claim(s,"fishing",2).payment.delta,2);
+  bought(s,"bait",5);
+  assert.throws(()=>claim(s,"fishing",3));
+  bought(s,"bait",50,nextDay);
+  for(let i=0;i<10;i++)caught(s,nextDay);
+  assert.equal(claim(s,"fishing",5,nextDay).payment.delta,5);
 });
 
 test("unpaid expenses, unclaimed goals and late transactions cannot cross JST midnight",()=>{
@@ -72,7 +140,7 @@ test("starter bait is a once-a-day supply for a stranded angler and never create
   assert.throws(()=>grant());assert.equal(view(s).quests.fishing.spent,0);
   assert.equal(grant(0,nextDay).event.quantity,3);
   for(const bad of [{quest:["fishing"],expectedReward:5},{quest:"toString",expectedReward:1},
-    {quest:"dungeon",expectedReward:21},{quest:"fishing",expectedReward:0}])
+    {quest:"dungeon",expectedReward:21},{quest:"fishing",expectedReward:0},{quest:"fishing",expectedReward:31}])
     assert.throws(()=>parseDaily({action:"claimDaily"},{day:"2026-12-01",...bad},()=>{throw Error("invalid");}));
 });
 

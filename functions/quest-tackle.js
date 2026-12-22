@@ -1,6 +1,6 @@
 "use strict";
 
-const {RODS,UPGRADES,MAX_UPGRADE,upgradeCost,BAITS,BAIT_PACK}=require("./quest-engine/tackle.mjs");
+const {RODS,UPGRADES,MAX_UPGRADE,upgradeCost,BAITS,BAIT_PACK,baitExchangeLevel}=require("./quest-engine/tackle.mjs");
 
 // A rod tier includes all preceding unlocks. Keep tackle with fishing, outside
 // the adventurer's carried gear, to survive both dungeon and sea dragon losses.
@@ -40,7 +40,8 @@ function applyExchange(state,order,level,requireState) {
     cost=upgradeCost(rank);
     tackle.upgrades={...tackle.upgrades,[item]:rank+1};
   } else {
-    checkBaitLevel(item,level,requireState);
+    const min=baitExchangeLevel(item,state.fishing.schemaVersion===2);
+    requireState(level>=min,BAITS[item].name+"は釣りLv."+min+"から交換できます。");
     rank=tackle.bait[item] ?? 0;
     requireState(Number.isSafeInteger(rank+BAIT_PACK),"これ以上は特殊餌を持てません。");
     cost=BAITS[item].cost;

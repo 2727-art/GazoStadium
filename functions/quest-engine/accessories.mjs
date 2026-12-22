@@ -41,6 +41,21 @@ export function rollAccessory(roll,spot,goldenWater=false) {
   const lrTickets=spot===2 && goldenWater?6:2;
   if(ticket>=620+lrTickets)return null;
   const rank=ticket<500?'R':ticket<600?'SR':ticket<620?'SSR':'LR';
+  return pickDesign(roll,spot,rank);
+}
+
+// Lake ranks occupy disjoint intervals. Locked ranks never turn into extra
+// lower-rank tickets. Legacy lines and river fishing still use rollAccessory.
+export function rollLakeAccessory(roll,spot,level,goldenBonus) {
+  const ticket=roll(100000);
+  if(ticket<500)return pickDesign(roll,spot,'R');
+  if(ticket<650&&level>=10)return pickDesign(roll,spot,'SR');
+  if(ticket<690&&level>=30)return pickDesign(roll,spot,'SSR');
+  if(ticket<(spot===2&&goldenBonus?705:695)&&level>=50)return pickDesign(roll,spot,'LR');
+  return null;
+}
+
+function pickDesign(roll,spot,rank) {
   const pool=fishingDesigns.filter(([,item])=>item.rank===rank && (item.spot===undefined || item.spot===spot));
   return pool[roll(pool.length)][0];
 }

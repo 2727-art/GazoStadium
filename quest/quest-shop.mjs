@@ -5,6 +5,7 @@ import {adventureProgress,maxHp,canUseQuestItem,herbRecovery,canRecall,getFishin
 import {renderBagAccessories} from './accessory-ui.mjs?v=leviathan-v1';
 import {createForge,displayGear,renderBagGear} from './forge.mjs?v=quest-altar-1';
 import {createFishing,fishLabel} from './fishing.mjs?v=quest-altar-1';
+import {lakeSaleNotice} from './town-lake-market.mjs';
 import {createGuild} from './guild.mjs?v=quest-altar-1';
 import {RODS,BAITS,BAIT_PACK,UPGRADES} from './tackle.mjs?v=angler-v1';
 import {createTownShrines} from './town-shrines.mjs?v=komorebi-shrines-v1';
@@ -270,7 +271,7 @@ export function createQuestShop({game,assets,openDialog,legacyInfo,onSnapshot,on
       case 'use': if(!snapshot.run && snapshot.event?.type==='heal')note=items[command.item].name+'でHPが'+snapshot.event.amount+'回復しました。';break;
       case 'buy': note=items[command.item].name+'を1個買いました。';break;
       case 'buyBait': note='基本の餌を'+(command.quantity || 5)+'個買いました。';break;
-      case 'sellLakeFish': note='湖の魚を売却し、'+command.expectedPrice+' Gを受け取りました。';break;
+      case 'sellLakeFish': note=lakeSaleNotice(snapshot.event);break;
       case 'eatFish': note='魚を食べてHPが'+(snapshot.event?.amount??'')+'回復しました。';break;
       case 'sellFish': note=(snapshot.event?.fish?fishLabel(snapshot.event.fish):'魚')+'を売却し、'+formatAnjuPay(command.expectedPrice)+'を受け取りました。';break;
       case 'sellFishBatch':note='魚を'+command.fishIds.length+'匹売却し、'+formatAnjuPay(command.expectedPrice)+'を受け取りました。';break;

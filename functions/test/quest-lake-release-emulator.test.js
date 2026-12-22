@@ -71,9 +71,18 @@ test("closed → pilot → percentage → open → pause → resume → withdraw
     }
     const outside=await b.call("buyBait",buy);
     assert.equal(outside.balance,79);
+    // Both tabs use the V2 client; only the server's eligible save changes economy.
+    const allowance=async person=>(await person.act({action:"guild",expectedUid:person.uid,
+      fishingVersion:2,gearVersion:3,bestiary:3,riverVersion:2})).guildDaily.quests.fishing.reward;
+    assert.equal(await allowance(b),30);
+    // A veteran with old stock entering the lake for the first time.
+    await b.ref.update({marks:6,"fishing.xp":54000,"fishing.journal":{minnow:{count:54000,maxLengthMm:36}},
+      "fishing.tackle":{rod:0,bait:{rare:7,dragon:2},upgrades:{}}});
     assert.equal((await b.audit.get()).exists,false);
     await assert.rejects(b.call("buyBoat",boat),failure("lake-closed"));
     const admitted=await a.state();
+    assert.equal(await allowance(a),5);
+    assert.equal(await allowance(b),30);
     assert.equal(admitted.fishing.schemaVersion,2);
     assert.equal(admitted.fishing.lakeAccess,"open");
     assert.equal((await a.audit.get()).get("generation"),1);
@@ -87,12 +96,24 @@ test("closed → pilot → percentage → open → pause → resume → withdraw
     await change("set",{mode:"open"});
     await status(b,"open");
     assert.equal((await b.state()).fishing.schemaVersion,2);
+    const rare={kind:"bait",item:"rare",expectedRank:7,expectedCost:1,requestId:randomUUID()};
+    const dragon={kind:"bait",item:"dragon",expectedRank:2,expectedCost:3};
+    await assert.rejects(b.call("exchangeTackle",rare),locked);
+    await b.call("buyBoat",{expectedCost:0});
+    const pack=await b.call("exchangeTackle",rare);
+    assert.deepEqual(pack.fishing.tackle.bait,{rare:17,dragon:2});
+    assert.equal(pack.guildBlessings.balance,5);
     await a.call("departLake");
     const cast=(await a.call("castLake",line)).fishing.lake.cast;
     const cached=await a.state();
     const away=await a.ref.get();
     await change("pause");
     await status(a,"paused");
+    assert.equal((await b.call("exchangeTackle",rare)).replayed,true);
+    await assert.rejects(b.call("exchangeTackle",dragon),failure("lake-paused"));
+    const townPack=await b.call("exchangeTackle",{kind:"bait",item:"giant",expectedRank:0,expectedCost:1});
+    assert.deepEqual(townPack.fishing.tackle.bait,{rare:17,dragon:2,giant:10});
+    assert.equal(townPack.guildBlessings.balance,4);
     await assert.rejects(release.transact(db,{action:"resume",expectedRevision:revision-1}),release.ReleaseError);
     const fresh=await a.state({stateIfCurrent:true,baseSequence:cached.sequence,
       facilityRevision:cached.facilityRevision,stateAsOf:cached.fishing.serverNow});
@@ -117,6 +138,8 @@ test("closed → pilot → percentage → open → pause → resume → withdraw
     assert.equal(returned.fishing.lakeFish.length,1);
     await assert.rejects(a.call("eatFish",{fishId:landed.event.fish.id}),failure("lake-paused"));
     await assert.rejects(a.call("sellLakeFish",{fishIds:[landed.event.fish.id],expectedPrice:landed.event.fish.price}),failure("lake-paused"));
+    const paySale={fishIds:[landed.event.fish.id],currency:"pay",expectedPrice:0,expectedRate:1,expectedRemainder:0};
+    await assert.rejects(a.call("sellLakeFish",paySale),failure("lake-paused"));
     await assert.rejects(a.call("departLake"),failure("lake-paused"));
     assert.equal((await a.call("unequipShield",shield)).equipped.shield,null);
     assert.equal((await a.call("equipGear",shield)).equipped.shield,shield.itemId);
@@ -130,6 +153,9 @@ test("closed → pilot → percentage → open → pause → resume → withdraw
     await status(a,"open");
     await status(b,"open");
     const resumed=await a.state();
+    const dragonPack=await b.call("exchangeTackle",dragon);
+    assert.deepEqual(dragonPack.fishing.tackle.bait,{rare:17,dragon:12,giant:10});
+    assert.equal(dragonPack.guildBlessings.balance,1);
     assert.equal(resumed.fishing.lake.companion.name,"みけ");
     assert.equal(resumed.fishing.lakeFish[0].id,landed.event.fish.id);
     assert.equal(resumed.fishing.lifetimeCatches,1);
@@ -139,6 +165,7 @@ test("closed → pilot → percentage → open → pause → resume → withdraw
     await assert.rejects(a.call("castLake",line),failure("lake-closed"));
     assert.equal((await a.call("returnTown")).fishing.lake.away,false);
     await change("set",{mode:"closed"});
+    await assert.rejects(b.call("exchangeTackle",{...rare,expectedRank:17,requestId:randomUUID()}),failure("lake-closed"));
     const final=await a.state();
     assert.equal(final.balance,19);
     assert.deepEqual(final.fishing.lakeFish,resumed.fishing.lakeFish);
@@ -147,5 +174,6 @@ test("closed → pilot → percentage → open → pause → resume → withdraw
     assert.equal((await config.collection("events").get()).size,revision);
     await config.update({mode:"open",percent:0});
     await status(a,"closed");
+    await assert.rejects(a.call("sellLakeFish",paySale),failure("lake-closed"));
     await assert.rejects(a.call("departLake"),failure("lake-closed"));
   });

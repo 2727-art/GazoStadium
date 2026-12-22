@@ -65,7 +65,10 @@ test("current river save → migration → blessed fight → free boat → lake 
   const first=await send("state",{facilityView:1});
   assert.equal(first.fishing.migrated,true);
   assert.equal(first.fishing.level,5);
-  assert.equal(first.fishing.speciesGuide.length,24);
+  assert.equal(first.fishing.speciesGuide.length,25);
+  assert.deepEqual(first.fishing.speciesGuide.filter(f=>f.town).map(f=>f.speciesId),["minnow","goby","gold-minnow"]);
+  assert.equal(first.fishing.speciesGuide.find(f=>f.speciesId==="koi").lakeRegion,"葦の入江");
+  await assert.rejects(send("castLine",{spot:1,rod:4,specialBait:"rare"}),locked);
   assert.equal(first.fishing.lifetimeCatches,59);
   assert.equal(first.fishing.fish[0].reserved,true);
   assert.deepEqual(first.equippedAccessories,equippedAccessories);
@@ -94,6 +97,9 @@ test("current river save → migration → blessed fight → free boat → lake 
   assert.equal(result.event.type,"catch");
   assert.equal(result.event.fish.golden,true);
   assert.equal(result.event.fish.origin,"river-v2");
+  assert.ok(["minnow","goby","gold-minnow"].includes(result.event.fish.speciesId));
+  assert.equal(result.event.gearId??null,null);
+  assert.equal(result.event.accessoryId??null,null);
   assert.equal(result.event.xpGained,15.9);
   assert.equal(result.fishing.lifetimeCatches,60);
   assert.equal((await send("landFish",landing)).replayed,true);

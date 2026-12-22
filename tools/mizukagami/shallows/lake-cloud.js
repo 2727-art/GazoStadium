@@ -149,6 +149,9 @@
    try{
      network=await import('../shop-network.mjs?v=angler-save-v2');
      equipment=await import('../lake-equipment.mjs');
+     const prices=await import('../lake-buyback.mjs?v=lake-daily-1');
+     window.lakeBuybackQuote=prices.lakeBuybackQuote;
+     window.lakePayBands=prices.lakePayBands;
      uid=await network.shopOwner();
      pendingKey=own('action.v1');
      const pending=JSON.parse(sessionStorage.getItem(pendingKey)||'null');
@@ -166,14 +169,19 @@
      location.reload();return false;
    }
  }
+ function catchLoot(id){
+   const event=view.event;
+   return (event?.fish?.id===id||event?.legend?.id===id)?
+     {accessoryName:event.accessoryName,dragonOffer:event.dragonOffer,rareBaitGift:event.rareBaitGift}:{};
+ }
  function specimen(f){
    const species=f.species;
    if(!lakeSpecies[species])throw Error('未対応の魚です');
    const g=/^gallery([012])$/.exec(f.location);
-   return {id:f.id,species,cm:f.lengthMm/10,seed:f.seed,at:f.caughtAt,spot:f.habitatId,
-     display:!!g||f.location==='tank',...(g?{gallery:Number(g[1])}:{}),
+   return {id:f.id,species,cm:f.lengthMm/10,seed:f.seed,at:f.caughtAt,spot:f.habitatId,rewardVersion:f.rewardVersion,
+     display:!!g||f.location==='tank',...(g?{gallery:Number(g[1])}:{}),...(f.reserved?{reserved:true}:{}),
      conditions:Number.isInteger(f.season)?lakeCycle.describe(f):undefined,
-     healingRank:f.healingRank,gearId:f.gearId,price:f.price,goldenBonus:f.goldenBonus};
+     healingRank:f.healingRank,gearId:f.gearId,price:f.price,goldenBonus:f.goldenBonus,...catchLoot(f.id)};
  }
  function journal(){
    return Object.entries(view.fishing.journal).filter(([key,row])=>key.startsWith('lake-')&&Number.isInteger(row.species));
@@ -195,7 +203,7 @@
        cm:maxLengthMm/10,spot:'図鑑の最大記録',conditions:'日時・場所の記録なし'});
    }
    const l=lake.legend;
-   return {fish,archivedFish,legends:l?[{id:l.id,cm:2200,seconds:l.seconds,at:l.caughtAt,spot:'竜の淵',gearId:l.gearId}]:[],
+   return {fish,archivedFish,legends:l?[{id:l.id,cm:2200,seconds:l.seconds,at:l.caughtAt,spot:'竜の淵',gearId:l.gearId,...catchLoot(l.id)}]:[],
      exp:c.exp,meals:lake.meals||0,choice:c.auto!==false?null:c.selectedForm,
      fishingXP:fishing.xp,carry:fishing.carryNum/fishing.carryDen,
      quest:{equipmentVersion:1,boat:true,gear,equipped,inventory,balance,adventure,sequence,blessings:view.blessings,run:null,landings:fishing.lifetimeCatches},
@@ -205,6 +213,9 @@
  }
  window.lakeCloud={connect,send,read,own,rodKeys,specimen,count,endPrevious,
    get equipment(){return equipment;},
+   get buyback(){return view?.fishing.lakeBuyback;},
+   specialCount(key){return view?.fishing.tackle?.bait?.[key]??0;},
+   get dragonPending(){return !!view?.fishing.lake.dragonOffer;},
    get inBag(){
      const {fish=[],lakeFish}=view.fishing;
      return fish.length+lakeFish.filter(item=>item.location==='bag').length;

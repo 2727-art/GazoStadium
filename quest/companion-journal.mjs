@@ -123,7 +123,7 @@ export function createCompanionJournal(trade) {
     $('companion-skill-bonus').textContent=forms+'\n合計強化 ＋'+(formBonus+skill.rankBonus)+'%（個体ランク＋姿）';
     mainButton.hidden=supportButton.hidden=$('companion-colors').hidden=!detail;
     if(!detail) {
-      $('companion-training').textContent='Cランク・Lv.1の特技を表示中。'+(chosen==='leviathan'?'川辺で討伐すると、ギルドで迎えられます。':'洞窟で倒したあと、起き上がったら声をかけてみましょう。');
+      $('companion-training').textContent='Cランク・Lv.1の特技を表示中。'+(chosen==='leviathan'?'海竜の討伐後、ギルドで迎えられます。':'洞窟で倒したあと、起き上がったら声をかけてみましょう。');
       return;
     }
     $('companion-training').textContent='育成記録 '+detail.wins.toLocaleString('ja-JP')+' 勝分\n'+(progress.nextWins==null?'最高レベル':'次のLv.まであと'+(progress.nextWins-detail.wins)+'勝分')

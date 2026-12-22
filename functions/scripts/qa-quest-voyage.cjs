@@ -83,6 +83,30 @@ module.exports=async function voyage({trialOnly=false,checkRelease=false}={}){
       }
       assert.deepEqual(errors,[]);
       console.log("PASS: direct start, one trial credit, retained kitten and post-purchase balance");
+      const fresh=await browser.newPage();
+      await fresh.route("**/*",route=>{
+        const url=new URL(route.request().url());
+        return url.hostname==="127.0.0.1"||["blob:","data:"].includes(url.protocol)?route.continue():route.abort();
+      });
+      for(const expected of [204,409]){
+        await fresh.goto(origin+"/");
+        await fresh.locator("details > summary").click();
+        const response=fresh.waitForResponse(r=>r.url()===origin+"/trial/advanced");
+        await fresh.locator("#advanced").click();
+        assert.equal((await response).status(),expected);
+        if(expected===204){
+          await fresh.waitForURL("**/quest/?firebaseEmulators");
+          await fresh.locator("#my-tabby:enabled").waitFor();
+        }else await fresh.locator("#status:has-text('新規')").waitFor();
+        const result=await fresh.evaluate(async()=>{
+          const api=await import("/quest/shop-network.mjs?v=angler-save-v2");
+          const v=await api.requestShop(await api.shopOwner(),{action:"state"});
+          return [v.balance,v.fishing.level,v.fishing.tackle.bait,v.fishing.lake.boat];
+        });
+        assert.deepEqual(result,[80,90,{giant:10,rare:10,gold:10,dragon:10},false]);
+      }
+      await fresh.close();
+      console.log("PASS: advanced guest fixture, no repeat grant or reset");
       return;
     }
     await hit("#start");
@@ -103,6 +127,11 @@ module.exports=async function voyage({trialOnly=false,checkRelease=false}={}){
     await hit(pier);
     await hit("#pier-action:has-text('ボートを購入')");
     await hit("#pier-action:has-text('で購入する')");
+    if(checkRelease){
+      const uid=await page.evaluate(async()=>(await import("/quest/shop-network.mjs?v=angler-save-v2")).shopOwner());
+      await require("firebase-admin/firestore").getFirestore(app).doc("questInventories/"+uid)
+        .update({"fishing.tackle":{bait:{giant:1}}});
+    }
     await hit("#pier-action:has-text('出航する')");
     await page.waitForURL("**/quest/lake/?firebaseEmulators");
     await page.locator("#loading").waitFor({state:"hidden",timeout:75000});
@@ -120,6 +149,18 @@ module.exports=async function voyage({trialOnly=false,checkRelease=false}={}){
     assert.match(report,/\d{2}:\d{2}/);
     assert.equal(await page.locator("#lakeOptions .lakeChoice:visible,#seasonMatch:visible,#rain:visible").count(),0);
     await snap("sky");
+    if(checkRelease){
+      await hit("#chooseSpecial");
+      assert.equal(await page.locator("#specialRow button").count(),4);
+      await snap("guild-bait");
+      await hit('#specialRow [data-special="giant"]');
+      assert.match(await page.locator("#baitReadout").innerText(),/巨魚の餌/);
+      await hit("#baitOpen");
+      await hit("#chooseSpecial");
+      await hit("#specialReset");
+      assert.match(await page.locator("#baitReadout").innerText(),/練り餌/);
+      console.log("PASS: inherited guild bait, explicit one-cast selection and cancellation");
+    }
     await hit("#calendarDone");
     if(checkRelease){
       await change("pause");
@@ -130,6 +171,9 @@ module.exports=async function voyage({trialOnly=false,checkRelease=false}={}){
       assert.equal(await page.locator("#lake").getAttribute("data-coat"),"三毛猫");
     }
     await hit("#rodOpen");
+    assert.match(await page.locator("#rodForge").innerText(),/強化\s*100 G/);
+    assert.equal(await page.locator("#rodForge").isDisabled(),true);
+    await snap("rod-cost");
     await hit("#forgeSupport");
     await page.locator("#forge-weapon").waitFor();
     assert.match(await page.locator("#forge-weapon option:checked").innerText(),/木の剣/);
@@ -146,10 +190,23 @@ module.exports=async function voyage({trialOnly=false,checkRelease=false}={}){
     await page.keyboard.press(await page.locator("#fishRun").getAttribute("data-left")!==null?"ArrowRight":"ArrowLeft");
     await page.locator('#angling:is([data-stage="catch"],[data-stage="miss"])').waitFor({state:"attached",timeout:90000});
     assert.equal(await page.locator("#angling").getAttribute("data-stage"),"catch");
+    assert.match(await page.locator("#anglerPrize").innerText(),/＋1 EXP/);
     console.log("PASS: school, strike and persisted catch");
+    await hit("#stallSell");
+    await hit('#stallTender [data-tender="pay"]');
+    if(await page.locator("#stallAction").isDisabled())await hit("#stallStock button");
+    await hit("#stallAction");
+    assert.match(await page.locator("#stallTotal").innerText(),/0\.01/);
+    assert.match(await page.locator("#stallNote").innerText(),/繰越/);
+    await snap("lake-pay-review");
+    await hit("#stallSecondary");
+    await hit("#stallClose");
     await page.keyboard.press("Escape");
     await hit("#creel");
     assert.match(await page.locator("#basketHint").innerText(),/街と共通の魚籠 1 \/ 200匹/);
+    assert.match(await page.locator("#fishList").innerText(),/猫 ＋10 EXP/);
+    await snap("first-meal");
+    console.log("PASS: 100 G rod quote, 1 EXP for the first school and 10 EXP meal preview");
     if(checkRelease){
       await change("pause");
       await paused.waitFor();
@@ -170,9 +227,28 @@ module.exports=async function voyage({trialOnly=false,checkRelease=false}={}){
       const api=await import("/quest/shop-network.mjs?v=angler-save-v2");
       const v=await api.requestShop(await api.shopOwner(),{action:"state"});
       return [v.balance,v.fishing.lake.companion.coatId,v.fishing.lake.away,
-        v.fishing.lifetimeCatches,v.fishing.lakeFish.length,v.fishing.lakeFish[0]?.species];
+        v.fishing.lifetimeCatches,v.fishing.lakeFish.length,v.fishing.lakeFish[0]?.species,
+        v.fishing.xp,v.fishing.lakeFish[0]?.rewardVersion];
     });
-    assert.deepEqual(result,[20,4,false,1,1,8]);
+    assert.deepEqual(result,[20,4,false,1,1,8,1,2]);
+    await page.setViewportSize({width:390,height:844});
+    await hit('[data-place="shop"]');
+    await hit("#lake-market-all");
+    await hit("#lake-sell-pay");
+    assert.match(await page.locator("#lake-sale-outcome").innerText(),/0\.01/);
+    await page.locator("#lake-sale-confirm").scrollIntoViewIfNeeded();
+    await snap("town-pay-review");
+    await hit("#lake-sale-confirm");
+    await page.waitForFunction(()=>document.getElementById("lake-market-wallet")?.textContent.includes("0.01"));
+    const sold=await page.evaluate(async()=>{
+      const api=await import("/quest/shop-network.mjs?v=angler-save-v2");
+      const v=await api.requestShop(await api.shopOwner(),{action:"state"});
+      const f=v.fishing;
+      return [v.balance,f.lake.coins,f.lakeBuyback.remainder,f.lakeFish.length,f.xp,
+        f.lakeBuyback.catches,f.lakeBuyback.species,f.journal["lake-lantern-minnow"].count];
+    });
+    assert.deepEqual(sold,[20,0,1,0,1,1,1,1]);
+    console.log("PASS: cancelled lake offer, town Pay sale, carried fraction and retained journal");
     assert.deepEqual(errors,[]);
     console.log("PASS: town, kitten, boat, lake, fishing view and return");
   }catch(error){

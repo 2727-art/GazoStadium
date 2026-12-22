@@ -9,6 +9,7 @@ const {riverSpeciesName,FISHING_ACTIONS,isRiverFish,validRiverCast}=require("./q
 const {catForm,validLakeFish,validLakeCast,validLakeSpecies}=require("./quest-lake");
 const {cleanCatName}=require("./quest-harbor");
 const {species:lakeSpecies}=require("./quest-lake-species");
+const {validPayDay}=require("./quest-lake-buyback");
 const {RODS,UPGRADES,MAX_UPGRADE,BAITS}=require("./quest-engine/tackle.mjs");
 const {ACCESSORIES,ACCESSORY_SLOTS}=require("./quest-engine/accessories.mjs");
 
@@ -60,12 +61,18 @@ function initialLake(){
 }
 function validLake(lake){
   if(!map(lake)||typeof lake.boat!=="boolean"||!natural(lake.coins))return false;
+  // Absence means zero. Keep initialLake unchanged for existing migration audits.
+  if(has(lake,"payRemainder")&&(!natural(lake.payRemainder)||lake.payRemainder>99))return false;
+  if(has(lake,"payDaily")&&(!keysOnly(lake.payDaily,["day","sold"])||
+    !validPayDay(lake.payDaily.day)||!natural(lake.payDaily.sold)))return false;
   const rods=["bamboo","oak","crystal","dragon","master"];
   if(!rods.includes(lake.rod)||!keysOnly(lake.upgrades,rods)||
     !Object.values(lake.upgrades).every(n=>natural(n)&&n<=3)||
     !keysOnly(lake.baits,["flower","shrimp","silver","glow"])||
     !Object.values(lake.baits).every(n=>natural(n)&&n<=999))return false;
   const c=lake.companion;
+  if(has(lake,"dragonOffer")&&(!lake.away||typeof lake.dragonOffer!=="string"||!idPattern.test(lake.dragonOffer)))return false;
+  if(has(lake,"legendInvited")&&(lake.legendInvited!==true||!lake.legendCount))return false;
   if((has(lake,"away")&&typeof lake.away!=="boolean")||
      (lake.away&&(!lake.boat||!c))||(lake.cast!=null&&(!lake.away||!validLakeCast(lake.cast)))||
      (has(lake,"meals")&&!natural(lake.meals)))return false;
@@ -135,6 +142,7 @@ function invalidReason(raw){
   if(v2&&(!map(f.progressV2)||!validateProgress(f.progressV2,f.xp,f.xpRemainder)||!validLake(f.lake)))return "inconsistent-v2";
   if(v2&&f.lake.away&&(f.cast||raw.run||raw.leviathan?.encounter))return "overlapping-visit";
   if(v2&&(f.lake.cast?.guildRod??0)>(f.tackle?.rod??0))return "inconsistent-rod";
+  if(v2&&f.lake.cast?.specialBait&&!natural(f.tackle?.bait?.[f.lake.cast.specialBait]))return "inconsistent-bait";
   if(!f.fish.every(item=>validFish(item,v2))||new Set(f.fish.map(i=>i.id)).size!==f.fish.length||
       (f.best!==null&&!validFish(f.best,v2)))return "fish";
   if(f.cast!==null){

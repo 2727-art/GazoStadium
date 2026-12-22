@@ -12,6 +12,9 @@
   button {background:#f5dbab; color:#172f31; font:inherit; padding:.5rem 1.5rem;
     border:0; border-radius:2rem; cursor:pointer; margin:.5rem 0}
   button:disabled {opacity:.65}
+  #advanced {background:transparent; color:#f5dbab; border:1px solid #f5dbab}
+  details {padding:.6rem 0; border-top:1px solid #f5dbab55}
+  summary {cursor:pointer}
 </style>
 <main>
   <small>こもれびの街　／　ローカル試遊</small>
@@ -20,13 +23,21 @@
   <p>先に街で遊んだ場合も、ボート購入前なら試遊用の80 Payを一度だけ受け取れます。魚の売却分や選んだ猫はそのままです。</p>
   <button id="start">試遊を始める・続ける</button>
   <p><a href="/quest/?firebaseEmulators">試遊用の80 Payを受け取らずに街を開く</a></p>
+  <details>
+    <summary>新規限定　釣りLv.90で報酬を試す</summary>
+    <p>80 Pay、特殊餌4種を各10個、貼り合いの証7個で開始します。川の小魚1匹分に試遊用の経験値を加え、大水域では竜鱗の釣竿を装備します。</p>
+    <p>船着き場で猫とボートを選び、特殊餌は魚影を指定せずにお試しください。リヴァイアサンは「竜の淵」の船上で狙えます。</p>
+    <button id="advanced">Lv.90で試遊を始める</button>
+  </details>
   <small>試遊データはサーバー終了時に消えます。</small>
   <p id="status" role="status"></p>
 </main>
 <script type="module">
-  const button=document.querySelector("button"),status=document.querySelector("#status");
-  button.onclick=async()=>{
-    button.disabled=true;
+  const start=document.querySelector("#start"),advanced=document.querySelector("#advanced"),status=document.querySelector("#status");
+  start.onclick=()=>prepare("/trial/start");
+  advanced.onclick=()=>prepare("/trial/advanced");
+  async function prepare(path){
+    start.disabled=advanced.disabled=true;
     status.textContent="船着き場を準備中…";
     try {
       if(location.hostname!=="127.0.0.1"||!new URLSearchParams(location.search).has("firebaseEmulators"))throw Error();
@@ -38,13 +49,18 @@
       const user=assertHariaiUser();
       if(user.uid!==uid)throw Error();
       const token=await user.getIdToken();
-      const response=await fetch("/trial/start",{method:"POST",headers:{Authorization:"Bearer "+token}});
+      const response=await fetch(path,{method:"POST",headers:{Authorization:"Bearer "+token}});
+      if(response.status===409){
+        status.textContent="Lv.90の試遊は新規の方専用です。今の記録はそのままです。別のブラウザか新しいプライベートウィンドウでお試しください。";
+        start.disabled=advanced.disabled=false;
+        return;
+      }
       if(response.status!==204)throw Error();
       location.replace("/quest/?firebaseEmulators");
     } catch {
       status.textContent="試遊を開始できません。サーバー再起動後は、新しいプライベートウィンドウで開いてください。";
-      button.disabled=false;
+      start.disabled=advanced.disabled=false;
     }
-  };
+  }
 </script>
 </html>

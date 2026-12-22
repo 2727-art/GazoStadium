@@ -16,7 +16,7 @@ const {LAKE_ACTIONS,parseLake,applyLake}=require("./quest-lake");
 const {species:lakeSpecies}=require("./quest-lake-species");
 const {WARDROBE_ACTIONS}=require("./quest-wardrobe");
 const {FISHING_ACTIONS,initialFishing,initializeFishingJournal,recordJournalFish,catchMilestone,
-  fishingView,fishingActivityView,fishWithRecipe,expireCast,refundCast} = require("./quest-fishing");
+  fishingView,fishingActivityView,fishWithRecipe,expireCast,refundCast,lakeOnlyBait} = require("./quest-fishing");
 const {stageQuestRecords,updateQuestZone,publishTownGrade,publishTownLeviathan}=require("./quest-civic");
 const {DAILY_ACTIONS,recordDailyActivity,dailyView,jstDay,proofMatchCount}=require("./quest-guild-daily");
 const {STORAGE_ACTIONS,storageView}=require("./quest-guild-storage");
@@ -242,10 +242,11 @@ function createQuestShopService({
     // The rank must be independent of the successful recruitment roll and stable across retries.
     const rankRoll=recruitRoll!==undefined?randomInt(100):undefined;
     const canLand=order.action==="landFish" || order.action==="reelLine";
-    const bossTicket=canLand?randomInt(12000):undefined;
+    const bossTicket=canLand||order.action==="reelLake"?randomInt(12000):undefined;
     // Re-use each draw when Firestore retries this turn's transaction.
     const bossDraws=[];
-    const maySettlePayment=["buyBoat","buyGear","buyKit","upgradeGear","upgrade","buy","sellGear","sellGearBatch","sellFish","sellFishBatch","buyBait","restInn","expandStorage","claimDaily"].includes(order.action);
+    const maySettlePayment=(order.action==="sellLakeFish"&&order.currency==="pay")||
+      ["buyBoat","buyGear","buyKit","upgradeGear","upgrade","buy","sellGear","sellGearBatch","sellFish","sellFishBatch","buyBait","restInn","expandStorage","claimDaily"].includes(order.action);
     const mayReuseBalance=data.reuseBalance===true && data.expectedUid===uid && Number.isSafeInteger(data.baseSequence) &&
       data.baseSequence>=0 && WALLET_INDEPENDENT_ACTIONS.has(order.action);
     let authCreatedAt;
@@ -264,7 +265,8 @@ function createQuestShopService({
       // Shared equipment commands are lake writes only when the player is afloat.
       const aboardGear=raw.fishing?.lake?.away&&["equipGear","unequipShield","unequipGear"].includes(order.action);
       // eatFish is the town bag's lake-only healing action. River meals use eatMeal.
-      const sharedLakeAction=aboardGear||(migrated&&order.action==="eatFish");
+      const lakeBaitExchange=migrated&&order.action==="exchangeTackle"&&order.kind==="bait"&&lakeOnlyBait(raw.fishing,order.item);
+      const sharedLakeAction=aboardGear||(migrated&&(order.action==="eatFish"||lakeBaitExchange));
       const control=releaseDoc||(sharedLakeAction&&await tx.get(firestore.doc(release.controlPath)));
       const lakeAccess=control?release.access(control.data(),uid):undefined;
       // No opt-in, upgrade or extra migration reads for pre-release saves.
@@ -382,7 +384,7 @@ function createQuestShopService({
         if(state.leviathan?.encounter && !bossAction)throw new HttpsError("failed-precondition","リヴァイアサンをリリースするか、戦闘を終えてください。");
         let result;
         if(extended){
-          const context={requestId:data.requestId,receivedAt,balance:wallet.balance,now:Date.now(),roll:randomInt};
+          const context={requestId:data.requestId,receivedAt,balance:wallet.balance,now:Date.now(),roll:randomInt,bossTicket};
           result=harbor?applyHarbor(state,order,context,requireState):applyLake(state,order,context,requireState);
           if(result.event.type==="lakeLegend")tx.create(questDoc.collection("lakeLegends").doc(result.event.legend.id),result.event.legend);
         }else if(order.action==="worship") {
@@ -455,7 +457,7 @@ function createQuestShopService({
         if (lastOutcome?.kind==="lost" && !raw.originalKitLost)fields.originalKitLost=true;
         if(!prior && event?.type==="gearDiscard" && event.gearId==="iron-shield")fields.legacyIronRetired=true;
         if (fishingChanged)fields.fishing=state.fishing;
-        if(!prior && (bossAction || event?.type==="catch" && state.leviathan?.encounter))fields.leviathan=state.leviathan;
+        if(!prior && (bossAction || (event?.type==="catch"||event?.type==="returned") && state.leviathan?.encounter))fields.leviathan=state.leviathan;
         if(!prior && (companionAction || event?.outcome==="victory"))fields.companions=state.companions;
         if(hasAccessories || raw.accessories!==undefined)fields.accessories=state.accessories;
         if(state.equippedAccessories.length || raw.equippedAccessories!==undefined)fields.equippedAccessories=state.equippedAccessories;

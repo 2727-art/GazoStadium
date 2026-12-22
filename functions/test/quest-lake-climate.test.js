@@ -58,7 +58,7 @@ test("shared weather is redrawn on the half hour, with a one minute fade and sno
 
 test("all nine guests have a year-round chance after unlock, boosted by preferred bait and each matching condition",()=>{
   const requireState=(ok,msg)=>assert.ok(ok,msg);
-  for(const fish of species.slice(24)){
+  for(const fish of species.filter(t=>t.rare)){
     const {region,season,time,weather,bait}=fish;
     const base={habitat:regions[region],kind:"boat",target:null,season,time,weather,bait,run:6};
     const view=(cfg,level)=>sky.forecast(region,fish,cfg,id=>species[id].level<=level);
@@ -80,6 +80,42 @@ test("all nine guests have a year-round chance after unlock, boosted by preferre
     while(!view(plain,99).visiting&&plain.run<100)plain.run++;
     assert.equal(choose({...plain,target:fish.id},99,1,{},()=>0,requireState).species,fish.id);
   }
+});
+
+test("all nine waters rotate eligible migrants without displacing seasonal sightings or inflating free-cast odds",()=>{
+  const check=(ok,msg)=>assert.ok(ok,msg);
+  const earned=new Set();
+  for(const [region,habitat] of regions.entries()){
+    const guest=species[24+region],level=99;
+    const visitors=species.filter(f=>f.migrant&&f.region===region);
+    assert.ok(visitors.length>=2);
+    const base={season:guest.season,time:guest.time,weather:guest.weather,bait:guest.bait,kind:"boat",habitat,target:null,run:1};
+    // A matching bait has an 80% first draw. Exactly 20% of the remaining
+    // casts are migrants, independent of whether a silhouette is visible.
+    const seen=sky.forecast(region,guest,base,()=>true,species);
+    assert.ok(seen.ids.includes(guest.id));
+    assert.deepEqual(seen.migrants,visitors.map(t=>t.id));
+    for(let i=0;i<100;i++){
+      const rolls=[80,i];
+      const result=choose(base,level,99,{},n=>rolls.shift()??n-1,check);
+      assert.equal(seen.migrants.includes(result.species),i<20);
+    }
+    for(let i=0;i<visitors.length;i++){
+      const conditions={...base,bait:0,weather:4,time:(guest.time+1)%4,run:3*i+1};
+      const t=visitors[i];
+      for(let tries=0;tries<100;tries++,conditions.run+=3*visitors.length){
+        if(sky.forecast(region,guest,conditions,()=>true,species).visiting)continue;
+        const query={...conditions,target:t.id};
+        const found=choose(query,99,1,{},()=>0,check);
+        assert.equal(found.species,t.id);
+        earned.add(found.species);
+        assert.throws(()=>choose(query,t.level-1,1,{},()=>0,check));
+        assert.throws(()=>choose({...query,habitat:regions[(region+1)%9]},99,1,{},()=>0,check));
+        break;
+      }
+    }
+  }
+  assert.equal(earned.size,22);
 });
 
 test("a server-timed cast ignores a forged client climate and keeps its original weather across a season change",()=>{

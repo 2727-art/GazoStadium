@@ -5,11 +5,11 @@
 const {equippedPower,gearAbilities}=require("./quest-engine/gear-catalog.mjs");
 const {species,stars}=require("./quest-lake-species");
 const rods={
-  bamboo:{level:1,power:100,strength:100,cost:6},
-  oak:{level:10,power:110,strength:110,cost:9},
-  crystal:{level:20,power:120,strength:125,cost:12},
-  dragon:{level:50,power:135,strength:145,cost:16},
-  master:{level:99,power:150,strength:170,cost:20},
+  bamboo:{level:1,power:100,strength:100,cost:100},
+  oak:{level:10,power:110,strength:110,cost:300},
+  crystal:{level:20,power:120,strength:125,cost:700},
+  dragon:{level:50,power:135,strength:145,cost:1800},
+  master:{level:99,power:150,strength:170,cost:4000},
 };
 function supportFor(state){
   const item=slot=>state.gear.find(g=>g.id===state.equipped[slot]);

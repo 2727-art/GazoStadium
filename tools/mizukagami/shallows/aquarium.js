@@ -52,7 +52,29 @@ const profiles={
   29:[.121,.67,.747, .342,.65,.122,.075, .19,.49,.98],  // 氷晶サクラマス
   30:[.094,.57,.667, .386,.72,.147,.118, .208,.32,1.29], // 天虹アユ
   31:[.091,.91,.777, .571,.84,.125,.084, .198,.48,1.19], // 雷紋チョウザメ
-  32:[.132,.73,.646, .201,.829,.132,.117,.219,.62,1.38]  // 暁竜ゴイ
+  32:[.132,.73,.646, .201,.829,.132,.117,.219,.62,1.38], // 暁竜ゴイ
+  33:[.108,.68,.784, .257,.49,.11,.049,  .143,.75,.93], // スズキ
+  34:[.198,.46,.72,  .214,.812,.109,.043,.187,.45,1.1], // マダイ
+  35:[.11,.79,.764,  .249,.425,.062,.059,.189,.17,.95], // ブリ
+  36:[.147,.69,.746, .332,.805,.079,.064,.178,.54,1.08],// ニシキゴイ
+  37:[.089,.68,.817, .113,.723,.158,.119,.23,.08,1.25], // カジキ
+  38:[.098,.56,.762, .409,.601,.089,.07, .154,.35,.81], // オイカワ
+  39:[.09,.61,.747,  .369,.581,.102,.045,.149,.42,.78], // アユ
+  40:[.114,1.17,.812,.224,.46,.083,.046, .109,1,1.31],  // カジカ
+  41:[.111,.72,.799, .364,.61,.098,.066, .15,.92,.91],  // イワナ
+  42:[.122,.49,.819, .626,.916,.064,.043,.149,.97,1.19],// 紅龍アロワナ
+  43:[.123,.72,.764, .322,.575,.11,.051, .148,.64,.95], // サクラマス
+  44:[.045,.9,.962,  .26,.994,.036,.016, .049,.99,.48], // オオウナギ
+  45:[.131,.65,.727, .35,.539,.117,.057, .175,.37,.98], // 黄金ドラド
+  46:[.098,.84,.815, .388,.589,.078,.04, .144,.72,.86], // イトウ
+  47:[.111,.76,.849, .66,.922,.074,.032, .13,.96,1.04], // ピラルク
+  48:[.082,.91,.803, .594,.801,.106,.068,.133,.33,.99], // チョウザメ
+  49:[.094,1.09,.821,.281,.38,.055,.022, .122,.86,1.27],// 巨大ナマズ
+  50:[.079,.76,.749, .644,.81,.071,.047, .166,.42,1.5], // 雷鳴のトビウオ
+  51:[.139,.87,.817, .272,.448,.104,.076,.214,.08,.92], // クロマグロ
+  52:[.047,5.9,.542, .787,.937,.039,.019,.012,1,0],     // 月影のエイ
+  53:[.049,.45,.964, .042,.994,.049,.011,.033,.8,.33],  // リュウグウノツカイ
+  54:[.161,.7,.693,  .175,.865,.151,.086,.23,.48,1.47]  // 星冠のヌシ
 };
 window.lakeFishProfiles=profiles;
 
@@ -62,7 +84,9 @@ window.createPrizeFish=function(kit,record,atlas=false){
   const T=THREE,{PI,sin,cos,min,max,pow}=Math,TAU=2*PI;
   const V=(...p)=>new T.Vector3(...p),C=c=>new T.Color(c);
   const id=record.species|0,local=profiles[id]&&window.lakeSpecies?.[id],shape=local&&profiles[id];
-  const rare=!!local&&id>=24,catfish=id===13||id===27,sturgeon=id===21||id===31;
+  const rare=!!local?.rare,migrant=!!local?.migrant;
+  const catfish=id===13||id===27||id===49,sturgeon=id===21||id===31||id===48;
+  const ray=id===52,ribbon=id===44||id===53;
   const s=local?local.body:min(4,max(0,id)),rand=kit.rng((record.seed|0)^0x5ac322);
   const seed=rand()*97,flower=s===0,trout=s===1,moon=s===2,star=s===3,gold=s===4;
   const [dorsal,flank,belly,fin,trim]=local?[
@@ -79,11 +103,18 @@ window.createPrizeFish=function(kit,record,atlas=false){
   const depth=(shape?shape[0]:[.169,.115,.104,.118,.145][s])*(.95+rand()*.1);
   const wide=depth*((shape?shape[1]:.56)+.1*rand()),body=shape?shape[2]:gold?.683:flower?.712:.765;
   const snout=.49;
-  const snoutPower=catfish?-.19:sturgeon?.55:flower?.065:.158;
-  const radius=u=>pow(max(0,sin(PI*u)),.63+snoutPower*max(0,1-u*3.7))*(1.54-1.28*u+.036*cos(6*PI*u))+.108*pow(u,3);
-  const spine=u=>.017*sin(5*u)-.009*cos(2*PI*u);
+  const snoutPower=catfish||id===40?-.19:sturgeon?.55:flower?.065:.158;
+  const radius=u=>ribbon?pow(max(0,sin(PI*u)),.2)*(1.22-.88*u)+.103*u:
+    pow(max(0,sin(PI*u)),.63+snoutPower*max(0,1-u*3.7))*(1.54-1.28*u+.036*cos(6*PI*u))+.108*pow(u,3);
+  const spine=u=>ribbon?.012*sin(7*u):.017*sin(5*u)-.009*cos(2*PI*u);
   function skin(u,a){
     const r=radius(u);
+    if(ray){
+      // The disc and wings are one continuous skin with a raised outer edge.
+      const wing=pow(Math.abs(sin(a)),5),reach=r*wing;
+      return V(snout-body*u-.108*reach,spine(u)+r*depth*cos(a)*(1-.76*wing)+.057*reach*reach,
+        r*wide*sin(a)*(1+.23*wing));
+    }
     return V(snout-body*u,spine(u)+r*depth*cos(a),r*wide*sin(a));
   }
   g.patch(atlas?110:60,atlas?72:38,(u,v)=>[skin(u,TAU*v),flank,0,0]);
@@ -96,22 +127,35 @@ window.createPrizeFish=function(kit,record,atlas=false){
     });
   }
   const pink=gold?C(0xffac23):flower?C(0xe84d57):C(0xbb7f73);
-  if(sturgeon){
+  if(ray||sturgeon){
     const lip=skin(.091,PI);
     oval(lip,.015,.009,.021,trim);
     oval(V(lip.x,lip.y-.006,0),.009,.004,.016,rim);
+  }else if(ribbon){
+    oval(V(.48,-.003,0),.014,.007,.013,rim);
   }else{
     oval(V(.482,-.009,0),.018,.010,.029,rim);
     oval(V(.484,-.015,0),.015,.006,.029,pink);
     oval(V(.485,-.004,0),.016,.006,.03,pink);
   }
+  if(id===37){
+    // Marlin bill. Length calibration below includes the tip.
+    g.patch(28,10,(u,v)=>{
+      const r=.018*pow(1-u,.71);
+      return [V(.459+.294*u,.005+.022*u+cos(TAU*v)*r,sin(TAU*v)*r),
+        dorsal.clone().lerp(trim,.1+.9*u*u),0,3];
+    });
+  }
   for(const side of [-1,1]){
-    const eye=skin(sturgeon?.169:.133,(catfish?.98:1.338)*side),tilt=-.245*side,r=(depth*.083+.019)*(id===8?1.25:sturgeon||catfish?.75:1);
+    const eye=skin(ray?.166:ribbon?.052:sturgeon?.169:.133,(ray?.227:catfish||id===40?.98:1.338)*side);
+    const tilt=-.245*side,r=(depth*.083+.019)*(id===8?1.25:ribbon?.55:sturgeon||catfish||ray?.75:1);
     for(const [c,w,z,x,y] of [
       [ebony,1,.001,0,0],[trim,.872,.006,0,0],[rare?flank:C(gold?0xeb6209:0xb36925),.699,.009,0,0],
       [ebony,.639,.011,.046,.02],[ice,.187,.018,.21,.29],[ice,.089,.018,-.232,-.28]
-    ])oval(V(eye.x+x*r,eye.y+y*r,eye.z+z*side),r*w,r*w,r*w*.31,c,tilt);
-    if(atlas){
+    ])oval(ray?V(eye.x+x*r,eye.y+z,eye.z+y*r*side):V(eye.x+x*r,eye.y+y*r,eye.z+z*side),
+      r*w,r*w*(ray?.31:1),r*w*(ray?1:.31),c,tilt);
+    if(ray)continue;
+    if(atlas&&!ribbon){
       // A tapered opercular lip follows the profile of the gill slit.
       g.patch(6,36,(u,v)=>{
         const h=.64-v*1.3,k=sin(PI*v),t=.231-.068*h*h;
@@ -131,23 +175,42 @@ window.createPrizeFish=function(kit,record,atlas=false){
         oval(p,r,r,r,belly);
       }
     }
-    if(id===32){
+    if(id===32||id===54){
       // Paired gilded spines curl backwards around the foremost crest.
-      for(let j=0;j<2;j++){
+      for(let j=0;j<(id===54?4:2);j++){
         const start=skin(.145+j*.042,side*(.49+j*.21));
         g.patch(26,10,(u,v)=>{
           const r=.014*(1-u*.99)*(1+.16*sin(8*PI*u));
-          return [V(start.x-u*(.135+j*.029),start.y+u*(.12-j*.023)+.017*sin(2*PI*u)+r*cos(TAU*v),
+          const crown=id===54?.117*sin((j+1)*.76)*u:0;
+          return [V(start.x-u*(.135+j*.029),start.y+crown+u*(.12-j*.023)+.017*sin(2*PI*u)+r*cos(TAU*v),
             start.z+side*(.05*u+.013*sin(1.8*PI*u))+r*sin(TAU*v)),trim,u,5];
         });
       }
     }
+    if(id===53){
+      // Scarlet trailing pelvic rays and the leading spines of the dorsal crest.
+      for(let j=0;j<4;j++){
+        const p=skin(.057+.012*j,side*(j?.126:2.8));
+        g.patch(28,6,(u,v)=>{
+          const r=.004*(1-u)+.007*pow(sin(PI*pow(u,7)),2);
+          return [V(p.x-u*(j?.142+j*.04:.27),
+            p.y+(j?.11*sin(2.8*u)*(1-j*.11):-.1*sin(1.94*u))+.012*sin(u*9+j)+r*cos(v*TAU),
+            p.z+side*.023*u+r*sin(v*TAU)),trim,u,2];
+        });
+      }
+    }
     // Pectoral and pelvic fans. A folded edge follows the gill cover.
-    for(let j=0;j<2;j++){
-      const q=j===0,u0=q?.31:.536,angle=q?1.85:2.395;
+    for(let j=0;j<(ribbon?1:2);j++){
+      const q=j===0,u0=ribbon?.153:q?.31:.536,angle=q?1.85:2.395;
       g.patch(atlas?18:11,atlas?40:17,(u,v)=>{
         const p=skin(u0+v*.043,side*(angle+v*.193));
         let l=(q?.203:.13)*u*(.71+.31*sin(PI*v)+.027*sin(8*PI*v))*(shape?shape[9]:1);
+        if(id===50&&q){
+          p.x-=l*(1.37-.6*v);
+          p.z+=side*l*(.91-.45*v);
+          p.y+=l*(.41-.48*v+.026*cos(10*PI*v));
+          return [p,fin,u,2];
+        }
         if(id===24||id===25||id===30){
           // Scallops and separate elongated leading rays on the veil fins.
           l*=.91+.31*pow(.5+.5*cos(v*5*PI),3);
@@ -170,7 +233,10 @@ window.createPrizeFish=function(kit,record,atlas=false){
             base.z+side*sweep*(.88-.42*u)+sin(TAU*v)*r),trim,u,rare?5:2];
         });
       }
-    }else if(gold){
+    }else if(id===42){
+      g.patch(15,6,(u,v)=>[V(.477+.082*u,.02*u+.004*cos(TAU*v)*(1-u),
+        side*(.019+.014*u)+.004*sin(TAU*v)*(1-u)),trim,u,2]);
+    }else if(id===36||id===54||gold&&!migrant){
       g.patch(16,6,(u,v)=>{
         const r=(1-u)*.005;
         return [V(.468-.124*u,-.009-.092*sin(2*u)+cos(TAU*v)*r,side*(.026+.066*u)+sin(TAU*v)*r),trim,u,2];
@@ -179,9 +245,10 @@ window.createPrizeFish=function(kit,record,atlas=false){
   }
   // Dorsal and anal sails, with the small adipose fin of the salmonids.
   function sail(a,b,k,startHeight,tilt){
-    g.patch(atlas?24:14,rare?(atlas?88:44):atlas?64:24,(u,v)=>{
+    const finlet=id===51&&b-a<.04;
+    const comb=k>0&&[11,23,26,32,33,34,40,54].includes(id);
+    g.patch(finlet?4:atlas?24:14,finlet?9:rare?(atlas?88:44):atlas?64:24,(u,v)=>{
       const f=a+(b-a)*v,r=radius(f),w=pow(sin(v*PI),.55);
-      const comb=k>0&&(id===11||id===23||id===26||id===32);
       let edge=comb?.84+.36*pow(.5+.5*cos(22*PI*v),3):1+.058*cos(20*PI*v);
       if(id===24||id===25||id===30)edge*=.91+.15*sin(5*v*PI);
       if(id===29||id===31)edge*=.71+.41*Math.abs(2*(7*v%1)-1);
@@ -193,11 +260,13 @@ window.createPrizeFish=function(kit,record,atlas=false){
   }
   if(shape){
     sail(shape[3],shape[4],1,shape[5],shape[6]);
-    sail(catfish?.42:id===8||id===6||id===24?.495:.655,catfish?.956:.834,-1,id===6||id===24?.101:.063,.044);
-    if(id===10||id===20)sail(.51,.746,1,.062,.029);
-    if([12,15,16,17,18,19,28,29,30].includes(id))sail(.768,.85,1,.033,.016);
+    if(id===44)sail(.408,.995,-1,.031,.015);
+    else if(!ray&&!ribbon)sail(catfish?.42:id===8||id===6||id===24?.495:.655,catfish?.956:.834,-1,id===6||id===24?.101:.063,.044);
+    if([10,20,33,35,40,51].includes(id))sail(.51,.746,1,.062,.029);
+    if([12,15,16,17,18,19,28,29,30,39,41,43,45,46].includes(id))sail(.768,.85,1,.033,.016);
     if(id===20)for(let i=0;i<4;i++)for(const side of [-1,1])sail(.838+.038*i,.874+.038*i,side,.022,.012);
-    if(sturgeon||id===23||id===32){
+    if(id===51)for(let i=0;i<7;i++)for(const side of [-1,1])sail(.76+.032*i,.79+.032*i,side,.029-.002*i,.017);
+    if(sturgeon||id===23||id===32||id===54){
       // Three ridges of overlapping raised scutes, tipped in gold or ice.
       for(const side of [0,-1,1])for(let i=0;i<13;i++){
         const f=.235+i*.048;
@@ -216,16 +285,23 @@ window.createPrizeFish=function(kit,record,atlas=false){
     if(trout||star||moon)sail(.761,.851,1,.033,.01);
   }
   // Fan or fork tail. A single continuous web spans both lobes.
-  g.patch(atlas?24:15,atlas?96:46,(u,v)=>{
+  if(ray){
+    g.patch(36,10,(u,v)=>{
+      const r=.016*pow(1-u,.72),x=.976+.024*min(1,u*5);
+      return [V(snout-body*.976-.472*u,spine(x)-.024*u+.028*sin(u*4)+r*cos(TAU*v),
+        .025*sin(u*7)*u+r*sin(TAU*v)),trim,u,1];
+    });
+  }else g.patch(atlas?24:15,atlas?96:46,(u,v)=>{
     const b=2*v-1,w=Math.abs(b),k=shape?shape[7]:gold?.209:flower?.181:.153;
     let edge=shape?(.987-body*.951)*(shape[8]+(1-shape[8])*pow(w,1.75)+.115*sin(PI*w)+.021*cos(14*PI*w))
-      *(id===21?1+.46*b:id===31?1+.23*b:id===23?1+.17*sin(PI*w*2):1)
+      *(id===21||id===48?1+.46*b:id===31?1+.23*b:id===23?1+.17*sin(PI*w*2):1)
       :(gold?.238:flower?.234:.114)+(gold?.129:flower?.061:.118)*pow(w,1.67)
       +(flower?.078:.042)*sin(PI*w)+.005*cos(15*PI*w);
     if(id===24)edge*=.86+.18*cos(w*4.6*PI);
     if(id===25||id===30)edge*=1+.29*sin(PI*w)-.15*cos(w*4*PI);
     if(id===29)edge*=.8+.24*Math.abs(2*(6*w%1)-1);
-    if(id===32)edge*=.93+.21*sin(5.6*PI*w);
+    if(id===32||id===54)edge*=.93+.21*sin(5.6*PI*w);
+    if(id===50)edge*=1-.26*b;
     if(rare)edge*=1-.073*pow(w,14);
     const x=snout-body*.951-edge*u;
     let y=spine(.99)+b*((1-u)*depth*.146+u*k)*(1-.052*sin(21*w));
@@ -242,6 +318,7 @@ window.createPrizeFish=function(kit,record,atlas=false){
   const defines=atlas?{ATLAS:1}:{};
   if(local)defines.LOCAL_PATTERN=1;
   if(rare)defines.RARE=1;
+  if(migrant)defines.MIGRANT=1;
   // Let the light through the web on the petal and veil fins. Body, eyes,
   // fin rays and the rim remain opaque in the same depth-writing mesh.
   const silk=rare&&(id===24||id===25||id===30);
@@ -254,6 +331,9 @@ window.createPrizeFish=function(kit,record,atlas=false){
     vertexShader:`
       ${lakeFishDetail.motion}
       attribute vec2 wet;attribute vec3 tint;uniform float phase,motion;
+      #ifdef MIGRANT
+      uniform int fishId;
+      #endif
       varying vec2 co;varying vec3 pigment,N,P;varying float kind;
       void main(){
         kind=wet.y;co=uv;pigment=tint;
@@ -277,6 +357,19 @@ window.createPrizeFish=function(kit,record,atlas=false){
         float beat=phase+.38*sin(phase*.71);
         vec3 spineMotion=fishStroke(station,beat);
         float power=drive*(.89+.13*sin(phase*.41));
+        #ifdef MIGRANT
+        if(fishId==52){
+          // Waves travel along the leading and trailing edges of the ray's disc.
+          float wing=smoothstep(.04,.38,abs(p.z));
+          p.y+=drive*.098*wing*sin(.52*phase-10.*station-.9*wing);
+          power*=.31;
+        }
+        if(fishId==44||fishId==53){
+          p.z+=drive*.047*sin(phase*.81-11.*station)*smoothstep(.0,.31,station);
+          if(fishId==53&&kind>.5&&kind<1.5)p.z+=drive*.017*wet.x*sin(phase-29.*station);
+          power*=.75;
+        }
+        #endif
         float a=power*spineMotion.z;
         mat2 frame=mat2(cos(a),-sin(a),sin(a),cos(a));
         p.xz=vec2(p.x,0.)+frame*vec2(0.,p.z)+vec2(spineMotion.y*power,spineMotion.x)*power;
@@ -378,6 +471,49 @@ window.createPrizeFish=function(kit,record,atlas=false){
         float glimmer=.5+.5*sin(phase*.63+pick*9.);
         #ifdef RARE
         return rarePattern(c,p,line,r,d,pick,glimmer);
+        #elif defined(MIGRANT)
+        vec3 ink=dorsal*.37;
+        float bars=sin(8.*t+.67*sin(5.*h)+mark);
+        float specks=band(d,.087+.057*pick)*step(.34,pick);
+        float parr=band(fract(8.5*x+mark+.06*h)-.5,.276)*band(line,.56);
+        if(fishId==33)return c*(1.-.4*specks*smoothstep(.0,.29,h))+trim*.22*band(line,.063);
+        if(fishId==34)return c*(.92+.08*bars)+vec3(.11,.59,.98)*specks*smoothstep(-.1,.18,h);
+        if(fishId==35)return mix(c,trim,.9*band(line-.04,.113))+.19*band(line-.19,.045);
+        if(fishId==36){
+          // Large, gently serrated patches of hi and sumi on a white ground.
+          float patchy=sin(2.6*t+1.7*h+mark)+.53*cos(5.2*t-4.*h)+.15*bars;
+          c=mix(vec3(.86,.86,.78),vec3(.89,.07,.018),smoothstep(-.18,-.04,patchy));
+          return mix(c,ink,smoothstep(.85,1.02,patchy+.52*sin(12.*h+mark)));
+        }
+        if(fishId==37)return mix(c,trim,.77*band(bars,.33)*smoothstep(-.3,.1,h))+.44*band(line,.061);
+        if(fishId==38)return mix(c,trim,.78*parr)+.21*band(line+.21,.032);
+        if(fishId==39)return mix(c,trim,band(length(vec2((x-.31)*4.6,line-.13)),.24))+.19*band(line,.11);
+        if(fishId==40)return mix(c,ink,.83*smoothstep(.17,.78,bars+.4*sin(13.*h+mark)))+.29*specks;
+        if(fishId==41)return c+mix(trim,belly,smoothstep(-.6,.5,h))*band(d,.11+.091*pick)*step(.28,pick);
+        if(fishId==42)return mix(c,trim,.58*band(fract(h*2.+x)-.5,.082))+.45*band(line-.07,.06);
+        if(fishId==43)return mix(c,trim,.81*band(line,.44))*(1.-.28*parr-.68*specks*step(.22,h));
+        if(fishId==44||fishId==49){
+          float marbling=sin(57.*x+2.3*sin(h*8.))+cos(12.*h+2.*sin(29.*x));
+          return mix(c,ink,(fishId==49?.45:.2)*smoothstep(.11,1.28,marbling))+.16*band(line,.058);
+        }
+        if(fishId==45)return c*(1.-.39*band(fract(h*5.+.15*bars)-.5,.162))+.19*band(line,.08);
+        if(fishId==46)return mix(c,trim,.45*band(line,.38))*(1.-.82*specks*smoothstep(-.45,.06,h));
+        if(fishId==47)return mix(c,trim,.84*smoothstep(.36,.91,x+.072*bars));
+        if(fishId==48)return c+trim*(.38*band(line,.063)+.31*band(line-.6,.067)+.21*specks);
+        if(fishId==50){
+          float bolt=line-.44*abs(2.*fract(7.*x+mark)-1.)+.19;
+          return c+trim*(.72*band(bolt,.1)+.31*band(bolt,.23)+.35*specks);
+        }
+        if(fishId==51)return mix(c,ink,.37*band(bars,.35)*band(h+.36,.27))+.22*band(line,.069);
+        if(fishId==52){
+          vec2 q=vec2((x-.458)*2.,h-.784);
+          float moon=band(length(q),.16)*(1.-band(length(q-vec2(.065,.04)),.15));
+          return c+trim*(moon+.38*specks+.167*band(h,.2));
+        }
+        if(fishId==53)return c*(1.-.47*specks)+vec3(.27,.36,.51)*band(fract(h*2.5+.012*bars)-.5,.068);
+        // Fine gold stars above the constellation of raised scutes.
+        float star=band(abs(r.x*r.y),.004)*band(d,.35)*step(.36,pick);
+        return mix(c,ink,.4*band(bars,.29))+trim*(star*(.65+.48*glimmer)+specks+.42*band(line,.081));
         #else
         vec3 ink=dorsal*.42;
         if(fishId==6){
@@ -484,11 +620,18 @@ window.createPrizeFish=function(kit,record,atlas=false){
           float gill=p.x-.231+.068*h*h;
           c*=1.-.57*(1.-smoothstep(.0,.009,abs(gill)))*(1.-smoothstep(.54,.75,abs(h)));
           vec2 scaleGrid=fishId==7||fishId==23||fishId==25||fishId==32?vec2(17.,22.):vec2(30.,32.);
+          #ifdef MIGRANT
+          if(fishId==36||fishId==42||fishId==47||fishId==54)scaleGrid=vec2(17.,22.);
+          #endif
           vec2 st=vec2(p.x,co.y)*scaleGrid;
           vec3 plate=fishScales(st+vec2(.67*h*h,0.));
           float polish=fishHD*cover*(1.-smoothstep(.39,1.3,length(fwidth(st))));
           if(fishId==13||fishId==27)polish=0.;
           if(fishId==21||fishId==31)polish*=.39;
+          #ifdef MIGRANT
+          if(fishId==48)polish*=.39;
+          if(fishId==44||fishId==49||fishId==52||fishId==53)polish=0.;
+          #endif
           st.x+=.5*mod(floor(st.y),2.);
           vec2 sc=fract(st)-vec2(.14,.5);
           float overlap=smoothstep(.41,.58,length(sc))*cover;
@@ -567,7 +710,7 @@ window.createPrizeFish=function(kit,record,atlas=false){
         float sheen=pow(max(0.,dot(n,normalize(eye+key))),48.);
         if(kind<.5){
           // Fine nacre in the scale centres and a cool backlight for fins.
-          vec2 q=co*(fishId==7||fishId==23||fishId==25||fishId==32?vec2(17.,22.):vec2(30.,32.));
+          vec2 q=co*(fishId==7||fishId==23||fishId==25||fishId==32||fishId==36||fishId==42||fishId==47||fishId==54?vec2(17.,22.):vec2(30.,32.));
           q.x+=.5*mod(floor(q.y),2.);
           vec2 r=fract(q)-vec2(.14,.5);
           float iris=.5+.5*cos(11.*dot(n,eye)+8.*co.x+2.*co.y);
@@ -1020,12 +1163,14 @@ window.createAquarium=function(scene,kit){
       const size=min(.545,max(.242,.181+r.cm*.00615));
       const width=lane===4?.832:1.025+.137*sin(lane*4.7);
       const speed=.29+(1.-size)*.16+.039*cos(r.seed);
+      // Leave room behind the glass for the outspread fins of offshore fish.
+      const depth=r.species===52||r.species===50?2.015:r.species>=33?1.913:1.849;
       const start=clock.value;
       const phase=(lane%2?PI:0)+[-.138,.473,.591,-.657,-.798,.086][lane];
       function pose(t,out){
         const a=(t-start)*speed+phase,b=sin(a);
         out.set(width*b,levels[lane]+.045*sin(3*a+.63*lane),
-          1.849+.151*b*b-.054*cos(a));
+          depth+.151*b*b-.054*cos(a));
       }
       const f={...model,pose,lane,id:r.id,species:r.species,seed:r.seed,cm:r.cm};
       f.root.scale.setScalar(size);

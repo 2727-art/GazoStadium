@@ -263,6 +263,9 @@
   background:radial-gradient(ellipse 40% 55% at 50% 45%,var(--halo,#93efffda),transparent),linear-gradient(#031b2c47 50%,#061727e8);
 }
 #river-trophy.is-golden { --halo:#ffd88ce8; color:#ffdf8d; }
+img[src$="#gold-minnow"], #river-trophy img[src$="#gold-minnow"] {
+  filter:sepia(1) saturate(3.6) brightness(1.12) drop-shadow(0 1px 4px #e9a42f88);
+}
 #fish-species-list li img, #catch-image, .fish-sale img { image-rendering:auto; }
 @media (prefers-reduced-motion:no-preference) {
   #river-trophy { animation: river-fade .26s ease-out both; }

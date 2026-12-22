@@ -9,8 +9,9 @@ window.createShoalModels=function(scene,kit){
  const dark={value:0},sun=scene.children.find(o=>o.isDirectionalLight&&o.castShadow);
  const keyLight={value:new T.Vector3(.34,1,.22).normalize()},tint={value:new T.Color()};
  function silhouette(id,body){
-   const cat=id===13||id===27,sturgeon=id===21||id===31,carp=body===4;
-   const veil=id===24||id===25||id===30||id===32;
+   const cat=id===13||id===27||id===49,sturgeon=id===21||id===31||id===48;
+   const carp=body===4&&(id<33||id===36||id===54),ray=id===52;
+   const veil=id===24||id===25||id===30||id===32||id===54;
    const profiles=window.lakeFishProfiles;
    // The original five catches use hand-shaped bodies in the aquarium.
    const [height,ratio,span,start,end,rise,sweep,tail,core,wing]=profiles[id]||profiles[[9,12,14,19,7][id]];
@@ -34,7 +35,7 @@ window.createShoalModels=function(scene,kit){
    const sections=32,around=20;
    patch(0,sections,around,(u,v)=>skin(u,2*PI*v));
    function sail(start,end,h,tilt=.04){
-     const comb=h>0&&(id===11||id===23||id===26||id===32);
+     const comb=h>0&&[11,23,26,32,33,34,40,54].includes(id);
      patch(1,5,comb?33:18,(u,v)=>{
        const f=start+(end-start)*v,p=skin(f,h>0?0:PI);
        const w=pow(sin(PI*v),.61)*(1.4-.8*v);
@@ -42,17 +43,39 @@ window.createShoalModels=function(scene,kit){
        return p;
      });
    }
-   sail(start,end,rise,sweep);
-   sail(cat?.41:.65,.89,-.061);
-   if(id===10||id===20)sail(.51,.746,.062,.029);
-   if([1,2,3,12,15,16,17,18,19,28,29,30].includes(id))sail(.75,.86,.035);
-   if(id===32)sail(.055,.255,.061,.086);
+   if(!ray){
+     sail(start,end,rise,sweep);
+     sail(cat?.41:.65,.89,id===44||id===53?-.032:-.061);
+   }
+   if([10,20,33,35,40,51].includes(id))sail(.51,.746,.062,.029);
+   if([1,2,3,12,15,16,17,18,19,28,29,30,39,41,43,46].includes(id))sail(.75,.86,.035);
+   if(id===32||id===54)sail(.055,.255,.061,.086);
+   if(id===53)sail(.04,.14,.112,.151);
+   if(id===37)patch(1,10,6,(u,v)=>{
+     const r=.018*(1-u);
+     return [.459+.294*u,.005+.022*u+r*cos(2*PI*v),r*sin(2*PI*v)];
+   });
    for(const side of [-1,1]){
+     if(ray){
+       // The ray flaps the whole edge of its disc instead of two small fins.
+       patch(2,12,28,(u,v)=>{
+         const p=skin(.07+.91*v,side*PI*.5),tip=pow(sin(PI*v),1.4)*u;
+         p[0]-=.08*tip;p[2]+=side*.18*tip;p[1]+=.034*tip;
+         return p;
+       });
+       const eye=skin(.166,side*.227);
+       patch(3,6,18,(u,v)=>[eye[0]+.022*u*cos(2*PI*v),eye[1]+.013*(1-u*u),eye[2]+.022*u*sin(2*PI*v)]);
+       continue;
+     }
      for(const fore of [true,false]){
        patch(2,6,12,(u,v)=>{
          const p=skin((fore?.303:.553)+.048*v,side*((fore?1.69:2.28)+v*.25));
          const taper=veil?.38+.68*pow(sin(v*PI),.63):.72+.28*sin(v*PI);
          const d=(fore?.218:.137)*wing*u*taper;
+         if(id===50&&fore){
+           p[0]-=d*(1.37-.6*v);p[2]+=side*d*(.91-.45*v);p[1]+=d*(.41-.48*v);
+           return p;
+         }
          p[0]-=d*(1-.53*v);p[1]-=d*(.04+.45*v);p[2]+=side*(.54*d-.005);
          if(veil){
            p[0]-=.22*d*u;p[1]+=.31*d*sin(5*u);p[2]+=side*.13*d*sin(3*u);
@@ -70,9 +93,9 @@ window.createShoalModels=function(scene,kit){
        return [.466-u*(cat?.284:sturgeon?.055:.17),-.013-.074*sin(2.4*u)+r*cos(v*2*PI),
           side*(.025+u*(cat?.19:sturgeon?.026:.077)+r*sin(v*2*PI))];
      });
-     if(id===27||id===32){
+     if(id===27||id===32||id===49||id===54){
        // Two broad, trailing whiskers visible from above.
-       const long=id===27?.49:.38;
+       const long=cat?.49:.38;
        patch(4,16,4,(u,v)=>{
          const r=.008*(1-.75*u);
          return [.47-u*long,.041+.05*sin(PI*(u*2.1-.3))+r*cos(2*PI*v),
@@ -103,7 +126,7 @@ window.createShoalModels=function(scene,kit){
      if(id===28)edge=width*(core+(1-core)*w);
      if(id===29)edge=width*(.54+.38*w+.08*cos(6*PI*w));
      if(id===30)edge=width*(.37+.63*w*w*w+.13*sin(PI*w));
-     if(id===32)edge=width*(.74+.14*w-.12*cos(5*PI*w));
+     if(id===32||id===54)edge=width*(.74+.14*w-.12*cos(5*PI*w));
      return [.5-span*.954-u*edge,back(1)+b*(.017*(1-u)+u*tail)*(sturgeon?1+.46*b:1),
        .023*b*u*sin(4*u+b)];
    });
@@ -133,9 +156,9 @@ window.createShoalModels=function(scene,kit){
      vec3 p=position,n=normal;
      float phase=stroke.x,power=stroke.y,turn=stroke.z,pitch=stroke.w;
      float aft=clamp(.5-p.x,0.,1.);
-     bool veil=id==24.||id==25.||id==30.||id==32.;
-     bool cat=id==13.||id==27.;
-     bool armour=id==21.||id==31.;
+     bool veil=id==24.||id==25.||id==30.||id==32.||id==54.;
+     bool cat=id==13.||id==27.||id==49.;
+     bool armour=id==21.||id==31.||id==48.;
      // The fin roots stay anchored to the skin. The tips follow the
      // adjoining water later in the stroke, most visibly on veiltails.
      float tip=uv.x*uv.x;
@@ -185,6 +208,7 @@ window.createShoalModels=function(scene,kit){
  const fragmentShader=`
    ${window.lakeFishDetail.shader}
    uniform float dark,id;
+   uniform bool rare;
    uniform vec3 keyLight,tint;
    uniform vec3 pigment,accent;
    varying vec2 st;varying vec3 N,P,tangent;varying float kind,pulse;
@@ -198,15 +222,15 @@ window.createShoalModels=function(scene,kit){
      float gloss=pow(max(0.,dot(n,halfRay)),28.);
      vec3 c=pigment;
      float glow=0.,gold=0.;
-     float luminous=id==8.||id==16.||id==22.||id>=24.?1.:.39;
+     float luminous=id==8.||id==16.||id==22.||rare?1.:.39;
      vec3 glowTint=accent;
      if(kind<.5){
        float h=cos(6.283185*st.y),u=st.x;
        float cover=smoothstep(.21,.28,u)*(1.-smoothstep(.84,.99,u));
        float band=abs(h-.57-.09*sin(7.*u));
-       bool smoothSkin=id==13.||id==27.;
-       bool armour=id==21.||id==31.;
-       bool carp=id==4.||id==7.||id==23.||id==25.||id==32.;
+       bool smoothSkin=id==13.||id==27.||id==44.||id==49.||id==52.;
+       bool armour=id==21.||id==31.||id==48.;
+       bool carp=id==4.||id==7.||id==23.||id==25.||id==32.||id==36.||id==54.;
        // The rows wrap across the dorsal seam and taper toward the tail.
        vec2 rows=vec2((u+.043*h*h+.034*u*u)*(carp?13.:19.),st.y*(id==8.?8.:16.));
        vec3 plate=fishScales(rows);
@@ -253,7 +277,13 @@ window.createShoalModels=function(scene,kit){
          vec2 rune=fract(st*vec2(7.,6.)+.5)-.5;
          line=1.-smoothstep(.028,.14,abs(abs(rune.x)+abs(rune.y)-.33));
        }
-       if(id>=24.){
+       if(id==34.||id==41.||id==46.||id==52.)line=spots;
+       if(id==36.)line=smoothstep(.16,.69,cos(22.*u+2.*sin(5.*h)));
+       if(id==37.||id==38.||id==43.)line+=.63*smoothstep(.28,.88,bars);
+       if(id==42.||id==47.||id==48.)line=.64*edge*fine+.28*line;
+       if(id==50.||id==53.)line=1.-smoothstep(.04,.16,abs(h-.38-.16*sin(u*22.)));
+       if(id==54.)line=smoothstep(.1,.93,bars)+.58*spots;
+       if(rare){
          // Taper the glints on tiny, distant scales before the water distorts them.
          float fleck=smoothstep(.60,.97,cos(69.*u+5.*h)*cos(st.y*56.549));
          gold=cover*fleck*(.17+.68*pulse*pulse)*(.28+.72*fine);
@@ -322,7 +352,7 @@ window.createShoalModels=function(scene,kit){
        float rim=smoothstep(.88,1.,st.x);
        c+=tint*(.036+rim*.21+filaments*.23*web.r)*(.45+.55*fr);
        glow=(id==8.?1.3:.41)*smoothstep(.37,.97,st.x);
-       if(id>=24.){
+       if(rare){
          gold=(.43+.23*ray)*smoothstep(.79,.98,st.x);
          if(id==25.||id==27.||id==31.)c=mix(pigment,trim,smoothstep(.54,.97,st.x));
        }
@@ -338,7 +368,7 @@ window.createShoalModels=function(scene,kit){
        fr=0.;gloss*=.15;
      }else{
        c=accent;
-       if(id>=24.)gold=.28+.43*pulse;
+       if(rare)gold=.28+.43*pulse;
      }
      c*=1.-.43*dark;
      c+=glowTint*glow*luminous*(.19+.26*pulse+.73*dark)+vec3(.75,.88,1.)*.066*fr+tint*.45*gloss;
@@ -352,7 +382,8 @@ window.createShoalModels=function(scene,kit){
    stroke.setUsage(T.DynamicDrawUsage);geo.setAttribute('stroke',stroke);
    const coat=new T.ShaderMaterial({
      side:T.DoubleSide,vertexShader,fragmentShader,
-     uniforms:{...window.lakeFishDetail.uniforms,keyLight,tint,dark,id:{value:id},pigment:{value:new T.Color(spec.color)},accent:{value:new T.Color(spec.accent)}}
+     uniforms:{...window.lakeFishDetail.uniforms,keyLight,tint,dark,id:{value:id},rare:{value:!!spec.rare},
+       pigment:{value:new T.Color(spec.color)},accent:{value:new T.Color(spec.accent)}}
    });
    const fish=new T.InstancedMesh(geo,coat,capacity);
    fish.name=spec.name;fish.frustumCulled=false;fish.count=0;

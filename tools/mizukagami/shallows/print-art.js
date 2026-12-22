@@ -14,7 +14,7 @@ window.createGyotakuArt=function(kit,renderer,names){
  const inkFont='"HGP行書体","HG行書体","Yu Mincho","Hiragino Mincho ProN","Noto Serif JP",serif';
  const bodyFont='"Yu Mincho","Hiragino Mincho ProN","Noto Serif JP",serif';
  const canvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
- const size=r=>r.cm>=100?(r.cm/100).toFixed(1)+' m':r.cm.toFixed(1)+' cm';
+ const size=r=>r.species===5?(r.cm/100).toFixed(1)+' m':r.cm.toFixed(1)+' cm';
  const date=r=>lakeCycle.catchStamp(r.at,'print');
  function plate(r,mini,mural=false){
    const width=mural?1664*muralScale:mini?232:1540,height=mural?640*muralScale:mini?94:624;

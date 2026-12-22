@@ -294,13 +294,13 @@ window.createRodRack=function({kit,renderer,creel,life,onChange}){
    const message=locked?'釣り Lv.'+progress.rodLevels[index]+' で装備と強化ができるようになります。'
        :quote?'＋'+after.level+' に強化しますか？　強化後の残金 '+(creel.coins-cost).toLocaleString('ja-JP')+' G'
        :maxed?'強化の上限（＋3）に達しました。'
-       :missing>0?'強化にはあと '+missing+' G 必要です。'
+       :missing>0?'強化にはあと '+missing.toLocaleString('ja-JP')+' G 必要です。'
        :!linked?'体験版のため、変更は今回のみ有効です。'
        :creel.temp?'変更は今回のプレイ中だけ記録されます。':'強化は＋3まで。1段階ごとに巻き取り力と糸の強度が5ずつ上がります。';
    get('rodMessage').textContent=notice||message;
    equip.textContent=locked?'未解放':quote?'やめる':worn?'釣りに戻る':'装備する';
    equip.disabled=locked;
-   forge.textContent=maxed?'強化済み':(quote?'強化する　':'強化　')+cost+' G';
+   forge.textContent=maxed?'強化済み':(quote?'強化する　':'強化　')+cost.toLocaleString('ja-JP')+' G';
    forge.disabled=locked||maxed||missing>0;
  }
  function select(i){

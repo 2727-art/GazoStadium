@@ -6,6 +6,7 @@ const {randomUUID}=require("node:crypto");
 const fs=require("node:fs"),path=require("node:path");
 const {createQuestRules}=require("../quest-expedition");
 const {initialFishing,fishingView,refundCast}=require("../quest-fishing");
+const {convertProgress}=require("../quest-fishing-progress");
 const {createEncounter}=require("../quest-engine/dungeon-battle.mjs");
 const {RODS,UPGRADES,BAITS,rodStats,upgradeCost}=require("../quest-engine/tackle.mjs");
 const {simulateFight}=require("../quest-engine/river-fight.mjs");
@@ -60,6 +61,48 @@ test("tackle catalog matches the browser; only ordered, correctly priced purchas
   assert.throws(()=>act({action:"castLine",spot:1}));
   assert.throws(()=>act({action:"castLine",spot:1,rod:3}));
   assert.equal(f.bait,3);
+});
+
+test("V2 guild requires a boat for lake-only packs and never spends their stock in the river",()=>{
+  const {state,f,act}=angler(54000,6);
+  f.schemaVersion=2;
+  f.journal={minnow:{count:54000,maxLengthMm:36}};
+  f.progressV2=convertProgress(f.xp,{catches:54000,remainder:0});
+  f.lake={boat:false};
+  f.tackle={rod:0,bait:{rare:7,dragon:2},upgrades:{}};
+  const packs=[exchange("bait","rare",7,1),exchange("bait","dragon",2,3)];
+  const before=structuredClone(state);
+  for(const order of packs)assert.throws(()=>act(order));
+  assert.deepEqual(state,before);
+  act(exchange("bait","gold",0,2));
+  f.lake.boat=true;
+  for(const order of packs)act(order);
+  assert.deepEqual(f.tackle.bait,{rare:17,dragon:12,gold:10});
+  assert.equal(state.marks,0);
+  const after=structuredClone(state);
+  for(const {item} of packs)assert.throws(()=>act({action:"castLine",spot:0,specialBait:item}));
+  assert.deepEqual(state,after);
+  assert.deepEqual(f.progressV2,before.fishing.progressV2);
+  assert.deepEqual(f.journal,before.fishing.journal);
+});
+
+test("the first unlocked lake visitor marks the rare bait exchange threshold",()=>{
+  for(const xp of [11862,11863]){
+    const {f,act}=angler(xp,1);
+    Object.assign(f,{schemaVersion:2,progressV2:convertProgress(xp,{catches:xp,remainder:0}),lake:{boat:true}});
+    const claim=()=>act(exchange("bait","rare",0,1));
+    if(xp===11862)assert.throws(claim,/failed-precondition/);
+    else {claim();assert.equal(f.tackle.bait.rare,10);}
+  }
+});
+
+test("lake-only exchanges still check angler level even with a boat and enough marks",()=>{
+  const {state,f,act}=angler(0,6);
+  Object.assign(f,{schemaVersion:2,progressV2:convertProgress(0,{catches:0,remainder:0}),lake:{boat:true}});
+  const before=structuredClone(state);
+  assert.throws(()=>act(exchange("bait","rare",0,1)));
+  assert.throws(()=>act(exchange("bait","dragon",0,3)));
+  assert.deepEqual(state,before);
 });
 
 test("permanent rod, upgrades and bait survive a dungeon wipe and a sea dragon defeat",()=>{

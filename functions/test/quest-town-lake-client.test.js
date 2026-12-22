@@ -5,6 +5,7 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const {registerHooks}=require("node:module");
 const {species}=require("../quest-lake-species");
+const {convertProgress}=require("../quest-fishing-progress");
 const {initialFishing,fishingView}=require("../quest-fishing");
 
 const adapters={
@@ -26,6 +27,7 @@ const hooks=registerHooks({resolve(specifier,ctx,next){
 test.after(()=>{hooks.deregister();delete globalThis.shopReply;delete globalThis.local;});
 const {requestShop}=require("../../quest/shop-network.mjs");
 const {createFishing}=require("../../quest/fishing.mjs");
+const {lakeSaleNotice}=require("../../quest/town-lake-market.mjs");
 const {requestActionView}=require("../../quest/action-reply.mjs");
 
 test("production and emulator declare V2, only open access retries one migration state read without stale cache conditions",async()=>{
@@ -70,6 +72,8 @@ class Element extends EventTarget {
   }
   querySelectorAll(){return this.children.filter(v=>typeof v==="object");}
   append(...items){this.children.push(...items);}
+  get lastElementChild(){return this.children.at(-1);}
+  focus(){}
   replaceChildren(...items){this.children=items;}
   before(){}
   setAttribute(key,value){this[key]=value;}
@@ -121,6 +125,49 @@ test("all 24 river entries stay targetable, the 32 lake records and legendary re
   assert.equal($("fish-unlocks-count").textContent,"登録 0 / 24種");
 });
 
+test("the new town pool keeps old and lake catches on one journal row, with distinct quotes and two legal targets",t=>{
+  const {ui,$,view,orders}=fixture(t);
+  $("fishing-dialog").open=$("fish-unlocks").open=true;
+  const original=view.fishing.speciesGuide;
+  const f={...initialFishing(),schemaVersion:2,lake:{},progressV2:convertProgress(0,{remainder:0,catches:0})};
+  view.fishing.speciesGuide=fishingView(f,0).speciesGuide;
+  view.fishing.targetSpeciesId="koi";
+  view.fishing.journal={
+    koi:{count:3,maxLengthMm:914},"lake-koi":{count:2,maxLengthMm:651},
+    marlin:{count:1,maxLengthMm:1900},"gold-minnow":{count:1,maxLengthMm:30},
+  };
+  const copy=structuredClone(view.fishing.journal);
+  const migrant=species.find(s=>s.speciesId==="lake-koi");
+  view.fishing.lakeFish.push({...view.fishing.lakeFish[0],species:migrant.id,speciesId:migrant.speciesId,
+    name:migrant.name,id:"lake-new",price:69});
+  ui.receive(view);ui.receive(view);
+  assert.equal($("fish-unlocks-count").textContent,"登録 3 / 57種");
+  const rows=$("fish-species-list").children;
+  assert.equal(rows.length,57);
+  assert.deepEqual(rows.flatMap(row=>row.children.map(button=>button.dataset.targetSpecies)),["minnow","goby"]);
+  assert.equal($("river-target").querySelector("strong").textContent,"太公望の印籠で魚を指定");
+  const koi=rows.find(r=>r.dataset.species==="lake-koi");
+  assert.equal(koi.querySelector("[data-fish-count]").textContent,"5匹");
+  assert.equal(koi.querySelector("[data-fish-max]").textContent,"91.4 cm");
+  assert.equal(koi.querySelector(".journal-spot").textContent,"葦の入江");
+  assert.match(koi.querySelector("[data-fish-price]").textContent,/G/);
+  assert.match(koi.querySelector("[data-fish-trophy]").textContent,/旧・街釣り3匹/);
+  assert.match(koi.querySelector("img").src,/\/koi\.webp$/);
+  assert.match(rows.find(r=>r.dataset.species==="gold-minnow").querySelector("[data-fish-price]").textContent,/3 Pay/);
+  assert.match($("next-fish").textContent,/黄金メダカ/);
+  assert.deepEqual(view.fishing.journal,copy);
+  ui.market(false);
+  const items=$("fish-market").children;
+  const reserved=items.find(r=>r.dataset.fish==="reserved").children.at(-1);
+  assert.equal(reserved.textContent,"4 Payで売る");assert.equal(reserved.disabled,true);
+  items.find(r=>r.dataset.lakeFish==="lake-new").children.at(-1).click();
+  assert.deepEqual(orders.pop(),{action:"sellLakeFish",fishIds:["lake-new"],expectedPrice:69});
+  view.fishing.speciesGuide=original;
+  view.fishing.targetSpeciesId=null;
+  ui.receive(view);
+  assert.doesNotMatch($("next-fish").textContent,/黄金メダカ/);
+});
+
 test("lake sales use G, river bulk sales exclude lake and reserved specimens, and only unequipped bag fish can heal in town",t=>{
   const {ui,$,view,orders}=fixture(t);
   ui.receive(view);
@@ -150,6 +197,100 @@ test("lake sales use G, river bulk sales exclude lake and reserved specimens, an
   ui.receive({...view,run:{id:"run"}});
   ui.meals(meals,false,20);
   assert.equal(meals.children.length,0);
+});
+
+const offer={tier:"初級",level:11,catches:152,species:7,rate:4,remainder:94,
+  next:{tier:"中級",level:30,catches:500,species:10,rate:10}};
+
+test("town quotes both currencies for lake bag fish only, including carry, cancellation and confirmation",t=>{
+  const {ui,$,view,orders}=fixture(t);
+  view.fishing.lakeBuyback=offer;
+  const base=view.fishing.lakeFish[0];
+  view.fishing.lakeFish.push({...base,id:"second",price:25},{...base,id:"held",reserved:true});
+  ui.receive(view);ui.market(false);
+  assert.equal($("lake-market").hidden,false);
+  assert.match($("lake-market-wallet").textContent,/16 G.*0\.94 Pay/);
+  assert.match($("lake-market-rate").textContent,/初級.*0\.04 Pay/);
+  assert.match($("lake-market-progress").textContent,/Lv.11.*152匹.*7種/);
+  assert.match($("lake-market-next").textContent,/中級.*Lv.30.*500匹.*10種/);
+  assert.equal($("lake-sell-pay").disabled,true);
+  const rows=$("lake-stock").children;
+  assert.deepEqual(rows.map(r=>r.dataset.lakeFish),["lake-one","second"]);
+  rows[0].lastElementChild.click();
+  $("lake-sell-pay").click();
+  assert.match($("lake-sale-outcome").textContent,/入金 0 Pay.*繰越 0\.98 Pay/);
+  $("lake-sale-cancel").click();
+  rows[1].lastElementChild.click();
+  $("lake-sell-g").click();
+  assert.match($("lake-sale-question").textContent,/2匹.*48 G/);
+  $("lake-sale-cancel").click();
+  $("lake-sell-pay").click();
+  assert.match($("lake-sale-outcome").textContent,/入金 1 Pay.*繰越 0\.02 Pay/);
+  assert.equal(orders.length,0);
+  $("lake-sale-confirm").click();$("lake-sale-confirm").click();
+  assert.deepEqual(orders,[{action:"sellLakeFish",currency:"pay",expectedRate:4,expectedRemainder:94,
+    expectedPrice:1,fishIds:["lake-one","second"]}]);
+  assert.match(lakeSaleNotice({type:"lakePaySale",price:1,remainder:2}),/1 Pay.*0\.02 Pay/);
+  assert.match(lakeSaleNotice({type:"lakePaySale",price:0,remainder:98}),/繰越 0\.98 Pay/);
+  ui.receive(view);ui.market(false);
+  $("lake-market-all").click();
+  $("lake-sell-g").click();$("lake-sale-confirm").click();
+  assert.deepEqual(orders.at(-1),{action:"sellLakeFish",expectedPrice:48,fishIds:["lake-one","second"]});
+});
+
+test("town itemizes daily lake prices, freezes sold count and day, and requotes after JST midnight",t=>{
+  const {ui,$,view,orders}=fixture(t);
+  const day="2027-01-02";
+  view.fishing.lakeBuyback={...offer,day,sold:29};
+  view.fishing.lakeFish.push({...view.fishing.lakeFish[0],id:"second"});
+  ui.receive(view);ui.market(false);
+  assert.match($("lake-market-today").textContent,/29匹.*日本時間0時/);
+  assert.match($("lake-market-rate").textContent,/次の1匹 0\.04 Pay/);
+  assert.deepEqual($("lake-market-bands").children.map(el=>el.textContent),
+    ["1〜30匹目　0.04 Pay","31〜60匹目　0.02 Pay","61〜100匹目　0.01 Pay","101匹目以降　0.01 Pay"]);
+  $("lake-market-all").click();
+  assert.equal($("lake-sell-pay").textContent,"0.06 Payで売る");
+  $("lake-sell-pay").click();
+  assert.match($("lake-sale-question").textContent,/2匹.*0\.06 Pay/);
+  assert.match($("lake-sale-outcome").textContent,/入金 1 Pay.*繰越 0\.00 Pay/);
+  $("lake-sale-confirm").click();
+  assert.deepEqual(orders.pop(),{action:"sellLakeFish",fishIds:["lake-one","second"],currency:"pay",
+    expectedPrice:1,expectedRate:4,expectedRemainder:94,expectedDay:day,expectedSold:29});
+  view.fishing.lakeBuyback={...offer,day:"2027-01-03",sold:0};
+  ui.receive(view);ui.market(false);
+  $("lake-market-all").click();
+  assert.equal($("lake-sell-pay").textContent,"0.08 Payで売る");
+  $("lake-sell-g").click();$("lake-sale-confirm").click();
+  assert.deepEqual(orders.pop(),{action:"sellLakeFish",expectedPrice:46,fishIds:["lake-one","second"]});
+});
+
+test("town resets a lake quote when the offer refreshes, the account changes or the shop closes",t=>{
+  const {ui,$,view,orders}=fixture(t);
+  view.fishing.lakeBuyback={...offer,tier:"太公望",level:99,catches:6000,species:25,rate:40,next:null};
+  const open=()=>{
+    ui.receive(view);ui.market(false);
+    $("lake-market-all").click();$("lake-sell-pay").click();
+    assert.equal($("lake-sale-review").hidden,false);
+  };
+  open();
+  assert.match($("lake-market-rate").textContent,/最高段階/);
+  view.fishing.lakeBuyback=offer;
+  ui.receive(view);ui.market(false);
+  $("lake-sale-confirm").click();
+  assert.equal($("lake-sale-review").hidden,true);
+  open();
+  $("shop-dialog").dispatchEvent(new Event("close"));
+  $("lake-sale-confirm").click();
+  open();
+  view.ownerUid="other";view.fishing.lakeAccess="paused";
+  ui.receive(view);ui.market(false);
+  $("lake-sale-confirm").click();
+  assert.equal($("lake-market").hidden,true);
+  assert.equal(orders.length,0);
+  view.fishing.lakeAccess="open";
+  open();$("lake-sale-confirm").click();
+  assert.deepEqual(orders,[{action:"sellLakeFish",currency:"pay",expectedRate:4,
+    expectedRemainder:94,expectedPrice:0,fishIds:["lake-one"]}]);
 });
 
 test("shared capacity excludes tanks and uses exact XP fractions instead of floored hundredths",t=>{

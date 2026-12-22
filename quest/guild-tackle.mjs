@@ -1,10 +1,17 @@
-import {RODS,BAITS,UPGRADES,MAX_UPGRADE,BAIT_PACK,upgradeCost,rodStats} from './tackle.mjs?v=angler-v1';
+import {RODS,BAITS,UPGRADES,MAX_UPGRADE,BAIT_PACK,upgradeCost,rodStats,baitExchangeLevel} from './tackle.mjs?v=angler-v1';
 import {drawRodPreview,drawBaitIcon} from './rod-art.mjs?v=angler-v1';
+import {townPool,unavailableBait} from './town-fishing-rules.mjs';
 
 const $=id=>document.getElementById(id);
 const number=value=>value.toLocaleString('ja-JP');
 const marks=n=>number(n)+'枚';
 const last=RODS.length-1;
+const lakeBaitDetails={
+  giant:'大水域でも体長を2回抽選し、大きい方を採用します。',
+  gold:'大水域では釣りLv.8から、通常の魚の抽選時に10%で黄金ニシキを追加抽選します。',
+  rare:'大水域専用。解放済みの希少魚が掛かる確率を練り餌より15ポイント上げます（上限60%）。解放は釣り場ごとにLv.30〜85です。',
+  dragon:'大水域専用。釣り成功時に帰港後の海竜戦に誘われる確率が3倍。初討伐まで1/1,000、以降は1/4,000です。',
+};
 
 export function createGuildTackle({trade,redraw}) {
   const panel=$('guild-tackle');
@@ -82,7 +89,7 @@ export function createGuildTackle({trade,redraw}) {
   const upgrades=Object.entries(UPGRADES).map(([key,u])=>[key,choice('upgrade',key,u.name)]);
   const baits=Object.entries(BAITS).map(([key,b])=>[key,choice('bait',key,b.name)]);
 
-  function describe(tackle,level) {
+  function describe(tackle,fishing) {
     const item=selected[kind];
     if(kind==='rod') {
       rods.forEach((paint,i)=>paint(i<rod?'取得済':i===rod?'装備中':marks(RODS[i].cost)));
@@ -105,11 +112,16 @@ export function createGuildTackle({trade,redraw}) {
         effect:'強化分　'+bonus(rank)+(maxed?'':' → '+bonus(rank+1)),
         reason:rod<last?'太公望の釣竿を取得すると強化できます。':maxed?'最大まで強化済み':''};
     }
-    baits.forEach(([key,paint])=>paint('所持 '+number(tackle.bait[key]??0)+'個'));
-    const {name,cost,detail,minLevel}=BAITS[item],rank=tackle.bait[item]??0;
+    const small=townPool(fishing.speciesGuide),lakeOnly=unavailableBait(item,small);
+    baits.forEach(([key,paint])=>paint((unavailableBait(key,small)?'大水域 ・ ':'')+'所持 '+number(tackle.bait[key]??0)+'個'));
+    const {name,cost,detail:river}=BAITS[item],rank=tackle.bait[item]??0;
+    const minLevel=baitExchangeLevel(item,small);
+    const detail=small?(lakeOnly?'':'街の川　'+river+' ')+lakeBaitDetails[item]+' 大水域では魚影を指定せず、次の一投に1個使います。':river;
     return {name:name+' ×'+BAIT_PACK,cost,rank,detail,
       effect:'所持数　'+number(rank)+'個 → '+number(rank+BAIT_PACK)+'個',
-      reason:level<minLevel?'釣りLv.'+minLevel+'から交換できます。':''};
+      reason:lakeOnly&&fishing.lakeAccess!=='open'?'大水域の公開中に交換できます。':
+        lakeOnly&&!fishing.lake?.boat?'船着き場でボートを手に入れると交換できます。':
+        fishing.level<minLevel?'釣りLv.'+minLevel+'から交換できます。':''};
   }
 
   review.addEventListener('click',()=>{
@@ -137,7 +149,7 @@ export function createGuildTackle({trade,redraw}) {
       rod=tackle.rod;selected.rod=Math.min(rod+1,last);quote=null;
     }
     for(const list of panel.querySelectorAll('.tackle-list'))list.hidden=list.id!=='tackle-'+kind;
-    const item=selected[kind],{name,cost,rank,effect,detail,reason}=describe(tackle,fishing.level);
+    const item=selected[kind],{name,cost,rank,effect,detail,reason}=describe(tackle,fishing);
     preview.hidden=kind!=='rod';
     if(!preview.hidden && drawn!==item){drawRodPreview(preview,item);drawn=item;}
     $('tackle-name').textContent=name;

@@ -4,16 +4,19 @@
 window.createFishingMarket=function({line,creel,calendar,campPlaces,returnHome,memories,kit,makeShore,post,atlas,life,settings,release,toggle,notify}){
  const $=id=>document.getElementById(id),desk=$('stall'),view=$('campView');
  const list=$('stallStock'),main=$('stallAction'),other=$('stallSecondary');
+ const tender=$('stallTender'),methods=tender.querySelectorAll('[data-tender]');
  const names=lakeCycle.baits,qty=$('stallQty'),chosen=new Set(),icons=new Map();
  const hints=['','花びらブナやアユに','マスやヤマメに','イワナや大型魚に','夜に光る餌。星灯ニシキに'];
  const fmt=n=>n.toLocaleString('ja-JP'),gold=n=>fmt(n)+' G';
+ const payUnits=units=>(units/100).toFixed(2)+' Pay';
  const basic=()=>!line.legend&&line.stage==='ready';
- const fishInBag=()=>creel.records.filter(f=>!f.display).reverse();
+ const fishInBag=()=>creel.records.filter(f=>!f.display&&(tab!=='sell'||!f.reserved)).reverse();
  const total=fish=>fish.reduce((cost,r)=>cost+creel.value(r),0);
  const description=f=>creel.name(f)+'　'+f.cm.toFixed(1)+' cm';
  const visible=()=>line.active&&['ready','catch','wait','miss'].includes(line.stage);
  let tab='buy',lure=1,amount=1,review=null,changing=false,scene=null,meal=null,age=0,beat=-1;
- let lounging=false,greeting=false,fromPier=false;
+ let lounging=false,greeting=false,fromPier=false,currency='gold';
+ $('stallPayHelp').hidden=!creel.buyback;
  const usable=()=>Math.max(0,Math.min(creel.maxBait-creel.baitCount(lure),Math.floor(creel.coins/creel.prices[lure])));
  const pictures=new IntersectionObserver(entries=>{
    for(const {isIntersecting,target} of entries){
@@ -33,6 +36,43 @@ window.createFishingMarket=function({line,creel,calendar,campPlaces,returnHome,m
  },{root:list,rootMargin:'45px'});
  function message(text=''){$('stallMessage').textContent=text;}
  const general=f=>!lakeSpecies[f.species].rare&&!lakeLink.tier(f);
+ function showTender(){
+   const info=review?.pay||creel.buyback;
+   tender.hidden=tab!=='sell'||!info;
+   if(tender.hidden)return;
+   for(const b of methods){
+     b.setAttribute('aria-pressed',b.dataset.tender===currency);
+     b.disabled=!!review;
+   }
+   $('stallPayInfo').hidden=currency!=='pay';
+   if(currency!=='pay')return;
+   const {tier,rate,remainder,level,catches,species,next,day,sold}=info;
+   $('stallTier').textContent=tier+'　次の1匹 '+payUnits(lakeBuybackQuote(info,1).units);
+   $('stallBands').hidden=!day;
+   if(day){
+     $('stallToday').textContent='本日 '+fmt(sold)+'匹　単価表・日本時間0時更新';
+     $('stallRates').replaceChildren(...lakePayBands(rate).map(({end,rate},i,bands)=>{
+       const start=i?bands[i-1].end+1:1;
+       const row=document.createElement('span');
+       row.textContent=start+(Number.isFinite(end)?'〜'+end+'匹目':'匹目以降')+'　'+payUnits(rate);
+       return row;
+     }));
+   }
+   $('stallBalance').textContent='残高 '+fmt(creel.quest.balance)+' Pay';
+   $('stallHeading').textContent='繰越 '+payUnits(remainder)+'　1 Payで入金';
+   const goal=(label,n,key,unit='')=>{
+     const span=document.createElement('span');
+     span.textContent=label+fmt(n)+(next?' / '+fmt(next[key]):'')+unit;
+     if(next&&n>=next[key]){
+       span.className='reached';span.textContent+=' ✓';
+     }
+     return span;
+   };
+   const title=document.createElement('span');
+   title.textContent=next?'次の'+next.tier+'　基本 '+payUnits(next.rate):'最高段階';
+   $('stallTargets').replaceChildren(title,goal('釣りLv.',level,'level'),
+     goal('湖の釣果 ',catches,'catches','匹'),goal('図鑑 ',species,'species','種'));
+ }
  function update(){
    const buy=tab==='buy',sale=tab==='sell';
    const bag=fishInBag(),fish=bag.filter(r=>chosen.has(r.id));
@@ -41,6 +81,7 @@ window.createFishingMarket=function({line,creel,calendar,campPlaces,returnHome,m
    desk.toggleAttribute('data-review',checking);
    $('stallCoins').textContent=fmt(creel.coins);
    $('stallHeading').textContent=buy?'練り餌はいつでも無料':sale?'魚籠　'+bag.length+' 匹':'一緒に食べる魚を1匹選ぶ';
+   showTender();
    $('freeBait').hidden=!buy||!basic()||!calendar.bait;
    $('stallCommon').hidden=!sale||!all.length||checking;
    $('stallCommon').textContent=chosen.size?'選択を解除':'通常魚を選択';
@@ -52,10 +93,18 @@ window.createFishingMarket=function({line,creel,calendar,campPlaces,returnHome,m
    $('stallTitle').textContent=tab==='roast'?'ふたりの焚き火':'湖畔の売店';
    $('stallStatus').textContent=line.stage==='wait'?'アタリ待ちを一時停止中':creel.demo||creel.temp?'今回だけの記録':'所持金と餌は自動保存';
    for(const b of desk.querySelectorAll('[data-desk]'))b.setAttribute('aria-pressed',b.dataset.desk===tab);
+   const offer=sale&&currency==='pay'&&(review?.pay||creel.buyback);
+   let position=0;
    for(const b of list.querySelectorAll('button')){
      const selected=buy?+b.value===lure:chosen.has(b.value);
      b.setAttribute('aria-pressed',selected);
      b.disabled=checking;b.hidden=checking&&!selected;
+     if(offer){
+       // Allocate the marginal prices in displayed order only to checked fish.
+       // A single total at the bottom is authoritative for the whole sale.
+       const item=offer.day&&selected?{...offer,sold:offer.sold+position++}:offer;
+       b.querySelector('em').textContent=selected||!fish.length?payUnits(lakeBuybackQuote(item,1).units):'';
+     }
    }
    qty.hidden=!buy;
    main.hidden=other.hidden=$('stallNote').hidden=!buy&&!bag.length;
@@ -74,10 +123,21 @@ window.createFishingMarket=function({line,creel,calendar,campPlaces,returnHome,m
    }else{
      summary.textContent='';other.hidden=!checking;other.disabled=false;other.textContent='選び直す';
      if(!bag.length)return;
-     if(sale){
+     if(sale&&currency==='pay'){
+       const info=review?.pay||creel.buyback;
+       if(fish.length){
+         const {units,price,remainder}=lakeBuybackQuote(info,fish.length);
+         summary.textContent=fish.length+'匹　査定 '+payUnits(units);
+         note.textContent='入金 '+(price?'＋':'')+fmt(price)+' Pay　繰越 '+(info.remainder/100).toFixed(2)+' → '+payUnits(remainder);
+       }else{
+         summary.textContent='売る魚を選んでください';
+         note.textContent='魚種を問わず、売却順に査定します。展示中の魚は対象外です。';
+       }
+       main.textContent=checking?(review.price?'AnjuPayで確定':'繰越のみで確定'):'売却内容を確認';
+     }else if(sale){
        summary.textContent=fish.length?fish.length+'匹　　買取額 '+gold(total(fish)):'売る魚を選んでください';
        note.textContent=checking?'魚籠から取り出します。魚類図鑑の記録は残ります。':'希少魚と回復魚は個別に選べます。展示中の魚は対象外です。';
-       main.textContent=checking?'売却を確定':'売却内容を確認';
+       main.textContent=checking?(creel.buyback?'Gで確定':'売却を確定'):'売却内容を確認';
      }else{
        const r=fish[0],gain=r?kittenGrowth.preview(creel.exp,r).gain:0;
        summary.textContent=r?creel.name(r)+'　　'+(gain?'猫 ＋'+gain+' EXP':'猫と分け合う'):'魚籠から1匹選びましょう';
@@ -87,6 +147,7 @@ window.createFishingMarket=function({line,creel,calendar,campPlaces,returnHome,m
    }
  }
  function drawList(){
+   if(!creel.buyback)currency='gold';
    const prev=list.scrollTop;
    pictures.disconnect();list.replaceChildren();
    const bag=fishInBag(),active=tab==='buy';
@@ -112,7 +173,8 @@ window.createFishingMarket=function({line,creel,calendar,campPlaces,returnHome,m
        if(line.catchId()===r.id){
          const fresh=document.createElement('small');fresh.textContent='今の釣果';label.append(fresh);
        }
-       price.textContent=tab==='sell'?gold(creel.value(r)):'＋'+kittenGrowth.preview(creel.exp,r).gain+' EXP';
+       price.textContent=tab==='sell'?(currency==='pay'?'':gold(creel.value(r))):
+         '＋'+kittenGrowth.preview(creel.exp,r).gain+' EXP';
        pictures.observe(b);
      }
      b.onclick=()=>{
@@ -135,7 +197,7 @@ window.createFishingMarket=function({line,creel,calendar,campPlaces,returnHome,m
  }
  function deskPage(name,bait){
    tab=name;desk.dataset.desk=tab;
-   chosen.clear();review=null;amount=1;message();
+   chosen.clear();review=null;amount=1;currency='gold';message();
    if(tab==='buy'){
      const forecast=basic()?calendar.forecast():null;
      lure=bait||(forecast?.visiting?forecast.guest.bait:calendar.bait)||1;
@@ -170,18 +232,20 @@ window.createFishingMarket=function({line,creel,calendar,campPlaces,returnHome,m
    if(!review){
      const fish=fishInBag().filter(r=>chosen.has(r.id));
      if(!fish.length||tab==='roast'&&fish.length!==1)return;
-     review={fish,exp:creel.exp,price:total(fish)};
+     const pay=currency==='pay'?{...creel.buyback}:null;
+     review={fish,exp:creel.exp,pay,price:pay?lakeBuybackQuote(pay,fish.length).price:total(fish)};
      update();list.scrollTop=0;
      message(fish.some(lakeLink.tier)?'回復魚を使うと街の道具袋からも消えます':fish.some(r=>lakeSpecies[r.species].rare)?'希少魚が含まれています':'');
      other.focus({preventScroll:true});return;
    }
    if(e.currentTarget===other){review=null;message();update();return;}
-   const {fish,price,exp}=review;
+   const {fish,price,exp,pay}=review;
    if(tab==='sell'){
-     const ok=await transact(()=>creel.sell(fish.map(r=>r.id),price));
+     const ok=await transact(()=>creel.sell(fish.map(r=>r.id),price,pay));
      if(ok){
        life.cue('sell');review=null;chosen.clear();drawList();
-       message(fish.length+'匹を売却しました　＋'+gold(price));return;
+       const paid=pay?(ok.event.price?'入金 ＋'+fmt(ok.event.price)+' Pay':'入金なし')+'　繰越 '+payUnits(ok.event.remainder):'＋'+gold(price);
+       message(fish.length+'匹を売却しました　'+paid);return;
      }
    }else{
      const before=creel.form;
@@ -197,7 +261,7 @@ window.createFishingMarket=function({line,creel,calendar,campPlaces,returnHome,m
        scene.start(meal?.fish??null,oldForm,environment,held);
      }else scene.end();
    }
-   review=null;chosen.clear();drawList();message('魚籠が変わりました。もう一度選んでください。');
+   review=null;chosen.clear();drawList();message(pay?'魚籠と査定額を確認し、もう一度選んでください。':'魚籠が変わりました。もう一度選んでください。');
  }
  let environment,clock=0,diningForm=0;
  const skies=createCampCalendar(creel.campDemo,next=>{
@@ -389,6 +453,10 @@ window.createFishingMarket=function({line,creel,calendar,campPlaces,returnHome,m
    return false;
  }
  for(const b of desk.querySelectorAll('[data-desk]'))b.onclick=()=>deskPage(b.dataset.desk);
+ for(const b of methods)b.onclick=()=>{
+   if(changing||review||tab!=='sell'||!creel.buyback||currency===b.dataset.tender)return;
+   currency=b.dataset.tender;message();drawList();
+ };
  for(const b of qty.querySelectorAll('[data-amount]'))b.onclick=()=>{amount=+b.dataset.amount;message();update();};
  $('lessBait').onclick=()=>{amount=Math.max(1,amount-1);message();update();};
  $('moreBait').onclick=()=>{amount=Math.min(usable(),amount+1);message();update();};

@@ -8,7 +8,34 @@ const {ANJU_PAY_OPENING_ENTRY_ID,ANJU_PAY_MAX_BALANCE,anjuPayEntryId,
 const project="demo-gazostadium";
 const amount=80;
 
-async function grantTrialCredit(uid){
+// Only a newly initialized, still untouched v2 guest is eligible. The
+// migration baseline and its audit/history are read and never rewritten.
+async function advancedStart(tx,snapshot){
+  const {isDeepStrictEqual}=require("node:util");
+  const {readPlan,invalidReason}=require("../quest-fishing-save");
+  const {initialFishing}=require("../quest-fishing");
+  const {creditRiverCatch,progressView}=require("../quest-fishing-progress");
+  const raw=snapshot.data(),f=raw.fishing;
+  if(raw.sequence!==0||f?.schemaVersion!==2||raw.run||raw.recovery||raw.lastOutcome||raw.leviathan||
+    raw.adventure?.xp!==0||raw.adventure.grade!==0||raw.marks||raw.accessories||raw.companions||
+    Object.values(raw.inventory??{}).some(Boolean)||raw.gear?.length!==2||
+    !raw.gear.every(g=>g.level===0&&["first-wood-sword","first-wood-shield"].includes(g.id)))return null;
+  const {schemaVersion,progressV2,lake,...river}=f;
+  if(!isDeepStrictEqual(river,initialFishing()))return null;
+  const plan=await readPlan(tx,snapshot,{verifyHistory:true});
+  if(plan.status!=="applied"||plan.paused||plan.generation!==1||!plan.canRollback)return null;
+
+  // A single simulated catch with accelerated XP keeps the 60 Pay boat
+  // purchase and all lake catches, species, rewards and the cat unclaimed.
+  creditRiverCatch(f,47743*100);
+  f.journal.minnow={count:1,maxLengthMm:42};
+  f.tackle={bait:{giant:10,rare:10,gold:10,dragon:10}};
+  f.lake.rod="dragon";
+  if(invalidReason(raw)||progressView(f).level!==90)throw Error("Invalid local fishing fixture");
+  return {fishing:f,sequence:1,marks:7};
+}
+
+async function grantTrialCredit(uid,advanced=false){
   if(process.env.GCLOUD_PROJECT!==project||process.env.FIRESTORE_EMULATOR_HOST!=="127.0.0.1:8080"||
     process.env.FIREBASE_DATABASE_EMULATOR_HOST!=="127.0.0.1:9000"||
     process.env.FIREBASE_AUTH_EMULATOR_HOST!=="127.0.0.1:9099"||!/^[a-zA-Z0-9_-]{1,128}$/.test(uid||""))
@@ -29,6 +56,12 @@ async function grantTrialCredit(uid){
       const before=w.balance,after=before+amount,now=Date.now();
       if(!Number.isSafeInteger(before)||before<0||w.reservedIncoming!==0||after>ANJU_PAY_MAX_BALANCE)
         throw Error("Invalid demo balance");
+      if(advanced){
+        if(before!==0||w.ledgerSequence!==0)return false;
+        const patch=await advancedStart(tx,inventory);
+        if(!patch)return false;
+        tx.update(inventory.ref,{...patch,updatedAt:now});
+      }
       const {entry,walletPatch}=nextAnjuPayEntry(w,{groupId:id,kind:"quest_trial",category:"earn",
         status:"posted",delta:amount,nominalAmount:amount,balanceBefore:before,balanceAfter:after,
         occurredAt:now,details:{mode:"quest"}});
@@ -36,6 +69,7 @@ async function grantTrialCredit(uid){
       tx.update(wallet,{...walletPatch,balance:after,updatedAt:now});
       return true;
     });
+    if(advanced&&!granted)return {granted};
     // Repeatable after a dropped response. Never mirror a cached pre-purchase balance.
     const url="http://127.0.0.1:9000/online/economy/"+uid+".json?ns=demo-gazostadium-default-rtdb";
     const headers={Authorization:"Bearer owner"};

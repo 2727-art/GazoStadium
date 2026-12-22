@@ -10,7 +10,10 @@ window.lakeLink = (() => {
   function describe(fish) {
     const gear = lakeProgress.gear.find(item => item.id === fish.gearId);
     const item = tier(fish);
-    return [gear && gear.name + " 入手", item && item.rank + " 回復魚　HP＋" + item.hp].filter(Boolean).join("　");
+    return [gear && gear.name + " 入手", fish.accessoryName && fish.accessoryName + " 入手",
+      item && item.rank + " 回復魚　HP＋" + item.hp,
+      fish.rareBaitGift && "幻魚の餌 ×" + fish.rareBaitGift,
+      fish.dragonOffer && "海竜の気配…街に戻ると挑戦できます"].filter(Boolean).join("　");
   }
   return {
     trial: false, coats, coat, coatName: () => coats[coat()], catName: () => lakeCloud.cat.name,

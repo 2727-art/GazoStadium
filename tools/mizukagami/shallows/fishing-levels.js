@@ -2,12 +2,13 @@
 // Local progression is deliberately separate from kittenGrowth and the town account.
 window.lakeProgress=(()=>{
  const rodLevels=Object.freeze([1,10,20,50,99]);
- const rodNames=['竹','樫','水晶','竜鱗','太公望'];
- // Same indices as lakeSpecies: common, legend, residents, seasonal visitors.
+ const rodNames=['竹','樫','翡翠','龍鱗','太公望'];
+ // Keep original indices stable. New migrants carry their own level.
  const fishLevels=Object.freeze([
    1,1,1,3,8,90,
    1,5, 1,2, 1,10, 1,18, 1,12, 1,25, 1,15, 1,35, 1,45,
-   30,50,55,65,40,70,60,80,85
+   30,50,55,65,40,70,60,80,85,
+   ...lakeSpecies.filter(f=>f?.migrant).map(f=>f.level)
  ]);
  const goals=[[1,0],[2,6],[3,14],[5,36],[10,120],[20,450],[30,1100],[40,2000],
    [50,3300],[60,5100],[70,7500],[80,10900],[90,15300],[99,20000]];
@@ -26,7 +27,14 @@ window.lakeProgress=(()=>{
    const {lo,hi,school}=lakeSpecies[r.species];
    return hi<=30||school&&r.cm<24?1:lo>=46||r.cm>=61?4:lo>=35||r.cm>=41?3:2;
  }
- function reward(r){return [0,6,12,24,40,70][stars(r)]+(lakeSpecies[r.species]?.rare?8:0);}
+ // Only use the former award to reconstruct saves that predate fishingXP.
+ function legacyReward(r){return [0,6,12,24,40,70][stars(r)]+(lakeSpecies[r.species]?.rare?8:0);}
+ function reward(r){return [0,1,2,4,6,8][stars(r)]+(lakeSpecies[r.species]?.rare?1:0);}
+ // Compress only the cast-lane model in the narrow space by the boat.
+ // The atlas, catch record and replayed fight all use the full length.
+ function nearLength(m){
+   return m<=1.05?m:1.05+.28*(1-Math.exp(-(m-1.05)/.28));
+ }
  function list(level,seen,kept){
    const names=[];
    rodLevels.forEach((l,i)=>{if(l===level&&!kept.includes(i))names.push(rodNames[i]+'の釣竿');});
@@ -81,5 +89,5 @@ window.lakeProgress=(()=>{
      load:Math.round((percent(power(shield),7)+(shield.id==='pearl-shield'?10:0))*10)/10,
      dragon:dragonBane?10:0};
  }
- return {rodLevels,fishLevels,cap,thresholds,progress,stars,reward,list,gear,gearSet,canBane,bonus};
+ return {rodLevels,fishLevels,cap,thresholds,progress,stars,reward,legacyReward,nearLength,list,gear,gearSet,canBane,bonus};
 })();

@@ -66,7 +66,7 @@ function createViews(scene,renderer,timeLabel) {
 
 function setIllustration(image,fish) {
   image.onerror=()=>{image.onerror=null;image.src='./assets/fishing/'+encodeURIComponent(fish.speciesId)+'.png'};
-  image.src=fishImage(fish.speciesId);
+  image.src=fishImage(fish.speciesId,fish.species);
 }
 
 export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel,serverTime,land,audio}) {
@@ -143,7 +143,7 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
     const img=trophy.querySelector('img');
     setIllustration(img,fish);
     trophy.querySelector('strong').textContent=fishLabel(fish)+'　'+lengthText(fish.lengthMm);
-    trophy.classList.toggle('is-golden',Boolean(fish.golden));
+    trophy.classList.toggle('is-golden',fish.golden || fish.speciesId==='gold-minnow');
     change('catch');
   }
   function move(dt) {
@@ -190,7 +190,7 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
     localThrow=chosen=false;
     winding.releaseActive();
   }
-  function sync({state,now,sceneNow,phase,hasOffer,golden,baitChoice,ready,pulling,promptText,equippedAccessories=[]}) {
+  function sync({state,now,sceneNow,phase,hasOffer,golden,baitChoice,ready,pulling,promptText,equippedAccessories=[],small}) {
     views.update(sceneNow);
     frame.rodIndex=state?.tackle?.rod??0;
     frame.specialBait=baitChoice.key;
@@ -270,7 +270,8 @@ export function createRiverFishing({dialog,scene,castLine,hook,refresh,fishLabel
       else if(cast&&!ready)text='引き上げ中…';
       else if(phase==='bite')text='ウキが沈んだ！ 今だ、一度だけ引こう！';
       else if(!busy&&!castButton.disabled)text=outcome?(fish?'釣り上げた！':'もう一度狙ってみよう。'):
-        frame.blossom>=0?label+'の目印は巻く力が1.25倍！':'魚影をタップして投げよう（'+baitName+'1個）';
+        frame.blossom>=0?label+'の目印は巻く力が1.25倍！':
+        small?'魚影をタップ。小魚を焼くとHP回復！':'魚影をタップして投げよう（'+baitName+'1個）';
       if(prompt.textContent!==text)prompt.textContent=text;
     }
     if(baitChoice.open)stop();
