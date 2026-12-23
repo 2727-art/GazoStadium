@@ -17,7 +17,7 @@ import {
 } from "./assets/firebase/firebase-database-W4EXZUO6.js";
 import {
   httpsCallable,
-} from "./assets/firebase/firebase-functions-TFNFZUKR.js";
+} from "./firebase-functions-session.mjs?v=auth-gate-v1";
 import {
   auth,
   database,

@@ -4,7 +4,7 @@ import {
   initializeApp,
 } from "./assets/firebase/firebase-app-JUANUHIC.js";
 import { firebaseConfig } from "./firebase-config.js?v=app-check-v3";
-import { initializeHariaiAppCheck } from "./firebase-app-check.js?v=app-check-v3-ai-text-training-v1-roulette-training-v1-mobile-loading-v1";
+import { initializeHariaiAppCheck, enableGameAppCheck } from "./firebase-app-check.js?v=app-check-v3-ai-text-training-v1-roulette-training-v1-mobile-loading-v1-session-v2";
 
 const isLocalhost = ["127.0.0.1", "localhost"].includes(location.hostname);
 const useFirebaseEmulators = isLocalhost
@@ -25,3 +25,8 @@ const clientConfig = useFirebaseEmulators
 // 各ゲームモードは同じdefault appを共有し、個別にinitializeAppしません。
 export const firebaseApp = getApps().length ? getApp() : initializeApp(clientConfig);
 export const hariaiAppCheck = initializeHariaiAppCheck(firebaseApp);
+export { enableGameAppCheck };
+
+// Old lazy modules don't know about enableGameAppCheck. If they arrive
+// during rollback, activate the same, idempotent hook before UI launch.
+window.addEventListener("hariai-game-module-ready", enableGameAppCheck, { once: true });

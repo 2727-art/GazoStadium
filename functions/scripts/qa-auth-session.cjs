@@ -2,7 +2,7 @@
 
 // Isolated browser QA: real Firebase Auth SDK/persistence + Auth emulator;
 // wallet/transfer RPC responses are local fixtures. No production data access.
-// Run under emulators:exec --only auth --project demo-gazostadium.
+// Run with node functions/scripts/run-auth-session-local.cjs.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -13,7 +13,32 @@ const root = path.resolve(__dirname, "../..");
 const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST;
 if (!/^127\.0\.0\.1:\d+$/.test(authHost || "")) throw new Error("A loopback Auth emulator is required.");
 if (process.env.GCLOUD_PROJECT !== "demo-gazostadium") throw new Error("Only demo-gazostadium is allowed.");
-const sdk = "https://www.gstatic.com/firebasejs/12.16.0/firebase-auth.js";
+// The production tree-shaken SDK omits direct credential linking and sign-out.
+// Bundle those two test-only exports against the same local SDK and registry.
+const manifest = require("../../assets/firebase/manifest.json");
+assert.equal(require("firebase-web/package.json").version, manifest.version);
+const sdk = "/" + manifest.entries.auth;
+const services = fs.readFileSync(path.join(root, "account.js"), "utf8")
+  .match(/from ["'](\.\/firebase-services\.js\?[^"']+)["']/)[1];
+const sdkFiles = new Map();
+async function buildTestSdk() {
+  const outdir = path.join(root, "assets/firebase");
+  const entryPoints = Object.entries(manifest.entries).map(([name, file]) => ({
+    in:"qa:"+name, out:path.basename(file,".js"),
+  }));
+  const build = await require("esbuild").build({
+    entryPoints, outdir, format:"esm", platform:"browser", splitting:true, bundle:true, minify:true, write:false,
+    plugins:[{name:"qa-sdk",setup(builder) {
+      builder.onResolve({filter:/^qa:/}, args => ({path:args.path.slice(3), namespace:"qa"}));
+      builder.onLoad({filter:/.*/,namespace:"qa"}, ({path:name}) => {
+        const methods = [...manifest.exports[name]];
+        if (name === "auth") methods.push("linkWithCredential","signOut");
+        return {resolveDir:__dirname, contents:`export { ${methods.join(", ")} } from "firebase-web/${name}";`};
+      });
+    }}],
+  });
+  for (const file of build.outputFiles) sdkFiles.set("/assets/firebase/" + path.basename(file.path), file.contents);
+}
 const output = path.join(root, ".firebase/auth-session-qa");
 fs.mkdirSync(output, { recursive: true });
 const fixture = { fail: false, rejectWallet: false, rejectTransfer: false, sourceUid: "", balance: 875, calls: 0 };
@@ -31,12 +56,23 @@ const server = http.createServer(async (req, res) => {
   res.setHeader("Access-Control-Allow-Headers", "authorization,content-type,x-firebase-appcheck,x-firebase-gmpid");
   res.setHeader("Cache-Control", "no-store");
   if (req.method === "OPTIONS") { res.end(); return; }
+  if (sdkFiles.has(url.pathname)) {
+    res.setHeader("Content-Type", "text/javascript");
+    res.end(sdkFiles.get(url.pathname));
+    return;
+  }
+  if (url.pathname === "/firebase-config.js") {
+    res.setHeader("Content-Type", "text/javascript");
+    res.end('export const appCheckRecaptchaEnterpriseSiteKey="",firebaseConfig=null;');
+    return;
+  }
   if (url.pathname.startsWith("/demo-gazostadium/us-central1/")) {
     fixture.calls++;
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     const data = JSON.parse(Buffer.concat(chunks).toString()).data || {};
     assert.ok(req.headers.authorization?.startsWith("Bearer "), "fixture RPC requires a real emulator ID token");
+    assert.ok(req.headers["x-firebase-appcheck"]?.endsWith(".emulator"), "fixture RPC requires the demo App Check header");
     const claims = JSON.parse(Buffer.from(req.headers.authorization.split(".")[1], "base64url"));
     assert.equal(data.expectedUid, claims.user_id || claims.sub, "wallet/transfer requests must match their real authenticated UID");
     res.setHeader("Content-Type", "application/json");
@@ -62,14 +98,15 @@ const server = http.createServer(async (req, res) => {
       <main id="app" tabindex="-1"></main>
       <script>window.qa={cancelGoogle:false,googleSubject:'qa-existing-google'}; window.HariaiApp={shared:{},returnHome(){}};</script>
       <script type="module">
-        import {auth} from './firebase-services.js?v=app-check-v3-remove-royale-v1-retire-team-v1-ai-text-training-v1-roulette-training-v1';
+        import {auth} from '${services}';
         import * as sdk from '${sdk}';
         window.qa.auth=auth; window.qa.sdk=sdk;
         await auth.authStateReady();
         if(new URLSearchParams(location.search).has('legacy') && !auth.currentUser){
           await sdk.setPersistence(auth,sdk.browserLocalPersistence); await sdk.signInAnonymously(auth);
         }
-        await import('./account.js?v=auth-session-qa'); window.qa.ready=true;
+        await import('./account.js?v=auth-session-qa');
+        window.HariaiAccount.openRequestedLink(); window.qa.ready=true;
       </script></html>`);
     return;
   }
@@ -104,20 +141,25 @@ const server = http.createServer(async (req, res) => {
     body = body.replace('127.0.0.1:9099', authHost)
       .replace('"127.0.0.1", 5001', `"127.0.0.1", ${port}`);
   }
-  if (["/account.js", "/account-switch.js"].includes(url.pathname)) body = body.replace(sdk, "/qa-auth-facade.js");
+  if (["/account.js", "/account-switch.js"].includes(url.pathname)) body = body.replace("." + sdk, "/qa-auth-facade.js");
   res.setHeader("Content-Type", file.endsWith(".css") ? "text/css" : "text/javascript");
   res.end(body);
 });
 
 async function main() {
+  await buildTestSdk();
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   port = server.address().port;
   const origin = `http://127.0.0.1:${port}`;
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const env = {...process.env};
+  for (const [key, value] of Object.entries(env)) if (key.startsWith("QA_BROWSER_")) env[key.slice(11)] = value;
+  const browser = await chromium.launch({ env, executablePath: process.env.QA_CHROME, headless:true,
+    args:["--disable-background-networking","--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"] });
   const checks = [];
   const recordCheck = (check) => { checks.push(check); console.log(`PASS: ${check}`); };
   const pages = [];
   const errors = [];
+  const authPosts = Object.create(null);
   let anonymousRequests = 0;
   async function newPage(extra = "") {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -125,8 +167,12 @@ async function main() {
     context.setDefaultNavigationTimeout(15000);
     await context.route("**/*", async (route) => {
       const target = new URL(route.request().url());
-      if (target.host === authHost && /accounts:signUp/.test(target.pathname)) anonymousRequests++;
-      if (target.origin === origin || target.host === authHost || target.hostname === "www.gstatic.com") return route.continue();
+      if (target.host === authHost && route.request().method() === "POST") {
+        const action = target.pathname.split("/").at(-1);
+        if (action === "accounts:signUp") anonymousRequests++;
+        authPosts[action] = (authPosts[action] || 0) + 1;
+      }
+      if (target.origin === origin || target.host === authHost) return route.continue();
       if (/googleapis\.com|firebaseapp\.com|firebasedatabase/.test(target.hostname)) errors.push(`Unexpected remote service: ${target.hostname}`);
       return route.abort();
     });
@@ -331,7 +377,41 @@ async function main() {
     assert.equal(await linked.evaluate(() => window.qa.auth.currentUser.providerData[0].providerId), "google.com");
     recordCheck("a played Google-linked account can switch by code and return with its original Google link intact");
     assert.deepEqual(errors, []);
-    const report = { ok: true, project: "demo-gazostadium", checks, anonymousRequests, rpcFixtureCalls: fixture.calls, errors };
+    const report = { ok: true, project: "demo-gazostadium", checks, anonymousRequests,
+      authPosts: {...authPosts}, rpcFixtureCalls: fixture.calls, errors, parallel: [] };
+    // A separate, read-only burst after the account regression suite. Compare
+    // actual emulator refresh requests with and without the game adapter.
+    const adapter = fs.readFileSync(path.join(root, "account.js"), "utf8")
+      .match(/from ["'](\.\/firebase-functions-session\.mjs\?[^"']+)["']/)[1];
+    for (const [mode, modulePath, elapsed] of [
+      ["before", "/" + manifest.entries.functions, 61],
+      ["after", adapter, 122],
+      ["warm", adapter, 123],
+    ]) {
+      const n = 6;
+      const oldTokens = authPosts.token || 0, oldCalls = fixture.calls;
+      const count = await linked.evaluate(async ({services, modulePath, elapsed, n}) => {
+        const { functions, auth } = await import(services);
+        const { httpsCallable } = await import(modulePath);
+        const read = httpsCallable(functions, "economyAction");
+        const expectedUid = auth.currentUser.uid;
+        const original = Date.now;
+        try {
+          Date.now = () => original() + elapsed * 60_000;
+          const responses = await Promise.all(Array.from({length:n}, () =>
+            read({action:"initialize", expectedUid})));
+          return responses.filter(r => r.data.balance === 875).length;
+        } finally {
+          Date.now = original;
+        }
+      }, {services, modulePath, elapsed, n});
+      const refresh = authPosts.token - oldTokens, calls = fixture.calls - oldCalls;
+      assert.equal(count, n);
+      assert.equal(calls, n);
+      assert.equal(refresh, mode === "before" ? n : mode === "after" ? 1 : 0);
+      report.parallel.push({mode, calls, refresh});
+    }
+    assert.deepEqual(errors, []);
     fs.writeFileSync(path.join(output, "result.json"), JSON.stringify(report, null, 2));
     console.log(JSON.stringify(report, null, 2));
   } catch (error) {

@@ -6,7 +6,7 @@ import {
 } from "./assets/firebase/firebase-firestore-QNR56A4P.js";
 import {
   httpsCallable,
-} from "./assets/firebase/firebase-functions-TFNFZUKR.js";
+} from "./firebase-functions-session.mjs?v=auth-gate-v1";
 import {
   limitToLast,
   onChildAdded,

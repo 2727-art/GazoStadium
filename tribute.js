@@ -1,7 +1,7 @@
 import { ensureHariaiUser } from "./auth-session.js?v=auth-session-v1-lazy-loading-v1-mobile-loading-v1";
 import {
   httpsCallable,
-} from "./assets/firebase/firebase-functions-TFNFZUKR.js";
+} from "./firebase-functions-session.mjs?v=auth-gate-v1";
 import {
   collection,
   doc,

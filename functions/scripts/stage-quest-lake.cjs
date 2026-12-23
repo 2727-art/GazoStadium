@@ -31,7 +31,7 @@ async function build({integrated=false}={}){
     }
   };
   await files(root,out,name=>["auth-session.js","auth-session-core.mjs","firebase-client.js","firebase-app-check.js",
-    "firebase-session-services.mjs","firebase-database-client.mjs","anju-pay-format.mjs","stamps.js"].includes(name));
+    "firebase-session-services.mjs","firebase-functions-session.mjs","firebase-database-client.mjs","anju-pay-format.mjs","stamps.js"].includes(name));
   await fs.writeFile(path.join(out,"firebase-config.js"),
     'export const appCheckRecaptchaEnterpriseSiteKey="",firebaseConfig=null;\n');
   await fs.cp(path.join(root,"assets/firebase"),path.join(out,"assets/firebase"),{recursive:true});

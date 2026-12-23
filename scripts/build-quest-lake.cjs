@@ -65,7 +65,7 @@ async function collect() {
 }
 
 async function validate(files) {
-  const required = ["index.html", "lake.js", "lake-sky.js", "lake-cloud.js", "creel.js", "quest-link.js",
+  const required = ["index.html", "lake.js", "lake-sky.js", "lake-reply.js", "lake-cloud.js", "creel.js", "quest-link.js",
     "vendor/three.min.js", "town/meeting-scene.mjs", "radio-episodes.js", "radio-clock.js",
     "radio-lengths.js", "radio.js", ...assets];
   for (const name of required) if (!files.has(name)) throw Error("Missing lake asset: " + name);

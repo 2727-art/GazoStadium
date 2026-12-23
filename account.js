@@ -11,7 +11,7 @@ import {
 } from "./assets/firebase/firebase-auth-BU4OMZEH.js";
 import {
   httpsCallable,
-} from "./assets/firebase/firebase-functions-TFNFZUKR.js";
+} from "./firebase-functions-session.mjs?v=auth-gate-v1";
 import {
   auth,
   functions,
@@ -983,12 +983,26 @@ async function loadAccountData({ notice = "" } = {}) {
     }
     if (isGoogleLinked(user)) clearTransferCode();
     else restoreTransferCode(user.uid);
-    const response = await economyActionCallable({ action: "initialize", expectedUid: operationUid });
+    const historyRequestId = requestState.historyRequestId;
+    const response = await economyActionCallable({
+      action: "initialize", expectedUid: operationUid, includeWalletHistory: true,
+    });
     if (!requestIsCurrent()) return false;
-    requestState.balance = requireWalletBalance(response.data?.balance);
+    const balance = requireWalletBalance(response.data?.balance);
     requestState.patron = normalizePatronage(response.data?.patron);
     applyPatronEconomyResponse(requestState, response.data);
-    await loadAnjuPayHistory();
+    if (requestState.historyRequestId === historyRequestId) {
+      requestState.balance = balance;
+      const page = response.data.walletHistory;
+      if (page === undefined) {
+        // Older functions do not yet include a first page.
+        await loadAnjuPayHistory();
+      } else if (Array.isArray(page?.entries) && (page.availableBalance ?? page.balance) === balance) {
+        applyHistoryResponse(page);
+      } else {
+        requestState.historyError = "残高は確認済みです。利用履歴を再読み込みしてください。";
+      }
+    }
     if (!requestIsCurrent()) return false;
     requestState.notice = notice;
     return true;

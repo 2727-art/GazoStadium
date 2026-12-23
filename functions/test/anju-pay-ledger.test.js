@@ -356,7 +356,8 @@ test("history API is bounded, sanitized, and pinned to the wallet sequence snaps
   assert.match(history, /availableBalance/);
   assert.match(history, /balance: currentBalance/);
   assert.match(history, /sanitizeAnjuPayEntry\(document\.id, document\.data\(\)\)/);
-  assert.match(history, /walletSnapshot\.get\("ledgerSequence"\)/);
+  assert.match(history, /const wallet = await prepareWallet\(uid, \{ forDisplay: true \}\)/);
+  assert.match(history, /const walletSequence = wallet\.ledgerSequence/);
   assert.match(history, /\.where\("sequence", "<=", sequenceUpperBound\)/);
   assert.match(history, /\.orderBy\("sequence", "desc"\)/);
   assert.match(history, /\.limit\(limit \+ 1\)/);

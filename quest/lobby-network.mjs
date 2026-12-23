@@ -3,9 +3,9 @@ import {questHeartbeat} from './town-heartbeat.mjs?v=town-heartbeat-v1';
 import {readTownLook} from './wardrobe-look.mjs?v=quest-altar-1';
 import {onDisconnect, onValue, orderByKey, query, ref, remove, serverTimestamp, startAt, update as updateDatabase}
   from "../assets/firebase/firebase-database-W4EXZUO6.js";
-import {httpsCallable} from "../assets/firebase/firebase-functions-TFNFZUKR.js";
+import {httpsCallable} from "../firebase-functions-session.mjs?v=auth-gate-v1";
 import {database, functions} from "../firebase-session-services.mjs?v=quest-facilities-v1";
-import {ensureHariaiUser, assertHariaiUser} from "../auth-session.js?v=auth-session-v1-lazy-loading-v1-mobile-loading-v1-quest-facilities-v1";
+import {ensureHariaiUser, assertHariaiUser} from "../auth-session.js?v=auth-session-v1-lazy-loading-v1-mobile-loading-v1";
 
 const action = httpsCallable(functions, "questLobbyAction");
 const town = path => ref(database, "questTown/"+path);

@@ -17,7 +17,9 @@ function section(start, end) {
 }
 
 test("strategy freezes at activation, then materializes one immutable snapshot after reveal", () => {
-  assert.match(strategySource, /httpsCallable,[\s\S]*?assets\/firebase\/firebase-functions-[A-Z0-9]+\.js/);
+  assert.match(strategySource, /httpsCallable,[\s\S]*?firebase-functions-session\.mjs/);
+  assert.match(fs.readFileSync(path.join(root, "firebase-functions-session.mjs"), "utf8"),
+    /httpsCallable as sdkCallable.*assets\/firebase\/firebase-functions-[A-Z0-9]+\.js/);
   assert.match(strategySource, /const matchAchievementShowcaseCallable = httpsCallable\(functions, "matchAchievementShowcase"\);/);
 
   const materialize = section(

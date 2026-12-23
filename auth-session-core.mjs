@@ -6,6 +6,27 @@ function sessionError(code, message) {
   return Object.assign(new Error(message), { code: `hariai-auth/${code}` });
 }
 
+// Share only the pending SDK check. Credentials, expiry and refresh decisions
+// stay with Firebase. Even a replacement User with the same UID starts over.
+export function createTokenGate(assertUser) {
+  const pending = new WeakMap();
+  const changed = () => sessionError("account-changed", "ログイン状態が変わりました。ページを再読み込みしてください。");
+  return async function ready(expectedUid, dispatch) {
+    const user = assertUser();
+    if (!expectedUid || user?.uid !== expectedUid) throw changed();
+    let check = pending.get(user);
+    if (!check) {
+      check = user.getIdToken().then(() => undefined).finally(() => pending.delete(user));
+      pending.set(user, check);
+    }
+    await check;
+    if (assertUser() !== user || user.uid !== expectedUid) throw changed();
+    // Dispatch synchronously after the final check, before another microtask
+    // can start an account transition. Never share the operation or its result.
+    return dispatch();
+  };
+}
+
 export function createAuthSessionController({
   auth,
   storage,
@@ -17,6 +38,7 @@ export function createAuthSessionController({
   let inFlight = null;
   let transition = null;
   let acceptedUid = "";
+  let persistedUser = null;
 
   function readRecord() {
     try {
@@ -65,10 +87,18 @@ export function createAuthSessionController({
   }
 
   async function resolveUser({ explicitNewGuest = false } = {}) {
+    // A settled, unchanged session needs no second SDK setup. Always check
+    // durable identity again. Recovery and transitions use the locked path.
+    if (!explicitNewGuest && !transition && persistedUser && persistedUser === auth.currentUser
+        && persistedUser.uid === acceptedUid) {
+      const previous = readRecord();
+      if (previous?.uid === acceptedUid && !previous.pending) return persistedUser;
+    }
+    persistedUser = null;
     // A network/storage failure is never interpreted as "first visit".
     await auth.authStateReady();
     if (transition) await transition;
-    return withLock(async () => {
+    const resolved = await withLock(async () => {
       await auth.authStateReady();
       if (transition) await transition;
       const previous = readRecord();
@@ -92,6 +122,8 @@ export function createAuthSessionController({
       const credential = await signInAnonymous();
       return acceptUser(credential.user, { explicit: true, previous });
     });
+    persistedUser = resolved;
+    return resolved;
   }
 
   function ensureUser(options = {}) {
@@ -111,6 +143,7 @@ export function createAuthSessionController({
     let previous;
     let operationPromise;
     try {
+      persistedUser = null;
       previous = readRecord();
       operationPromise = operation();
     } catch (error) {

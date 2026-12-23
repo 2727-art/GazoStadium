@@ -292,6 +292,19 @@ function fishingView(fishing,now,includeGuide=true) {
     cast:publicCast(fishing.cast),bonusSpot:fishing.cast?null:fishing.bonusSpot ?? null};
 }
 
+// Replace the entire lake branch so that a completed cast is also cleared.
+// Only a successful landing can advance a journal row or replace the record.
+function fishingLakeReply(fishing,event,now=Date.now()) {
+  const patch={...fishingProgress(fishing),tackle:tackleView(fishing),lakeBuyback:buybackView(fishing,now)};
+  const landed=event.fish ?? event.legend;
+  if(landed) {
+    const key=landed.speciesId;
+    patch.journal={[key]:fishing.journal[key]};
+    if(event.fish && fishing.best?.id===landed.id)patch.best=appraise(fishing.best);
+  }
+  return patch;
+}
+
 function fishingActivityView(fishing,order,event,now=Date.now()) {
   // A state read in another tab can expire a cast without advancing the sequence.
   const patch={cast:publicCast(fishing.cast),bonusSpot:fishing.cast?null:fishing.bonusSpot ?? null};
@@ -620,4 +633,4 @@ function refundCast(fishing,acceptedAt) {
 
 module.exports={FISHING_ACTIONS,baitPrices,cookingTiers,initialFishing,initializeFishingJournal,recordJournalFish,catchMilestone,
   riverSpeciesName,isRiverFish,validRiverCast,
-  parseFishing,applyFishing,lakeOnlyBait,fishingView,fishingActivityView,fishWithRecipe,expireCast,refundCast};
+  parseFishing,applyFishing,lakeOnlyBait,fishingView,fishingActivityView,fishingLakeReply,fishWithRecipe,expireCast,refundCast};

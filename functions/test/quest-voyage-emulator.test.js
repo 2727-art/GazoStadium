@@ -202,6 +202,107 @@ function lakeStock(length){
   }));
 }
 
+const lakeHints=view=>({replyVersion:2,baseSequence:view.sequence,reuseBalance:true});
+
+test("lake cast and reel deltas require a current view, while replays and stale clients recover the full save",local,async t=>{
+  const {uid,send,ref}=await guest(t);
+  await send("adoptCat",cat);
+  await send("buyBoat",{expectedCost:60});
+  const initial=await send("departLake");
+  const checkDelta=(reply,base)=>{
+    assert.equal(reply.ownerUid,uid);
+    assert.equal(reply.replyVersion,2);
+    assert.equal(reply.baseSequence,base.sequence);
+    assert.equal(reply.sequence,base.sequence+1);
+    assert.equal(reply.replayed,false);
+    assert.equal(Object.hasOwn(reply,"balance"),false);
+    assert.equal(Object.hasOwn(reply.fishing,"lakeFish"),false);
+    assert.equal(reply.fishing.lakeAccess,"open");
+    assert.ok(reply.fishing.serverNow>=base.fishing.serverNow);
+  };
+  const checkFull=reply=>{
+    assert.equal(reply.ownerUid,uid);
+    assert.equal(reply.replyVersion,undefined);
+    assert.equal(reply.balance,20);
+    assert.equal(reply.fishing.lakeAccess,"open");
+    assert.ok(Array.isArray(reply.fishing.lakeFish));
+  };
+  checkFull(initial);
+  const castId=randomUUID(),reelId=randomUUID();
+  const line=await send("castLake",{...cast,...lakeHints(initial)},castId);
+  checkDelta(line,initial);
+  assert.equal(line.event.castId,castId);
+  const saved=(await ref.get()).get("fishing.lake.cast");
+  assert.equal(saved.id,castId);
+  assert.deepEqual(line.fishing.lake.cast,saved);
+  await delay(1120);
+  const pull={castId,direction:saved.direction==="left"?"right":"left",trace:[]};
+  const landed=await send("reelLake",{...pull,...lakeHints(line)},reelId);
+  checkDelta(landed,line);
+  assert.equal(landed.event.type,"lakeCatch");
+  assert.equal(landed.event.fish.id,castId);
+  assert.equal(landed.fishing.lake.cast,undefined);
+  assert.equal(landed.fishing.journal[landed.event.fish.speciesId].count,1);
+
+  // Even with an up-to-date revision, a receipt replay cannot append the fish a second time.
+  const replay=await send("reelLake",{...pull,...lakeHints(landed)},reelId);
+  checkFull(replay);
+  assert.equal(replay.replayed,true);
+  assert.equal(replay.sequence,landed.sequence);
+  assert.deepEqual(replay.fishing.lakeFish,[landed.event.fish]);
+  const oldCast=await send("castLake",cast,castId);
+  checkFull(oldCast);
+  assert.equal(oldCast.replayed,true);
+  assert.equal(oldCast.fishing.lake.cast,undefined);
+
+  const move={fishId:castId,source:"bag",destination:"tank"};
+  const moved=await send("moveLakeFish",{...move,...lakeHints(replay)});
+  assert.equal(Object.hasOwn(moved,"balance"),false);
+  assert.equal(moved.fishing.lakeFish[0].location,"tank");
+  const restored=await send("moveLakeFish",{...move,source:"tank",destination:"bag",
+    reuseBalance:true,baseSequence:moved.sequence}); // No V2 reply opt-in.
+  checkFull(restored);
+  const stale=await send("castLake",{...cast,...lakeHints(moved)});
+  checkFull(stale);
+  assert.equal(stale.sequence,restored.sequence+1);
+  const released=await send("reelLake",{castId:stale.fishing.lake.cast.id,direction:"miss",
+    reuseBalance:true,baseSequence:stale.sequence});
+  checkFull(released);
+  assert.equal(released.event.type,"lakeMiss");
+  assert.deepEqual(released.fishing.lakeFish,[landed.event.fish]);
+});
+
+test("lake balance hints never suppress an authoritative Pay quote, settlement or replay",local,async t=>{
+  const {uid,send,ref}=await guest(t);
+  await send("adoptCat",cat);
+  await send("buyBoat",{expectedCost:60});
+  await send("departLake");
+  const stock=lakeStock(2),firstId=randomUUID(),secondId=randomUUID();
+  await ref.update({"fishing.fish":stock,"fishing.best":stock[0],"fishing.lake.payRemainder":98,
+    "fishing.journal":{[stock[0].speciesId]:{species:8,count:2,maxLengthMm:150}},
+    "fishing.progressV2.lakeCatches":2,"fishing.progressV2.lakeXp":2,"fishing.progressV2.wholeXp":2});
+  const start=await send("state");
+  const order=(i,view)=>({fishIds:[stock[i].id],currency:"pay",expectedRate:1,
+    expectedDay:view.fishing.lakeBuyback.day,expectedSold:i,expectedRemainder:98+i,expectedPrice:i,...lakeHints(view)});
+  const partial=order(0,start);
+  const first=await send("sellLakeFish",partial,firstId);
+  assert.equal(first.balance,20);
+  assert.equal(first.fishing.lakeBuyback.remainder,99);
+  const paid=await send("sellLakeFish",order(1,first),secondId);
+  assert.equal(paid.balance,21);
+  assert.equal(paid.fishing.lakeBuyback.remainder,0);
+  assert.deepEqual(paid.fishing.lakeFish,[]);
+  // Re-read the first receipt after the second operation changed the wallet.
+  const replay=await send("sellLakeFish",{...partial,...lakeHints(paid)},firstId);
+  assert.equal(replay.replayed,true);
+  assert.equal(replay.balance,21);
+  assert.equal(replay.sequence,paid.sequence);
+  const wallet=db.doc("wallets/"+uid);
+  assert.equal((await wallet.get()).get("balance"),21);
+  const entries=(await wallet.collection("anjuPayEntries").get()).docs.map(d=>d.data());
+  assert.deepEqual(entries.filter(e=>e.kind==="quest_fish_sale").map(e=>[e.delta,e.balanceBefore,e.balanceAfter]),[[1,20,21]]);
+});
+
 test("lake Pay sales carry through town, post one ledger credit, and race atomically with G",local,async t=>{
   const {uid,send,ref}=await guest(t);
   await send("adoptCat",cat);

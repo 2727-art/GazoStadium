@@ -61,24 +61,50 @@
      await send('returnTown');
    };
  }
+ let statusTimer,due=false,resuming=false;
+ function scheduleStatus(){
+   if(statusTimer!==undefined)window.clearInterval(statusTimer);
+   statusTimer=window.setInterval(poll,60000);
+ }
+ // Only the raw, newly committed reply can replace a status check. The
+ // reconstructed fishing view may have inherited an old grant.
+ function verifyActionAccess(reply){
+   const fishing=reply?.fishing;
+   if(reply?.ownerUid!==uid||!fishing||!Object.hasOwn(fishing,'lakeAccess'))return;
+   const grant=fishing.lakeAccess;
+   if(!['open','paused','closed'].includes(grant))return;
+   if(grant!=='open'||reply.replayed===false)access=grant;
+   if(watching&&working&&!leaving&&reply.replayed===false){
+     due=false;
+     scheduleStatus();
+   }
+ }
+ function flushStatus(){
+   if((due||resuming)&&!working&&!checking)void poll();
+ }
  async function poll(){
-   if(document.hidden||checking||working||leaving||!view||dialog.open&&!holding)return;
+   if(document.hidden||leaving||!view)return;
+   if(working){due=true;return;}
+   if(checking||dialog.open&&!holding)return;
    const before=operation;
-   checking=true;
+   checking=true;due=false;resuming=false;
    try{
      const status=await network.requestShop(uid,{action:'lakeStatus'});
-     if(status.ownerUid!==uid||before!==operation||working||leaving)return;
+     if(status.ownerUid!==uid||before!==operation||working||leaving||resuming)return;
      access=status.lakeAccess;
      showAccess();
    }catch{
      // Network loss cannot restore a revoked grant. Mutations are always checked server-side.
-   }finally{checking=false;}
+   }finally{checking=false;flushStatus();}
  }
  function watch(){
    if(watching)return;
    watching=true;
-   window.setInterval(poll,60000);
-   document.addEventListener('visibilitychange',poll);
+   scheduleStatus();
+   document.addEventListener('visibilitychange',()=>{
+     if(document.hidden||working){resuming=true;return;}
+     return poll();
+   });
  }
  function accept(result,full=false){
    if(result.ownerUid!==uid)throw Error('釣りの記録を確認できません。');
@@ -88,7 +114,7 @@
      location.replace(town);
      return false;
    }
-   if(full||result.fishing.lakeAccess!==undefined)access=result.fishing.lakeAccess;
+   if(full)access=result.fishing.lakeAccess;
    view=result;
    clock=performance.now();
    refresh?.();
@@ -97,9 +123,21 @@
  // Store only the pending input, scoped to its owner. A network interruption
  // must never turn a retry into a second purchase or reroll the same cast.
  async function submit(order){
-   const result=await network.requestShop(uid,order);
-   sessionStorage.removeItem(pendingKey);
+   const request=window.lakeReplies?.lakeRequest(view,order)??order;
+   let raw=await network.requestShop(uid,request);
+   if(raw.ownerUid!==uid)throw Error('釣りの記録を確認できません。');
+   let result=request===order?raw:window.lakeReplies.resolveLakeReply(view,raw,order);
+   if(!result){
+     // Query the committed receipt once, without hints. Never create a new
+     // request ID or roll a second catch when recovery is necessary.
+     raw=await network.requestShop(uid,order);
+     if(raw.replyVersion!==undefined||!Number.isSafeInteger(raw.balance)||raw.balance<0)
+       throw Error('最新の釣りの記録を取得できません。');
+     result=raw;
+   }
    const atLake=accept(result);
+   sessionStorage.removeItem(pendingKey);
+   if(atLake)verifyActionAccess(raw);
    return atLake||order.action==='returnTown'?result:null;
  }
  function rejected(error){
@@ -123,6 +161,9 @@
  async function send(action,fields={}){
    if(working||leaving||!view||!acts.has(action))return null;
    if(access!=='open'&&action!=='reelLake'&&action!=='returnTown')return null;
+   // This operation invalidates any older in-flight check. Replace it unless
+   // the operation itself supplies a fresh grant.
+   if(checking)due=true;
    operation++;working=true;block();
    try{
      const order={...fields,action,requestId:crypto.randomUUID()};
@@ -131,7 +172,7 @@
    }catch{
      await message('通信または保存先を確認してください。再読み込み後、同じ操作番号で結果を照会します。','再読み込み');
      location.reload();return null;
-   }finally{working=false;dialog.close();showAccess();}
+   }finally{working=false;dialog.close();showAccess();flushStatus();}
  }
  async function endPrevious(){
    const castId=view.fishing.lake.cast?.id;

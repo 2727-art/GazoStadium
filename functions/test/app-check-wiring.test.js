@@ -33,6 +33,31 @@ test("Realtime Database browser traffic stays on the Firebase SDK", () => {
   assert.match(onlineSource, /get\(targetQuery\)/);
 });
 
+test("signed-in actions share one guard while the landing only initializes protected RTDB", () => {
+  const adapters = new Set(), guards = new Set();
+  const entries = ["account.js", "online.js", "strategy.js", "ai-text-training.js", "danwaku-note.js",
+    "market.js", "market-records.js", "flea-market.js", "free-table.js", "post-match-tip.js", "player-safety.js",
+    "roulette-training.js", "stadium.js", "tribute.js", "quest/shop-network.mjs", "quest/lobby-network.mjs",
+    "quest/civic-network.mjs"];
+  for (const file of entries) {
+    const source = read(file);
+    const target = source.match(/from ["']\.\.?\/(firebase-functions-session\.mjs\?[^"']+)["']/);
+    assert.ok(target, file);
+    adapters.add(target[1]);
+    const auth = source.match(/from ["']\.\.?\/(auth-session\.js\?[^"']+)["']/);
+    if (auth) guards.add(auth[1]);
+  }
+  assert.equal(adapters.size, 1);
+  assert.equal(guards.size, 1);
+  const gate = read("firebase-functions-session.mjs");
+  assert.ok(gate.includes([...guards][0]));
+  assert.match(gate, /limitedUseAppCheckTokens.*accountTransfer.*return send/);
+  const clients = new Set(["firebase-database-client.mjs", "firebase-session-services.mjs", "firebase-services.js"]
+    .map(file => read(file).match(/from "(.\/firebase-client\.js\?[^"]+)"/)[1]));
+  assert.equal(clients.size, 1);
+  assert.doesNotMatch(read("landing-presence.mjs") + read("firebase-database-client.mjs"), /enableGameAppCheck|firebase-session-services/);
+});
+
 test("cache busters load one App Check module generation", () => {
   const html = read("index.html");
   assert.doesNotMatch(html, /src="(?:flea-market|danwaku-note|free-table)\.js\?v=/);

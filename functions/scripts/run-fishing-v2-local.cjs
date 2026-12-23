@@ -171,4 +171,4 @@ if(require.main===module){
   if (inside) tests().then(()=>{if(mode==="--browser")process.exit(0);}).catch(error=>{console.error(error);process.exit(1);});
   else start();
 }
-module.exports={run,findTools,isolatedEnv};
+module.exports={run,findTools,isolatedEnv,prepare};

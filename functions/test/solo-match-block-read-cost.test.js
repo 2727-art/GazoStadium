@@ -210,12 +210,37 @@ function installCaller(f, version, queue, familiarPairs = []) {
     : f.context.trySoloSessionV2Match("A", { sessionId: queue.A.sessionId, leaseToken: queue.A.leaseToken }) };
 }
 
+test("V2 only signals idle when the raw index contains just the caller's valid waiting session", async () => {
+  const f = fixture();
+  const self = queueEntry("A");
+  const caller = installCaller(f, 2, { A: self });
+  const waiting = await caller.run();
+  assert.equal(waiting.outcome, "waiting");
+  assert.equal(waiting.queueIdle, true);
+  for (const other of [
+    {},
+    { A: { ...self, sessionId: "session_A_replaced_1234567890" } },
+    { A: { ...self, state: "offering" } },
+    { A: { ...self, expiresAt: NOW - 1 } },
+    { A: self, B: queueEntry("B", { expiresAt: NOW - 1 }) },
+  ]) {
+    f.context.soloSessionV2QueueIndex.loadFresh = async () => other;
+    const result = await caller.run();
+    assert.equal(result.outcome, "waiting");
+    assert.equal(result.queueIdle, undefined);
+  }
+  assert.equal(caller.selectionCalls.length, 0);
+  assert.deepEqual(f.reads, []);
+});
+
 for (const version of [1, 2]) {
   test(`legacy/current V${version} matcher skips all incompatible policy reads and remains waiting`, async () => {
     const f = fixture();
     const queue = { A: queueEntry("A"), B: queueEntry("B", { ratingPreference: "live_action" }) };
     const caller = installCaller(f, version, queue);
-    assert.equal((await caller.run()).outcome, "waiting");
+    const result = await caller.run();
+    assert.equal(result.outcome, "waiting");
+    assert.equal(result.queueIdle, undefined);
     assert.deepEqual(f.reads, []);
     assert.equal(caller.selectionCalls.length, 1);
     assert.equal(caller.selectionCalls[0].result, null);

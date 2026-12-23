@@ -38,6 +38,70 @@ function harness() {
   return { context, calls };
 }
 
+test("wallet open uses one request, while pagination and explicit refresh stay live", async () => {
+  const { context: c } = harness();
+  c.ANJU_PAY_HISTORY_PAGE_SIZE = 20;
+  c.requireOperationUid = uid => assert.equal(uid, "old");
+  vm.runInContext(["historyRequestIsCurrent", "loadAnjuPayHistory"].map(fn).join("\n"), c);
+  const requests = [];
+  const page = (balance, sequence, nextCursor = null) => ({
+    available: true, balance, availableBalance: balance, hasMore: nextCursor !== null,
+    entries: [{ key: String(sequence), sequence }], nextCursor,
+  });
+  c.economyActionCallable = async request => {
+    requests.push(request);
+    if (request.action === "initialize") return { data: { balance: 100, walletHistory: page(100, 2, 2) } };
+    return { data: request.cursor ? page(100, 1) : page(80, 3) };
+  };
+  await c.loadAccountData();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].includeWalletHistory, true);
+  assert.equal(c.state.balance, 100);
+  assert.equal(c.state.historyEntries[0].sequence, 2);
+  await c.loadAnjuPayHistory({ append: true });
+  assert.equal(requests[1].cursor, 2);
+  assert.equal(c.state.historyEntries.length, 2);
+  await c.loadAnjuPayHistory({ force: true });
+  assert.equal(c.state.balance, 80);
+  assert.equal(c.state.historyEntries[0].sequence, 3);
+  assert.deepEqual(requests.map(r => r.action), ["initialize", "get_anju_pay_wallet", "get_anju_pay_wallet"]);
+  assert.ok(requests.every(r => r.expectedUid === "old"));
+});
+
+test("legacy server fallback is separate from disabled history or a failed first page", async () => {
+  const { context: c } = harness();
+  let fallbacks = 0;
+  c.loadAnjuPayHistory = async () => { fallbacks++; };
+  await c.loadAccountData();
+  assert.equal(fallbacks, 1);
+  const data = { balance: 0, walletHistory: { available: false, entries: [], balance: 0 } };
+  c.economyActionCallable = async () => ({ data });
+  await c.loadAccountData();
+  assert.equal(c.state.historyAvailable, false);
+  assert.equal(c.state.historyError, "");
+  for (const walletHistory of [null, { balance: 23, entries: [] }]) {
+    data.walletHistory = walletHistory;
+    await c.loadAccountData();
+    assert.equal(c.state.balance, 0);
+    assert.ok(c.state.historyError);
+  }
+  assert.equal(fallbacks, 1);
+});
+
+test("late bundled history cannot replace a newer same-account response", async () => {
+  const { context: c } = harness();
+  const older = deferred(), started = deferred();
+  c.economyActionCallable = () => { started.resolve(); return older.promise; };
+  const load = c.loadAccountData();
+  await started.promise;
+  c.state.historyRequestId++;
+  c.applyHistoryResponse({ balance: 85, entries: [{ sequence: 2 }] });
+  older.resolve({ data: { balance: 100, walletHistory: { balance: 100, entries: [{ sequence: 1 }] } } });
+  await load;
+  assert.equal(c.state.balance, 85);
+  assert.equal(c.state.historyEntries[0].sequence, 2);
+});
+
 test("failed wallet read is unknown, not zero; retry fetches the real balance", async () => {
   const { context: c } = harness();
   c.economyActionCallable = async () => { throw new Error("unavailable"); };

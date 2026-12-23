@@ -12,7 +12,7 @@ module.exports=async function voyage({trialOnly=false,checkRelease=false}={}){
   const browser=await chromium.launch({env,headless:true,executablePath:process.env.QUEST_QA_CHROME,
     args:["--disable-background-networking","--enable-unsafe-swiftshader","--use-angle=swiftshader"]});
   const page=await browser.newPage({viewport:{width:1140,height:760},deviceScaleFactor:1});
-  const errors=[];
+  const errors=[],lakeTurns=[];
   page.setDefaultTimeout(60000);
   await page.route("**/*",route=>{
     const url=new URL(route.request().url());
@@ -25,7 +25,12 @@ module.exports=async function voyage({trialOnly=false,checkRelease=false}={}){
   page.on("response",r=>{if(!r.ok()&&r.status()!==304)console.warn("HTTP",r.status(),new URL(r.url()).pathname);});
   page.on("response",async response=>{
     if(!response.url().endsWith("/questShopAction")||response.request().method()!=="POST")return;
-    const event=(await response.json().catch(()=>null))?.result?.event;
+    const reply=(await response.json().catch(()=>null))?.result;
+    const event=reply?.event;
+    if(["lakeCast","lakeCatch","lakeMiss"].includes(event?.type)){
+      lakeTurns.push([event.type,reply.replyVersion,reply.sequence-reply.baseSequence,
+        Object.hasOwn(reply,"balance"),Object.hasOwn(reply.fishing,"lakeFish")]);
+    }
     if(event)console.log("Receipt",event.type,event.reason||"");
   });
   page.on("dialog",d=>d.accept());
@@ -231,6 +236,8 @@ module.exports=async function voyage({trialOnly=false,checkRelease=false}={}){
         v.fishing.xp,v.fishing.lakeFish[0]?.rewardVersion];
     });
     assert.deepEqual(result,[20,4,false,1,1,8,1,2]);
+    assert.deepEqual(lakeTurns,[["lakeCast",2,1,false,false],["lakeCatch",2,1,false,false]]);
+    console.log("PASS: two consecutive lake deltas, no redundant wallet or fish list, full town state after return");
     await page.setViewportSize({width:390,height:844});
     await hit('[data-place="shop"]');
     await hit("#lake-market-all");

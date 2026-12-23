@@ -43,7 +43,8 @@ test("release bundles all nine views and the town pier, using the shared SDK and
   assert.ok(stats.largest <= 25 * 1024 * 1024);
   assert.equal(files.get("lake-sky.js").toString(), await read("functions/quest-lake-sky.js"));
   assert.match(files.get("lake-cloud.js").toString(), /import\('\.\.\/shop-network\.mjs\?v=/);
-  assert.match(await read("quest/shop-network.mjs"), /\.\.\/assets\/firebase\/firebase-functions-/);
+  assert.match(await read("quest/shop-network.mjs"), /\.\.\/firebase-functions-session\.mjs/);
+  assert.match(await read("firebase-functions-session.mjs"), /\.\/assets\/firebase\/firebase-functions-[A-Z0-9]+\.js/);
   const html = files.get("index.html").toString();
   assert.ok(html.includes("lake-cloud.js?v=") && html.includes("lake.js?v="));
   assert.ok(!html.includes("demoBadge") && !html.includes("体験版"));

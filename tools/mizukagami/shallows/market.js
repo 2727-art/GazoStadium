@@ -58,7 +58,7 @@ window.createFishingMarket=function({line,creel,calendar,campPlaces,returnHome,m
        return row;
      }));
    }
-   $('stallBalance').textContent='残高 '+fmt(creel.quest.balance)+' Pay';
+   $('stallBalance').textContent='前回確認した残高 '+fmt(creel.quest.balance)+' Pay';
    $('stallHeading').textContent='繰越 '+payUnits(remainder)+'　1 Payで入金';
    const goal=(label,n,key,unit='')=>{
      const span=document.createElement('span');

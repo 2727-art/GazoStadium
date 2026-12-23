@@ -422,7 +422,7 @@ test("one retry timer owns both compatibility fallback and transient-error recov
   assert.match(attempt, /clearSoloServerMatchRetry\(expectedState\)/);
   assert.match(
     attempt,
-    /result\.outcome !== "hosted"[\s\S]*?clearSoloServerMatchRetry\(expectedState, \{ resetAttempt: false \}\)[\s\S]*?scheduleSoloServerMatchRetry\(expectedState, generation\)/,
+    /result\.outcome !== "hosted"[\s\S]*?if \(expectedState\.soloServerMatchRetryTimer\) return;[\s\S]*?scheduleSoloServerMatchRetry\(expectedState, generation, \{[\s\S]*?queueIdle: result\.outcome === "waiting" && result\.queueIdle === true/,
   );
   assert.match(
     attempt,

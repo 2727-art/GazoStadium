@@ -1,27 +1,27 @@
 {
-  "entry": "assets/ranch/tribute-3HIWJ7Y5.js",
+  "entry": "assets/ranch/tribute-Z5IYOLXI.js",
   "baseCss": "assets/ranch/base-57844f772301836d.css",
   "detailCss": "assets/ranch/details-ac8f12cc44949036.css",
   "inputs": {
-    "tribute.js": "2257ec7f40ef6a6e0d8b15441f2a355bf331964f591e1aebb2823cc51868282c",
+    "tribute.js": "ed9fef6c43185ea44c5dd58125bca07ffd6d5e48a9b781b51f1149b29e1002fe",
     "tribute-core.mjs": "9dbd9186629cbbfb64b978a645b6d2e5d0d59a2b550682f40f7fd609e45dd68c",
     "tribute.css": "ad267e42034cd4afcab30de01031dd3ff8468e692a6e477b54262539a95a02ba",
     "scripts/build-ranch-client.cjs": "3bc837807aadfd2d2376bfa87602d62173f1dac76583f23f41f49013982e4dff"
   },
   "currentFiles": [
-    "assets/ranch/tribute-3HIWJ7Y5.js",
+    "assets/ranch/tribute-Z5IYOLXI.js",
     "assets/ranch/ranch-IMUPCMEV.js",
     "assets/ranch/base-57844f772301836d.css",
     "assets/ranch/details-ac8f12cc44949036.css"
   ],
   "retainedFiles": [
-    "assets/ranch/tribute-4RCF3FCG.js"
+    "assets/ranch/tribute-3HIWJ7Y5.js"
   ],
   "files": [
     {
-      "file": "assets/ranch/tribute-3HIWJ7Y5.js",
-      "bytes": 450903,
-      "sha256": "1b2428a533868eb2eea5ceacf5103e73d13238d0ae334de4a28d05c380bbc548"
+      "file": "assets/ranch/tribute-Z5IYOLXI.js",
+      "bytes": 450902,
+      "sha256": "338a84590c4f70ab84f1c28e26dc888ddab820632305dd112dd1c7c2eef1bb21"
     },
     {
       "file": "assets/ranch/ranch-IMUPCMEV.js",
@@ -39,9 +39,9 @@
       "sha256": "ac8f12cc449490360470f92c4a805b0f562d19e3b22fe6770b945791318a3e55"
     },
     {
-      "file": "assets/ranch/tribute-4RCF3FCG.js",
-      "bytes": 450408,
-      "sha256": "2211514b26c227cf0919d2d0d890154ba245891d7817460fcf543a814644c675"
+      "file": "assets/ranch/tribute-3HIWJ7Y5.js",
+      "bytes": 450903,
+      "sha256": "1b2428a533868eb2eea5ceacf5103e73d13238d0ae334de4a28d05c380bbc548"
     }
   ]
 }

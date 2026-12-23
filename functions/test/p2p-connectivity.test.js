@@ -53,20 +53,20 @@ const VALID_CLOUDFLARE_RESPONSE = Object.freeze({
   ],
 });
 
-// URL shape documented by Cloudflare on 2026-09-25 and observed from the
-// upstream service on 2026-09-26. These credentials are synthetic test data.
+// Cloudflare's generate-ice-servers 201 example with synthetic credentials.
+// https://developers.cloudflare.com/realtime/turn/generate-credentials/
 const CURRENT_CLOUDFLARE_RESPONSE = Object.freeze({
-  iceServers: [{ urls: ["stun:stun.cloudflare.com:3478"] }, {
+  iceServers: [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:443"] }, {
     urls: [
       "turn:turn.cloudflare.com:3478?transport=udp",
-      "turn:turn.cloudflare.com:443?transport=udp",
       "turn:turn.cloudflare.com:3478?transport=tcp",
-      "turn:turn.cloudflare.com:80?transport=tcp",
       "turns:turn.cloudflare.com:5349?transport=tcp",
+      "turn:turn.cloudflare.com:443?transport=udp",
+      "turn:turn.cloudflare.com:80?transport=tcp",
       "turns:turn.cloudflare.com:443?transport=tcp",
     ],
-    username: "synthetic-turn-username",
-    credential: "synthetic-turn-credential",
+    username: "test-only." + "x".repeat(72),
+    credential: "d".repeat(64),
   }],
 });
 
@@ -79,6 +79,40 @@ function validateResponse(overrides = {}) {
     ...overrides,
   });
 }
+
+test("the actual credential handler accepts the current response and maps an incompatible list to 503", async () => {
+  const { HttpsError } = require("firebase-functions/v2/https");
+  const source = fs.readFileSync(path.resolve(__dirname, "../index.js"), "utf8");
+  const section = (start, end) => {
+    const from = source.indexOf(start), to = source.indexOf(end, from);
+    assert.ok(from >= 0 && to > from);
+    return source.slice(from, to);
+  };
+  let upstream = CURRENT_CLOUDFLARE_RESPONSE;
+  const warnings = [];
+  const ctx = vm.createContext({
+    ...require("../p2p-connectivity"), HttpsError, JSON, Buffer, AbortController, setTimeout, clearTimeout,
+    exports: {}, onCall: (_, handler) => handler, callableOptions: () => ({}),
+    requireUid: () => "local-test", requireEmptyP2pCallableData() {}, consumeP2pConnectivityRateLimit() {},
+    CLOUDFLARE_TURN_KEY_ID: { value: () => TURN_KEY_ID },
+    CLOUDFLARE_TURN_API_TOKEN: { value: () => "local-only-placeholder" },
+    P2P_TURN_RESPONSE_MAX_BYTES: 64 * 1024,
+    console: { warn: (_, details) => warnings.push(details) },
+    fetch: async () => Response.json(upstream, { status: 201 }),
+  });
+  vm.runInContext([
+    section("function readCloudflareTurnApiToken(", "function readP2pDiagnosticHmacSecret("),
+    section("async function requestCloudflareTurnIceServers(", "async function maybeCleanupExpiredP2pDiagnostics("),
+    section("exports.getP2pIceServers =", "exports.reportP2pConnectivity ="),
+  ].join("\n"), ctx);
+  const response = await ctx.exports.getP2pIceServers({ data: {} });
+  assert.deepEqual(response.iceServers, validateResponse({ payload: upstream }).iceServers);
+  assert.equal(warnings.length, 0);
+  upstream = { iceServers: [{ urls: ["stun:stun.cloudflare.com:444"] }, upstream.iceServers[1]] };
+  await assert.rejects(ctx.exports.getP2pIceServers({ data: {} }), error =>
+    error.code === "unavailable" && error.httpErrorCode.status === 503);
+  assert.deepEqual(warnings, [{ stage: "turn_response", category: "invalid_response", status: 0 }]);
+});
 
 test("Cloudflare TURN endpoint and TTL request are fixed and contain no secret", () => {
   assert.equal(
@@ -112,6 +146,7 @@ test("the current Cloudflare response preserves five relays accepted by already-
   const expectedUrls = CURRENT_CLOUDFLARE_RESPONSE.iceServers[1].urls
     .filter((url) => url !== "turn:turn.cloudflare.com:443?transport=udp");
   assert.equal(result.iceServers.length, 2);
+  assert.deepEqual(result.iceServers[0], { urls: ["stun:stun.cloudflare.com:3478"] });
   assert.equal(expectedUrls.length, 5);
   assert.deepEqual(result.iceServers[1], { ...CURRENT_CLOUDFLARE_RESPONSE.iceServers[1], urls: expectedUrls });
   assert.ok(result.iceServers[1].urls.includes("turns:turn.cloudflare.com:443?transport=tcp"));
@@ -120,8 +155,14 @@ test("the current Cloudflare response preserves five relays accepted by already-
   assert.equal(Object.isFrozen(result.iceServers[1]), true);
   assert.equal(Object.isFrozen(result.iceServers[1].urls), true);
 
+  // The earlier response included TURN UDP/443 but only STUN/3478.
+  const earlier = {
+    iceServers: [{ urls: ["stun:stun.cloudflare.com:3478"] }, CURRENT_CLOUDFLARE_RESPONSE.iceServers[1]],
+  };
+  assert.deepEqual(validateResponse({ payload: earlier }), result);
+
   // Execute the real browser validators: the server fix must work even when a
-  // user has not reloaded online.js or market.js and still rejects UDP/443.
+  // user has not reloaded online.js or market.js and still rejects STUN/443 and TURN UDP/443.
   for (const [file, allowedName, validatorName] of [
     ["online.js", "validCloudflareIceUrl", "validateClientIceServers"],
     ["market.js", "validMarketIceUrl", "validateMarketIceServers"],
@@ -136,19 +177,23 @@ test("the current Cloudflare response preserves five relays accepted by already-
     const context = {};
     vm.createContext(context);
     vm.runInContext(functionSource, context);
+    assert.equal(context[allowedName]("stun:stun.cloudflare.com:443"), false, file);
     assert.equal(context[allowedName]("turn:turn.cloudflare.com:443?transport=udp"), false, `${file} still represents a legacy client`);
     assert.throws(() => context[validatorName](CURRENT_CLOUDFLARE_RESPONSE.iceServers), /TURN接続先が不正/);
     assert.deepEqual(JSON.parse(JSON.stringify(context[validatorName](result.iceServers))), result.iceServers, file);
   }
 });
 
-test("compatibility normalization never returns an empty relay or a STUN-only configuration", () => {
-  const stun = CURRENT_CLOUDFLARE_RESPONSE.iceServers[0];
+test("compatibility normalization requires at least one usable STUN and TURN URL", () => {
+  const stun = { urls: ["stun:stun.cloudflare.com:3478"] };
+  const stun443Only = { urls: ["stun:stun.cloudflare.com:443"] };
   const relay = CURRENT_CLOUDFLARE_RESPONSE.iceServers[1];
   const udp443Only = { ...relay, urls: ["turn:turn.cloudflare.com:443?transport=udp"] };
   assert.throws(() => validateResponse({ payload: { iceServers: [stun, udp443Only] } }), /requires STUN and TURN/);
+  assert.throws(() => validateResponse({ payload: { iceServers: [stun443Only, relay] } }), /requires STUN and TURN/);
+  assert.throws(() => validateResponse({ payload: { iceServers: [stun443Only, udp443Only] } }), /requires STUN and TURN/);
   const tls443Only = { ...relay, urls: ["turns:turn.cloudflare.com:443?transport=tcp"] };
-  const result = validateResponse({ payload: { iceServers: [stun, udp443Only, tls443Only] } });
+  const result = validateResponse({ payload: { iceServers: [stun, stun443Only, udp443Only, tls443Only] } });
   assert.deepEqual(result.iceServers, [stun, tls443Only]);
   assert.ok(result.iceServers.every((server) => server.urls.length > 0));
 });
@@ -156,6 +201,15 @@ test("compatibility normalization never returns an empty relay or a STUN-only co
 test("compatibility filtering still rejects unknown hosts, altered URLs, duplicates and invalid credentials", () => {
   const stun = CURRENT_CLOUDFLARE_RESPONSE.iceServers[0];
   const relay = CURRENT_CLOUDFLARE_RESPONSE.iceServers[1];
+  for (const url of [
+    "stun:stun.cloudflare.com.attacker.example:443",
+    "stun:stun.cloudflare.com:443?transport=udp",
+    "stun:stun.cloudflare.com:444",
+    "stun:stun.cloudflare.com:443", // Duplicate even though it would be filtered out.
+  ]) {
+    const payload = { iceServers: [{ urls: [...stun.urls, url] }, relay] };
+    assert.throws(() => validateResponse({ payload }), /url is invalid/);
+  }
   for (const url of [
     "turn:attacker.example:443?transport=udp",
     "turn:turn.cloudflare.com.attacker.example:443?transport=udp",
@@ -169,7 +223,10 @@ test("compatibility filtering still rejects unknown hosts, altered URLs, duplica
   for (const credential of [undefined, "short", "bad\ncredential"]) {
     assert.throws(() => validateResponse({ payload: { iceServers: [stun, { ...relay, credential }] } }), /credential is invalid/);
   }
-  // Even a relay that would be removed must pass credential validation first.
+  // Even servers that will be removed must pass credential validation first.
+  assert.throws(() => validateResponse({ payload: { iceServers: [{
+    urls: ["stun:stun.cloudflare.com:443"], username: relay.username,
+  }, { urls: ["stun:stun.cloudflare.com:3478"] }, relay] } }), /must not contain credentials/);
   assert.throws(() => validateResponse({ payload: { iceServers: [stun, {
     urls: ["turn:turn.cloudflare.com:443?transport=udp"], username: relay.username,
   }, relay] } }), /credential is invalid/);

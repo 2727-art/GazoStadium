@@ -23,7 +23,7 @@ import {
 } from "./assets/firebase/firebase-database-W4EXZUO6.js";
 import {
   httpsCallable,
-} from "./assets/firebase/firebase-functions-TFNFZUKR.js";
+} from "./firebase-functions-session.mjs?v=auth-gate-v1";
 import {
   auth,
   database,
@@ -413,6 +413,8 @@ const ENGAWA_MESSAGE_MAX_CHARS = 2048;
 const ENGAWA_BUFFER_WAIT_MS = 5000;
 const SOLO_MATCH_RECOVERY_BASE_MS = 3_000;
 const SOLO_MATCH_RECOVERY_MAX_MS = 20_000;
+const SOLO_IDLE_SEARCH_THRESHOLD = 5;
+const SOLO_IDLE_SEARCH_MAX_MS = 60_000;
 const SOLO_FAMILIAR_STAGES = Object.freeze(["engawa_only", "familiar_book", "reunion"]);
 const ENGAWA_MOODS = Object.freeze([
   Object.freeze({ id: "just_look", label: "ただ見てほしい", description: "言葉にしなくても大丈夫" }),
@@ -783,6 +785,9 @@ function createOnlineState() {
     soloFamiliarDecisionError: "",
     soloServerMatchRetryTimer: null,
     soloServerMatchRetryAttempt: 0,
+    soloIdleSearchCount: 0,
+    soloMatchConnected: false,
+    soloOffersReady: false,
     soloServerMatchBusy: false,
     soloServerMatchErrorNotified: false,
     reunionMatch: false,
@@ -841,9 +846,7 @@ function applySoloFamiliarPayload(payload) {
   state.soloFamiliarStage = stage;
   state.soloFamiliarReady = true;
   if (stage !== "reunion" && state.soloServerMatchRetryTimer) {
-    window.clearTimeout(state.soloServerMatchRetryTimer);
-    state.soloServerMatchRetryTimer = null;
-    state.soloServerMatchRetryAttempt = 0;
+    clearSoloServerMatchRetry(state);
   }
   state.soloFamiliars = stage === "engawa_only"
     ? []
@@ -863,9 +866,7 @@ function applySoloFamiliarPayload(payload) {
 function failClosedSoloFamiliarState() {
   state.soloFamiliarStage = "engawa_only";
   state.soloFamiliarReady = true;
-  window.clearTimeout(state.soloServerMatchRetryTimer);
-  state.soloServerMatchRetryTimer = null;
-  state.soloServerMatchRetryAttempt = 0;
+  clearSoloServerMatchRetry(state);
   state.soloFamiliars = [];
   state.soloBlockedFamiliars = [];
   state.soloBlockedCursor = "";
@@ -2707,7 +2708,8 @@ function watchDailyDateRollover() {
     observedDateKey = nextDateKey;
     refreshVisibleRankingDashboard({ onlyIfStale: true }).catch((error) => console.error(error));
     if (!active || !state.uid || !state.authReady) return;
-    initializeEconomy().then(() => {
+    initializeEconomy().then((initialized) => {
+      if (!initialized) return;
       state.periodRewardReminderShown = false;
       notifyPendingPeriodRewards();
       if (active && ["missions", "gameover"].includes(state.screen)) render();
@@ -3758,9 +3760,11 @@ function returnToQuestTown(targetState) {
 }
 
 async function ensureAuthenticated() {
+  const expectedState = state;
   const credential = { user: await ensureHariaiUser() };
-  if (!active) return;
+  if (!active || state !== expectedState || auth.currentUser?.uid !== credential.user.uid) return;
   state.uid = credential.user.uid;
+  const current = () => currentEconomyOwner(expectedState, credential.user.uid);
   if (state.questDuel) watchTownDuel();
   const offsetPromise = new Promise((resolve) => {
     try {
@@ -3773,6 +3777,7 @@ async function ensureAuthenticated() {
     get(ref(database, `online/profiles/${state.uid}`)),
     offsetPromise,
   ]);
+  if (!current()) return;
   state.serverTimeOffset = serverOffset;
   if (profileSnapshot.exists()) {
     state.profile = { ...state.profile, ...profileSnapshot.val() };
@@ -3788,17 +3793,22 @@ async function ensureAuthenticated() {
     }
   }
   try {
-    state.overallProfile = await ensureOverallProfileSeeded(state.uid, state.name, state.profile);
+    const profile = await ensureOverallProfileSeeded(state.uid, state.name, state.profile);
+    if (!current()) return;
+    state.overallProfile = profile;
   } catch (error) {
+    if (!current()) return;
     console.error(error);
     showToast("ランキング情報を読み込めませんでした。対戦機能は利用できます。");
   }
   state.authReady = true;
   refreshSoloFamiliarBook({ renderAfter: true }).catch((error) => console.error(error));
   try {
-    await initializeEconomy();
-    notifyPendingPeriodRewards();
+    const initialized = await initializeEconomy();
+    if (!current()) return;
+    if (initialized) notifyPendingPeriodRewards();
   } catch (error) {
+    if (!current()) return;
     console.error(error);
     state.economyReady = false;
     showToast("AnjuPay情報を読み込めませんでした。対戦機能は利用できます。");
@@ -3832,7 +3842,7 @@ async function requestEconomyInitialization(uid, dateKey, { reuseSuccessful = fa
   const request = { uid, dateKey, complete: false, promise: null };
   economyInitialization = request;
   request.promise = Promise.resolve().then(() => (
-    economyActionCallable({ action: "initialize" })
+    economyActionCallable({ action: "initialize", expectedUid: uid })
   )).then((response) => {
     if (auth.currentUser?.uid !== uid) {
       throw new Error("認証情報が変わりました。もう一度お試しください。");
@@ -3846,23 +3856,42 @@ async function requestEconomyInitialization(uid, dateKey, { reuseSuccessful = fa
   return request.promise;
 }
 
+function currentEconomyOwner(expectedState, uid) {
+  return active && state === expectedState && state.uid === uid && auth.currentUser?.uid === uid;
+}
+
+function validEconomyBalance(value) {
+  return Number.isSafeInteger(value) && value >= 0 && value <= MAX_POINTS;
+}
+
 async function initializeEconomy() {
+  const expectedState = state;
+  const uid = state.uid;
   const dateKey = currentDailyDateKey();
-  const response = await requestEconomyInitialization(state.uid, dateKey);
-  const snapshot = await get(ref(database, `online/economy/${state.uid}`));
+  const current = () => currentEconomyOwner(expectedState, uid) && currentDailyDateKey() === dateKey;
+  const response = await requestEconomyInitialization(uid, dateKey);
+  if (!current()) return false;
+  const balance = response.data?.balance;
+  if (!validEconomyBalance(balance)) throw new Error("AnjuPay残高を確認できませんでした。");
+  const snapshot = await get(ref(database, `online/economy/${uid}`));
+  if (!current()) return false;
   state.economy = normalizeEconomyRecord(snapshot.val(), dateKey);
-  state.economy.points = Math.min(MAX_POINTS, Math.max(0, Number(response.data?.balance || 0)));
+  state.economy.points = balance;
   applyDailyPlayRewardState(response.data?.dailyPlay);
   applyAchievementPayload(response.data?.achievements, { notifyPending: true });
   state.economyReady = true;
   if (state.dailyPlay.pendingCount > 0) {
     try {
-      await settleDailyPlayRewards(state.uid, { announce: true, renderAfter: false });
+      await settleDailyPlayRewards(uid, {
+        announce: true, renderAfter: false, initialEconomy: snapshot.exists() ? state.economy : null,
+      });
     } catch (error) {
+      if (!current()) return false;
       console.error(error);
       showToast("デイリープレイ報酬を自動受取できませんでした。ミッション画面から再確認できます。");
     }
   }
+  return current();
 }
 
 function notifyAchievementUnlocks(idsValue) {
@@ -7212,9 +7241,14 @@ function applyEconomySnapshot(snapshot, dateKey = currentDailyDateKey()) {
 }
 
 async function refreshEconomyFromServer(dateKey = currentDailyDateKey(), balance = null) {
-  const snapshot = await get(ref(database, `online/economy/${state.uid}`));
+  const expectedState = state;
+  const uid = state.uid;
+  const snapshot = await get(ref(database, `online/economy/${uid}`));
+  if (!currentEconomyOwner(expectedState, uid)) return null;
+  const points = validEconomyBalance(balance) ? balance : snapshot.val()?.points;
+  if (!validEconomyBalance(points)) throw new Error("AnjuPay残高を確認できませんでした。");
   applyEconomySnapshot(snapshot, dateKey);
-  if (Number.isFinite(Number(balance))) state.economy.points = Math.min(MAX_POINTS, Math.max(0, Number(balance)));
+  state.economy.points = points;
   return state.economy;
 }
 
@@ -7222,14 +7256,16 @@ async function claimDailyMission(missionId) {
   const dateKey = currentDailyDateKey();
   const mission = dailyMissionsForDate(dateKey).find((candidate) => candidate.id === missionId);
   if (!mission || !state.economyReady || state.economyBusy) return;
+  const expectedState = state;
+  const uid = state.uid;
   state.economyBusy = true;
   render();
   try {
-    const response = await economyActionCallable({ action: "claim_daily", missionId: mission.id });
+    const response = await economyActionCallable({ action: "claim_daily", missionId: mission.id, expectedUid: uid });
+    if (!currentEconomyOwner(expectedState, uid)) return;
     const result = response.data || {};
-    await refreshEconomyFromServer(dateKey, result.balance);
-    state.economyBusy = false;
-    render();
+    if (!await refreshEconomyFromServer(dateKey, result.balance)) return;
+    if (!currentEconomyOwner(expectedState, uid)) return;
     if (result.outcome === "claimed-now") {
       const credited = Number.isFinite(Number(result.credited)) ? Number(result.credited) : mission.reward;
       showToast(`${formatAnjuPay(credited)}を受け取りました。`);
@@ -7237,10 +7273,12 @@ async function claimDailyMission(missionId) {
     else if (result.outcome === "claimed") showToast("この報酬は受取済みです。");
     else showToast("ミッションはまだ達成していません。");
   } catch (error) {
+    if (!currentEconomyOwner(expectedState, uid)) return;
     console.error(error);
-    state.economyBusy = false;
-    render();
     showToast("ミッション報酬を受け取れませんでした。");
+  } finally {
+    if (expectedState.uid === uid) expectedState.economyBusy = false;
+    if (currentEconomyOwner(expectedState, uid)) render();
   }
 }
 
@@ -7257,25 +7295,52 @@ function dailyPlayProgressMessage(dailyPlay = state.dailyPlay) {
   return `本日${dailyPlay.matches}戦・あと${remaining}戦で ${formatAnjuPay(dailyPlay.nextReward, { sign: true })}です。`;
 }
 
-async function settleDailyPlayRewards(uid = state.uid, { announce = false, renderAfter = true } = {}) {
-  if (!uid) return null;
-  const ownsState = state.uid === uid;
+function completeDailyPlayClaim({ balance, daily, periodRewards, dailyPlay }, dateKey) {
+  const record = (value) => value && typeof value === "object" && !Array.isArray(value);
+  const count = (value) => Number.isSafeInteger(value) && value >= 0;
+  return validEconomyBalance(balance)
+    && daily?.dateKey === dateKey && record(daily.claimed)
+    && Object.entries(DAILY_PROGRESS_LIMITS).every(([key, max]) => count(daily[key]) && daily[key] <= max)
+    && LEADERBOARD_PERIODS.every((period) => record(periodRewards?.[period])
+      && Object.values(periodRewards[period]).every(record))
+    && dailyPlay?.dateKey === dateKey && count(dailyPlay.matches)
+    && count(dailyPlay.pendingCount) && count(dailyPlay.pendingPoints)
+    && Array.isArray(dailyPlay.claimedTierIds) && Array.isArray(dailyPlay.tiers) && dailyPlay.tiers.length > 0
+    && dailyPlay.tiers.every((tier) => /^daily_play_\d+$/.test(tier?.id) && count(tier.target) && count(tier.reward));
+}
+
+async function settleDailyPlayRewards(uid = state.uid, {
+  announce = false, renderAfter = true, initialEconomy = null,
+} = {}) {
+  if (!uid || auth.currentUser?.uid !== uid) return null;
+  const expectedState = state;
+  const ownsState = active && state.uid === uid;
+  const current = () => ownsState ? currentEconomyOwner(expectedState, uid) : auth.currentUser?.uid === uid;
   if (ownsState && state.economyBusy) return null;
   if (ownsState) {
     state.economyBusy = true;
     if (renderAfter && state.screen === "missions") render();
   }
   try {
-    const response = await economyActionCallable({ action: "claim_daily_play" });
+    const response = await economyActionCallable({ action: "claim_daily_play", expectedUid: uid });
+    if (!current()) return null;
     const result = response.data || {};
+    if (ownsState) {
+      const dateKey = currentDailyDateKey();
+      // Only an immediate post-initialization claim has fresh inventory and equipment.
+      if (initialEconomy && initialEconomy === state.economy && initialEconomy.daily.dateKey === dateKey
+          && completeDailyPlayClaim(result, dateKey)) {
+        state.economy = normalizeEconomyRecord({
+          ...initialEconomy, points: result.balance, daily: result.daily, periodRewards: result.periodRewards,
+        }, dateKey);
+      } else {
+        await refreshEconomyFromServer(dateKey, result.balance);
+        if (!current()) return null;
+      }
+    }
     const dailyPlay = ownsState
       ? applyDailyPlayRewardState(result.dailyPlay)
       : normalizeDailyPlayRewardState(result.dailyPlay, createEmptyDailyPlayRewardState());
-    if (ownsState) {
-      await refreshEconomyFromServer(currentDailyDateKey(), result.balance);
-      state.economyBusy = false;
-      if (renderAfter && state.screen === "missions") render();
-    }
     if (announce) {
       if (Number(result.claimedCount || 0) > 0) {
         const nextGoal = dailyPlay.nextTarget > dailyPlay.matches
@@ -7297,11 +7362,13 @@ async function settleDailyPlayRewards(uid = state.uid, { announce = false, rende
     }
     return { ...result, dailyPlay };
   } catch (error) {
-    if (ownsState) {
-      state.economyBusy = false;
-      if (renderAfter && state.screen === "missions") render();
-    }
+    if (!current()) return null;
     throw error;
+  } finally {
+    if (ownsState && expectedState.uid === uid) {
+      expectedState.economyBusy = false;
+      if (current() && renderAfter && state.screen === "missions") render();
+    }
   }
 }
 
@@ -7350,9 +7417,9 @@ async function purchaseShopProduct(productId) {
   expectedState.economyBusy = true;
   render();
   try {
-    const response = await economyActionCallable({ action: "purchase", productId: product.id });
+    const response = await economyActionCallable({ action: "purchase", productId: product.id, expectedUid });
     const result = response.data || {};
-    if (!active || state !== expectedState || state.uid !== expectedUid) {
+    if (!currentEconomyOwner(expectedState, expectedUid)) {
       expectedState.economyBusy = false;
       return;
     }
@@ -7364,12 +7431,12 @@ async function purchaseShopProduct(productId) {
           ? expectedState.economy.equipped?.[product.type] === product.id
           : false;
     const economySnapshot = await get(ref(database, `online/economy/${expectedUid}`));
-    if (!active || state !== expectedState || state.uid !== expectedUid) {
+    if (!currentEconomyOwner(expectedState, expectedUid)) {
       expectedState.economyBusy = false;
       return;
     }
     applyEconomySnapshot(economySnapshot, dateKey);
-    if (Number.isFinite(Number(result.balance))) expectedState.economy.points = Math.min(MAX_POINTS, Math.max(0, Number(result.balance)));
+    if (validEconomyBalance(result.balance)) expectedState.economy.points = result.balance;
     const isEquipped = product.type === "reaction"
       ? expectedState.economy.equipped?.reactions?.[product.id] === true
       : product.type === "stamp"
@@ -7387,7 +7454,7 @@ async function purchaseShopProduct(productId) {
     else showToast("AnjuPay残高が不足しています。");
   } catch (error) {
     console.error(error);
-    if (!active || state !== expectedState || state.uid !== expectedUid) {
+    if (!currentEconomyOwner(expectedState, expectedUid)) {
       expectedState.economyBusy = false;
       return;
     }
@@ -7508,8 +7575,8 @@ async function recordPeriodRewardResult(uid, mode, outcome, roomId, timestamp = 
     return {
       ...result,
       dailyPlay: dailyPlayClaim?.dailyPlay || dailyPlay,
-      economyBalance: Number.isFinite(Number(dailyPlayClaim?.balance))
-        ? Number(dailyPlayClaim.balance)
+      economyBalance: validEconomyBalance(dailyPlayClaim?.balance)
+        ? dailyPlayClaim.balance
         : null,
     };
   }
@@ -7527,14 +7594,16 @@ function notifyPendingPeriodRewards() {
 async function claimClosedPeriodRewards() {
   if (!state.uid || !state.economyReady || state.economyBusy) return;
   const dateKey = jstDateKey(serverNow());
+  const expectedState = state;
+  const uid = state.uid;
   state.economyBusy = true;
   render();
   try {
-    const response = await economyActionCallable({ action: "claim_periods" });
+    const response = await economyActionCallable({ action: "claim_periods", expectedUid: uid });
+    if (!currentEconomyOwner(expectedState, uid)) return;
     const result = response.data || {};
-    await refreshEconomyFromServer(dateKey, result.balance);
-    state.economyBusy = false;
-    render();
+    if (!await refreshEconomyFromServer(dateKey, result.balance)) return;
+    if (!currentEconomyOwner(expectedState, uid)) return;
     if (Number(result.claimedCount || 0) > 0) {
       const suffix = Number(result.remaining || 0) > 0 ? "。残りはもう一度受け取れます。" : "";
       showToast(Number(result.credited || 0) === Number(result.nominal || 0)
@@ -7544,10 +7613,12 @@ async function claimClosedPeriodRewards() {
       showToast("受け取れる期間戦績報酬はありません。");
     }
   } catch (error) {
+    if (!currentEconomyOwner(expectedState, uid)) return;
     console.error(error);
-    state.economyBusy = false;
-    render();
     showToast("期間戦績報酬を受け取れませんでした。");
+  } finally {
+    if (expectedState.uid === uid) expectedState.economyBusy = false;
+    if (currentEconomyOwner(expectedState, uid)) render();
   }
 }
 
@@ -8654,25 +8725,42 @@ function clearOwnOfferRecovery(expectedState = state, { resetAttempt = true } = 
   if (resetAttempt) expectedState.offerRecoveryAttempt = 0;
 }
 
-function clearSoloServerMatchRetry(expectedState = state, { resetAttempt = true } = {}) {
+function clearSoloServerMatchRetry(expectedState = state) {
   window.clearTimeout(expectedState.soloServerMatchRetryTimer);
   expectedState.soloServerMatchRetryTimer = null;
-  if (resetAttempt) expectedState.soloServerMatchRetryAttempt = 0;
+  expectedState.soloServerMatchRetryAttempt = 0;
+  expectedState.soloIdleSearchCount = 0;
 }
 
 function scheduleSoloServerMatchRetry(
   expectedState = state,
   generation = expectedState.matchmakingGeneration,
-  { resetBackoff = false } = {},
+  { resetBackoff = false, queueIdle = false } = {},
 ) {
-  if (resetBackoff) clearSoloServerMatchRetry(expectedState);
   if (state !== expectedState
       || !isCurrentMatchmakingGeneration(generation)
-      || expectedState.soloHiddenWaitGuard?.blocksNewSearch()
-      || expectedState.soloServerMatchRetryTimer) return false;
+      || expectedState.soloHiddenWaitGuard?.blocksNewSearch()) return false;
+  // New arrivals search immediately and deliver an offer over RTDB. Only
+  // extend the fallback while that channel and the waiting lease are healthy.
+  const idle = queueIdle && !expectedState.questDuel
+    && !expectedState.p2pAutoRequeueStartedAt && expectedState.soloSessionLeaseHeld
+    && expectedState.soloMatchConnected && expectedState.soloOffersReady
+    && expectedState.ownOfferUnsubscribe && !expectedState.offerRecoveryTimer
+    && !expectedState.pendingIncomingOffer && !expectedState.acceptingOffer
+    && !expectedState.pendingOffer && !expectedState.matchingBusy;
+  if (resetBackoff || (!idle && expectedState.soloIdleSearchCount >= SOLO_IDLE_SEARCH_THRESHOLD)) {
+    clearSoloServerMatchRetry(expectedState);
+  }
+  if (!idle) expectedState.soloIdleSearchCount = 0;
+  if (expectedState.soloServerMatchRetryTimer) return false;
+  if (idle) expectedState.soloIdleSearchCount = Math.min(
+    SOLO_IDLE_SEARCH_THRESHOLD, expectedState.soloIdleSearchCount + 1,
+  );
   const retryAttempt = expectedState.soloServerMatchRetryAttempt;
   expectedState.soloServerMatchRetryAttempt = Math.min(8, retryAttempt + 1);
-  const delayMs = soloMatchRecoveryDelayMs(retryAttempt);
+  const delayMs = expectedState.soloIdleSearchCount >= SOLO_IDLE_SEARCH_THRESHOLD
+    ? Math.round(SOLO_IDLE_SEARCH_MAX_MS * (0.85 + Math.random() * 0.15))
+    : soloMatchRecoveryDelayMs(retryAttempt);
   const timer = window.setTimeout(() => {
     if (expectedState.soloServerMatchRetryTimer !== timer) return;
     expectedState.soloServerMatchRetryTimer = null;
@@ -8739,11 +8827,13 @@ function subscribeToOwnOffers(
   );
   unsubscribe = onValue(ownOffersRef, (snapshot) => {
     if (!contextIsCurrent()) return;
+    expectedState.soloOffersReady = true;
     clearOwnOfferRecovery(expectedState);
     expectedState.soloServerMatchErrorNotified = false;
     processIncomingOffers(snapshot);
   }, (error) => {
     if (!contextIsCurrent()) return;
+    expectedState.soloOffersReady = false;
     expectedState.ownOfferUnsubscribe = null;
     unsubscribe?.();
     notifySoloMatchRecovery(error, expectedState);
@@ -8765,12 +8855,17 @@ function watchSoloMatchConnectivity(
     const connected = snapshot.val() === true;
     const reconnected = previousConnected === false && connected;
     previousConnected = connected;
+    expectedState.soloMatchConnected = connected;
+    if (!connected && expectedState.soloIdleSearchCount) {
+      scheduleSoloServerMatchRetry(expectedState, generation);
+    }
     if (!reconnected) return;
     scheduleOwnOfferRecovery(ownOffersRef, expectedState, generation, { resetBackoff: true });
     clearSoloServerMatchRetry(expectedState);
     attemptSoloServerMatch(generation).catch(handleRecoverableError);
   }, (error) => {
     if (state !== expectedState || !isCurrentMatchmakingGeneration(generation)) return;
+    expectedState.soloMatchConnected = false;
     notifySoloMatchRecovery(error, expectedState);
     scheduleOwnOfferRecovery(ownOffersRef, expectedState, generation);
     scheduleSoloServerMatchRetry(expectedState, generation);
@@ -9280,8 +9375,12 @@ async function attemptSoloServerMatch(generation = state.matchmakingGeneration) 
       return;
     }
     if (result.outcome !== "hosted") {
-      clearSoloServerMatchRetry(expectedState, { resetAttempt: false });
-      scheduleSoloServerMatchRetry(expectedState, generation);
+      // A reconnect or changed search scope may already have scheduled an
+      // earlier attempt while the old request was in flight.
+      if (expectedState.soloServerMatchRetryTimer) return;
+      scheduleSoloServerMatchRetry(expectedState, generation, {
+        queueIdle: result.outcome === "waiting" && result.queueIdle === true,
+      });
       return;
     }
     clearSoloServerMatchRetry(expectedState);
@@ -12872,6 +12971,9 @@ async function cleanupMatchmaking(keepActive, targetState = state) {
   targetState.offerRecoveryAttempt = 0;
   targetState.soloServerMatchRetryTimer = null;
   targetState.soloServerMatchRetryAttempt = 0;
+  targetState.soloIdleSearchCount = 0;
+  targetState.soloMatchConnected = false;
+  targetState.soloOffersReady = false;
   targetState.matchingBusy = false;
   targetState.acceptingOffer = false;
   targetState.acceptingOfferRoomId = "";

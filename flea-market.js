@@ -2,7 +2,7 @@ import { ensureHariaiUser } from "./auth-session.js?v=auth-session-v1-lazy-loadi
 import { renderBlockButton } from "./player-safety.js?v=global-player-block-v1-copy-v2-auth-session-v1-lazy-loading-v1-mobile-loading-v1";
 import {
   httpsCallable,
-} from "./assets/firebase/firebase-functions-TFNFZUKR.js";
+} from "./firebase-functions-session.mjs?v=auth-gate-v1";
 import {
   auth,
   functions,

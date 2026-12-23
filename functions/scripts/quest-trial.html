@@ -42,7 +42,7 @@
     try {
       if(location.hostname!=="127.0.0.1"||!new URLSearchParams(location.search).has("firebaseEmulators"))throw Error();
       const {shopOwner,requestShop}=await import("/quest/shop-network.mjs?v=angler-save-v2");
-      const {assertHariaiUser}=await import("/auth-session.js?v=auth-session-v1-lazy-loading-v1-mobile-loading-v1-quest-facilities-v1");
+      const {assertHariaiUser}=await import("/auth-session.js?v=auth-session-v1-lazy-loading-v1-mobile-loading-v1");
       const uid=await shopOwner();
       // Let the real town initialize the ledger before applying the single grant.
       await requestShop(uid,{action:"state"});

@@ -10,7 +10,9 @@
     "app-check": [
       "CustomProvider",
       "ReCaptchaEnterpriseProvider",
-      "initializeAppCheck"
+      "initializeAppCheck",
+      "onTokenChanged",
+      "setTokenAutoRefreshEnabled"
     ],
     "auth": [
       "GoogleAuthProvider",
@@ -75,7 +77,7 @@
   },
   "entries": {
     "app": "assets/firebase/firebase-app-JUANUHIC.js",
-    "app-check": "assets/firebase/firebase-app-check-GJ5H5HVI.js",
+    "app-check": "assets/firebase/firebase-app-check-AI5YAVGB.js",
     "auth": "assets/firebase/firebase-auth-BU4OMZEH.js",
     "database": "assets/firebase/firebase-database-W4EXZUO6.js",
     "firestore": "assets/firebase/firebase-firestore-QNR56A4P.js",
@@ -93,14 +95,14 @@
       "sha256": "059a45090e538a407124c709702860c21b67424df940d996cd68d1c9afc565e1"
     },
     {
-      "file": "assets/firebase/firebase-app-check-GJ5H5HVI.js.LEGAL.txt",
+      "file": "assets/firebase/firebase-app-check-AI5YAVGB.js.LEGAL.txt",
       "bytes": 1520,
       "sha256": "d744bbe6319329cf1adf97b7c789e8ed49d15caec77aba515158b6fac8990240"
     },
     {
-      "file": "assets/firebase/firebase-app-check-GJ5H5HVI.js",
-      "bytes": 14516,
-      "sha256": "9fb5beb2a369eecb8b4c93263c5ffdbf65b22cfd268c2dd37bd5a36040fdd3c8"
+      "file": "assets/firebase/firebase-app-check-AI5YAVGB.js",
+      "bytes": 14872,
+      "sha256": "c0c5a6e4d006232ec62bf206014a2455ba29d08f19c2dbff941059a9f1d4916c"
     },
     {
       "file": "assets/firebase/firebase-auth-BU4OMZEH.js.LEGAL.txt",

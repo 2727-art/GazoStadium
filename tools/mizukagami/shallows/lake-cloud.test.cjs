@@ -7,10 +7,11 @@ const {join}=require("node:path");
 const {setImmediate:tick}=require("node:timers/promises");
 const {convertProgress,progressView}=require("../../../functions/quest-fishing-progress");
 const {applyLake,parseLake}=require("../../../functions/quest-lake");
+const {fishingLakeReply}=require("../../../functions/quest-fishing");
 const {buybackView}=require("../../../functions/quest-lake-buyback");
 const noop=()=>{};
 const read=file=>readFileSync(join(__dirname,file),"utf8");
-function harness({path="/quest/lake/",query="?firebaseEmulators",hostname="127.0.0.1",protocol="http:",away=true,coatId=4,xp=801,run=6,roll=limit=>Math.floor(limit/2)}={}){
+function harness({path="/quest/lake/",query="?firebaseEmulators",hostname="127.0.0.1",protocol="http:",away=true,coatId=4,xp=801,run=6,roll=limit=>Math.floor(limit/2),compact=false}={}){
  const uid="demo-owner",orders=[],redirects=[],nodes=new Map(),storage=new Map();
  const events={};
  const state={sequence:0,gear:[{id:"old-weapon",gearId:"wood-sword",level:2}],equipped:{weapon:"old-weapon",shield:null},
@@ -31,21 +32,29 @@ function harness({path="/quest/lake/",query="?firebaseEmulators",hostname="127.0
    if(order.action==="lakeStatus")return {ownerUid:uid,lakeAccess:f.lakeAccess};
    if(order.action==="returnTown")f.lake.away=false;
    else if(order.action!=="state"){
-     const parsed=parseLake(order,()=>assert.fail("Unexpected payload "+order.action));
+     const {replyVersion,baseSequence,reuseBalance,...payload}=order;
+     const parsed=parseLake(payload,()=>assert.fail("Unexpected payload "+order.action));
      const result=applyLake(state,parsed,{requestId:order.requestId,receivedAt:now,now,roll,
        skyAt:()=>({season:1,time:1,weather:0,run})},
        (ok,why)=>assert.ok(ok,why));
      event=result.event;
      if(result.payment)state.balance+=result.payment.delta;
      state.sequence++;
+     if(compact && replyVersion===2 && baseSequence===state.sequence-1 && ["castLake","reelLake"].includes(order.action)){
+       return structuredClone({ownerUid:uid,replyVersion,baseSequence,sequence:state.sequence,event,replayed:false,
+         ...(event.gearId?{gear:state.gear}:{}),
+         fishing:{...fishingLakeReply(f,event,now),serverNow:now,lakeAccess:f.lakeAccess}});
+     }
    }
-   return structuredClone({...state,ownerUid:uid,event,fishing:{...progressView(f),lakeAccess:f.lakeAccess,tackle:f.tackle,
+   const result=structuredClone({...state,ownerUid:uid,event,replayed:false,fishing:{...progressView(f),lakeAccess:f.lakeAccess,tackle:f.tackle,
      fish:f.fish.filter(item=>item.origin!=="lake-v2"),lakeFish:f.fish.filter(item=>item.origin==="lake-v2"),
-     journal:f.journal,serverNow:now,lakeBuyback:buybackView(f,now)}});
+     journalReady:compact,journal:f.journal,serverNow:now,lakeBuyback:buybackView(f,now)}});
+   if(compact&&order.reuseBalance===true&&order.currency!=="pay")delete result.balance;
+   return result;
  }};
  const context=vm.createContext({document:{createElement:tag=>get(tag==="button"?tag+nodes.size:tag),getElementById:get,body:get("body"),querySelector:get,
      addEventListener:(event,fn)=>events[event]=fn},
-   setInterval(fn,ms){events.poll=fn;events.interval=ms;},
+   setInterval(fn,ms){events.poll=fn;events.interval=ms;return 1;},clearInterval:noop,
    location:{protocol,hostname,pathname:path,search:query,replace:url=>redirects.push(url),reload:()=>redirects.push("reload")},
    addEventListener:noop,crypto,URLSearchParams,Event,EventTarget,performance:{now:()=>now},
    localStorage:{getItem(){assert.fail("read a prototype save");},setItem(){assert.fail("wrote a prototype save");}},
@@ -57,6 +66,7 @@ function harness({path="/quest/lake/",query="?firebaseEmulators",hostname="127.0
    .replace("import('../lake-equipment.mjs')","globalThis.equipment")
    .replace("import('../lake-buyback.mjs?v=lake-daily-1')","globalThis.buyback"),context,{filename:file});
  load("../../../functions/quest-lake-sky.js");
+ load("lake-reply.js");
  load("lake-cloud.js");
  function inventory(){
    for(const f of ["species","growth","fishing-levels","quest-link","creel"])load(f+".js");
@@ -149,7 +159,7 @@ test("a visible lake polls only the lightweight grant, resumes in place or retur
 });
 
 test("a pause between cast and reel leaves the rod playable; the last catch is preserved",async()=>{
- const game=harness();
+ const game=harness({compact:true});
  assert.ok(await game.cloud.connect());
  game.bag=game.inventory();
  const id=await play(game,8,"灯りの浅瀬",async()=>{
@@ -327,7 +337,7 @@ async function play(game,target,habitat,afterCast){
 }
 
 test("3D cast, timed reel, transfer, sale and departure use authoritative individual IDs",async()=>{
- const game=harness(),{cloud,orders,state}=game;
+ const game=harness({compact:true}),{cloud,orders,state}=game;
  state.fishing.lake.coins=100;
  state.fishing.fish=Array.from({length:199},(_,i)=>({id:"river-"+i,speciesId:"minnow"}));
  assert.ok(await cloud.connect());
@@ -337,6 +347,7 @@ test("3D cast, timed reel, transfer, sale and departure use authoritative indivi
  assert.equal(cloud.inBag,cloud.capacity);
  assert.equal(bag.records[0].id,first);
  assert.equal(bag.records[0].species,8);
+ assert.deepEqual(orders.slice(-2).map(o=>[o.replyVersion,o.baseSequence,o.reuseBalance]),[[2,0,true],[2,1,true]]);
  assert.equal(orders.at(-1).trace.length,0);
  assert.ok(await bag.moveFish(first,"room","bag"));
  assert.equal(cloud.inBag,199);
@@ -366,7 +377,7 @@ test("3D cast, timed reel, transfer, sale and departure use authoritative indivi
 });
 
 test("lake sales use a frozen Pay quote, carry fractions across G sales and never pay both currencies",async()=>{
- const game=harness(),{state,cloud,orders,context}=game;
+ const game=harness({compact:true}),{state,cloud,orders,context}=game;
  state.fishing.lake.payRemainder=98;
  assert.ok(await cloud.connect());
  const bag=game.bag=game.inventory();
@@ -383,6 +394,7 @@ test("lake sales use a frozen Pay quote, carry fractions across G sales and neve
  const posted=await bag.sell([first],quote.price,offer);
  assert.equal(posted.event.type,"lakePaySale");
  assert.equal(orders.at(-1).currency,"pay");
+ assert.equal(orders.at(-1).reuseBalance,undefined);
  assert.equal(orders.at(-1).expectedRemainder,98);
  assert.equal(orders.at(-1).expectedRate,1);
  assert.equal(orders.at(-1).expectedDay,"2020-09-13");
@@ -395,6 +407,7 @@ test("lake sales use a frozen Pay quote, carry fractions across G sales and neve
  const gold=bag.value(bag.records[0]);
  assert.ok(await bag.sell([second],gold));
  assert.equal(orders.at(-1).currency,undefined);
+ assert.equal(orders.at(-1).reuseBalance,true);
  assert.equal(orders.at(-1).expectedSold,undefined);
  assert.equal(bag.buyback.sold,1);
  assert.deepEqual([bag.coins,bag.quest.balance,bag.buyback.remainder],[gold,23,99]);
@@ -754,7 +767,7 @@ test("standalone throws respect migrant levels, local waters, 20% share and the 
 });
 
 test("Leviathan's three runs replay in the server engine and only the released specimen enters the atlas",async()=>{
- const game=harness({xp:54000,roll:limit=>limit===10000||limit===100000?0:Math.floor(limit/2)});
+ const game=harness({compact:true,xp:54000,roll:limit=>limit===10000||limit===100000?0:Math.floor(limit/2)});
  assert.ok(await game.cloud.connect());
  game.bag=game.inventory();
  await play(game,5,"竜の淵");
@@ -769,6 +782,38 @@ test("Leviathan's three runs replay in the server engine and only the released s
  assert.equal(game.bag.catalog[0].cm,2200);
  assert.equal(progressView(game.state.fishing).lifetimeCatches,54001);
  assert.equal(game.orders.at(-1).trace.filter((dt,i,a)=>dt<0&&a[i-1]>0).length,3);
+});
+
+test("a mismatched delta recovers one full receipt without rerolling or charging bait twice",async()=>{
+ const game=harness({compact:true});
+ game.state.balance=0;
+ game.state.fishing.lake.baits.flower=2;
+ assert.ok(await game.cloud.connect());
+ const original=game.server.requestShop;
+ let request,attempts=0;
+ game.server.requestShop=async(uid,order)=>{
+   if(order.action!=="castLake")return original(uid,order);
+   attempts++;
+   if(!request){
+     request=order;
+     assert.equal(order.replyVersion,2);
+     const reply=await original(uid,order);
+     reply.baseSequence++;
+     return reply;
+   }
+   assert.equal(order.requestId,request.requestId);
+   assert.equal(order.replyVersion,undefined);
+   assert.equal(order.reuseBalance,undefined);
+   assert.equal(order.baseSequence,undefined);
+   return {...await original(uid,{action:"state"}),replayed:true,event:{type:"lakeCast",castId:order.requestId}};
+ };
+ const result=await game.cloud.send("castLake",{kind:"boat",habitat:"灯りの浅瀬",target:8,season:1,time:1,weather:0,bait:1});
+ assert.equal(attempts,2);
+ assert.equal(result.balance,0);
+ assert.equal(result.fishing.lake.baits.flower,1);
+ assert.equal(game.cloud.cast.id,request.requestId);
+ assert.equal(game.storage.size,0);
+ assert.equal(game.state.sequence,1);
 });
 
 test("a lost response retains just the order and retries against the same account and request id",async()=>{

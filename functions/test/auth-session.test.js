@@ -191,6 +191,78 @@ test("live identity loss is blocked even if the local history was also removed",
   assert.equal(h.calls.create, 0);
 });
 
+test("a stable identity skips repeated persistence setup but always validates durable history", async () => {
+  let locks = 0, restore = 0;
+  const h = await harness({ user: {uid:"saved"}, ready:async () => { restore++; },
+    withLock:fn => { locks++; return fn(); } });
+  for (let i = 0; i < 20; i++) assert.equal(await h.controller.ensureUser(), h.auth.currentUser);
+  assert.deepEqual([locks, restore, h.calls.configure, h.calls.create], [1, 2, 1, 0]);
+  h.memory.set(h.key, JSON.stringify({version:1, uid:"saved", pending:true}));
+  await h.controller.ensureUser();
+  assert.equal(h.record().pending, undefined);
+  assert.equal(h.calls.configure, 2);
+  h.auth.currentUser = {uid:"saved"};
+  assert.equal(await h.controller.ensureUser(), h.auth.currentUser);
+  assert.equal(h.calls.configure, 3);
+  h.memory.set(h.key, JSON.stringify({version:1, uid:"someone-else"}));
+  await assert.rejects(h.controller.ensureUser(), {code:"hariai-auth/recovery-required"});
+  assert.equal(h.calls.create, 0);
+  assert.equal(h.record().uid, "someone-else");
+});
+
+test("a failed refresh rejects every waiter without sending; retry shares only the next SDK check", async () => {
+  const { createTokenGate } = await core;
+  const wait = deferred();
+  let checks = 0, dispatched = 0;
+  const user = {uid:"a", getIdToken(...args) {
+    assert.equal(args.length, 0, "never force-refresh");
+    return ++checks === 1 ? wait.promise : Promise.resolve("test");
+  }};
+  const ready = createTokenGate(() => user);
+  const batch = () => Array.from({length:6}, (_, i) => ready("a", () => { dispatched++; return i; }));
+  const failed = Promise.allSettled(batch());
+  wait.reject(new Error("offline"));
+  assert.ok((await failed).every(r => r.status === "rejected" && r.reason.message === "offline"));
+  assert.deepEqual([checks, dispatched], [1, 0]);
+  assert.deepEqual(await Promise.all(batch()), [0,1,2,3,4,5]);
+  assert.deepEqual([checks, dispatched], [2, 6]);
+  await assert.rejects(ready("b", () => dispatched++), {code:"hariai-auth/account-changed"});
+  assert.deepEqual([checks, dispatched], [2, 6]);
+});
+
+test("switch, sign-out and a replacement SDK user with the same UID invalidate a pending call", async () => {
+  const { createTokenGate } = await core;
+  for (const next of ["b", "a", null]) {
+    const wait = deferred();
+    let sent = 0;
+    let current = {uid:"a", getIdToken:() => wait.promise};
+    const ready = createTokenGate(() => current);
+    const first = ready("a", () => sent++);
+    current = next && {uid:next, getIdToken:async () => "replacement"};
+    if (current) await ready(next, () => sent++);
+    wait.resolve("expired-user");
+    await assert.rejects(first, {code:"hariai-auth/account-changed"});
+    assert.equal(sent, next ? 1 : 0);
+  }
+});
+
+test("a concurrent account transition blocks dispatch even before the UID is replaced", async () => {
+  const { createTokenGate } = await core;
+  const wait = deferred(), switching = deferred();
+  const h = await harness({ user:{ uid:"old", getIdToken:() => wait.promise } });
+  await h.controller.ensureUser();
+  const ready = createTokenGate(h.controller.assertCurrentUser);
+  const pending = ready("old", () => assert.fail("old operation dispatched"));
+  const transition = h.controller.runAccountTransition(() => switching.promise);
+  wait.resolve("old");
+  await assert.rejects(pending, {code:"hariai-auth/recovery-required"});
+  h.auth.currentUser = {uid:"new"};
+  switching.resolve({user:h.auth.currentUser});
+  await transition;
+  assert.equal((await h.controller.ensureUser()).uid, "new");
+  assert.equal(h.calls.configure, 2);
+});
+
 test("all modes use the same guard and only that guard can automatically create a guest", () => {
   const root = path.resolve(__dirname, "../..");
   const modes = ["account", "online", "strategy", "tribute", "stadium", "roulette-training", "ai-text-training", "player-safety", "market", "flea-market", "danwaku-note", "free-table"];

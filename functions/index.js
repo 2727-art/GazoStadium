@@ -1,7 +1,7 @@
 "use strict";
 
 const crypto = require("node:crypto");
-const { assertWalletIntegrity, assertLegacyBalance, integrityError, createAccountDiagnostics } = require("./account-diagnostics");
+const { assertExpectedAccount, assertWalletIntegrity, assertLegacyBalance, integrityError, createAccountDiagnostics } = require("./account-diagnostics");
 const diagnoseAccountOperation = createAccountDiagnostics();
 const { createEconomyInitializeRateLimiter } = require("./economy-rate-limit");
 const { createPlayerSafetyService } = require("./player-safety");
@@ -101,7 +101,7 @@ const {
   retiredTrainingHistoryHasActivity,
 } = require("./retired-training-history");
 const { CREATOR_CARD_PREMIUM_PRODUCT_ID } = require("./creator-card");
-const { stageCreatorCardRefund } = require("./creator-card-refund");
+const { CREATOR_CARD_REFUND_FIELD, stageCreatorCardRefund } = require("./creator-card-refund");
 const {
   PATRON_TIERS,
   normalizePatronage,
@@ -1840,20 +1840,30 @@ function anjuPayRewardStatus(credited, nominal) {
   return "posted";
 }
 
-async function ensureWallet(uid, legacyEconomy = null) {
+async function ensureWallet(uid) {
+  const { balance } = await prepareWallet(uid);
+  await mirrorWallet(uid, balance);
+  return balance;
+}
+
+// Return only the result of the committed attempt. Never reuse this snapshot
+// for a payment or across requests, even for the same user.
+async function prepareWallet(uid, { forDisplay = false, existingSnapshot = null } = {}) {
   const ref = walletRef(uid);
-  const existing = await ref.get();
-  const legacy = existing.exists ? {} : (legacyEconomy || await readLegacyEconomy(uid));
-  let balance = 0;
-  await firestore.runTransaction(async (transaction) => {
+  const [existing, observed] = await Promise.all([
+    existingSnapshot ?? ref.get(),
+    forDisplay ? readMirroredPoints(uid) : null,
+  ]);
+  const legacy = existing.exists ? null : {
+    points: (forDisplay ? observed : await readMirroredPoints(uid)) ?? undefined,
+  };
+  const state = await firestore.runTransaction(async (transaction) => {
     const [snapshot, ledgerConfigSnapshot] = await Promise.all([
       transaction.get(ref),
       transaction.get(anjuPayLedgerConfigRef()),
     ]);
     const now = Date.now();
     if (snapshot.exists) {
-      assertWalletIntegrity(snapshot.data(), MAX_POINTS);
-      balance = safeBalance(snapshot.get("balance"));
       const walletState = walletData(snapshot);
       const activated = stageAnjuPayOpening(
         transaction,
@@ -1863,19 +1873,17 @@ async function ensureWallet(uid, legacyEconomy = null) {
         now,
       );
       persistAnjuPayOpening(transaction, ref, walletState, activated, now);
-      stageCreatorCardRefund({ transaction, walletRef: ref, wallet: walletState,
+      const refund = stageCreatorCardRefund({ transaction, walletRef: ref, wallet: walletState,
         configSnapshot: ledgerConfigSnapshot, now, stageOpening: stageAnjuPayOpening,
         appendEntry: appendAnjuPayEntry, metadataPatch: anjuPayWalletMetadataPatch });
-      balance = walletState.balance;
-      return;
+      return walletReadState(walletState, ledgerConfigSnapshot, activated || !!refund);
     }
     if (existing.exists) {
       throw integrityError("wallet-disappeared", "残高情報が読み込み中に変更されました。データを初期化せず停止しました。再読み込みしてください。");
     }
     assertLegacyBalance(legacy, MAX_POINTS);
-    balance = safeBalance(legacy.points);
     const walletState = {
-      balance,
+      balance: safeBalance(legacy.points),
       reservedIncoming: 0,
       initializedAt: Date.now(),
       migratedFromRealtimeDatabase: true,
@@ -1886,9 +1894,55 @@ async function ensureWallet(uid, legacyEconomy = null) {
       ...walletState,
       ...anjuPayWalletMetadataPatch(walletState),
     });
+    return walletReadState(walletState, ledgerConfigSnapshot, true);
   });
-  await mirrorWallet(uid, balance);
-  return balance;
+  if (forDisplay && observed !== state.balance) {
+    await repairMirroredPoints(uid, observed, state.balance);
+  }
+  return state;
+}
+
+function walletReadState(wallet, config, changed) {
+  const available = anjuPayLedgerEnabled(config);
+  if (available && !isAnjuPayWalletActive(wallet)) {
+    throw new HttpsError("internal", "AnjuPay履歴を初期化できませんでした。");
+  }
+  return {
+    balance: wallet.balance,
+    available,
+    historyStartedAt: available ? Number(wallet.historyStartedAt) : null,
+    ledgerSequence: available ? Number(wallet.ledgerSequence) : 0,
+    changed,
+  };
+}
+
+async function readMirroredPoints(uid) {
+  return (await realtime.ref(`online/economy/${uid}/points`).get()).val();
+}
+
+async function repairMirroredPoints(uid, observed, balance) {
+  // A newer payment can finish between reading the projection and repairing it.
+  // Only patch the scalar we observed (or a missing one), never the whole profile.
+  const projection = realtime.ref(`online/economy/${uid}`);
+  const result = await projection.child("points").transaction(current => {
+    if (current === balance || (current !== null && current !== observed)) return;
+    return balance;
+  }, undefined, false);
+  if (result.committed) await projection.child("updatedAt").set(Date.now());
+}
+
+async function prepareWalletForSettlement(uid) {
+  // Only used by transactions that re-read and validate the wallet AND config,
+  // stage the opening, then mirror the final balance (including replays).
+  const existingSnapshot = await walletRef(uid).get();
+  if (existingSnapshot.exists && isAnjuPayWalletActive(existingSnapshot.data())
+      && existingSnapshot.get(CREATOR_CARD_REFUND_FIELD) === undefined) {
+    assertWalletIntegrity(existingSnapshot.data(), MAX_POINTS);
+    return;
+  }
+  // Opening a ledger and settling a legacy refund must still commit separately.
+  const state = await prepareWallet(uid, { existingSnapshot });
+  if (state.changed) await mirrorWallet(uid, state.balance);
 }
 
 async function mirrorWallet(uid, balance) {
@@ -3436,12 +3490,17 @@ async function upgradePatronage(uid, request, data) {
   };
 }
 
-async function initializeEconomy(uid) {
-  const [balance, achievementState, patron] = await Promise.all([
-    ensureWallet(uid),
+async function initializeEconomy(uid, includeWalletHistory = false) {
+  // Do not finish the callable while a sibling transaction is still running,
+  // including when a missing ledger config prevents the wallet from opening.
+  const initial = await Promise.allSettled([
+    prepareWallet(uid, { forDisplay: true }),
     ensureAchievementState(uid),
     readPatronage(uid),
   ]);
+  const failure = initial.find(result => result.status === "rejected");
+  if (failure) throw failure.reason;
+  const [wallet, achievementState, patron] = initial.map(result => result.value);
   const {
     progress,
     profile,
@@ -3451,9 +3510,18 @@ async function initializeEconomy(uid) {
     aiTextTrainingStats,
     rouletteTrainingStats,
   } = achievementState;
-  const patronProgram = await ensurePatronFundRecognition(uid, patron);
+  const [patronProgram, walletHistory] = await Promise.all([
+    ensurePatronFundRecognition(uid, patron),
+    includeWalletHistory
+      ? readAnjuPayHistory(uid, wallet, { limit: ANJU_PAY_HISTORY_DEFAULT_LIMIT, cursor: null })
+        .catch(() => {
+          // Keep a confirmed balance usable if only the history query failed.
+          console.warn("AnjuPay: initial history unavailable");
+          return null;
+        })
+      : undefined,
+  ]);
   await Promise.all([
-    mirrorWallet(uid, balance),
     mirrorEconomyProgress(uid, progress),
     mirrorPatronage(uid, patron),
   ]);
@@ -3462,7 +3530,8 @@ async function initializeEconomy(uid) {
   ]);
   return {
     outcome: "ready",
-    balance,
+    balance: wallet.balance,
+    ...(includeWalletHistory ? { walletHistory } : {}),
     daily: progress.daily,
     periodRewards: progress.periodRewards,
     dailyPlay: dailyPlayRewardSummary(progress.periodRewards, progress.dailyPlayClaims),
@@ -3498,7 +3567,7 @@ async function claimDaily(uid, missionId) {
   if (mission.startsOn && dateKey < mission.startsOn) {
     throw new HttpsError("failed-precondition", "このミッションはまだ始まっていません。");
   }
-  await Promise.all([ensureWallet(uid), ensureEconomyProgress(uid)]);
+  await Promise.all([prepareWalletForSettlement(uid), ensureEconomyProgress(uid)]);
   const wallet = walletRef(uid);
   const progressRef = economyProgressRef(uid);
   const claim = firestore.collection("economyClaims").doc(uid).collection("daily").doc(eventId(`${dateKey}:${missionId}`));
@@ -3613,7 +3682,7 @@ async function claimDaily(uid, missionId) {
 
 async function claimDailyPlayRewards(uid) {
   const requestTimestamp = Date.now();
-  await Promise.all([ensureWallet(uid), ensureEconomyProgress(uid)]);
+  await Promise.all([prepareWalletForSettlement(uid), ensureEconomyProgress(uid)]);
   const wallet = walletRef(uid);
   const progressRef = economyProgressRef(uid);
   let result = null;
@@ -3768,11 +3837,11 @@ async function purchaseProduct(uid, productId) {
   if (productId === CREATOR_CARD_PREMIUM_PRODUCT_ID) {
     return throwRetiredCommunityMode(HttpsError, "creator_card");
   }
-  const product = PRODUCT_CATALOG[productId];
+  const product = Object.hasOwn(PRODUCT_CATALOG, productId) && PRODUCT_CATALOG[productId];
   if (!product) throw new HttpsError("invalid-argument", "存在しない商品です。");
-  const economy = await readLegacyEconomy(uid);
-  const alreadyOwned = economy.inventory?.[productId] === true;
-  await ensureWallet(uid, economy);
+  const owned = await realtime.ref(`online/economy/${uid}/inventory/${productId}`).get();
+  const alreadyOwned = owned.val() === true;
+  await prepareWalletForSettlement(uid);
   const wallet = walletRef(uid);
   const purchase = firestore.collection("economyPurchases").doc(uid).collection("items").doc(productId);
   let result = null;
@@ -5661,8 +5730,8 @@ async function getPostMatchTip(uid, data) {
 async function sendPostMatchTip(uid, data) {
   const verified = await loadVerifiedTipMatch(uid, data);
   await Promise.all([
-    ensureWallet(uid),
-    ensureWallet(verified.targetUid),
+    prepareWalletForSettlement(uid),
+    prepareWalletForSettlement(verified.targetUid),
   ]);
   const senderWalletRef = walletRef(uid);
   const recipientWalletRef = walletRef(verified.targetUid);
@@ -5849,74 +5918,43 @@ function anjuPayHistoryRequest(data) {
 }
 
 async function getAnjuPayWallet(uid, data) {
-  const { limit, cursor } = anjuPayHistoryRequest(data);
-  await ensureWallet(uid);
-  const wallet = walletRef(uid);
-  let [walletSnapshot, ledgerConfigSnapshot] = await Promise.all([
-    wallet.get(),
-    anjuPayLedgerConfigRef().get(),
-  ]);
-  assertWalletIntegrity(walletSnapshot.data(), MAX_POINTS);
-  const availableBalance = safeBalance(walletSnapshot.get("balance"));
-  if (!anjuPayLedgerEnabled(ledgerConfigSnapshot)) {
+  const page = anjuPayHistoryRequest(data);
+  const wallet = await prepareWallet(uid, { forDisplay: true });
+  return readAnjuPayHistory(uid, wallet, page);
+}
+
+async function readAnjuPayHistory(uid, wallet, { limit, cursor }) {
+  const currentBalance = wallet.balance;
+  if (!wallet.available) {
     return {
       available: false,
       schemaVersion: ANJU_PAY_LEDGER_SCHEMA_VERSION,
-      availableBalance,
-      balance: availableBalance,
+      availableBalance: currentBalance,
+      balance: currentBalance,
       historyStartedAt: null,
       entries: [],
       nextCursor: null,
       hasMore: false,
     };
   }
-  if (!isAnjuPayWalletActive(walletSnapshot.data())) {
-    await ensureWallet(uid);
-    [walletSnapshot, ledgerConfigSnapshot] = await Promise.all([
-      wallet.get(),
-      anjuPayLedgerConfigRef().get(),
-    ]);
-    if (!anjuPayLedgerEnabled(ledgerConfigSnapshot)) {
-      const currentBalance = safeBalance(walletSnapshot.get("balance"));
-      return {
-        available: false,
-        schemaVersion: ANJU_PAY_LEDGER_SCHEMA_VERSION,
-        availableBalance: currentBalance,
-        balance: currentBalance,
-        historyStartedAt: null,
-        entries: [],
-        nextCursor: null,
-        hasMore: false,
-      };
-    }
-  }
-  if (!isAnjuPayWalletActive(walletSnapshot.data())) {
-    throw new HttpsError("internal", "AnjuPay履歴を初期化できませんでした。");
-  }
-
-  const walletSequence = integer(
-    walletSnapshot.get("ledgerSequence"),
-    0,
-    Number.MAX_SAFE_INTEGER,
-    0,
-  );
+  // Bound the page to the exact transaction that supplied the balance.
+  const walletSequence = wallet.ledgerSequence;
   const sequenceUpperBound = cursor === null
     ? walletSequence
     : Math.min(walletSequence, cursor - 1);
-  const query = wallet.collection("anjuPayEntries")
+  const query = walletRef(uid).collection("anjuPayEntries")
     .where("sequence", "<=", sequenceUpperBound)
     .orderBy("sequence", "desc");
   const historySnapshot = await query.limit(limit + 1).get();
   const hasMore = historySnapshot.docs.length > limit;
   const docs = historySnapshot.docs.slice(0, limit);
   const entries = docs.map((document) => sanitizeAnjuPayEntry(document.id, document.data()));
-  const currentBalance = safeBalance(walletSnapshot.get("balance"));
   return {
     available: true,
     schemaVersion: ANJU_PAY_LEDGER_SCHEMA_VERSION,
     availableBalance: currentBalance,
     balance: currentBalance,
-    historyStartedAt: Number(walletSnapshot.get("historyStartedAt")),
+    historyStartedAt: wallet.historyStartedAt,
     entries,
     nextCursor: hasMore && entries.length ? entries.at(-1).sequence : null,
     hasMore,
@@ -9033,6 +9071,13 @@ async function trySoloSessionV2Match(uid, data) {
       [uid]: indexedOwnQueue,
     }, claims);
     candidates = flattenFreshQueueV2(nestedQueue, claims, selectionNow);
+    // An empty selection can also mean a lock, a filter, or a stale index.
+    // Only slow down a healthy solo waiter who is alone in the raw index.
+    if (candidates[uid] && Object.keys(indexedQueue).length === 1
+        && !indexedQueue[uid]?.questDuel
+        && queueEntryMatchesClaim(uid, claim.sessionId, indexedQueue[uid], claim, Date.now())) {
+      return { outcome: "waiting", queueIdle: true };
+    }
   }
   const boundedQueue = boundedSoloSessionV2Queue(uid, candidates);
   if (!boundedQueue[uid] || Object.keys(boundedQueue).length < 2) {
@@ -10793,11 +10838,14 @@ exports.economyAction = onCall(callableOptions("economyAction"), async (request)
     if (action === "initialize") {
       return await diagnoseAccountOperation(request, "wallet_initialize", async () => {
         await consumeEconomyInitializeRate(uid);
-        return initializeEconomy(uid);
+        return initializeEconomy(uid, request.data?.includeWalletHistory === true);
       });
     }
     if (action === "get_anju_pay_wallet") {
       return await diagnoseAccountOperation(request, "wallet_history", () => getAnjuPayWallet(uid, request.data));
+    }
+    if (Object.hasOwn(request.data || {}, "expectedUid")) {
+      assertExpectedAccount(request);
     }
     if (action === "claim_daily") return await claimDaily(uid, cleanText(request.data?.missionId, 40));
     if (action === "claim_daily_play") return await claimDailyPlayRewards(uid);
@@ -13880,6 +13928,7 @@ function defaultStats(uid, name) {
 
 function walletData(snapshot) {
   if (!snapshot.exists) throw new HttpsError("failed-precondition", "AnjuPay残高が初期化されていません。");
+  assertWalletIntegrity(snapshot.data(), MAX_POINTS);
   return {
     ...snapshot.data(),
     balance: safeBalance(snapshot.get("balance")),
@@ -15799,10 +15848,7 @@ const questShopService = createQuestShopService({
     const user = await adminAuth.getUser(uid);
     return Date.parse(user.metadata.creationTime);
   },
-  readWallet(snapshot) {
-    assertWalletIntegrity(snapshot.data(), MAX_POINTS);
-    return walletData(snapshot);
-  },
+  readWallet: walletData,
   debitPoints, creditPoints, stageAnjuPayOpening, appendAnjuPayEntry, anjuPayWalletMetadataPatch,
   anjuPayEntryId, mirrorWallet, bestEffort,
 });

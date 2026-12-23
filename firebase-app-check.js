@@ -2,10 +2,13 @@ import {
   CustomProvider,
   ReCaptchaEnterpriseProvider,
   initializeAppCheck,
-} from "./assets/firebase/firebase-app-check-GJ5H5HVI.js";
+  onTokenChanged,
+  setTokenAutoRefreshEnabled,
+} from "./assets/firebase/firebase-app-check-AI5YAVGB.js";
 import { appCheckRecaptchaEnterpriseSiteKey } from "./firebase-config.js?v=app-check-v3";
 
 let appCheck = null;
+let gameRefreshNeeded = false;
 
 function base64UrlJson(value) {
   const bytes = new TextEncoder().encode(JSON.stringify(value));
@@ -68,7 +71,21 @@ export function initializeHariaiAppCheck(firebaseApp) {
   }
   appCheck = initializeAppCheck(firebaseApp, {
     provider: new ReCaptchaEnterpriseProvider(siteKey),
-    isTokenAutoRefreshEnabled: true,
+    // The landing page fetches one protected RTDB snapshot. The SDK still
+    // supplies App Check on demand, without a timer for an idle menu.
+    isTokenAutoRefreshEnabled: false,
   });
+  gameRefreshNeeded = firebaseApp.automaticDataCollectionEnabled !== false;
   return appCheck;
+}
+
+// Promote once, before any game session starts. Keep refreshing throughout
+// play, including background listeners and subsequent returns to the menu.
+export function enableGameAppCheck() {
+  if (!gameRefreshNeeded) return;
+  setTokenAutoRefreshEnabled(appCheck, true);
+  // As in the SDK's automatic bootstrap, start the refresh cycle even when
+  // Functions is the first consumer and no database listener exists yet.
+  onTokenChanged(appCheck, () => {});
+  gameRefreshNeeded = false;
 }

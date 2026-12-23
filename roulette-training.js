@@ -3,7 +3,7 @@ import { renderBlockButton } from "./player-safety.js?v=global-player-block-v1-c
 import {
   onAuthStateChanged,
 } from "./assets/firebase/firebase-auth-BU4OMZEH.js";
-import { httpsCallable } from "./assets/firebase/firebase-functions-TFNFZUKR.js";
+import { httpsCallable } from "./firebase-functions-session.mjs?v=auth-gate-v1";
 import {
   auth,
   functions,

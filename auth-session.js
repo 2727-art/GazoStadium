@@ -1,6 +1,6 @@
 import { browserLocalPersistence, onAuthStateChanged, setPersistence, signInAnonymously } from "./assets/firebase/firebase-auth-BU4OMZEH.js";
 import { auth } from "./firebase-session-services.mjs?v=quest-facilities-v1";
-import { AUTH_SESSION_LOCK, createAuthSessionController } from "./auth-session-core.mjs?v=auth-session-v1";
+import { AUTH_SESSION_LOCK, createAuthSessionController } from "./auth-session-core.mjs?v=auth-session-v2";
 
 const controller = createAuthSessionController({
   auth,

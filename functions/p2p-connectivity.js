@@ -30,7 +30,7 @@ const P2P_DIAGNOSTIC_RATE_LIMIT_POLICY = Object.freeze({
 });
 
 const CLOUDFLARE_TURN_URL_PATTERNS = Object.freeze([
-  /^stun:stun\.cloudflare\.com:(?:3478|53)$/,
+  /^stun:stun\.cloudflare\.com:(?:3478|53|443)$/,
   /^turn:turn\.cloudflare\.com:(?:3478|53|443)\?transport=udp$/,
   /^turn:turn\.cloudflare\.com:(?:3478|53|80)\?transport=tcp$/,
   /^turns:turn\.cloudflare\.com:(?:5349|443)\?transport=tcp$/,
@@ -228,12 +228,11 @@ function validateCloudflareTurnCredentialResponse({
   }
   const seenUrls = new Set();
   const upstreamIceServers = payload.iceServers.map((server) => normalizeCloudflareIceServer(server, seenUrls));
-  // Cloudflare's current response includes UDP/443. Already-open clients reject
-  // that URL and would discard every relay, including working TCP/TLS entries.
-  // Validate the complete upstream response first, then retain the endpoints
-  // understood by deployed clients. TLS/443 remains available for restrictive networks.
+  // Already-open clients discard every relay if they see STUN/443 or TURN UDP/443.
+  // Filter these URLs after validating the full response. Keep TURN TLS/443.
   const iceServers = upstreamIceServers.flatMap((server) => {
-    const compatibleUrls = server.urls.filter((url) => url !== "turn:turn.cloudflare.com:443?transport=udp");
+    const compatibleUrls = server.urls.filter((url) =>
+      url !== "stun:stun.cloudflare.com:443" && url !== "turn:turn.cloudflare.com:443?transport=udp");
     if (!compatibleUrls.length) return [];
     return [Object.freeze({ ...server, urls: Object.freeze(compatibleUrls) })];
   });

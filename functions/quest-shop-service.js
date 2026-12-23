@@ -16,7 +16,7 @@ const {LAKE_ACTIONS,parseLake,applyLake}=require("./quest-lake");
 const {species:lakeSpecies}=require("./quest-lake-species");
 const {WARDROBE_ACTIONS}=require("./quest-wardrobe");
 const {FISHING_ACTIONS,initialFishing,initializeFishingJournal,recordJournalFish,catchMilestone,
-  fishingView,fishingActivityView,fishWithRecipe,expireCast,refundCast,lakeOnlyBait} = require("./quest-fishing");
+  fishingView,fishingActivityView,fishingLakeReply,fishWithRecipe,expireCast,refundCast,lakeOnlyBait} = require("./quest-fishing");
 const {stageQuestRecords,updateQuestZone,publishTownGrade,publishTownLeviathan}=require("./quest-civic");
 const {DAILY_ACTIONS,recordDailyActivity,dailyView,jstDay,proofMatchCount}=require("./quest-guild-daily");
 const {STORAGE_ACTIONS,storageView}=require("./quest-guild-storage");
@@ -27,6 +27,7 @@ const {DOLLMASTER_ACHIEVEMENT_ID}=require("./achievement-code");
 const ARMORY_CUTOVER = Date.parse("2026-11-29T12:40:00Z");
 const JOURNAL_PAGE_SIZE = 400;
 const ACTIVITY_ACTIONS=new Set(["startRun","runTurn","castLine","reelLine","landFish","leviathanAction"]);
+const LAKE_WITHOUT_PAY=new Set(["castLake","reelLake","buyLakeBait","moveLakeFish","feedCat","equipRod","upgradeRod"]);
 // These operations neither change Pay nor use its balance to decide eligibility.
 // Guild views include the zero-balance starter grant, even after a free guild action.
 const WALLET_INDEPENDENT_ACTIONS=new Set([...ACTIVITY_ACTIONS,"state","fishJournal","relics","pullRelic","worship","recruitCompanion",
@@ -72,7 +73,8 @@ function saveInventory(tx,ref,snapshot,fields) {
 
 function activityReply(view,order,raw,gearChanged,previousRun,previousSupport) {
   const {ownerUid,sequence,event,fishing}=view;
-  const patch={replyVersion:1,baseSequence:raw.sequence,ownerUid,sequence,event,replayed:false,fishing};
+  const lakeTurn=order.action==="castLake" || order.action==="reelLake";
+  const patch={replyVersion:lakeTurn?2:1,baseSequence:raw.sequence,ownerUid,sequence,event,replayed:false,fishing};
   if(Object.hasOwn(view,"balance"))patch.balance=view.balance;
   const lost=event?.outcome==="lost" || (event?.type==="return" && event.reason==="exhausted");
   const expedition=order.action==="startRun" || Boolean(order.runId);
@@ -81,7 +83,7 @@ function activityReply(view,order,raw,gearChanged,previousRun,previousSupport) {
   if(!isDeepStrictEqual(raw.adventure,view.adventure))patch.adventure=view.adventure;
   if(!isDeepStrictEqual(raw.inventory,view.inventory))patch.inventory=view.inventory;
   if(gearChanged)Object.assign(patch,{gear:view.gear,owned:view.owned,levels:view.levels});
-  if(gearChanged && view.nameless)patch.nameless=view.nameless;
+  if((gearChanged || lakeTurn) && view.nameless)patch.nameless=view.nameless;
   if(lost || order.action==="equipGear" || order.action==="unequipShield" || order.action==="unequipGear")patch.equipped=view.equipped;
   if(!isDeepStrictEqual(raw.wardrobe,view.wardrobe))patch.wardrobe=view.wardrobe;
   if(lost || event?.accessoryId)patch.accessories=view.accessories ?? {};
@@ -247,8 +249,10 @@ function createQuestShopService({
     const bossDraws=[];
     const maySettlePayment=(order.action==="sellLakeFish"&&order.currency==="pay")||
       ["buyBoat","buyGear","buyKit","upgradeGear","upgrade","buy","sellGear","sellGearBatch","sellFish","sellFishBatch","buyBait","restInn","expandStorage","claimDaily"].includes(order.action);
+    const lakeHints=lake && data.replyVersion===2 && data.fullView!==true && !maySettlePayment &&
+      (LAKE_WITHOUT_PAY.has(order.action) || (order.action==="sellLakeFish" && order.currency===undefined));
     const mayReuseBalance=data.reuseBalance===true && data.expectedUid===uid && Number.isSafeInteger(data.baseSequence) &&
-      data.baseSequence>=0 && WALLET_INDEPENDENT_ACTIONS.has(order.action);
+      data.baseSequence>=0 && (WALLET_INDEPENDENT_ACTIONS.has(order.action) || lakeHints);
     let authCreatedAt;
 
     async function transact(tx) {
@@ -311,8 +315,11 @@ function createQuestShopService({
       // A reply may omit balance only for an established same-revision account.
       // Replays, new inventories, old equipment and stale tabs need a fresh balance.
       // A fishing journal backfill is independent of both the wallet and equipment.
+      const sameLake=lakeHints && data.baseSequence===raw.sequence && Number.isSafeInteger(data.baseSequence) &&
+        data.baseSequence>=0 && !prior && !migrating && !moveStorage && !raw.run && raw.adventure?.startedAt!=null &&
+        plan?.status==="applied" && raw.fishing?.lake?.away===true && !!raw.fishing.journal && !raw.fishing.journalMigration;
       const reuseBalance=mayReuseBalance && data.baseSequence===raw.sequence && !prior && !migrating && !checkLegacyIron &&
-        raw.adventure?.startedAt!=null;
+        raw.adventure?.startedAt!=null && (!lake || sameLake);
       const walletSnapshot=reuseBalance ? null : requiredWallet || await tx.get(walletDoc);
       if (walletSnapshot && !walletSnapshot.exists) return null;
       const wallet=walletSnapshot ? readWallet(walletSnapshot) : null;
@@ -352,7 +359,8 @@ function createQuestShopService({
       }
       // The previous view must describe this exact revision. A retry, migration
       // or another tab's command receives an authoritative full snapshot.
-      const compact=activityRequest && data.fullView!==true && Number.isSafeInteger(data.baseSequence) && data.baseSequence===state.sequence &&
+      const lakeCompact=sameLake && (order.action==="castLake" || order.action==="reelLake") && data.baseSequence===state.sequence;
+      const compact=(activityRequest || lakeCompact) && data.fullView!==true && Number.isSafeInteger(data.baseSequence) && data.baseSequence===state.sequence &&
         !prior && !migrating && !grantLateLegacy && !initializedJournal && !state.fishing.journalMigration;
       const previousGearCount=state.gear.length;
       // saveTurn updates the loaded run and appends finds in place.
@@ -384,7 +392,7 @@ function createQuestShopService({
         if(state.leviathan?.encounter && !bossAction)throw new HttpsError("failed-precondition","リヴァイアサンをリリースするか、戦闘を終えてください。");
         let result;
         if(extended){
-          const context={requestId:data.requestId,receivedAt,balance:wallet.balance,now:Date.now(),roll:randomInt,bossTicket};
+          const context={requestId:data.requestId,receivedAt,balance:wallet?.balance,now:Date.now(),roll:randomInt,bossTicket};
           result=harbor?applyHarbor(state,order,context,requireState):applyLake(state,order,context,requireState);
           if(result.event.type==="lakeLegend")tx.create(questDoc.collection("lakeLegends").doc(result.event.legend.id),result.event.legend);
         }else if(order.action==="worship") {
@@ -487,12 +495,14 @@ function createQuestShopService({
       if(upgrade)Object.assign(state.fishing,saves.stageUpgrade(tx,questSnapshot,plan));
       const includeFishingGuide=activityRequest || (!turn && !(bossAction && state.leviathan?.encounter?.phase==="battle"));
       const gearChanged=gear.length!==previousGearCount || (hasSeries && ["equipGear","unequipGear","unequipShield"].includes(order.action));
-      const refreshSale=!compact || gearChanged || order.action==="startRun" || event?.type==="return";
+      const refreshSale=!compact || lakeCompact || gearChanged || order.action==="startRun" || event?.type==="return";
       const view={ownerUid:uid,...(wallet?{balance:wallet.balance}:{}),gear,equipped,wardrobe:state.wardrobe,inventory,adventure,run,recovery,lastOutcome,
         ...(refreshSale?{gearSale:engine.gearSale(state,receivedAt)}:{}),
         sequence,owned,levels,prices:engine.prices,event,replayed:Boolean(prior),
-        fishing:compact?fishingActivityView(state.fishing,order,event):fishingView(state.fishing,Date.now(),includeFishingGuide)};
+        fishing:lakeCompact?fishingLakeReply(state.fishing,event):
+          compact?fishingActivityView(state.fishing,order,event):fishingView(state.fishing,Date.now(),includeFishingGuide)};
       const follower=activeCompanion(state.companions);
+      if(lakeCompact)view.fishing.lakeAccess=lakeAccess;
       if(v2&&!compact){
         if(lakeAccess!==undefined)view.fishing.lakeAccess=lakeAccess;
         if(upgrade&&state.fishing.xp>0)view.fishing.migrated=true;
@@ -505,7 +515,7 @@ function createQuestShopService({
             ({speciesId,name,level,species:id}));
         }
       }
-      if(!compact || gearChanged) {
+      if(!compact || gearChanged || (lakeCompact && hasSeries)) {
         if(hasSeries)view.gear=showGear(gear);
         if(hasSeries || stateRequest || namelessAction)view.nameless=altarView(state,engine.storageSummary(state));
       }

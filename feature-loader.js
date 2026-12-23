@@ -45,6 +45,9 @@
         ? import(new URL(config.module, document.baseURI).href) : null;
       await Promise.all([...(config.depends || []).map(load), ...(config.styles || []).map(style), ...(config.classic || []).map(classic), ...(parallelModule ? [parallelModule] : [])]);
       if (config.module && !parallelModule) await import(new URL(config.module, document.baseURI).href);
+      // A tab can stay open across a rollback to a game bundle that predates
+      // the on-demand landing page. Only game modules need ongoing refresh.
+      if (config.module && name !== "presence") window.dispatchEvent?.(new Event("hariai-game-module-ready"));
     }).catch(error => { features.delete(name); throw error; });
     features.set(name, request);
     return request;

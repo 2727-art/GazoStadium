@@ -10,9 +10,11 @@ const read = file => fs.readFileSync(path.join(root,file),'utf8');
 test('Auth retains the existing persistence search order without starting popup infrastructure', () => {
   const calls=[];
   const app={},idb={},local={},session={};
-  const context={URLSearchParams,location:{hostname:'hariaistadium.com',search:''},firebaseApp:app,
+  let gameCheck=0;
+  const context={URLSearchParams,location:{hostname:'hariaistadium.com',search:''},
+    client:{firebaseApp:app,enableGameAppCheck:()=>{gameCheck++;}},
     indexedDBLocalPersistence:idb,browserLocalPersistence:local,browserSessionPersistence:session,database:{},
-    initializeAuth:(a,deps)=>{calls.push([a,deps]);return {};},getFirestore:()=>({}),getFunctions:()=>({}),
+    initializeAuth:(a,deps)=>{assert.equal(gameCheck,1);calls.push([a,deps]);return {};},getFirestore:()=>({}),getFunctions:()=>({}),
     connectAuthEmulator:()=>{throw Error('production emulator');},connectFirestoreEmulator(){},connectFunctionsEmulator(){}};
   vm.runInNewContext(read('firebase-session-services.mjs').replace(/^import[\s\S]*?;\r?\n/gm,'').replace(/^export \{ database \};\r?\n/gm,'').replace(/^export /gm,''),context);
   assert.equal(calls.length,1);assert.equal(calls[0][0],app);
