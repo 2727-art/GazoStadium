@@ -77,13 +77,16 @@ test('optional fonts neither block a feature nor fail it when the font server fa
 
 
 for (const regular of [false, true]) {
- test(`initial landing retains its painted nodes and binds navigation${regular ? ' with the saved ranch shortcut' : ''}`, () => {
+ test(`initial landing retains its painted nodes and binds navigation${regular ? ' with the saved ranch shortcut' : ''}`, async () => {
   const source=read('app.js');const body=acorn.parse(source,{ecmaVersion:'latest'}).body[0].expression.callee.body.body;
   const node=body.find(n=>n.type==='FunctionDeclaration'&&n.id.name==='renderLandingScreen');
   const bindings=new Map();const inserted=[];let replacements=0;
-  const landing={dataset:{},querySelector:()=>null,prepend:node=>inserted.push(node)};
+  const landing={dataset:{},isConnected:true,querySelector:()=>null,prepend:node=>inserted.push(node)};
   const resume={id:'tributeResumeButton'};
-  const context={navigationVersion:0,setBusy(){},clearRetiredFreeTableInvite(){},setLandingChrome(){},renderLanding:()=>'<button id="tributeResumeButton">saved shortcut</button>',
+  const attached=[];
+  const context={navigationVersion:0,shinoEnabled:regular,currentScreen:'landing',
+   loadShino:()=>Promise.resolve({attachRoom:(target,isLanding,start)=>attached.push([target,isLanding(),start])}),
+   setBusy(){},clearRetiredFreeTableInvite(){},setLandingChrome(){},renderLanding:()=>'<button id="tributeResumeButton">saved shortcut</button>',
    app:{querySelector:()=>landing,set innerHTML(value){replacements++;},focus(){}},
    window:{localStorage:{getItem:()=>regular?'1':null},dispatchEvent(){},scrollTo(){}},Event:class{},
    document:{querySelector:selector=>({addEventListener:(_,fn)=>bindings.set(selector,fn)}),createElement:()=>({content:{querySelector:()=>resume}})},
@@ -92,6 +95,8 @@ for (const regular of [false, true]) {
   context.render();assert.equal(replacements,0);assert.equal(landing.dataset.landingBound,'1');
   assert.equal(bindings.get('#onlineButton'),context.startOnlineBattle);assert.equal(bindings.get('#strategyLabButton'),context.startStrategyLab);
   assert.deepEqual(inserted,regular?[resume]:[]);
+  await tick();
+  assert.deepEqual(attached,regular?[[landing,true,context.startOnlineBattle]]:[]);
   context.render();assert.equal(replacements,1,'subsequent home renders rebuild and rebind the screen');
  });
 }
