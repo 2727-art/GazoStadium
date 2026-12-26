@@ -1,4 +1,5 @@
 import { Stage, createDirector } from './stage.js';
+import { quotaAside, quotaLabel } from './quota.js?v=quota-1';
 
 const bridge = window.frameElement?.shinoRoom;
 if (!bridge) throw Error('ROOM_REQUIRES_GAME');
@@ -27,6 +28,7 @@ let pending = null,
   turn = {},
   version = 0,
   tipTimer,
+  resetTimer,
   expiry,
   hold = false;
 let layoutFrame,
@@ -49,8 +51,48 @@ async function api(route, body = {}, signal) {
   signal?.throwIfAborted();
   const data = await bridge.request(route, body);
   signal?.throwIfAborted();
-  if (data.error) throw Object.assign(Error('REQUEST'), { code: data.error });
+  if (data.error) throw Object.assign(Error('REQUEST'), { code: data.error, quota: data.error === 'DAY_LIMIT' ? data : null });
   return data;
+}
+function showQuota() {
+  const label = seat && !seat.ended ? quotaLabel(seat) : '';
+  const note = label && turn.aside?.line;
+  $('quota').hidden = !label;
+  $('quotaCount').textContent = label;
+  $('quotaNote').hidden = !note;
+  $('quotaNote').textContent = note || '';
+  $('room').classList.toggle('withNote', !!note);
+}
+// Refresh from the same server clock that charged the turn. A page left open
+// through midnight never grants itself a new allowance.
+function armReset() {
+  clearTimeout(resetTimer);
+  const current = seat || state;
+  if (!current?.resetsAt || current.ended) return;
+  const day = current.resetsAt;
+  const delay = Math.max(300, day - Date.now() + 250);
+  if (delay > 86401000) return;
+  resetTimer = setTimeout(async () => {
+    if (current !== (seat || state) || pending || opening) return;
+    if (!seat) return status(day);
+    const order = current.order;
+    const latest = await api('status').catch(() => null);
+    if (current !== seat || pending || order !== seat.order) return;
+    if (!latest || latest.resetsAt === day) {
+      resetTimer = setTimeout(armReset, 60000);
+      return;
+    }
+    if (latest.enabled === false) {
+      exit(errors.PAUSED);
+      return;
+    }
+    Object.assign(seat, { left: latest.left, personalLeft: latest.personalLeft, resetsAt: latest.resetsAt });
+    turn.aside = null;
+    showQuota();
+    controls();
+    paginateTurn();
+    armReset();
+  }, delay);
 }
 function tip(text) {
   clearTimeout(tipTimer);
@@ -60,27 +102,35 @@ function tip(text) {
 }
 function controls() {
   const checking = bridge.status().phase === 'checking';
-  const open = !!state && $('age').checked && !opening && !checking;
+  const open = !!state && state.left !== 0 && $('age').checked && !opening && !checking;
   $('replace').disabled = !open;
   $('talk').disabled = !open;
-  $('examples').disabled = !seat || !!pending || seat.ended || !!speech.value;
+  const closed = !seat || seat.ended || seat.left === 0;
+  $('examples').disabled = closed || !!pending || !!speech.value;
   const text = speech.value.trim();
-  $('send').disabled = checking || !seat || seat.ended || !!pending || !text || units(text).length > 300;
-  speech.disabled = !seat || seat.ended;
-  speech.placeholder = seat?.ended ? '会話を終了しました' : pending ? '次の言葉を下書き…' : '志乃に話す…';
+  $('send').disabled = checking || closed || !!pending || !text || units(text).length > 300;
+  speech.disabled = closed;
+  speech.placeholder = seat?.ended ? '会話を終了しました' : seat?.left === 0 ? '本日分は終了' :
+    pending ? '次の言葉を下書き…' : '志乃に話す…';
   $('check').hidden = !pending?.unknown;
   $('recover').hidden = !turn.failed || !!speech.value;
   $('log').disabled = !memo.length;
   $('unfold').hidden = !folded;
 }
-async function status() {
+async function status(previousReset) {
   try {
     const data = await api('status');
     if (data.edition !== 7 || data.demo !== bridge.demo) throw Error('VERSION');
     if (data.enabled === false) throw Object.assign(Error('PAUSED'), { code: 'PAUSED' });
     state = data;
-    if (!$('entryNote').dataset.message)
-      $('entryNote').textContent = (bridge.demo ? 'テスト応答　·　利用枠はあと' : '本日の会話枠はあと') + state.left + '通';
+    if (!$('entryNote').dataset.message) {
+      const shared = data.left < data.personalLeft;
+      $('entryNote').textContent = data.left === 0
+        ? (shared ? '本日は全体の会話枠が終了しました。' : errors.DAY_LIMIT) + ' 日本時間0時に更新します。'
+        : (bridge.demo ? 'テスト応答　·　利用枠はあと' : shared ? '本日は全体であと' : '本日の会話枠はあと') + state.left + '通';
+    }
+    if (previousReset && previousReset === data.resetsAt) resetTimer = setTimeout(armReset, 60000);
+    else armReset();
   } catch (error) {
     state = null;
     $('entryNote').textContent = errors[error.code] || '接続できません。いったん戻って、もう一度お試しください。';
@@ -88,7 +138,7 @@ async function status() {
   controls();
 }
 async function enter(replace = false) {
-  if (!state || !$('age').checked || opening || seat) return;
+  if (!state || state.left === 0 || !$('age').checked || opening || seat) return;
   const op = (opening = performance.now());
   controls();
   try {
@@ -134,17 +184,20 @@ async function enter(replace = false) {
   }
 }
 function armExpiry() {
+  armReset();
   clearTimeout(expiry);
   expiry = setTimeout(() => exit(errors.EXPIRED), Math.min(1800000, seat.since + 7200000 - Date.now()));
 }
 function wipe() {
   version++;
+  clearTimeout(resetTimer);
   clearTimeout(expiry);
   pending?.abort.abort();
   pending = null;
   last = null;
   memo = [];
   turn = {};
+  showQuota();
   tip('');
   closePanel(false);
   hold = false;
@@ -236,10 +289,31 @@ function paginate(el, text) {
   probe.remove();
   return pages.length ? pages : [{ start: 0, text: '' }];
 }
+function playAside(reply) {
+  const aside = reply.aside;
+  if (turn !== reply || !aside?.ready || aside.played || !canPreview() || !stage.rig ||
+      $('quotaNote').classList.contains('later') || speech.value || stage.finish) return;
+  aside.played = true;
+  if (aside.motion === 'W01') seat.lastRead = performance.now();
+  stage.play(aside.motion, '日誌 · ');
+}
 function paginateTurn() {
   if (!seat || !$('reply').clientWidth || !$('reply').clientHeight) return;
   const pages = paginate($('reply'), turn.line || '');
   const i = pages.findLastIndex((p) => p.start <= (turn.start || 0));
+  // Reserve the same space across pages so the last page never moves underneath the reader.
+  const reveal = i === pages.length - 1;
+  $('quotaNote').classList.toggle('later', !reveal);
+  if (reveal && turn.aside && !turn.aside.read && !panel && !document.hidden) {
+    turn.aside.read = true;
+    const current = turn;
+    // Both gates must be open: the last page has settled and the response gesture has ended.
+    setTimeout(() => {
+      if (turn !== current || !current.aside) return;
+      current.aside.ready = true;
+      playAside(current);
+    }, 1300);
+  }
   const jump = (n) => {
     if (pages[n]) {
       turn.start = pages[n].start;
@@ -259,11 +333,13 @@ function paginateTurn() {
 }
 function showTurn(value) {
   turn = value;
+  showQuota();
   $('own').hidden = !value.user;
   $('said').textContent = value.user || '';
   $('who').textContent = value.notice ? 'ご案内' : value.status ? '送信中' : '鏡 志乃';
   $('turn').classList.toggle('notice', !!(value.notice || value.status));
-  if (!panel && !document.hidden) $('announce').textContent = value.line;
+  if (!panel && !document.hidden)
+    $('announce').textContent = [value.line, $('quotaCount').textContent, value.aside?.line].filter(Boolean).join('　');
   controls();
   paginateTurn();
 }
@@ -333,18 +409,17 @@ function onTurn(p, data) {
   if (pending !== p || !seat || seat.id !== p.id || data.request !== p.request || data.order !== p.order) return;
   pending = null;
   p.abort.abort();
-  Object.assign(seat, { order: data.order, noTeasing: data.noTeasing, left: data.left, ended: data.ended });
+  Object.assign(seat, { order: data.order, noTeasing: data.noTeasing, left: data.left, ended: data.ended,
+    personalLeft: data.personalLeft, resetsAt: data.resetsAt });
   armExpiry();
   let line = data.line;
   if (data.notice === 'wait_help') line = waitingHelp();
   // 確定した返事だけを扱う。新しい下書きには触れない。
+  const restrained = /聞かないで|黙っ|やめて|からかわないで|茶化さないで|いじらないで|触れないで|蒸し返さないで|その話はおしまい/u.test(p.text);
   const plan = seat.direct(data.notice || data.ended ? null : data.cue, performance.now(), {
     live: !!stage.rig,
     noTeasing: seat.noTeasing,
-    restrained:
-      /聞かないで|黙っ|やめて|からかわないで|茶化さないで|いじらないで|触れないで|蒸し返さないで|その話はおしまい/u.test(
-        p.text,
-      ),
+    restrained,
     nod: /^(?:ええ、|そうですね|なるほど|たしかに|確かに)/u.test(line),
   });
   const id = plan?.id ?? null;
@@ -361,16 +436,18 @@ function onTurn(p, data) {
   hold = !id;
   last = { cue: plan?.cue ?? data.cue, id, plan };
   stage.stop();
-  if (!data.notice) memo.push({ user: p.text, line });
-  showTurn({ user: data.notice ? null : p.text, line, notice: data.notice });
+  const aside = quotaAside(data, restrained, bridge.status().phase === 'waiting');
+  if (!data.notice) memo.push({ user: p.text, line: aside ? line + '\n\n' + aside.line : line });
+  showTurn({ user: data.notice ? null : p.text, line, notice: data.notice, aside });
   if (panel === 'history') $('fresh').hidden = false;
   syncStage();
   if (id && p.version === version && !panel && !document.hidden && stage.ready) {
-    stage.play(id, '会話 · ', '1', plan);
+    const current = turn;
+    stage.play(id, '会話 · ', '1', plan, aside ? () => playAside(current) : null);
   }
   if (attention) $('help').focus({ preventScroll: true });
 }
-function failure(p, code) {
+function failure(p, code, quota) {
   if (p !== pending) return;
   pending = null;
   p.abort.abort();
@@ -378,8 +455,15 @@ function failure(p, code) {
     exit(errors.EXPIRED);
     return;
   }
+  if (code === 'DAY_LIMIT') {
+    seat.left = 0;
+    seat.personalLeft = quota?.personalLeft;
+    seat.resetsAt = quota?.resetsAt ?? seat.resetsAt;
+  }
+  armReset();
   hold = true;
-  showTurn({ notice: true, failed: true, user: p.text, line: explain(code) });
+  const line = code === 'DAY_LIMIT' && seat.personalLeft > 0 ? '本日は全体の会話枠が終了しました。' : explain(code);
+  showTurn({ notice: true, failed: true, user: p.text, line });
   syncStage();
 }
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -417,7 +501,7 @@ function timer(p, ms, fn) {
 }
 async function send() {
   const text = speech.value.trim();
-  if (!seat || seat.ended || composing || pending || !text || panel || bridge.status().phase === 'checking') return;
+  if (!seat || seat.ended || seat.left === 0 || composing || pending || !text || panel || bridge.status().phase === 'checking') return;
   if (units(text).length > 300) {
     tip('300文字以内にしてください。');
     return;
@@ -458,7 +542,7 @@ async function send() {
     else if (p === pending) poll(p);
   } catch (e) {
     if (pending !== p) return;
-    if (e.code && !e.code.startsWith('functions/')) failure(p, e.code);
+    if (e.code && !e.code.startsWith('functions/')) failure(p, e.code, e.quota);
     else poll(p);
   }
 }
@@ -504,7 +588,7 @@ function detail() {
   if (bridge.demo) para('この非公開テストは、話題に合わせて用意した返事を表示します。外部AIには送信しません。氏名や連絡先は入力しないでください。');
   else para('入力と返答の安全確認、応答の生成にOpenAIを使用します。送信した文と直近4往復までを処理し、対戦中の画像や相手の情報は送りません。応答の保存指定はオフです。提供元の不正利用監視では原則最長30日間保持されることがあります。Live2Dの表示時は公式配信元から描画用ファイルを読み込みます。');
   para('下書きと表示用履歴はこの画面限りです。会話を続けるための直近の文脈と送信結果はサーバーで一時保管し、退室、無通信30分、入室から2時間、または入り直しで席が失効します。期限切れのデータは定期的に削除します。会話を消しても利用回数の制限は続きます。');
-  para('上限は1分6通、1日40通まで。全体の利用状況により早めに終了する場合があります。話題を選ぶだけでは送信されません。');
+  para('1人あたり1分6通・1日40通、全体で1日800通まで。日本時間の午前0時に通数が更新されます。利用枠の状況により早めに終了する場合があります。話題を選ぶだけでは送信されません。');
   guidance();
   action('閉じる', () => closePanel());
 }
@@ -536,7 +620,7 @@ function settings() {
     button.disabled = k === 'motion' && reduced.matches;
   }
   if (reduced.matches) para('端末の「動きを減らす」に合わせて静止しています。');
-  para((bridge.demo ? 'テスト応答　／　あと' : '本日の会話枠はあと') + seat.left + '通');
+  para((seat.left < seat.personalLeft ? '本日は全体であと' : bridge.demo ? 'テスト応答　／　あと' : '本日の会話枠はあと') + seat.left + '通');
   if (seat.noTeasing) para('からかいを控えています。希望を明示的に取り消すか、退室するまで引き継ぎます。');
   action('データの扱い・利用枠', detail);
   if (!seat.ended)
@@ -638,7 +722,7 @@ $('unfold').onclick = () => {
   layout();
 };
 $('examples').onclick = () => {
-  if (!seat || pending || seat.ended || speech.value) return;
+  if (!seat || pending || seat.ended || seat.left === 0 || speech.value) return;
   dialog('topics', '話題を選ぶ');
   para('入力欄に入ります。書き換えてから送っても構いません。');
   const topic = drafts[seat.order] ?? 'あれ、急にお行儀よくなった？';

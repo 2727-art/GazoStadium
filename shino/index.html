@@ -11,7 +11,7 @@
     <meta name="referrer" content="no-referrer" />
     <title>志乃の管理人室 ｜ 貼り合いスタジアム</title>
     <link rel="icon" href="data:," />
-    <link href="/shino/room.css" rel="stylesheet" />
+    <link href="/shino/room.css?v=quota-1" rel="stylesheet" />
   </head>
   <body id="shinoTemplate" hidden>
     <svg width="0" height="0" class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -128,6 +128,10 @@
             <div id="reply" class="prose"></div>
             <div class="sr" id="announce" role="status" aria-atomic="true"></div>
           </div>
+          <div id="quota" hidden>
+            <span id="quotaCount"></span>
+            <span id="quotaNote" hidden></span>
+          </div>
           <div id="bar">
             <button id="examples" aria-label="話題を選ぶ"><svg><use href="#quote" /></svg>話題</button>
             <div id="editor">
@@ -164,6 +168,6 @@
       </section>
       <div id="screenLock" hidden>志乃の管理人室</div>
     </main>
-    <script type="module" src="/shino/room.js"></script>
+    <script type="module" src="/shino/room.js?v=quota-1"></script>
   </body>
 </html>

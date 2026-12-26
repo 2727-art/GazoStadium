@@ -34,7 +34,7 @@ const gameFiles = new Set(`
 `.trim().split(/\s+/));
 const roomFiles = new Set([
   'index.html', 'room.js', 'room.css', 'integration.js', 'integration.css',
-  'stage.js', 'rig.js', 'performance.js', core,
+  'stage.js', 'rig.js', 'performance.js', 'quota.js', core,
 ]);
 const mime = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
