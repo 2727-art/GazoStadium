@@ -1,0 +1,64 @@
+#shinoRoomButton {
+  position: relative;
+  isolation: isolate;
+  width: min(880px, 100%);
+  justify-self: center;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-content: center;
+  gap: 3px 8px;
+  padding: 21px clamp(19px,4vw,42px);
+  min-height: 140px;
+  margin: 22px auto 0;
+  text-align: left;
+  border-radius: 18px;
+  border: 1px solid #a98660;
+  box-shadow: inset 0 0 0 5px #12142080, 0 8px 22px #0b091626;
+  background: #161d2a;
+  color: #ffedcc;
+  overflow: hidden;
+  cursor: pointer;
+}
+#shinoRoomButton::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: min(56%, 490px);
+  z-index: -1;
+  background: linear-gradient(90deg, #161d2a 1%, transparent 43%, transparent 69%, #17152199),
+    url(assets/still.jpg) center 14% / max(112%, 286px) auto no-repeat;
+}
+#shinoRoomButton:focus-visible,
+#shinoRoomButton:hover { border-color: #fce1a8; box-shadow: 0 0 0 2px #dfbf7f77; }
+#shinoRoomButton > :not(.shino-arrow) { grid-column: 1; }
+#shinoRoomButton .shino-insignia {
+  letter-spacing: .17em; font-size: 10px; color: #dfc298; font-weight: 600;
+}
+#shinoRoomButton i { font-style: normal; letter-spacing: 0; margin-left: 4px; }
+#shinoRoomButton strong {
+  color: #fff4df; font: 600 clamp(21px, 3.1vw, 29px)/1.6 'Yu Mincho', 'Hiragino Mincho ProN', serif;
+  letter-spacing: .07em;
+}
+#shinoRoomButton .shino-note { color: #f0e1d1; font: 500 13px/1.6 sans-serif; text-shadow: 0 1px 3px #060609; }
+#shinoRoomButton .shino-arrow {
+  grid-area: 1 / 2 / 4; align-self: center; color: #fff6d9; font: 28px/30px serif;
+  text-align: center; width: 32px; height: 32px; border-radius: 50%;
+  background: #101725bb; border: 1px solid #e3c08499;
+}
+@media (max-width: 580px) {
+  #shinoRoomButton { min-height: 112px; padding: 16px; margin: 0; }
+  #shinoRoomButton .shino-arrow { display: none; }
+  #shinoRoomButton::before { width: 45%; background-position: center,center 7%; }
+  #shinoRoomButton .shino-note { font-size: clamp(9px,2.8vw,12px); }
+  #shinoRoomButton .shino-insignia { font-size: 9px; letter-spacing: .1em; }
+}
+@media (max-width: 360px) {
+  #shinoRoomButton strong { font-size: 19px; }
+}
+html:has(#shinoRoomDialog[open]) { overflow: hidden; }
+#shinoRoomDialog {
+  position: fixed; margin: 0; inset: 0 auto auto 0; border: none; max-width: none;
+  max-height: none; padding: 0; overflow: hidden; background: #0d1724;
+}
+#shinoRoomDialog::backdrop { background: #0d1724; }
+#shinoRoomDialog iframe { display: block; width: 100%; height: 100%; border: none; }

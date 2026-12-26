@@ -7819,6 +7819,30 @@ button:disabled {
   width: min(680px, 100%);
 }
 
+#shinoWaitButton[hidden] { display: none !important; }
+#shinoWaitButton {
+  flex: 1 0 100%;
+  min-height: 70px;
+  border-radius: 14px;
+  padding: 12px 24% 12px 10px;
+  border: 1px solid #ad875c;
+  color: #ffebc8;
+  font: 600 clamp(15px, 3.7vw, 20px)/1.55 "Yu Mincho", "Hiragino Mincho ProN", serif;
+  letter-spacing: .04em;
+  background: linear-gradient(90deg, #111d2a 4%, #141d2dfc 42%, #17233366 65%, transparent 78%),
+    url("/shino/assets/still.jpg") right 5% top 18% / 190px auto no-repeat #161d2a;
+}
+#shinoWaitButton:hover, #shinoWaitButton:focus-visible { border-color: #fadd94; }
+@media (max-width: 480px) {
+  #shinoWaitButton {
+    background-position: center, right -36px top 17%;
+    background-size: cover, 166px auto;
+    min-height: 64px;
+    padding-inline: 2px 28%;
+    font-size: clamp(13px, 3.55vw, 16px);
+  }
+}
+
 .online-status-details {
   display: flex;
   justify-content: center;

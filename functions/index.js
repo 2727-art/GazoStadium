@@ -388,6 +388,11 @@ initializeApp({
 });
 setGlobalOptions({ region: "us-central1", maxInstances: 20 });
 
+const shino = require("./shino");
+exports.shinoRoom = shino.shinoRoom;
+exports.shinoRoomTurn = shino.shinoRoomTurn;
+exports.cleanupShinoRooms = shino.cleanupShinoRooms;
+
 const firestore = getFirestore();
 const realtime = getDatabase();
 // The emulator dispatches RTDB events in us-central1; the live instance is in Singapore.

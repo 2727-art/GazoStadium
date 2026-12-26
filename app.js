@@ -667,6 +667,13 @@
     }
     const landing = app.querySelector?.(".vl-landing");
     if (landing) landing.dataset.landingBound = "1";
+    if (landing && shinoEnabled) {
+      const version = navigationVersion;
+      const isLanding = () => landing.isConnected && currentScreen === "landing" && version === navigationVersion;
+      loadShino().then(({ attachRoom }) => {
+        if (isLanding()) attachRoom(landing, isLanding, startOnlineBattle);
+      }).catch(() => console.warn("管理人室を読み込めませんでした。"));
+    }
     window.HariaiAudio?.setBgm?.("lobby");
     window.dispatchEvent(new Event("hariai-landing-rendered"));
     document.querySelector("#strategyLabButton")?.addEventListener("click", startStrategyLab);
@@ -1911,6 +1918,22 @@
   });
 
   const initialParams = new URLSearchParams(location.search);
+  const shinoEnabled = location.origin === "https://hariaistadium.com" ||
+    (location.hostname === "127.0.0.1" && initialParams.has("firebaseEmulators")
+      && initialParams.has("shinoPreview") && !!document.querySelector('meta[name="shino-private"][content="demo-gazostadium"]'));
+  const loadShino = () => import("/shino/integration.js?v=room-1");
+  if (shinoEnabled) {
+    window.HariaiShino = {
+      async openWaiting(queue) {
+        try {
+          const room = await loadShino();
+          if (queue.isWaiting() && !queue.signal.aborted) await room.openWaiting(queue);
+        } catch {
+          if (!queue.signal.aborted) console.warn("管理人室を開けませんでした。対戦待ちは続いています。");
+        }
+      },
+    };
+  }
   const stadiumMode = initialParams.get("questStadium");
   const fromQuestStadium = stadiumMode === "solo" || stadiumMode === "strategy";
   function bridgeReturnUrl() {

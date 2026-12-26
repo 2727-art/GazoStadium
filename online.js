@@ -628,6 +628,8 @@ function createOnlineState() {
     soloHiddenWaitReleasePromise: null,
     soloHiddenWaitStopError: false,
     soloHiddenWaitStopped: false,
+    shinoWait: null,
+    shinoWaitStopError: false,
     roomSetupAttempt: null,
     playerIndex: 0,
     players: [],
@@ -4016,6 +4018,7 @@ async function saveAchievementShowcase(idsValue) {
 }
 
 function render() {
+  state.shinoWait?.sync();
   if (!active) return;
   syncSoloSafetyContact();
   if (isDmScene() || state.screen === "gameover") captureOnlineChatDraft();
@@ -4837,9 +4840,13 @@ function renderMatching() {
       icon: "◎",
       eyebrow: "WAITING STOP CONFIRMATION",
       title: "検索の停止を確認しています",
-      body: "このページが5分間表示されなかったため、新しい相手の検索を停止しています。通信状態を確認してください。終了が確認できるまで検索は再開しません。成立済みの対戦は保護します。",
+      body: state.shinoWaitStopError
+        ? "待機の終了を確認できませんでした。通信状態を確認して、もう一度お試しください。成立した対戦にはそのまま移ります。"
+        : "このページが5分間表示されなかったため、新しい相手の検索を停止しています。通信状態を確認してください。終了が確認できるまで検索は再開しません。成立済みの対戦は保護します。",
       details: "<p>デッキとプロフィールはそのままです。</p>",
-      actions: '<button class="button button-primary" id="retrySoloHiddenWaitStop">停止を再確認</button><button class="button button-ghost" id="cancelMatching">マッチングをやめる</button>',
+      actions: state.shinoWaitStopError
+        ? '<button class="button button-primary" id="retryShinoWaitStop" type="button">停止を再確認</button>'
+        : '<button class="button button-primary" id="retrySoloHiddenWaitStop">停止を再確認</button><button class="button button-ghost" id="cancelMatching">マッチングをやめる</button>',
     });
   }
   const sampleCount = getDeckSampleCount();
@@ -4857,6 +4864,9 @@ function renderMatching() {
   const scopeHint = !acceptsBoth && !state.matchScopeAvailable && !state.matchScopeExpanded
     ? `<small class="matching-scope-hint">${MATCH_SCOPE_EXPAND_DELAY_MS / 1000}秒後、必要なら異なる好みまで検索範囲を広げられます。</small>`
     : "";
+  const chatEntry = typeof window.HariaiShino?.openWaiting === "function"
+    ? '<button class="button button-ghost" type="button" id="shinoWaitButton" aria-haspopup="dialog" hidden>志乃と話しながら待つ</button>'
+    : "";
   const reunionDetail = soloServerMatchmakingEnabled()
     ? `<span class="connection-pill ${state.soloReunionPreference ? "connected" : ""}">${state.soloReunionPreference ? "顔なじみとの再会を静かに優先" : "通常の相手を優先"}</span>`
     : "";
@@ -4865,7 +4875,7 @@ function renderMatching() {
     eyebrow: "PREFERENCE MATCHING",
     title: "対戦相手を探しています",
     body: scopeBody,
-    details: `<div class="matching-pulse"><i></i><i></i><i></i></div><span class="connection-pill connected">好み: ${escapeHtml(preference.shortLabel)}</span>${reunionDetail}${sampleCount ? `<span class="connection-pill warning">SAMPLE ${sampleCount}枚 / 理性 ${startingHp}</span>` : `<span class="connection-pill">実画像デッキ / 理性 ${MAX_HP}</span>`}${scopeHint}${renderBattlePresenceCheck({ mode: "solo", phase: "matching" })}`,
+    details: `${chatEntry}<div class="matching-pulse"><i></i><i></i><i></i></div><span class="connection-pill connected">好み: ${escapeHtml(preference.shortLabel)}</span>${reunionDetail}${sampleCount ? `<span class="connection-pill warning">SAMPLE ${sampleCount}枚 / 理性 ${startingHp}</span>` : `<span class="connection-pill">実画像デッキ / 理性 ${MAX_HP}</span>`}${scopeHint}${renderBattlePresenceCheck({ mode: "solo", phase: "matching" })}`,
     actions: `${expandAction}<button class="button button-ghost" id="cancelMatching">マッチングをやめる</button>`,
   });
 }
@@ -6182,6 +6192,16 @@ function bindScreenEvents() {
   if (state.screen === "missions" || state.screen === "shop") bindEconomyEvents();
   if (state.screen === "achievements") bindAchievementEvents();
   if (state.screen === "matching") {
+    const chat = document.querySelector("#shinoWaitButton");
+    if (chat) {
+      state.shinoWait ??= createShinoWait(state);
+      state.shinoWait.bind(chat);
+    }
+    document.querySelector("#retryShinoWaitStop")?.addEventListener("click", () => {
+      if (state.shinoWaitStopError) {
+        stopSoloHiddenMatchmaking(state, state.matchmakingGeneration, true).catch(handleRecoverableError);
+      }
+    });
     document.querySelector("#retrySoloHiddenWaitStop")?.addEventListener("click", () => state.soloHiddenWaitGuard?.retry());
     document.querySelector("#expandMatchingScope")?.addEventListener("click", expandMatchmakingScope);
     document.querySelector("#cancelMatching")?.addEventListener("click", cancelMatching);
@@ -8434,6 +8454,7 @@ function clearSoloSessionHeartbeat(expectedState = state) {
 
 function markSoloSessionLeaseLost(expectedState = state) {
   if (!expectedState.soloSessionLeaseHeld) return;
+  expectedState.shinoWait?.end();
   const idleGuard = expectedState.soloHiddenWaitGuard;
   idleGuard?.sync();
   if (active && state === expectedState && expectedState.screen === "matching"
@@ -8712,6 +8733,7 @@ function notifySoloMatchRecovery(error, expectedState = state) {
       || !isCurrentMatchmakingGeneration(expectedState.matchmakingGeneration)
       || expectedState.soloServerMatchErrorNotified) return;
   expectedState.soloServerMatchErrorNotified = true;
+  expectedState.shinoWait?.sync();
   showToast("対戦相手の確認に時間がかかっています。自動で再試行します。");
 }
 
@@ -8831,10 +8853,12 @@ function subscribeToOwnOffers(
     clearOwnOfferRecovery(expectedState);
     expectedState.soloServerMatchErrorNotified = false;
     processIncomingOffers(snapshot);
+    expectedState.shinoWait?.sync();
   }, (error) => {
     if (!contextIsCurrent()) return;
     expectedState.soloOffersReady = false;
     expectedState.ownOfferUnsubscribe = null;
+    expectedState.shinoWait?.sync();
     unsubscribe?.();
     notifySoloMatchRecovery(error, expectedState);
     scheduleOwnOfferRecovery(ownOffersRef, expectedState, generation);
@@ -8856,6 +8880,7 @@ function watchSoloMatchConnectivity(
     const reconnected = previousConnected === false && connected;
     previousConnected = connected;
     expectedState.soloMatchConnected = connected;
+    expectedState.shinoWait?.sync();
     if (!connected && expectedState.soloIdleSearchCount) {
       scheduleSoloServerMatchRetry(expectedState, generation);
     }
@@ -8866,6 +8891,7 @@ function watchSoloMatchConnectivity(
   }, (error) => {
     if (state !== expectedState || !isCurrentMatchmakingGeneration(generation)) return;
     expectedState.soloMatchConnected = false;
+    expectedState.shinoWait?.sync();
     notifySoloMatchRecovery(error, expectedState);
     scheduleOwnOfferRecovery(ownOffersRef, expectedState, generation);
     scheduleSoloServerMatchRetry(expectedState, generation);
@@ -8932,6 +8958,121 @@ async function armActiveReservationDisconnect(
   );
 }
 
+// One bridge per ordinary solo search. Never pass the queue, lease, deck,
+// account or an opponent identifier to the conversation frame.
+function createShinoWait(target) {
+  const generation = target.matchmakingGeneration;
+  const controller = new AbortController();
+  let button;
+  let stopped = false;
+  let changing = false;
+  let verifying = false;
+
+  function phase(ignoreChange = false) {
+    if (controller.signal.aborted || !active || state !== target || target.questDuel
+        || target.roomId || target.soloHiddenWaitStopError) return "closed";
+    if (stopped) return ["matching", "setup"].includes(target.screen) ? "stopped" : "closed";
+    const context = soloHiddenWaitContext(target, generation);
+    if (!context.current || (!target.soloHiddenWaitInitializationBusy && target.soloSessionOwnershipLost)) {
+      return "closed";
+    }
+    if ((!ignoreChange && changing) || verifying || target.soloHiddenWaitInitializationBusy || target.soloHiddenWaitReleasePromise
+        || target.soloHiddenWaitGuard?.expired || target.soloSessionCleanupPending
+        || !target.soloSessionLeaseHeld || !target.soloSessionLease || !target.soloSessionFence
+        || target.soloSessionLease.expiresAt <= serverNow()
+        || !target.publicPresenceId || target.publicPresenceState !== "waiting"
+        || !target.soloOffersReady || !target.ownOfferUnsubscribe || !target.soloMatchConnected
+        || !navigator.onLine || target.acceptingOffer || target.pendingIncomingOffer
+        || target.pendingOffer || target.matchingBusy || target.soloServerMatchErrorNotified) return "checking";
+    return "waiting";
+  }
+
+  function getStatus() {
+    const current = phase();
+    return {
+      phase: current,
+      preference: getImagePreferenceOption(target.imagePreference).shortLabel,
+      expanded: target.matchScopeExpanded,
+      canExpand: current === "waiting" && target.imagePreference !== "both"
+        && target.matchScopeAvailable && !target.matchScopeExpanded,
+    };
+  }
+
+  function end() {
+    if (target.shinoWait === bridge) target.shinoWait = null;
+    if (button) button.hidden = true;
+    button = null;
+    controller.abort();
+  }
+
+  function sync() {
+    const current = phase();
+    if (current === "closed") return end();
+    if (!button) return;
+    button.hidden = current !== "waiting";
+    // Returning from the overlay during a request must not start a second
+    // (unconditional) cancel or change the search scope underneath it.
+    const card = button.closest?.(".online-status-card");
+    card?.querySelectorAll("#cancelMatching, #expandMatchingScope").forEach((action) => {
+      action.disabled = changing;
+    });
+  }
+
+  async function expand() {
+    if (!getStatus().canExpand) return false;
+    changing = true;
+    try {
+      await expandMatchmakingScope();
+      return !controller.signal.aborted && target.matchScopeExpanded;
+    } finally {
+      changing = false;
+      sync();
+    }
+  }
+
+  async function cancel() {
+    if (phase() !== "waiting") return false;
+    changing = true;
+    sync();
+    try {
+      // Never use unconditional cancellation here. A second player can
+      // reserve the queue entry while the confirmation dialog is open.
+      // Give the existing heartbeat or ordinary try_match a short chance to
+      // finish. A candidate, disabled tab or lost fence wins immediately.
+      for (let i = 0; target.soloSessionHeartbeatInFlight || target.soloServerMatchBusy; i++) {
+        if (i === 20 || phase(true) !== "waiting") return false;
+        await new Promise((resolve) => window.setTimeout(resolve, 100));
+      }
+      if (phase(true) !== "waiting") return false;
+      await stopSoloHiddenMatchmaking(target, generation, true);
+      return phase() === "stopped" && target.screen === "setup";
+    } finally {
+      changing = false;
+      sync();
+    }
+  }
+
+  const bridge = {
+    bind(element) {
+      button = element;
+      sync();
+      element.addEventListener("click", () => {
+        if (button !== element || phase() !== "waiting") return;
+        window.HariaiShino?.openWaiting?.({
+          signal: controller.signal, getStatus, expand, cancel,
+          isWaiting: () => ["waiting", "checking"].includes(phase()),
+        });
+      });
+    },
+    sync,
+    end,
+    confirmStop() { stopped = true; },
+    verifyRoom(value) { verifying = value; sync(); },
+    cleanup() { if (!stopped || target.screen !== "matching") end(); },
+  };
+  return bridge;
+}
+
 function soloHiddenWaitContext(expectedState, generation) {
   return {
     current: active && state === expectedState && expectedState.screen === "matching"
@@ -8960,7 +9101,7 @@ function startSoloHiddenWaitGuard(expectedState, generation) {
   expectedState.soloHiddenWaitGuard.sync();
 }
 
-async function stopSoloHiddenMatchmaking(expectedState, generation) {
+async function stopSoloHiddenMatchmaking(expectedState, generation, requested = false) {
   const context = soloHiddenWaitContext(expectedState, generation);
   if (!context.current || context.busy) return 1000;
   const sessionId = expectedState.clientSessionId;
@@ -8992,6 +9133,7 @@ async function stopSoloHiddenMatchmaking(expectedState, generation) {
         // offer/active room, a busy lock, or an unconfirmed cleanup.
         const wasStopError = expectedState.soloHiddenWaitStopError;
         expectedState.soloHiddenWaitStopError = !["occupied", "match-in-progress"].includes(response?.data?.reason);
+        expectedState.shinoWaitStopError = requested && expectedState.soloHiddenWaitStopError;
         expectedState.soloSessionCleanupPending = expectedState.soloHiddenWaitStopError;
         if (expectedState.soloHiddenWaitStopError || wasStopError) render();
         return 20_000;
@@ -8999,6 +9141,7 @@ async function stopSoloHiddenMatchmaking(expectedState, generation) {
     } catch (error) {
       if (stillCurrent()) {
         expectedState.soloHiddenWaitStopError = true;
+        expectedState.shinoWaitStopError = requested;
         expectedState.soloSessionCleanupPending = true;
         render();
         console.error(error);
@@ -9025,9 +9168,11 @@ async function stopSoloHiddenMatchmaking(expectedState, generation) {
   expectedState.soloSessionGeneration = 0;
   expectedState.soloSessionFence = null;
   expectedState.soloSessionOwnershipLost = ownershipLost;
-  expectedState.soloHiddenWaitStopped = true;
+  expectedState.soloHiddenWaitStopped = !requested;
+  expectedState.shinoWaitStopError = false;
   expectedState.soloHiddenWaitStopError = false;
   expectedState.soloSessionCleanupPending = false;
+  if (requested && released) expectedState.shinoWait?.confirmStop();
   await cancelMatching();
   return 20_000;
 }
@@ -9062,8 +9207,10 @@ async function beginMatchmaking({ automatic = false } = {}) {
   const sampleCount = getDeckSampleCount();
   const startingHp = getStartingHp(sampleCount);
   const generation = ++matchmakingGenerationCounter;
+  expectedState.shinoWait?.end();
   expectedState.matchmakingGeneration = generation;
   expectedState.soloHiddenWaitInitializationBusy = true;
+  expectedState.shinoWaitStopError = false;
   expectedState.soloHiddenWaitStopError = false;
   expectedState.soloHiddenWaitStopped = false;
   try {
@@ -9182,6 +9329,7 @@ async function beginMatchmaking({ automatic = false } = {}) {
     if (state === expectedState && expectedState.matchmakingGeneration === generation) {
       expectedState.soloHiddenWaitInitializationBusy = false;
       expectedState.soloHiddenWaitGuard?.sync();
+      expectedState.shinoWait?.sync();
     }
   }
 }
@@ -9279,6 +9427,9 @@ function processIncomingOffers(snapshot) {
 
 async function expandMatchmakingScope() {
   if (!active || state.screen !== "matching" || state.roomId || state.imagePreference === "both" || state.matchScopeExpanded) return;
+  const target = state;
+  const generation = target.matchmakingGeneration;
+  const current = () => target === state && isCurrentMatchmakingGeneration(generation);
   window.clearTimeout(state.matchScopeTimer);
   state.matchScopeTimer = null;
   state.matchScopeAvailable = false;
@@ -9293,8 +9444,10 @@ async function expandMatchmakingScope() {
       allowPreferenceMismatch: true,
       lastSeen,
     });
+    if (!current()) return;
     await attemptCurrentSoloMatchmaking(state.matchmakingGeneration, { resetBackoff: true });
   } catch (error) {
+    if (!current()) return;
     state.matchScopeExpanded = false;
     state.matchScopeAvailable = true;
     if (state.screen === "matching") render();
@@ -9336,7 +9489,8 @@ function attemptCurrentSoloMatchmaking(
 async function attemptSoloServerMatch(generation = state.matchmakingGeneration) {
   if (!isCurrentMatchmakingGeneration(generation)) return;
   if (state.soloHiddenWaitGuard?.blocksNewSearch()) return;
-  if (state.soloServerMatchBusy
+  if (state.shinoWaitStopError || state.soloHiddenWaitReleasePromise
+      || state.soloServerMatchBusy
       || state.matchingBusy
       || state.acceptingOffer
       || state.pendingIncomingOffer
@@ -9371,6 +9525,7 @@ async function attemptSoloServerMatch(generation = state.matchmakingGeneration) 
       if (!/^[-0-9A-Z_a-z]{20}$/.test(roomId)) {
         throw new Error("サーバーの通常型1on1ルーム情報が不正です。");
       }
+      expectedState.shinoWait?.verifyRoom(true);
       await enterRoom(roomId);
       return;
     }
@@ -9408,6 +9563,7 @@ async function attemptSoloServerMatch(generation = state.matchmakingGeneration) 
     if (state === expectedState && state.matchmakingGeneration === generation) {
       state.soloServerMatchBusy = false;
       state.soloHiddenWaitGuard?.sync();
+      state.shinoWait?.verifyRoom(false);
     }
   }
 }
@@ -9500,6 +9656,7 @@ async function finishHostedOfferAsTerminal(
   state.hostOfferWatch = null;
   state.pendingOffer = null;
   state.soloServerMatchErrorNotified = false;
+  state.shinoWait?.sync();
   attemptCurrentSoloMatchmaking(generation, { resetBackoff: true })
     .catch((error) => notifySoloMatchRecovery(error, expectedState));
   return true;
@@ -9566,6 +9723,7 @@ async function adoptSoloServerHostedMatch(candidate, hosted) {
   if (!isCurrentMatchmakingGeneration(generation)
       || !/^[-0-9A-Z_a-z]{20}$/.test(roomId)) return;
   state.matchingBusy = true;
+  state.shinoWait?.sync();
   try {
     const disconnectArmed = await armActiveReservationDisconnect(
       roomId,
@@ -9611,6 +9769,7 @@ async function adoptSoloServerHostedMatch(candidate, hosted) {
   } finally {
     if (state === expectedState && state.matchmakingGeneration === generation) {
       state.matchingBusy = false;
+      state.shinoWait?.sync();
     }
   }
 }
@@ -9677,6 +9836,7 @@ async function acceptOffer(roomId, offer) {
   let rearmOfferRecovery = false;
   state.acceptingOffer = true;
   state.acceptingOfferRoomId = roomId;
+  state.shinoWait?.sync();
   try {
     const response = await soloSessionActionCallable({
       action: "accept",
@@ -9701,6 +9861,7 @@ async function acceptOffer(roomId, offer) {
     if (state === expectedState && state.matchmakingGeneration === generation) {
       state.acceptingOffer = false;
       state.acceptingOfferRoomId = "";
+      state.shinoWait?.sync();
       if (contextIsCurrent()) {
         if (rearmOfferRecovery) {
           scheduleOwnOfferRecovery(ownOffersRef, expectedState, generation, {
@@ -9787,6 +9948,8 @@ async function enterRoom(roomId) {
   }
   state.playerSafetyStopped = false;
   state.roomId = roomId;
+  state.shinoWait?.end();
+  state.shinoWaitStopError = false;
   if (state.questDuel) closeTownDuelWatch();
   state.room = room;
   state.reunionMatch = room.reunion === true;
@@ -12956,6 +13119,7 @@ async function leaveToLanding() {
 }
 
 async function cleanupMatchmaking(keepActive, targetState = state) {
+  targetState.shinoWait?.cleanup();
   targetState.soloHiddenWaitGuard?.dispose();
   targetState.soloHiddenWaitGuard = null;
   targetState.matchmakingGeneration = ++matchmakingGenerationCounter;
@@ -12993,6 +13157,7 @@ async function cleanupOnlineResources(
   targetState = state,
   { preserveP2pRecovery = false } = {},
 ) {
+  targetState.shinoWait?.cleanup();
   clearActiveContact("solo");
   // A manual leave/retry must not race a waiting-only release from the old
   // fence. This promise contains only the RPC, not the following cleanup.
@@ -13202,6 +13367,7 @@ document.addEventListener("visibilitychange", () => {
   });
   cancelUnavailableAutomaticMatchmaking();
   state.soloHiddenWaitGuard?.sync();
+  state.shinoWait?.sync();
   refreshVisibleRankingDashboard().catch((error) => console.error(error));
 });
 
@@ -13219,10 +13385,12 @@ window.addEventListener("hariai-ranking-dashboard-updated", () => {
 });
 
 window.addEventListener("online", () => {
+  state.shinoWait?.sync();
   dispatchP2pRecoveryEvent("NETWORK_CHANGED", state, { online: true });
 });
 
 window.addEventListener("offline", () => {
+  state.shinoWait?.sync();
   dispatchP2pRecoveryEvent("NETWORK_CHANGED", state, { online: false });
   cancelUnavailableAutomaticMatchmaking();
 });
