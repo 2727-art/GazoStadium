@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { defaults, jstDay, valid } from './service.mjs';
+import { defaults, jstDay, quotaAt, valid } from './service.mjs';
 import { preference } from './guard.mjs';
 import { preflight, respond } from './protocol.mjs';
 import { release, limitsAt, reserve, settle, usageMicros, fitRequest, leaseMs, reservation } from './budget.mjs';
@@ -8,7 +8,8 @@ const hash = text => createHash('sha256').update(text).digest('hex');
 const expired = { error: 'EXPIRED' };
 const paused = { error: 'PAUSED' };
 const status = (limits, enabled = !!limits) => ({
-  edition: 7, live: true, demo: false, enabled, left: limits?.left ?? 0,
+  edition: 7, live: true, demo: false, enabled, left: enabled ? limits.left : 0,
+  ...(limits && { personalLeft: limits.personalLeft, resetsAt: limits.resetsAt }),
 });
 const expiry = (since, now) => new Date(Math.min(since + defaults.lifetimeMs, now + defaults.idleMs));
 const current = (seat, now) => seat?.consent === 1 && seat.expiresAt.toMillis() > now;
@@ -26,7 +27,7 @@ function read(seat, request, now) {
   const error = entry.error ?? (entry.until <= now ? 'OPENAI_TIMEOUT' : null);
   return error ? { state: 'failed', error, order: seat.order } : { state: 'pending', order: seat.order };
 }
-function record(seat, answer, text, left) {
+function record(seat, answer, text, allowance) {
   const { request, order } = seat.receipt;
   seat.ended = !!answer.ended;
   seat.order = order;
@@ -34,7 +35,8 @@ function record(seat, answer, text, left) {
   else if (!answer.notice) seat.turns = [...seat.turns, { user: text, reply: answer.line }].slice(-4);
   const result = {
     state: 'done', order, request, line: answer.line, cue: answer.cue, notice: answer.notice ?? null,
-    ended: seat.ended, noTeasing: seat.noTeasing, generated: !answer.notice, ...status({ left }),
+    ended: seat.ended, noTeasing: seat.noTeasing, generated: !answer.notice,
+    counted: !!seat.receipt.ticket, ...allowance,
   };
   seat.receipt.result = result;
   return result;
@@ -55,7 +57,7 @@ export function createSharedRoom({ db, transport, now = Date.now, warn = level =
         tx.delete(room);
         return expired;
       }
-      let text, digest, input;
+      let text, digest, input, fixed;
       if (!['status', 'open'].includes(action)) {
         if (!seat || seat.id !== data.id) return expired;
         if (action === 'leave') {
@@ -75,27 +77,27 @@ export function createSharedRoom({ db, transport, now = Date.now, warn = level =
           if (order !== seat.order + 1 || seat.seen.includes(request)) return { error: 'TURN' };
           seat.noTeasing = preference(text, seat.noTeasing);
           input = { text, turns: seat.turns, noTeasing: seat.noTeasing };
-          const fixed = preflight(input);
-          if (fixed) {
-            const count = (await tx.get(limit)).data();
-            const left = defaults.day - (count?.day === jstDay(time) ? count.count : 0);
-            seat.seen.push(request);
-            seat.receipt = { request, order, hash: digest };
-            seat.expiresAt = expiry(seat.since, time);
-            const result = record(seat, fixed, text, left);
-            tx.set(room, seat);
-            return result;
-          }
+          fixed = preflight(input);
         }
       }
 
       const config = release((await tx.get(control)).data(), time);
-      if (!config) {
+      if (!config && !fixed) {
         if (action === 'clear') tx.delete(room);
         return action === 'status' ? status(null) : paused;
       }
-      const ledger = db.doc('shinoBudgets/' + config.period);
-      const [userSnap, budgetSnap] = await tx.getAll(limit, ledger);
+      const ledger = config && db.doc('shinoBudgets/' + config.period);
+      const [userSnap, budgetSnap] = ledger ? await tx.getAll(limit, ledger) : [await tx.get(limit)];
+      // Safety and help notices remain available without a grant or remaining turns.
+      if (fixed) {
+        const quota = quotaAt(userSnap.data(), budgetSnap?.data(), time);
+        seat.seen.push(request);
+        seat.receipt = { request, order, hash: digest };
+        seat.expiresAt = expiry(seat.since, time);
+        const result = record(seat, fixed, text, status(quota, !!config));
+        tx.set(room, seat);
+        return result;
+      }
       const limits = limitsAt(userSnap.data(), budgetSnap.data(), config, time);
       if (action === 'status') return status(limits);
       if (action === 'open' || action === 'clear') {
@@ -111,6 +113,7 @@ export function createSharedRoom({ db, transport, now = Date.now, warn = level =
       const error = reserve(limits, config, ticket, time);
       if (error) {
         if (seat.noTeasing) tx.update(room, { noTeasing: true });
+        if (error === 'DAY_LIMIT') return { error, ...status(limits) };
         return { error };
       }
       seat.seen.push(request);
@@ -121,7 +124,7 @@ export function createSharedRoom({ db, transport, now = Date.now, warn = level =
       tx.set(ledger, limits.budget);
       return {
         ticket, ledger, period: config.period, day: jstDay(time), input,
-        warning: limits.warning, left: limits.left,
+        warning: limits.warning, allowance: status(limits),
       };
     });
   }
@@ -149,7 +152,7 @@ export function createSharedRoom({ db, transport, now = Date.now, warn = level =
         tx.set(refs.room, seat);
         return { error: code };
       }
-      const result = record(seat, answer, job.input.text, job.left);
+      const result = record(seat, answer, job.input.text, job.allowance);
       tx.set(refs.room, seat);
       return result;
     });

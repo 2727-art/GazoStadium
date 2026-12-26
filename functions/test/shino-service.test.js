@@ -33,7 +33,9 @@ test('callable is limited to the authenticated local demo project', async t => {
   await assert.rejects(invoke('http://127.0.0.1:5000'), { code: 'permission-denied' });
   await assert.rejects(invoke(null), { code: 'permission-denied' });
   await assert.rejects(invoke('http://127.0.0.1:43731', null), { code: 'unauthenticated' });
-  assert.deepEqual(await invoke(), { edition: 7, live: true, left: 40, demo: true });
+  const { resetsAt, ...status } = await invoke();
+  assert.ok(Number.isSafeInteger(resetsAt));
+  assert.deepEqual(status, { edition: 7, live: true, left: 40, personalLeft: 40, demo: true });
 });
 
 test('rejects a missing adult acknowledgement, invalid input and unsolicited fields', async () => {
@@ -149,10 +151,52 @@ test('rolling limits, shared budgets, and JST reset survive re-entry', async () 
   assert.equal((await send('c')).error, 'WAIT');
   t += 60_000;
   assert.equal((await send('a')).left, 0);
-  assert.equal((await send('a')).error, 'DAY_LIMIT');
-  assert.equal((await send('b')).error, 'DAY_LIMIT');
+  const individual = await send('a'), global = await send('b');
+  assert.equal(individual.error, 'DAY_LIMIT');
+  assert.equal(individual.personalLeft, 0);
+  assert.equal(global.error, 'DAY_LIMIT');
+  assert.equal(global.left, 0);
+  assert.equal(global.personalLeft, 1);
+  assert.equal(global.resetsAt, t + 60_000);
   t += 60_000;
   assert.equal((await send('a')).left, 1);
+});
+
+test('quota milestones follow paid turns, survive receipt replay and ignore free help and clearing', async () => {
+  const midnight = Date.parse('2027-01-01T00:00:00+09:00');
+  let t = midnight - 41 * 60_000;
+  const { handle } = createRoomService({ now: () => t, generate: () => plain });
+  const call = data => handle('alice', data);
+  let { id } = await call(open);
+  let order = 0;
+  for (let i = 1; i <= 40; i++) {
+    t += 60_000;
+    const op = turn(id, ++order);
+    const result = await call(op);
+    assert.equal(result.counted, true);
+    assert.equal(result.left, 40 - i);
+    assert.equal(result.personalLeft, 40 - i);
+    assert.equal(result.resetsAt, midnight);
+    if ([35, 39, 40].includes(i)) {
+      assert.deepEqual(await call(poll(op)), result);
+      assert.deepEqual(await call(op), result);
+      const help = await call(turn(id, ++order, '待機をやめるにはどうする？'));
+      assert.equal(help.notice, 'wait_help');
+      assert.equal(help.counted, false);
+      assert.equal(help.personalLeft, result.personalLeft);
+      const cleared = await call({ action: 'clear', id });
+      assert.equal(cleared.personalLeft, result.personalLeft);
+      id = cleared.id;
+      order = 0;
+    }
+  }
+  const blocked = await call(turn(id, 1));
+  assert.equal(blocked.error, 'DAY_LIMIT');
+  assert.equal(blocked.personalLeft, 0);
+  assert.equal(blocked.resetsAt, midnight);
+  t = midnight;
+  assert.equal((await call({ action: 'status' })).personalLeft, 40);
+  assert.equal((await call(turn(id, 1))).personalLeft, 39);
 });
 
 test('shared concurrency and seat caps are released after expiry, including in flight', async () => {

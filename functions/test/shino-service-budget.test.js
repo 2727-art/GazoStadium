@@ -69,8 +69,39 @@ test('global concurrency, rolling minute/day and UID hold limits include unsettl
   budget.times = Array(60).fill(today);
   const after = today + leaseMs + 1;
   assert.equal(reserve(limitsAt(null, budget, cfg, after), cfg, 'g', after), 'WAIT');
-  budget.count = 400;
+  budget.count = 800;
   assert.equal(reserve(limitsAt(null, budget, cfg, after), cfg, 'h', after), 'DAY_LIMIT');
+});
+
+test('the 40th individual and 800th site turn are inclusive and reset at midnight in Japan', () => {
+  const cfg = { ...release(config, today), end: tomorrow + 86_400_000 };
+  const { user, budget } = limitsAt(null, null, cfg, today);
+  user.count = 39;
+  budget.count = 400;
+  const individual = limitsAt(user, budget, cfg, today);
+  assert.equal(individual.personalLeft, 1);
+  assert.equal(individual.left, 1);
+  assert.equal(individual.resetsAt, tomorrow);
+  assert.equal(reserve(individual, cfg, '40th', today), null);
+  assert.equal(individual.personalLeft, 0);
+  assert.equal(individual.left, 0);
+  assert.equal(reserve(limitsAt(user, budget, cfg, today), cfg, '41st', today), 'DAY_LIMIT');
+  assert.equal(budget.count, 401);
+  budget.count = 799;
+  const global = limitsAt(null, budget, cfg, today);
+  assert.equal(global.personalLeft, 40);
+  assert.equal(global.left, 1);
+  assert.equal(reserve(global, cfg, '800th', today), null);
+  assert.equal(global.personalLeft, 39);
+  assert.equal(global.left, 0);
+  assert.equal(reserve(limitsAt(null, budget, cfg, tomorrow - 1), cfg, '801st', tomorrow - 1), 'DAY_LIMIT');
+  assert.equal(budget.count, 800);
+  const next = limitsAt(user, budget, cfg, tomorrow);
+  assert.equal(next.left, 40);
+  assert.equal(next.personalLeft, 40);
+  assert.equal(next.budget.count, 0);
+  assert.equal(next.resetsAt, tomorrow + 86_400_000);
+  assert.equal(next.budget.spent, 2 * reservation);
 });
 
 test('warnings at 70 and 90 percent are latched and unexpectedly expensive results stop new requests', () => {

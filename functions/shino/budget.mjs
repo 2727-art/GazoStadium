@@ -1,4 +1,4 @@
-import { counter, defaults, jstDay, refresh } from './service.mjs';
+import { counter, defaults, jstDay, quotaAt, refresh } from './service.mjs';
 
 const dayMs = 86_400_000;
 const maxInput = 26_000;
@@ -56,8 +56,7 @@ export function limitsAt(userData, budgetData, config, now) {
   const stopped = budget.start !== config.start || budget.end !== config.end || budget.blocked;
   const available = !stopped && budget.daily + reservation <= allowance &&
     budget.spent + reservation <= config.cap;
-  const left = Math.max(0, Math.min(defaults.day - user.count, defaults.sharedDay - budget.count));
-  return { user, budget, left, available };
+  return { user, budget, available, ...quotaAt(user, budget, now) };
 }
 
 export function reserve(limits, config, ticket, now) {
@@ -77,6 +76,7 @@ export function reserve(limits, config, ticket, now) {
   budget.daily += reservation;
   budget.expiresAt = new Date(config.end + 90 * dayMs);
   limits.left--;
+  limits.personalLeft--;
   const rate = 100 * budget.spent / config.cap;
   const level = rate >= 90 ? 90 : rate >= 70 ? 70 : 0;
   if (level > budget.warning) {

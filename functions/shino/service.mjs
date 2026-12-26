@@ -29,11 +29,21 @@ export function valid(data, requireConsent = false) {
 }
 
 export const defaults = {
-  minute: 6, day: 40, sharedMinute: 60, sharedDay: 400, parallel: 4, seats: 50,
+  minute: 6, day: 40, sharedMinute: 60, sharedDay: 800, parallel: 4, seats: 50,
   idleMs: 30 * 60_000, lifetimeMs: 120 * 60_000, timeoutMs: 24_000,
 };
 export const jstDay = ms => Math.floor((ms + 9 * 3600_000) / 86400_000);
 export const counter = () => ({ day: null, count: 0, times: [] });
+
+// The room may run out before this guest does. Only disclose their effective and
+// personal allowance, never the shared ledger or another guest's activity.
+export function quotaAt(user, shared, now, cap = defaults) {
+  const day = jstDay(now);
+  const used = c => c?.day === day ? c.count : 0;
+  const personalLeft = Math.max(0, cap.day - used(user));
+  const left = Math.max(0, Math.min(personalLeft, cap.sharedDay - used(shared)));
+  return { left, personalLeft, resetsAt: (day + 1) * 86_400_000 - 9 * 3600_000 };
+}
 
 export function refresh(c, now) {
   if (c.day !== jstDay(now)) {
@@ -75,8 +85,7 @@ export function createRoomService({ generate, transport = createDemoTransport(ge
   }
 
   function status(uid) {
-    const left = Math.max(0, Math.min(cap.day - (users.get(uid)?.count ?? 0), cap.sharedDay - shared.count));
-    return { edition: 7, live: true, demo: true, left };
+    return { edition: 7, live: true, demo: true, ...quotaAt(users.get(uid), shared, now(), cap) };
   }
 
   function open(uid, previous) {
@@ -103,6 +112,7 @@ export function createRoomService({ generate, transport = createDemoTransport(ge
     const user = users.get(uid) ?? counter();
     const t = now();
     refresh(user, t);
+    refresh(shared, t);
     if (active.has(uid) || active.size >= cap.parallel) return 'BUSY';
     if (user.count >= cap.day || shared.count >= cap.sharedDay) return 'DAY_LIMIT';
     if (user.times.length >= cap.minute || shared.times.length >= cap.sharedMinute) return 'WAIT';
@@ -142,15 +152,18 @@ export function createRoomService({ generate, transport = createDemoTransport(ge
     seat.noTeasing = preference(text, seat.noTeasing);
     const input = { text, turns: seat.turns.slice(), noTeasing: seat.noTeasing };
     let answer = preflight(input);
-    if (!answer) {
+    const counted = !answer;
+    if (counted) {
       const error = reserve(uid);
+      if (error === 'DAY_LIMIT') return { error, ...status(uid) };
       if (error) return { error };
     }
+    const allowance = status(uid);
     seat.active = now();
     seat.seen.add(request);
     const receipt = { request, order, hash };
     seat.receipt = receipt;
-    if (!answer) {
+    if (counted) {
       seat.abort = new AbortController();
       const signal = AbortSignal.any([seat.abort.signal, AbortSignal.timeout(cap.timeoutMs)]);
       try {
@@ -178,7 +191,7 @@ export function createRoomService({ generate, transport = createDemoTransport(ge
     seat.active = now();
     receipt.result = {
       state: 'done', order, request, line: answer.line, cue: answer.cue, notice: answer.notice ?? null,
-      ended: seat.ended, noTeasing: seat.noTeasing, generated: false, ...status(uid),
+      ended: seat.ended, noTeasing: seat.noTeasing, generated: false, counted, ...allowance,
     };
     return receipt.result;
   }

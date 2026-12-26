@@ -72,6 +72,8 @@ test('real Firestore emulator: independent workers cannot mix, revive or double-
   await control.set(config);
   const opened = await send(enter);
   assert.equal(opened.left, 40);
+  assert.equal(opened.personalLeft, 40);
+  assert.equal(opened.resetsAt, Date.UTC(2027, 0, 3, 15));
   assert.equal((await b(user, enter)).error, 'OCCUPIED');
   const op = request(opened.id);
   const deferred = pause();
@@ -87,6 +89,9 @@ test('real Firestore emulator: independent workers cannot mix, revive or double-
   deferred.resume();
   const first = await inFlight;
   assert.equal(first.state, 'done');
+  assert.equal(first.counted, true);
+  assert.equal(first.personalLeft, 39);
+  assert.equal(first.resetsAt, opened.resetsAt);
   assert.deepEqual(await read(op), first);
   assert.deepEqual(await b(user, op), first);
   assert.equal(calls, 1);
@@ -98,6 +103,7 @@ test('real Firestore emulator: independent workers cannot mix, revive or double-
   await next.started;
   const reset = await b(user, { action: 'clear', id: op.id });
   assert.notEqual(reset.id, op.id);
+  assert.equal(reset.personalLeft, 38);
   assert.equal((await send(request(reset.id))).error, 'BUSY');
   assert.deepEqual(await read(op), expired);
   next.resume();
@@ -128,7 +134,10 @@ test('real Firestore emulator: independent workers cannot mix, revive or double-
   unknown = false;
   await control.update({ budgetMicros: 3 * realCost + reservation });
   assert.equal((await send(request(fresh.id))).error, 'BUDGET');
-  assert.equal((await send(request(fresh.id, 1, '17歳です'))).ended, true);
+  const notice = await send(request(fresh.id, 1, '17歳です'));
+  assert.equal(notice.ended, true);
+  assert.equal(notice.counted, false);
+  assert.equal(notice.personalLeft, 36);
   assert.deepEqual(await send(request(fresh.id, 2)), expired);
   assert.equal(calls, 4);
 
@@ -156,7 +165,38 @@ test('real Firestore emulator: independent workers cannot mix, revive or double-
   clock += 1800_001;
   assert.deepEqual(await read(race), expired);
   assert.equal((await seat.get()).exists, false);
-  await send(enter);
+  const guest = await send(enter);
+  await limit.update({ count: 34 });
+  const milestone = request(guest.id);
+  const lastFive = await send(milestone);
+  assert.equal(lastFive.personalLeft, 5);
+  assert.equal(lastFive.left, 5);
+  assert.equal(lastFive.counted, true);
+  assert.deepEqual(await read(milestone), lastFive);
+  await limit.update({ count: 38 });
+  assert.equal((await send(request(guest.id, 2))).personalLeft, 1);
+  assert.equal((await send(request(guest.id, 3))).personalLeft, 0);
+  const blocked = await send(request(guest.id, 4));
+  assert.equal(blocked.error, 'DAY_LIMIT');
+  assert.equal(blocked.personalLeft, 0);
+  assert.equal(blocked.resetsAt, opened.resetsAt);
+
+  await ledger.update({ count: 799 });
+  const otherSeat = await b(other, enter);
+  assert.equal(otherSeat.personalLeft, 40);
+  assert.equal(otherSeat.left, 1);
+  const lastSiteTurn = await b(other, request(otherSeat.id));
+  assert.equal(lastSiteTurn.left, 0);
+  assert.equal(lastSiteTurn.personalLeft, 39);
+  const sharedBlock = await b(other, request(otherSeat.id, 2));
+  assert.equal(sharedBlock.error, 'DAY_LIMIT');
+  assert.equal(sharedBlock.personalLeft, 39);
+  const help = await b(other, request(otherSeat.id, 2, '待機をやめるにはどうする？'));
+  assert.equal(help.counted, false);
+  assert.equal(help.left, 0);
+  assert.equal(help.personalLeft, 39);
+  assert.equal((await ledger.get()).data().count, 800);
+  assert.equal(calls, 10);
   clock += 36 * 3_600_000 + 1000;
   await expireSharedRooms(db, clock);
   assert.equal((await seat.get()).exists, false);
