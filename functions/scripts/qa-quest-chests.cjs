@@ -9,6 +9,9 @@ const directions=[["left",-1,0],["right",1,0],["up",0,-1],["down",0,1]];
 function observeChests() {
   if(window.qaChestPaint)return;
   window.qaChestPaint={chest:null,frames:0};
+  // The 2.5D cave draws on its own canvas. Without WebGL 2 the flat field stays.
+  const context=HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext=function(kind,...args) {return kind==="webgl2"?null:context.call(this,kind,...args);};
   const draw=CanvasRenderingContext2D.prototype.drawImage;
   CanvasRenderingContext2D.prototype.drawImage=function(image,...args) {
     const paint=window.qaChestPaint;

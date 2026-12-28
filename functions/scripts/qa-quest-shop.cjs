@@ -105,13 +105,13 @@ async function insufficient(player) {
   }
   await close(page,"forge-dialog");
   await page.setViewportSize({width:1280,height:900});
-  await page.waitForFunction(()=>document.querySelector("#field").width===768);
+  await page.waitForFunction(()=>[768,1536].includes(document.querySelector("#field").width));
   const field=page.locator("#field");
   const point=await field.evaluate(async canvas=>{
-    const {TOWN_OBJECTS,TILE}=await import("/quest/game-core.mjs");
+    const {TOWN_OBJECTS,TILE,COLS,ROWS}=await import("/quest/game-core.mjs");
     const shop=TOWN_OBJECTS.find(object=>object.id==="shop");
     const rect=canvas.getBoundingClientRect();
-    return {x:rect.width*shop.x*TILE/canvas.width,y:rect.height*(shop.y*TILE-32)/canvas.height};
+    return {x:rect.width*shop.x/COLS,y:rect.height*(shop.y*TILE-32)/(ROWS*TILE)};
   });
   await field.tap({position:point});
   await page.locator("#shop-dialog[open]").waitFor();
@@ -149,6 +149,9 @@ async function enterTerrainScenario(page,seed,floor=1) {
     const {generateDungeon}=await import("../quest-engine/game-core.mjs");
     const {x,y}=generateDungeon(seed,floor).up;
     fields.seed={integerValue:String(seed)};
+    // These seeds describe the plain rooms. Naming the field without a value
+    // removes it, as in an expedition that began before the natural forms.
+    fields.terrain=undefined;
     fields.player={mapValue:{fields:{x:{integerValue:String(x)},y:{integerValue:String(y)},facing:{stringValue:"down"}}}};
   }
   await configureTerrainFixture(page,view,fields);
@@ -253,7 +256,7 @@ async function shopping(player,observer,screenshots) {
     await page.waitForFunction(()=>{
       const field=document.querySelector("#field");
       const pixel=field.getContext("2d").getImageData(80,80,1,1).data;
-      return field.width===768 && pixel[1]>0;
+      return [768,1536].includes(field.width) && pixel[1]>0;
     });
     await page.screenshot({path:path.join(screenshots,"item-shop-desktop.png")});
     await page.setViewportSize({width:390,height:844});

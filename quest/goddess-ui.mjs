@@ -3,7 +3,7 @@ import {GODDESS_SKILLS_START,GODDESS_REPEATING_SKILLS_START,GODDESS_RANKS_START}
 const GODDESS_TURNS=10;
 
 const source=new URL('./assets/goddess/goddess.png',import.meta.url).href;
-const stylesheet=new URL('./goddess.css?v=quest-altar-1',import.meta.url).href;
+const stylesheet=new URL('./goddess.css?v=quest-cavern-1',import.meta.url).href;
 const number=value=>Number(value || 0).toLocaleString('ja-JP');
 const resultTitles={complete:'十の刻を戦い抜いた',defeated:'女神の光に包まれた',retreated:'異空間を離脱した',expired:'異空間が閉じた'};
 
@@ -332,7 +332,7 @@ export function installGoddessUI({store,getPlayer,visitAltar,knownActive=()=>fal
       dialog.setAttribute('aria-busy','true');
       try {
         if(!altar) {
-          const {createAltar}=await import('./nameless-altar.mjs?v=quest-altar-1');
+          const {createAltar}=await import('./nameless-altar.mjs?v=quest-cavern-1');
           altar=createAltar({visitAltar,element,button,number,dialog});
         }
         panel='altar';

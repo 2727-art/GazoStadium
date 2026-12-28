@@ -1,7 +1,7 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
-import {GEAR_CATALOG,GEAR_ABILITIES,abilityText,gearAbilities,equippedPower} from './gear-catalog.mjs?v=quest-altar-1';
-import {createForgeSorting,isLastOwnedInSlot} from './forge-sort.mjs?v=quest-altar-1';
-import {slotNames,uniqueLimitReached} from './wardrobe-state.mjs?v=quest-altar-1';
+import {GEAR_CATALOG,GEAR_ABILITIES,abilityText,gearAbilities,equippedPower} from './gear-catalog.mjs?v=quest-cavern-1';
+import {createForgeSorting,isLastOwnedInSlot} from './forge-sort.mjs?v=quest-cavern-1';
+import {slotNames,uniqueLimitReached} from './wardrobe-state.mjs?v=quest-cavern-1';
 import {WardrobeIcons} from './wardrobe-icons.mjs?v=wardrobe-v1';
 
 const $=id=>document.getElementById(id);

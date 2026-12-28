@@ -1,10 +1,10 @@
-import {adventureProgress,combatStats} from './game-core.mjs?v=quest-altar-1';
+import {adventureProgress,combatStats} from './game-core.mjs?v=quest-cavern-1';
 import {gradeAt} from './grades.mjs?v=grades-v1';
-import {GEAR_CATALOG,gearAbilities,abilityText,GEAR_ABILITIES} from './gear-catalog.mjs?v=quest-altar-1';
-import {paintAvatarPreview} from './field.mjs?v=quest-altar-1';
-import {displayGear,gearIcon,stats} from './forge.mjs?v=quest-altar-1';
+import {GEAR_CATALOG,gearAbilities,abilityText,GEAR_ABILITIES} from './gear-catalog.mjs?v=quest-cavern-1';
+import {paintAvatarPreview} from './field.mjs?v=quest-cavern-1';
+import {displayGear,gearIcon,stats} from './forge.mjs?v=quest-cavern-1';
 import {drawGrove} from './wardrobe-grove.mjs?v=wardrobe-v1';
-import {slots,slotNames,series,seriesSkins,choices,wornItems,appearanceOrder,gearOrder,uniqueLimitReached} from './wardrobe-state.mjs?v=quest-altar-1';
+import {slots,slotNames,series,seriesSkins,choices,wornItems,appearanceOrder,gearOrder,uniqueLimitReached} from './wardrobe-state.mjs?v=quest-cavern-1';
 
 const $=id=>document.getElementById('wr-'+id);
 const directions=['down','right','up','left'],labels=['正面','右向き','背面','左向き'];

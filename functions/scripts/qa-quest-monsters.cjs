@@ -66,7 +66,7 @@ async function batchedWalk(browser) {
   await page.locator('[data-buy="scroll"]').tap();await balance(page,0);await close(page,"shop-dialog");
   await enterTerrainScenario(page,6);
   await page.setViewportSize({width:1280,height:900});
-  await page.waitForFunction(()=>document.querySelector("#field").width===768);
+  await page.waitForFunction(()=>[768,1536].includes(document.querySelector("#field").width));
 
   const start=await questView(page),core=await corePromise;
   const game=core.restoreExpedition(core.createGame(),start.run.snapshot);
@@ -82,7 +82,7 @@ async function batchedWalk(browser) {
   const field=page.locator("#field");
   const position=await field.evaluate((canvas,{x,y})=>{
     const box=canvas.getBoundingClientRect();
-    return {x:(x+.5)*32*box.width/canvas.width,y:(y+.5)*32*box.height/canvas.height};
+    return {x:(x+.5)*box.width/24,y:(y+.5)*box.height/16};
   },target);
   const saved=reply(page,data=>data.action==="runTurn" && data.revision===start.run.revision+2);
   await field.tap({position});

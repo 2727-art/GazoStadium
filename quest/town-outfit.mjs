@@ -1,4 +1,4 @@
-import {GEAR_CATALOG,GEAR_SLOTS} from './gear-catalog.mjs?v=quest-altar-1';
+import {GEAR_CATALOG,GEAR_SLOTS} from './gear-catalog.mjs?v=quest-cavern-1';
 import {gradeAt} from './grades.mjs?v=grades-v1';
 
 const order=['head','body','arms','legs','weapon','shield'];

@@ -1,7 +1,8 @@
-import THREE from '../../../tools/mizukagami/shallows/vendor/three.min.js';
-import {loadImages,makeField} from '../../field.mjs?v=quest-altar-1';
-import {createGame,step,tickPath,walkTo} from '../../game-core.mjs?v=quest-altar-1';
-import {FORMS,makeLayout} from '../../cavern/layouts.mjs';
+import THREE from '../../cavern/vendor/three.min.js';
+import {loadImages,makeField} from '../../field.mjs?v=quest-cavern-1';
+import {equippedLook} from '../../wardrobe-look.mjs?v=quest-cavern-1';
+import {createGame,step,tickPath,walkTo} from '../../game-core.mjs?v=quest-cavern-1';
+import {FORMS,makeLayout} from './layouts.mjs';
 import {loadCavern,makeCavern} from '../../cavern/view.mjs';
 
 const by=id=>document.getElementById(id),query=new URLSearchParams(location.search);
@@ -20,10 +21,15 @@ function openDeep() {
 }
 const pet={kind:'gel',variant:0};
 const game=createGame({seed:Number(query.get('seed')||4)});
+// The live game hands over the worn gear as well, which selects another sheet.
+game.visibleGear=equippedLook({weapon:{gearId:'wood-sword'},shield:{gearId:'wood-shield'}});
 let tour=0,goal=null,motion=null,leg=0,nextStep=0,turned=-1000,frames=[],zoomed=false;
-const tours={rooms:[[4,5],[77,5],[12,3],[901,8],[33,6]],cave:[[11,2],[12,2],[13,2],[14,2],[15,2]],nest:[[21,5],[22,5],[23,5],[24,5],[25,5]],chasm:[[31,9],[32,9],[33,9],[34,9],[35,9]]};
+const tours={rooms:[[4,5],[77,5],[12,3],[901,8],[33,6]],cave:[[11,2],[12,2],[13,2],[14,2],[15,2]],nest:[[21,5],[22,5],[23,5],[24,5],[25,5]],chasm:[[31,9],[32,9],[33,9],[34,9],[35,9]],
+  lake:[[41,4],[42,4],[43,4],[44,4],[45,4]],funnel:[[51,6],[52,6],[53,6],[54,6],[55,6]],hollow:[[61,7],[62,7],[63,7],[64,7],[65,7]],temple:[[71,10],[72,10],[73,10],[74,10],[75,10],[76,10]]};
 const words={rooms:'今の形：四角い部屋6つを通路でつないだ、本編と同じ地形です。',cave:'自然の洞窟：部屋の区切りがなく、広さが場所ごとに変わります。',
-  nest:'蟻の巣：小部屋を細い道がつなぎ、輪になって戻れます。',chasm:'大きな裂け目：向こう岸へは2本の橋のどちらかで渡ります。今の描き方では裂け目が岩壁になります。'};
+  nest:'蟻の巣：小部屋を細い道がつなぎ、輪になって戻れます。',chasm:'大きな裂け目：向こう岸へは2本の橋のどちらかで渡ります。',
+  lake:'地底湖：岸が2つに分かれ、島づたいに向こう岸へ渡ります。',funnel:'すり鉢の縦穴：石段で2段下りた底に、次の階段があります。',
+  hollow:'大空洞：仕切りのない広い空間に、大きな石筍と水晶が立ちます。',temple:'沈んだ神殿：左右対称の遺跡です。広間は4種類あり、崩れ方は毎回変わります。'};
 let form='rooms';
 // The live rules move the traveler; only the plan of the floor is replaced.
 function lay(stair) {

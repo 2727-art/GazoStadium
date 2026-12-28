@@ -1,4 +1,4 @@
-import {loadoutEffects,equippedPower} from './gear-catalog.mjs?v=quest-altar-1';
+import {loadoutEffects,equippedPower} from './gear-catalog.mjs?v=quest-cavern-1';
 import {isHpInPeril} from './health-state.mjs';
 import {companionAssist,companionCounter,companionFang,companionGuard,companionHeal,companionPrayer,
   hasCompanionPair,poisonBonus,poisonTickPercent,rememberBellGuard,resolveCompanionPair,swordSkill}

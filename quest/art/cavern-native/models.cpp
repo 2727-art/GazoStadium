@@ -1,5 +1,5 @@
-// Sculpts the cavern's rocks, dripstone, crystals, brazier, stairs and bridge as
-// distance fields, extracts them with surface nets, then simplifies the mesh
+// Sculpts the cavern's rocks, dripstone, crystals, brazier, stairs, bridge and
+// the dressed stone of the temple as distance fields, extracts them with surface nets, then simplifies the mesh
 // by quadric error. Normals, occlusion and wear are measured on the original
 // field afterwards, so a small mesh keeps the light of the full sculpture.
 //
@@ -21,13 +21,14 @@
 using namespace cave;
 
 using Field = std::function<double(Vec)>;
-enum Material { STONE = 0, CRYSTAL = 1, IRON = 2, COAL = 3, TREAD = 4, WOOD = 5, ROPE = 6 };
+enum Material { STONE = 0, CRYSTAL = 1, IRON = 2, COAL = 3, TREAD = 4, WOOD = 5, ROPE = 6, HEWN = 7, EYE = 8, LIME = 9 };
 struct Vertex { Vec p, n; double occlusion = 1, wear = 0; int material = STONE; };
 struct Mesh { std::vector<Vertex> v; std::vector<std::array<int, 3>> t; };
 struct Model {
     std::string name; Field field; Vec low, high; double step; int triangles;
     std::function<int(Vec)> material = [](Vec) { return int(STONE); };
     std::function<Mesh()> direct = nullptr;
+    double ground = 0; // height of the floor that shades the foot
 };
 
 Mesh surfaceNet(const Model& m) {
@@ -145,7 +146,7 @@ void shade(Mesh& mesh, const Model& m) {
             double t = .022, clear = 1;
             for (int k = 0; k < 14 && t < .55; ++k) {
                 Vec p = v.p + dir * t;
-                double d = std::min(m.field(p), p.y + .02);
+                double d = std::min(m.field(p), p.y - m.ground + .02);
                 if (d < .002) { clear = t / .55 * .8; break; }
                 t += std::max(d, .014);
             }
@@ -184,11 +185,11 @@ Field boulder(int salt, Vec size) {
     };
 }
 // Dripstone grows by rings. Each cone keeps its own lean and flutes.
-Field dripstone(int salt, int count, double tall, double thick) {
+Field dripstone(int salt, int count, double tall, double thick, double spread = 1) {
     struct Cone { double x, z, h, r, lean, turn; };
     std::vector<Cone> cones;
     for (int i = 0; i < count; ++i) {
-        double a = 6.283 * (i / double(count) + .3 * chance(i, salt, 1, 6)), far = i ? .17 + .13 * chance(i, salt, 2, 6) : 0;
+        double a = 6.283 * (i / double(count) + .3 * chance(i, salt, 1, 6)), far = i ? (.17 + .13 * chance(i, salt, 2, 6)) * spread : 0;
         double h = i ? tall * (.30 + .38 * chance(i, salt, 3, 6)) : tall;
         cones.push_back({far * std::cos(a), far * std::sin(a), h, thick * (i ? .55 + .3 * chance(i, salt, 4, 6) : 1), .1 * (chance(i, salt, 5, 6) - .5), a});
     }
@@ -211,6 +212,46 @@ double box(Vec p, Vec c, Vec half, double round) {
     return length({std::max(q.x, 0.), std::max(q.y, 0.), std::max(q.z, 0.)}) + std::min(std::max({q.x, q.y, q.z}), 0.) - round;
 }
 double chips(Vec p, int salt) { return .034 * turbulence(p * 7, 4, salt) + .02 * std::max(0., turbulence(p * 3.3, 2, salt + 5)); }
+
+double ball(Vec p, Vec c, Vec r) {
+    Vec q{(p.x - c.x) / r.x, (p.y - c.y) / r.y, (p.z - c.z) / r.z}, g{q.x / r.x, q.y / r.y, q.z / r.z};
+    double k = length(q); return k * (k - 1) / std::max(length(g), 1e-6);
+}
+double limb(Vec p, Vec a, Vec b, double from, double to) {
+    Vec d = b - a, q = p - a; double t = clamp(dot(q, d) / dot(d, d));
+    return length(q - d * t) - mix(from, to, t);
+}
+// Round shaft on a square plinth. Flutes stop short of both ends.
+double shaft(Vec p, double tall) {
+    double r = std::hypot(p.x, p.z), turn = std::atan2(p.z, p.x), y = p.y;
+    double body = .245 - .040 * clamp(y / tall), flute = ramp(.27, .36, y) * ramp(tall - .16, tall - .28, y);
+    double d = std::max((r - body + .020 * flute * std::pow(std::abs(std::cos(turn * 7)), .7)) * .92, y - tall);
+    d = smin(d, std::max(std::hypot(std::max(r - .235, 0.), y - .17) - .062, r - .32), .012);
+    return std::min(d, box(p, {0, .04, 0}, {.345, .085, .345}, .018));
+}
+// A beast at rest on a plinth, wings folded, looking south.
+double beast(Vec p) {
+    Vec q{std::abs(p.x), p.y, p.z};
+    double d = ball(p, {0, .55, -.10}, {.235, .235, .255});
+    d = smin(d, ball(p, {0, .76, .03}, {.180, .270, .165}), .07);
+    d = smin(d, ball(q, {.165, .43, -.02}, {.100, .135, .185}), .03);
+    d = smin(d, limb(q, {.105, .76, .10}, {.118, .36, .205}, .072, .050), .03);
+    d = smin(d, ball(q, {.120, .335, .245}, {.066, .046, .085}), .015);
+    d = smin(d, ball(q, {.190, .335, .165}, {.070, .046, .100}), .015);
+    d = smin(d, limb(p, {0, .93, .03}, {0, 1.05, .10}, .125, .120), .05);
+    double head = smin(ball(p, {0, 1.10, .12}, {.142, .135, .150}), ball(p, {0, 1.045, .255}, {.082, .062, .105}), .035);
+    head = smin(head, limb(q, {.030, 1.165, .235}, {.115, 1.185, .175}, .024, .030), .015);
+    head = smax(head, -ball(q, {.062, 1.125, .262}, {.030, .024, .034}), .006);
+    head = smax(head, -box(p, {0, 1.012, .35}, {.060, .006, .07}, .003), .004);
+    d = smin(d, head, .030);
+    d = smin(d, limb(q, {.082, 1.205, .055}, {.185, 1.345, -.045}, .040, .026), .012);
+    d = std::min(d, limb(q, {.185, 1.345, -.045}, {.170, 1.455, -.015}, .026, .008));
+    // Three rows of feathers step across each wing.
+    Vec w{q.x - .215 - .05 * (p.y - .8), p.y, p.z + .10 + .22 * (p.y - .8)};
+    double feather = .010 * std::cos((w.z * 1.0 + .35 * w.y) * 62);
+    d = smin(d, ball(w, {0, .82, -.06}, {.052, .355, .165}) - feather, .018);
+    return std::min(d, box(p, {0, .13, 0}, {.335, .170, .335}, .018));
+}
 
 // Hexagonal prisms with exact faces. They stay faceted at any viewing size.
 Mesh crystals(int salt, int count, double tall) {
@@ -346,6 +387,60 @@ std::vector<Model> catalogue() {
     };
     auto& post = add("bridge-post", [=](Vec p) { return std::min(stake(p), lashing(p)) * .85; }, {-.12, -.14, -.12}, {.16, .7, .12}, .0095, 900);
     post.material = [=](Vec p) { return stake(p) < lashing(p) ? int(WOOD) : int(ROPE); };
+    // Stairs cut into the edge of a terrace: one tile down to the south.
+    auto cutting = [](Vec p) {
+        double d = 9;
+        for (int i = 0; i < 4; ++i) {
+            double front = -.25 + .25 * i, y = -.0775 - .155 * i;
+            d = std::min(d, box(p, {0, (y - .80) / 2, (front - .56) / 2}, {.515, (y + .80) / 2, (front + .56) / 2 + .012}, .020));
+        }
+        // Many feet have hollowed the middle of each tread.
+        return d - chips(p, 111) * .62 + .018 * bell(p.x * 3.4);
+    };
+    auto& steps = add("steps", [=](Vec p) { return std::max({cutting(p), -.80 - p.y, std::abs(p.x) - .52, std::abs(p.z) - .53}) * .88; }, {-.55, -.84, -.58}, {.55, .06, .58}, .0155, 2300);
+    steps.material = [](Vec) { return int(HEWN); };
+    steps.ground = -.85;
+    // Flat stones just above the water of a lake.
+    for (int i = 0; i < 2; ++i) {
+        Field body = boulder(141 + i * 9, i ? Vec{1.16, .92, 1.02} : Vec{1.02, .98, 1.12});
+        add(("stone" + std::to_string(i)).c_str(), [=](Vec p) {
+            return smax(body({p.x, p.y + .46, p.z}), p.y + .012 - .030 * turbulence({p.x * 3, 1, p.z * 3}, 3, 145 + i), .035);
+        }, {-.62, -.60, -.62}, {.62, .06, .62}, .0175, 620).ground = -.62;
+    }
+    // Temple columns, whole and broken off, and what fell from the roof.
+    auto whole = [](Vec p) {
+        double r = std::hypot(p.x, p.z), bell_ = std::max(r - .215 - .115 * ramp(1.98, 2.14, p.y), std::abs(p.y - 2.05) - .10);
+        double d = std::min({shaft(p, 2.06), bell_, box(p, {0, 2.21, 0}, {.345, .068, .345}, .014)});
+        return d - chips(p, 121) * .62 + .10 * std::max(0., turbulence(p * 2.3, 2, 122) - .22);
+    };
+    add("column", [=](Vec p) { return std::max(whole(p), -.06 - p.y) * .85; }, {-.40, -.08, -.40}, {.40, 2.32, .40}, .0165, 2600).material = [](Vec) { return int(HEWN); };
+    auto broken = [](Vec p) {
+        double top = p.y - .98 - .42 * p.x + .20 * p.z - .16 * turbulence(p * 4.6, 3, 124);
+        return std::max(smax(shaft(p, 1.9), top, .014) - chips(p, 125) * .7, -.06 - p.y);
+    };
+    add("stump", [=](Vec p) { return broken(p) * .85; }, {-.40, -.08, -.40}, {.40, 1.36, .40}, .0155, 1700).material = [](Vec) { return int(HEWN); };
+    auto fallen = [](Vec p) {
+        // One drum on its side between tumbled blocks.
+        double c = std::cos(.42), s = std::sin(.42), x = p.x * c + p.z * s, z = p.z * c - p.x * s, y = p.y - .195;
+        double turn = std::atan2(y, z + .02), r = std::hypot(y, z + .02);
+        double d = std::max(r - .225 + .017 * std::pow(std::abs(std::cos(turn * 7)), .7), std::abs(x + .03) - .37 - .07 * turbulence(p * 5, 3, 131));
+        auto block = [&](Vec at, Vec half, double yaw, double tip) {
+            Vec q{p.x - at.x, p.y - at.y, p.z - at.z};
+            q = {q.x * std::cos(yaw) + q.z * std::sin(yaw), q.y, q.z * std::cos(yaw) - q.x * std::sin(yaw)};
+            q = {q.x * std::cos(tip) + q.y * std::sin(tip), q.y * std::cos(tip) - q.x * std::sin(tip), q.z};
+            return box(q, {0, 0, 0}, half, .02);
+        };
+        d = std::min({d, block({.24, .13, -.27}, {.20, .15, .15}, .7, .12), block({-.27, .11, -.25}, {.15, .13, .18}, -.4, -.16),
+            block({.27, .08, .22}, {.13, .10, .11}, 1.2, .3), block({-.05, .40, -.20}, {.17, .10, .13}, .3, .34)});
+        return d - chips(p, 133) * .8;
+    };
+    add("rubble", [=](Vec p) { return std::max(fallen(p), -.06 - p.y) * .85; }, {-.56, -.08, -.56}, {.56, .66, .56}, .0165, 2000).material = [](Vec) { return int(HEWN); };
+    auto idol = [](Vec p) { return beast(p) - chips(p, 135) * .34; };
+    auto& guard = add("idol", [=](Vec p) { return std::max(idol(p), -.05 - p.y) * .80; }, {-.42, -.07, -.42}, {.42, 1.49, .46}, .0125, 3800);
+    guard.material = [](Vec p) { Vec q{std::abs(p.x), p.y, p.z}; return ball(q, {.062, 1.125, .255}, {.036, .030, .040}) < 0 ? int(EYE) : int(HEWN); };
+    // Dripstone that grew for an age and covers two tiles by two.
+    add("spire0", dripstone(52, 10, 2.18, .40, 2.35), {-1.02, -.1, -1.02}, {1.02, 2.32, 1.02}, .031, 2600).material = [](Vec) { return int(LIME); };
+    add("spire1", dripstone(67, 8, 1.86, .46, 2.15), {-1.02, -.1, -1.02}, {1.02, 2.02, 1.02}, .031, 2400).material = [](Vec) { return int(LIME); };
     for (int i = 0; i < 3; ++i) {
         Model m{"crystal" + std::to_string(i), nullptr, {}, {}, 0, 0};
         const int counts[] = {9, 7, 11}; const double tall[] = {.86, .62, .74};

@@ -25,7 +25,7 @@ async function after(page,act,accept) {
 const atTown=page=>page.waitForFunction(()=>document.querySelector("#location").textContent.includes("こもれび"));
 async function size(page,v) {
   await page.setViewportSize(v);
-  await page.waitForFunction(w=>w===1280?document.querySelector("#field").width===768:document.querySelector("#field").width<540,v.width);
+  await page.waitForFunction(w=>w===1280?[768,1536].includes(document.querySelector("#field").width):document.querySelector("#field").width<540,v.width);
 }
 async function screenshot(page,dir,file) {
   if(dir)await page.screenshot({path:path.join(dir,file+".png")});

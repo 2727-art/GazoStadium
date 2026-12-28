@@ -141,6 +141,11 @@ function createQuestRules(core, catalog, HttpsError) {
         if (!Number.isSafeInteger(data.floor) || data.floor<10 || data.floor%10!==0) invalid();
         order.floor=data.floor;
       }
+      // An older tab does not know the natural forms and sends no terrain.
+      if (data.terrain!==undefined) {
+        if (!Number.isSafeInteger(data.terrain) || data.terrain<1) invalid();
+        order.terrain=Math.min(data.terrain,core.TERRAIN);
+      }
     } else invalid();
     if (["upgrade","upgradeGear"].includes(action)) {
       if (![1,2,3].includes(data.level)) invalid();
@@ -571,7 +576,7 @@ function createQuestRules(core, catalog, HttpsError) {
         const floor=order.floor ?? 1;
         requireState(floor<=state.adventure.checkpointFloor,"生還して解放した階を選んでください。");
         const game=townGame(state,seed);
-        event=core.beginExpedition(game,seed,floor);
+        event=core.beginExpedition(game,seed,floor,order.terrain);
         state.run={id:requestId,revision:0,peakFloor:floor,snapshot:core.serializeExpedition(game),finds:[]};
       } else if (action==="buyKit" || action==="help") {
         // A stranded angler may already have earned a fishing-exclusive item.

@@ -1,4 +1,4 @@
-import {step} from './game-core.mjs?v=quest-altar-1';
+import {step} from './game-core.mjs?v=quest-cavern-1';
 
 // A cleared golden floor has no encounter to bound the walk packet.
 const maxWalkDirections=24;

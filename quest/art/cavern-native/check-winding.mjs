@@ -1,7 +1,7 @@
 // node quest/art/cavern-native/check-winding.mjs — faces must agree with normals.
 import {readFileSync} from 'node:fs';
 import {createGame} from '../../game-core.mjs';
-import {FORMS,makeLayout} from '../../cavern/layouts.mjs';
+import {FORMS,makeLayout} from '../cavern-preview-src/layouts.mjs';
 import {buildLand} from '../../cavern/land.mjs';
 function score(p,n,index) {
   let good=0;
@@ -30,7 +30,8 @@ function outward({position:p,index:q},field,missing) {
 for(const {id} of FORMS) {
   const game=createGame({seed:4});game.floor=5;game.dungeon=makeLayout(id,4,5);const land=buildLand(game);
   console.log(id.padEnd(6),'floor up',up(land.floor),'rock outward/inward',outward(land.rock,land.inside,3),
-    land.abyss?'cliff '+outward(land.abyss.cliff,land.pit.map(v=>-v),3)+' river up '+up(land.abyss.river):'');
+    land.pool?(land.pool.cliff?'cliff '+outward(land.pool.cliff,land.pit.map(v=>-v),3)+' ':'')+'water up '+up(land.pool.surface):'',
+    land.faces.map((face,k)=>'terrace '+outward(face,land.edges[k].map(v=>-v),3)).join(' '));
 }
 const file=readFileSync('quest/assets/cavern/models.bin');let at=8;
 for(let left=file.readUInt32LE(4);left--;) {

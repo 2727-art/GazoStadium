@@ -1,7 +1,7 @@
 import {townNow,townLightAt,townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
 import {createWinding} from './river-winding.mjs?v=angler-v1';
 import {createRiverRenderer} from './river-renderer.mjs?v=angler-v1';
-import {lengthText,fishImage} from './fish-journal.mjs?v=quest-altar-1';
+import {lengthText,fishImage} from './fish-journal.mjs?v=quest-cavern-1';
 
 const seasons=['spring','summer','autumn','winter'];
 const periods=['morning','day','night'];

@@ -1,5 +1,6 @@
-import {COLS, ROWS, TILE} from './game-core.mjs?v=quest-altar-1';
-import {paintLimestone} from './cave-light.mjs?v=quest-altar-1';
+import {COLS, ROWS, TILE} from './game-core.mjs?v=quest-cavern-1';
+import {paintLimestone} from './cave-light.mjs?v=quest-cavern-1';
+import {paintForms,withoutForms} from './cave-forms.mjs?v=quest-cavern-1';
 
 const WIDTH = COLS * TILE, HEIGHT = ROWS * TILE;
 // The silhouette and lighting are sampled on the same two-pixel grid as the town.
@@ -296,6 +297,8 @@ function paintPixelCave(ctx, game, atlas, profile, seed) {
 }
 
 export function buildDungeonGround(game, atlas, limestone) {
+  // Water, terraces and columns are walls to the walking rules only.
+  const {dungeon}=game;game={...game,dungeon:withoutForms(dungeon)};
   const seed=(game.seed ^ Math.imul(game.floor,65737))>>>0;
   const ground=canvasOf(WIDTH,HEIGHT), ctx=ground.getContext('2d',{alpha:false});
   const profile=rockProfile(game.dungeon.grid,seed);
@@ -308,6 +311,12 @@ export function buildDungeonGround(game, atlas, limestone) {
   } else {
     ctx.imageSmoothingEnabled=false;
     ({lamps,heat}=paintPixelCave(ctx,game,atlas,profile,seed));
+  }
+  if(dungeon.form) {
+    paintForms(ctx,dungeon,seed);
+    drawStair(ctx,dungeon.up,true);drawStair(ctx,dungeon.down,false);
+    // Lamps that the cave painter hung where a form now stands are gone.
+    lamps=lamps.filter(({cx,base})=>dungeon.grid[Math.floor((base+6)/TILE)]?.[Math.floor(cx/TILE)]!=='wall');
   }
   // Reapply only the back lip of foreground walls to the toes of an actor
   // walking just behind one. The rest of a narrow corridor stays visible.

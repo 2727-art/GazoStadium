@@ -1,5 +1,5 @@
-import {GEAR_CATALOG,GEAR_SLOTS,abilityText} from './gear-catalog.mjs?v=quest-altar-1';
-import {stats,displayGear} from './forge.mjs?v=quest-altar-1';
+import {GEAR_CATALOG,GEAR_SLOTS,abilityText} from './gear-catalog.mjs?v=quest-cavern-1';
+import {stats,displayGear} from './forge.mjs?v=quest-cavern-1';
 
 // The altar has no progression table or artwork. It shows the current item
 // and one server-supplied offer. The receipt always precedes the reveal.

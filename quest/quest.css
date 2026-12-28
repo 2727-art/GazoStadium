@@ -44,13 +44,18 @@ canvas[data-glyph] { flex: none; }
 .map-window { position: relative; overflow: hidden; aspect-ratio: 3/2; background: #314542; }
 :root[data-hp-peril] .map-frame { border-color: #be8379; background: #653d43; }
 :root[data-hp-peril] .map-frame .corner { border-color: #efab97; }
-:root[data-hp-peril] .map-window::before {
+:root[data-hp-peril] .map-window::before, :root[data-hp-peril] .cavern-view::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background: radial-gradient(ellipse farthest-side, transparent 76%, #682d391a 91%, #64293255 112%, #491f2d7a 141%);
   box-shadow: inset 0 0 0 2px #914c5680;
 }
 #field { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: manipulation; }
 #field:focus-visible { outline-offset: -3px; }
+/* The 2.5D cave covers the field without taking its taps or focus. */
+.cavern-view { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
+.cavern-view.is-shown { visibility: visible; }
+.cavern-view canvas { display: block; width: 100%; height: 100%; }
+#field:focus-visible + .cavern-view { outline: 3px solid #ffe29b; outline-offset: -3px; }
 #town-stamp-layer { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
 .town-stamp-bubble {
   position:absolute; display:grid; justify-items:center; width:max-content; min-width:66px; padding:2px 5px 3px;

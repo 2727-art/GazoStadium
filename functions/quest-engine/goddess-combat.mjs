@@ -1,5 +1,5 @@
-import {combatStats,reviveWithGear,triggerJudgment} from './dungeon-battle.mjs?v=quest-altar-1';
-import {loadoutEffects} from './gear-catalog.mjs?v=quest-altar-1';
+import {combatStats,reviveWithGear,triggerJudgment} from './dungeon-battle.mjs?v=quest-cavern-1';
+import {loadoutEffects} from './gear-catalog.mjs?v=quest-cavern-1';
 import {gradeAt} from './grades.mjs?v=grades-v1';
 import {isHpInPeril} from './health-state.mjs';
 import {COMPANIONS} from './companions.mjs?v=rare-cave-v1';

@@ -12,7 +12,7 @@ async function harborFiles(){
   for(const id of ["harbor-art","meeting","meeting-scene","meeting-pier","meeting-path",
     "town-companion","town-kittens","town-tabby","town-greetings"]){
     const name=id+".mjs";
-    let code=(await read(name)).replaceAll("'./game-core.mjs?v=checkpoint-chests-v1'","'../../game-core.mjs?v=quest-altar-1'");
+    let code=(await read(name)).replaceAll("'./game-core.mjs?v=checkpoint-chests-v1'","'../../game-core.mjs?v=quest-cavern-1'");
     if(id==="meeting"){
       const point="installMeeting({commerce,";
       if(!code.includes(point)||!code.includes("await meetingScene(canvas)"))throw Error("Kitten meeting adapter changed");

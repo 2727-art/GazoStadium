@@ -1,4 +1,4 @@
-import {walkTo,isWalkable,TILE} from './game-core.mjs?v=quest-altar-1';
+import {walkTo,isWalkable,TILE} from './game-core.mjs?v=quest-cavern-1';
 import {formatAnjuPay as pay} from '../anju-pay-format.mjs';
 import {townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
 import {dialogs} from './lake/town/dialogs.mjs';

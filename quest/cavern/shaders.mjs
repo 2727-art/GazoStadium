@@ -1,19 +1,19 @@
 // GLSL ES 3.00 for the 2.5D cavern. Colours are linear HDR until the final
 // pass. The alpha channel of the scene target carries the view distance.
-import {DEEP,DEPTH,FINE,LAMPS,MARGIN,WIDE} from './land.mjs';
+import {DEEP,DEPTH,FINE,LAMPS,MARGIN,WIDE} from './land.mjs?v=quest-cavern-1';
 
 const head='precision highp float;precision highp sampler2D;\n';
 const world=`
-uniform float uFlip,uTime;
+uniform float uFlip,uTime,uLevel;
 out vec3 vP,vN;out float vDepth;
 void place(vec4 w,vec3 n){
-  vP=w.xyz;vP.y*=uFlip;vN=n;vN.y*=uFlip;
+  vP=w.xyz;if(uFlip<0.)vP.y=2.*uLevel-vP.y;vN=n;vN.y*=uFlip;
   vec4 v=viewMatrix*w;vDepth=-v.z;gl_Position=projectionMatrix*v;
 }`;
 
 const light=head+`
 #define LAMPS ${LAMPS}
-uniform float uFlip,uTime;
+uniform float uFlip,uTime,uLevel;
 uniform vec4 uLamp[LAMPS];uniform vec3 uLampColour[LAMPS];
 uniform vec4 uShaft[2];
 uniform sampler2D uVisA,uVisB,uZones,uNoise;
@@ -22,6 +22,8 @@ in vec3 vP,vN;in float vDepth;
 out vec4 result;
 const vec2 MAP=vec2(${WIDE/FINE}.,${DEEP/FINE}.);
 vec2 mapUV(vec2 p){return (p+${MARGIN}.)/MAP;}
+// Where the picture is seen from: for a reflection, from below the water.
+vec3 eye(){return uFlip<0.?vec3(cameraPosition.x,2.*uLevel-cameraPosition.y,cameraPosition.z):cameraPosition;}
 float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 vec3 ambient(vec3 n){return mix(vec3(.030,.030,.040),vec3(.060,.098,.150),n.y*.5+.5);}
 float beam(vec3 p,vec4 s,out float fall){
@@ -33,7 +35,7 @@ float beam(vec3 p,vec4 s,out float fall){
 }
 // A rough dielectric lobe, cheap enough for eight lamps on a phone.
 vec3 shade(vec3 p,vec3 n,vec3 flatN,vec3 albedo,float rough,float ao,float gloss){
-  vec3 v=normalize(cameraPosition*vec3(1.,uFlip,1.)-p);
+  vec3 v=normalize(eye()-p);
   vec2 uv=mapUV(p.xz+flatN.xz*.24);
   vec4 va=texture(uVisA,uv),vb=texture(uVisB,uv);
   vec3 total=ambient(n)*albedo*ao*uShade;
@@ -59,7 +61,7 @@ vec3 shade(vec3 p,vec3 n,vec3 flatN,vec3 albedo,float rough,float ao,float gloss
 vec3 mist(vec3 colour,vec3 p){
   vec4 va=texture(uVisA,mapUV(p.xz)),vb=texture(uVisB,mapUV(p.xz));
   float bank=texture(uNoise,p.xz*.055+vec2(uTime*.004,uTime*.0021)).g*texture(uNoise,p.xz*.13-vec2(uTime*.006,0.)).r;
-  float low=smoothstep(.10,.42,bank)*exp(-max(p.y,0.)*3.0)*.30;
+  float low=smoothstep(.10,.42,bank)*exp(-max(p.y-uLevel+(uLevel<-.5?.30:0.),0.)*3.0)*.30;
   vec3 glow=vec3(.050,.085,.125);
   for(int i=0;i<LAMPS;i++){vec3 l=uLamp[i].xyz-p;float d2=dot(l,l),r=uLamp[i].w;
     float e=max(1.-d2/(r*r),0.);glow+=uLampColour[i]*e*e*.050*(i<4?va[i]:vb[i-4]);}
@@ -71,13 +73,14 @@ vec3 mist(vec3 colour,vec3 p){
 
 export const stoneVertex=world+`
 in float occlusion,wear,material;
-flat out float vMaterial,vTone;out float vAO,vWear;out vec3 vLocal;
+uniform float uBase;
+flat out float vMaterial,vTone,vBase;out float vAO,vWear;out vec3 vLocal;
 void main(){
-  vLocal=position;
+  vLocal=position;vBase=uBase;
   vAO=occlusion;vWear=wear;vMaterial=material;
   #ifdef USE_INSTANCING
   mat4 m=modelMatrix*instanceMatrix;
-  vTone=fract(sin(dot(instanceMatrix[3].xz,vec2(12.9898,78.233)))*43758.5453);
+  vTone=fract(sin(dot(instanceMatrix[3].xz,vec2(12.9898,78.233)))*43758.5453);vBase=min(instanceMatrix[3].y+.05,0.);
   #else
   mat4 m=modelMatrix;vTone=.5;
   #endif
@@ -85,17 +88,23 @@ void main(){
 }`;
 export const stoneFragment=light+`
 uniform sampler2D uStrata,uStrataDetail,uRubble,uRubbleDetail,uSlab,uSlabDetail;
-uniform float uProp,uDeep;uniform vec2 uFlow;
-flat in float vMaterial,vTone;in float vAO,vWear;in vec3 vLocal;
+uniform float uProp,uDeep,uHewn;uniform vec2 uFlow;
+flat in float vMaterial,vTone,vBase;in float vAO,vWear;in vec3 vLocal;
 void main(){
-  if(uFlip<0.&&vP.y<.0)discard;
-  vec3 p=vP,g=normalize(vN);
+  if(uFlip<0.&&vP.y<uLevel)discard;
+  vec3 p=vP,g=normalize(vN);float y=p.y-vBase;
+  bool timber=vMaterial>4.5&&vMaterial<6.5,hewn=vMaterial>6.5&&vMaterial<8.5,lime=vMaterial>8.5,rock=vMaterial<1.5||hewn||lime;
   vec3 w=pow(abs(g),vec3(5.));w/=w.x+w.y+w.z;
   // Offset each sculpted block so neighbours never share the same seam.
   vec3 q=p*.29+vec3(vTone*3.7,vTone*1.9,vTone*2.3)*uProp;
   vec4 cx=texture(uStrata,vec2(q.z,-q.y)),cz=texture(uStrata,vec2(q.x,-q.y)),cy=texture(uRubble,q.xz);
   vec4 dx=texture(uStrataDetail,vec2(q.z,-q.y)),dz=texture(uStrataDetail,vec2(q.x,-q.y)),dy=texture(uRubbleDetail,q.xz);
-  if(uProp>.5){vec4 rock=texture(uStrata,q.xz);cy=mix(cy,rock,.6);dy=mix(dy,texture(uStrataDetail,q.xz),.6);}
+  if(uProp>.5){vec4 side=texture(uStrata,q.xz);cy=mix(cy,side,.6);dy=mix(dy,texture(uStrataDetail,q.xz),.6);}
+  else if(uHewn>.5) {
+    // Walls laid in courses of the same stone as the floor.
+    vec2 a=vec2(p.z,-p.y)*.5+.12,b=vec2(p.x,-p.y)*.5+.12,c=p.xz*.42;
+    cx=texture(uSlab,a);cz=texture(uSlab,b);cy=texture(uSlab,c);dx=texture(uSlabDetail,a);dz=texture(uSlabDetail,b);dy=texture(uSlabDetail,c);
+  }
   vec3 albedo=(cx.rgb*w.x+cz.rgb*w.z+cy.rgb*w.y)*uTint;
   vec4 d=dx*w.x+dz*w.z+dy*w.y;
   vec2 ax=dx.xy*2.-1.,az=dz.xy*2.-1.,ay=dy.xy*2.-1.;
@@ -109,10 +118,22 @@ void main(){
     albedo*=mix(.80,1.22,vTone);
     albedo=mix(albedo,vec3(.42,.40,.355),clamp((vWear-.55)*2.1,0.,.62));
     albedo*=mix(.42,1.,smoothstep(.12,.47,vWear));
-  }else if(uDeep<.5)ao*=mix(.40,1.,smoothstep(-.02,.55,p.y))*mix(1.,.72,smoothstep(.55,1.,texture(uNoise,p.xz*.17).b));
+  }else if(uDeep<.5)ao*=mix(.40,1.,smoothstep(-.02,.55,y))*mix(1.,.72,smoothstep(.55,1.,texture(uNoise,p.xz*.17).b));
   if(vMaterial>1.5&&vMaterial<2.5){albedo=vec3(.055,.052,.055);rough=.36;gloss=3.2;}
-  bool timber=vMaterial>4.5;
-  if(vMaterial>3.5&&!timber){vec4 s=texture(uSlab,p.xz*.25+vec2(.13,p.y*1.7));albedo=mix(s.rgb,albedo,.35)*1.12;albedo=mix(albedo,vec3(.5,.47,.40),clamp((vWear-.55)*2.,0.,.7));}
+  if(hewn){
+    // Pale dressed stone, darker where dirt has settled in the carving.
+    float grain=texture(uNoise,vLocal.xz*.9+vLocal.y*.7+vTone).r*.6+texture(uNoise,vLocal.zy*2.7+vTone).g*.4;
+    vec3 stone=mix(vec3(.20,.195,.17),vec3(.50,.465,.385),grain)*uTint;
+    albedo=mix(albedo,stone,.72)*mix(.45,1.08,smoothstep(.20,.52,vWear))*mix(.86,1.12,vTone);
+    albedo=mix(albedo,vec3(.60,.56,.47),clamp((vWear-.56)*2.2,0.,.55));
+    n=normalize(mix(n,g,.55));rough=mix(rough,.72,.5);ao=mix(ao,vAO,.6);
+  }
+  if(lime){
+    // Dripstone of an age: pale lime in growing rings, darker near the ground.
+    float ring=texture(uNoise,vec2(p.y*1.7+texture(uNoise,p.xz*.5).r*.5,vTone)).r,grain=texture(uNoise,vLocal.xz*1.3+vLocal.y*.6).g;
+    albedo=mix(albedo,mix(vec3(.24,.21,.18),vec3(.62,.57,.49),ring*.6+grain*.4)*mix(.55,1.1,smoothstep(.18,.5,vWear)),.74);rough=mix(rough,.42,.6);gloss=1.8;ao=mix(ao,vAO,.5);
+  }
+  if(vMaterial>3.5&&vMaterial<4.5){vec4 s=texture(uSlab,p.xz*.25+vec2(.13,p.y*1.7));albedo=mix(s.rgb,albedo,.35)*1.12;albedo=mix(albedo,vec3(.5,.47,.40),clamp((vWear-.55)*2.,0.,.7));}
   if(timber){
     // Grain runs the length of each plank; rope is pale and rough.
     float plank=floor(vLocal.x*5.+.5),grain=texture(uNoise,vec2(vLocal.x*2.6+plank*.37,vLocal.z*.22+vTone+plank*.61)).r*.65+texture(uNoise,vec2(vLocal.x*7.,vLocal.z*.7+plank*.29)).g*.35;
@@ -120,16 +141,21 @@ void main(){
     albedo=mix(albedo,vec3(.46,.35,.23),clamp((vWear-.56)*2.4,0.,.65));
     n=normalize(g+vec3(grain-.5,0.,0.)*.35);rough=.78;ao=vAO;gloss=.5;
   }
+  // Feet and weather have bared the rim of each terrace.
+  if(vBase<-.1&&uProp<.5)albedo*=1.+.75*smoothstep(.46,.62,y)*smoothstep(.97,.70,g.y);
   // Seepage stains the foot of the rock; moss settles where light reaches it.
-  float wet=smoothstep(.34,-.02,p.y+.35*(texture(uNoise,p.xz*.4).r-.5))*step(vMaterial,1.5);
+  float wet=smoothstep(.34,-.02,y+.35*(texture(uNoise,p.xz*.4).r-.5))*(rock?1.:0.);
   albedo*=mix(1.,.56,wet);rough=mix(rough,rough*.42,wet);
-  float moss=smoothstep(.52,.86,n.y)*smoothstep(.44,.62,texture(uNoise,p.xz*.33+.3).g)*smoothstep(.75,.0,inside)*step(vMaterial,1.5);
+  float moss=smoothstep(.52,.86,n.y)*smoothstep(.44,.62,texture(uNoise,p.xz*.33+.3).g)*smoothstep(.75,.0,inside)*(rock?1.:0.);
+  if(hewn)moss*=.45;
   albedo=mix(albedo,vec3(.060,.100,.030)*(1.+.8*(texture(uNoise,p.xz*3.1).b-.5)),moss*.82);
   rough=mix(rough,.95,moss);
   // Unexplored mass falls into darkness away from the walkable cave.
   albedo*=mix(1.,.26,smoothstep(.55,1.9,inside));
   vec3 colour=shade(p,n,g,albedo,rough,ao,gloss*mix(.7,2.1,wet));
   if(vMaterial>2.5&&vMaterial<3.5)colour=vec3(3.4,.72,.10)*(.35+1.5*smoothstep(.35,.75,texture(uNoise,p.xz*2.7+uTime*.05).r));
+  // Something still watches from the eyes of the guardians.
+  if(vMaterial>7.5&&vMaterial<8.5)colour=vec3(.10,1.30,1.75)*(1.25+.55*sin(uTime*.9+vTone*20.));
   // The way down breathes warm light out of the deeper floor.
   if(uDeep>.5){
     // The river lights the lower rock from beneath through standing mist.
@@ -137,16 +163,12 @@ void main(){
     colour*=mix(1.35,.55,smoothstep(.02,.7,down));
     colour+=albedo*(vec3(.030,.060,.085)+vec3(.12,1.25,1.70)*pow(down,1.7)*(.55+1.1*pulse))*(.80-.35*n.y)*ao*ao;
     colour=mix(colour,vec3(.006,.045,.066)*(.7+.6*pulse),smoothstep(.45,1.1,down)*.42);
-  }else if(timber)colour*=mix(.35,1.,smoothstep(-.12,-.01,p.y));
-  else if(p.y<-.02){float deep=clamp(-p.y/.92,0.,1.),tread=smoothstep(.55,.9,g.y);float step_=floor(clamp(-p.y-.03,0.,.6)/.115);colour*=vMaterial>3.5?.90*pow(.56,step_)*mix(.55,1.,tread):mix(.9,.2,deep);if(vMaterial>3.5)colour+=albedo*(vec3(.40,.29,.19)*tread+vec3(.46,.31,.17)*smoothstep(.54,.72,vWear))*pow(.56,step_);colour+=albedo*vec3(3.6,1.30,.34)*smoothstep(.45,1.,deep)*(.35+.65*tread)*(.9+.1*sin(uTime*2.3));}
+  }else if(timber)colour*=mix(.35,1.,smoothstep(-.12,-.01,y));
+  else if(y<-.02&&!hewn){float deep=clamp(-y/.92,0.,1.),tread=smoothstep(.55,.9,g.y);float step_=floor(clamp(-y-.03,0.,.6)/.115);colour*=vMaterial>3.5?.90*pow(.56,step_)*mix(.55,1.,tread):mix(.9,.2,deep);if(vMaterial>3.5)colour+=albedo*(vec3(.40,.29,.19)*tread+vec3(.46,.31,.17)*smoothstep(.54,.72,vWear))*pow(.56,step_);colour+=albedo*vec3(3.6,1.30,.34)*smoothstep(.45,1.,deep)*(.35+.65*tread)*(.9+.1*sin(uTime*2.3));}
   result=vec4(mist(colour,p),vDepth);
 }`;
 
-export const floorVertex=world+`void main(){place(modelMatrix*vec4(position,1.),normalize(mat3(modelMatrix)*normal));}`;
-export const floorFragment=light+`
-uniform sampler2D uGround,uGroundDetail,uSlab,uSlabDetail,uMirror;
-uniform vec2 uScreen;uniform vec3 uSteps;uniform float uClear;
-float ripple(vec2 p,float t){
+const drops=`float ripple(vec2 p,float t){
   // Drops from the roof land at irregular intervals in each half tile.
   vec2 c=floor(p*1.6);float s=0.;
   float seed=hash(c),period=2.4+seed*4.,k=fract(t/period+seed),e=k*period;
@@ -154,8 +176,12 @@ float ripple(vec2 p,float t){
   float d=length(p-q);
   s+=sin((d-e*.42)*52.)*exp(-pow((d-e*.42)*15.,2.))*exp(-e*2.1);
   return s;
-}
-void main(){
+}`;
+export const floorVertex=world+`void main(){place(modelMatrix*vec4(position,1.),normalize(mat3(modelMatrix)*normal));}`;
+export const floorFragment=light+`
+uniform sampler2D uGround,uGroundDetail,uSlab,uSlabDetail,uMirror;
+uniform vec2 uScreen;uniform vec3 uSteps;uniform float uClear;
+${drops}void main(){
   vec3 p=vP,g=normalize(vN),v=normalize(cameraPosition-p);
   vec4 zone=texture(uZones,mapUV(p.xz));
   vec2 uv=p.xz*.25,slip=v.xz/max(v.y,.4)*.25*.075;
@@ -173,6 +199,8 @@ void main(){
   float ao=d.b*zone.a,rough=d.a;
   float level=zone.b*1.25-(height-.42)*1.15+.16*(texture(uNoise,p.xz*1.3).r-.5);
   float damp=smoothstep(-.10,.42,level)*smoothstep(.02,.3,zone.b),pool=smoothstep(.42,.60,level)*smoothstep(.2,.5,zone.b);
+  // Sand at the edge of a lake is soaked where the ground dips to the water.
+  float soaked=uLevel<-.5?0.:smoothstep(.0,-.09,p.y);damp=max(damp,soaked*.85);
   albedo*=mix(1.,.50,damp);rough=mix(rough,.26,damp);
   vec2 drift=vec2(texture(uNoise,p.xz*.9+uTime*.013).r,texture(uNoise,p.xz*.9-uTime*.011+.5).g)-.5;
   float e=.02;vec2 wave=vec2(ripple(p.xz+vec2(e,0.),uTime)-ripple(p.xz-vec2(e,0.),uTime),ripple(p.xz+vec2(0.,e),uTime)-ripple(p.xz-vec2(0.,e),uTime));
@@ -189,10 +217,49 @@ void main(){
     colour+=uClear*pool*(mix(vec3(.004,.022,.026),vec3(.003,.034,.050),deep)*(.5+slip_)+vec3(.010,.055,.062)*vein)*(.55+.45*zone.a);}
   // Planar reflection of the lit cave, visible in pools and faintly on damp stone.
   vec2 screen=gl_FragCoord.xy/uScreen+(still.xz*.55*pool+n.xz*.05*(1.-pool));
-  vec3 mirror=texture(uMirror,screen).rgb;
+  vec3 mirror=texture(uMirror,screen).rgb*smoothstep(.42,.24,abs(p.y-uLevel));
   float graze=pow(1.-clamp(dot(v,n),0.,1.),4.);
   colour+=mirror*(pool*(.40+.60*graze)+damp*(1.-pool)*.10)*mix(ao,1.,pool*.6);
   result=vec4(mist(colour,p),vDepth);
+}`;
+
+// A lake just below the floor: the bed seen through clear water that takes the
+// warm colours first, light scattered in the depth, and the cave upside down.
+export const lakeFragment=light+`
+uniform sampler2D uGround,uSlab,uMirror,uSolid;
+uniform vec2 uScreen;uniform vec3 uSteps;uniform float uClear,uHewn;
+${drops}
+void main(){
+  vec3 p=vP,v=normalize(cameraPosition-p);
+  vec4 ground=texture(uSolid,mapUV(p.xz));float pit=(ground.g-.5)*4.;
+  vec2 a=p.xz*.36+vec2(uTime*.016,uTime*.009),b=p.xz*.61-vec2(uTime*.013,-uTime*.015);
+  vec2 drift=vec2(texture(uNoise,a).r+texture(uNoise,b).g,texture(uNoise,a+.37).g+texture(uNoise,b+.61).r)-1.;
+  float e=.02;vec2 wave=vec2(ripple(p.xz+vec2(e,0.),uTime)-ripple(p.xz-vec2(e,0.),uTime),ripple(p.xz+vec2(0.,e),uTime)-ripple(p.xz-vec2(0.,e),uTime));
+  float ring=length(p.xz-uSteps.xy)-uSteps.z*.9;
+  wave+=normalize(p.xz-uSteps.xy+1e-4)*sin(ring*40.)*exp(-ring*ring*90.)*max(0.,1.-uSteps.z*1.5)*.6;
+  vec3 up=vec3(0.,1.,0.),n=normalize(vec3(drift.x*.085+wave.x*.12,1.,drift.y*.085+wave.y*.12));
+  float bank=texture(uNoise,p.xz*.17+.3).r-.5;
+  float depth=uHewn>.5?.62*smoothstep(-.06,.10,pit)+.35*smoothstep(.2,1.6,pit):1.7*smoothstep(-.06,1.9,pit+.7*bank*smoothstep(.1,.8,pit));
+  vec2 seen=p.xz-v.xz/max(v.y,.4)*depth*.70+(drift*.16+wave*.10)*min(depth*2.,1.);
+  vec3 bed=(uHewn>.5?texture(uSlab,seen*.25):texture(uGround,seen*.27+.37)).rgb*uTint;
+  vec3 through=exp(-depth*vec3(3.3,1.02,.70));
+  vec3 colour=shade(p,n,up,bed*through*mix(.62,.95,smoothstep(.0,.30,depth))+vec3(.004,.050,.066)*(1.-through.g),.11,1.,.55);
+  // Slow threads of light on the bed, fading where it drops out of sight.
+  float c=texture(uNoise,seen*.31+vec2(uTime*.011,0.)).r,d=texture(uNoise,seen*.43-vec2(0.,uTime*.013)+.4).g;
+  float vein=pow(clamp(1.-abs(c-d)*2.6,0.,1.),4.);
+  colour+=uClear*(vec3(.003,.030,.042)*(.4+.9*(1.-through.g))+vec3(.012,.095,.105)*vein*through.g*smoothstep(.02,.25,depth));
+  // Tiny creatures glow and fade in the deep water.
+  vec2 cell=floor(seen*2.3),spot=fract(seen*2.3)-.5-.32*vec2(hash(cell)-.5,hash(cell+9.)-.5);
+  float alive=step(.80,hash(cell+3.))*pow(.5+.5*sin(uTime*(.35+.5*hash(cell+5.))+hash(cell)*6.3),3.);
+  colour+=vec3(.05,.62,.60)*exp(-dot(spot,spot)*130.)*alive*smoothstep(.5,1.1,depth)*uClear;
+  vec3 mirror=texture(uMirror,gl_FragCoord.xy/uScreen+n.xz*.42).rgb;
+  float graze=pow(1.-clamp(dot(v,n),0.,1.),4.);
+  colour+=mirror*(.44+.56*graze)*smoothstep(.0,.14,depth);
+  // A bright thread laps at the waterline.
+  float lap=pit+.035*sin(uTime*.9+texture(uNoise,p.xz*.7).r*9.)+.05*bank;
+  colour*=1.+.9*smoothstep(.05,.0,abs(lap-.03))*(1.-uHewn)*.55;
+  colour*=1.-.58*ground.a;
+  result=vec4(mix(colour,mist(colour,p),.45),vDepth);
 }`;
 
 // Glowing water at the bottom of a chasm, seen through its own haze.
@@ -219,19 +286,20 @@ void main(){
   place(m*vec4(position,1.),n);vFace=vN;
 }`;
 export const crystalFragment=light+`
+uniform vec3 uGem;
 flat in vec3 vFace;in float vRise,vSeed,vGlow;
 void main(){
-  if(uFlip<0.&&vP.y<0.)discard;
-  vec3 n=normalize(vFace),v=normalize(cameraPosition*vec3(1.,uFlip,1.)-vP);
+  if(uFlip<0.&&vP.y<uLevel)discard;
+  vec3 n=normalize(vFace),v=normalize(eye()-vP);
   float nv=clamp(dot(n,v),0.,1.),pulse=.88+.12*sin(uTime*1.1+vSeed*20.);
   float veil=texture(uNoise,vP.xy*.9+vSeed).r*.6+texture(uNoise,vP.zy*2.1).g*.4;
-  vec3 deep=vec3(.012,.16,.30),core=vec3(.10,.86,1.32),tip=vec3(.66,1.55,1.72);
+  vec3 deep=uGem*vec3(.12,.19,.23),core=uGem,tip=uGem*.5+vec3(.61,1.12,1.06);
   float inner=mix(1.05,.25,smoothstep(0.,.85,vRise))+.65*smoothstep(.7,1.,vRise);
   vec3 colour=mix(deep,core,inner*(.45+.9*veil))*pulse*(.25+1.1*vGlow);
   colour+=tip*pow(1.-nv,3.)*.75*(.4+vGlow);
   vec3 facet=normalize(n+vec3(.35,.7,.6));
   colour+=tip*pow(max(dot(n,normalize(v+vec3(.25,.85,.35))),0.),26.)*1.5;
-  colour+=shade(vP,n,n,vec3(.05,.12,.15),.16,1.,1.8)*.7;
+  colour+=shade(vP,n,n,uGem*.09+vec3(.04,.04,.03),.16,1.,1.8)*.7;
   result=vec4(mist(colour*(.86+.2*facet.y),vP),vDepth);
 }`;
 
@@ -239,14 +307,14 @@ void main(){
 // screen height as a character painted facing the camera.
 export const spriteVertex=world+`out vec2 vUV;void main(){vUV=uv;place(modelMatrix*vec4(position,1.),vec3(0.,0.,1.));}`;
 export const spriteFragment=light+`
-uniform sampler2D uMap,uRelief;uniform vec3 uFoot;uniform float uTall,uGhost,uLift;in vec2 vUV;
+uniform sampler2D uMap,uRelief;uniform vec3 uFoot;uniform float uTall,uGhost,uLift,uSoles;in vec2 vUV;
 void main(){
-  if(uFlip<0.&&vP.y<0.)discard;
+  if(uFlip<0.&&vP.y<uLevel)discard;
   vec4 c=texture(uMap,vUV);if(c.a<.5)discard;
   if(uGhost>.5){result=vec4(vec3(.075,.21,.28),.55);return;}
   vec3 r=texture(uRelief,vUV).xyz*2.-1.;
   // Light the character at their feet plus their true height on the card.
-  vec3 p=vec3(uFoot.x+(vUV.x-.5)*uTall*.8,(1.-vUV.y)*uTall*.86+.04,uFoot.z+.10);
+  vec3 p=vec3(uFoot.x+(vUV.x-.5)*uTall*.8,uFoot.y+(uSoles-vUV.y)*uTall*.86+.04,uFoot.z+.10);
   vec3 n=normalize(vec3(r.x*1.15,-r.y*.72+.30,.62));
   vec2 uv=mapUV(uFoot.xz+vec2(0.,.05));vec4 va=texture(uVisA,uv),vb=texture(uVisB,uv);
   vec3 lit=vec3(.232,.250,.292)+vec3(.05,.07,.09)*n.y,rim=vec3(0.);
@@ -259,29 +327,31 @@ void main(){
     rim+=uLampColour[i]*reach*outline*.85;
   }
   for(int i=0;i<2;i++){float f;lit+=vec3(.50,.80,1.02)*beam(p,uShaft[i],f)*(.55+.55*max(n.y,0.));}
-  lit*=mix(.62,1.,smoothstep(0.,.22,1.-vUV.y))*uLift;
+  lit*=mix(.62,1.,smoothstep(0.,.22,uSoles-vUV.y))*uLift;
   vec3 colour=c.rgb*lit*1.28+rim*(.05+c.rgb*.7);
   result=vec4(mist(colour,p+vec3(0.,.2,0.)),vDepth);
 }`;
 
-export const shadeVertex=`in float strength;out vec2 vUV,vGround;out float vStrength;void main(){vUV=uv;vStrength=strength;vGround=((modelMatrix*vec4(position,1.)).xz+${MARGIN}.)/vec2(${WIDE/FINE}.,${DEEP/FINE}.);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
+export const shadeVertex=`in float strength;out vec2 vUV,vGround;out float vStrength,vHeight;void main(){vUV=uv;vStrength=strength;vHeight=position.y;vGround=((modelMatrix*vec4(position,1.)).xz+${MARGIN}.)/vec2(${WIDE/FINE}.,${DEEP/FINE}.);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
 export const shadeFragment=head+`
-uniform sampler2D uMap,uSolid;uniform float uBlob;in vec2 vUV,vGround;in float vStrength;out vec4 result;
+uniform sampler2D uMap,uSolid;uniform float uBlob,uSoles;in vec2 vUV,vGround;in float vStrength,vHeight;out vec4 result;
 void main(){
   float a;
   if(uBlob>.5){vec2 q=vUV*2.-1.;a=smoothstep(1.,.15,dot(q,q));}
   else{
-    float far=1.-vUV.y,s=.006+.030*far;a=0.;
+    float far=1.-vUV.y/uSoles,s=.006+.030*far;a=0.;
     for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++)a+=smoothstep(.2,.8,texture(uMap,vUV+vec2(x,y)*s).a);
     a*=(1./9.)*(1.-.72*far);
   }
-  result=vec4(.004,.006,.012,a*vStrength*texture(uSolid,vGround).r);
+  // No shadow hangs in the air past the edge of a terrace.
+  vec4 ground=texture(uSolid,vGround);a*=smoothstep(.20,.10,vHeight-(ground.b-1.)*4.);
+  result=vec4(.004,.006,.012,a*vStrength*ground.r);
 }`;
 
-export const flameVertex=`in vec3 aAt;in vec2 aSize;in vec3 aTint;out vec2 vUV;out vec3 vTint;out float vSeed;uniform float uFlip;
+export const flameVertex=`in vec3 aAt;in vec2 aSize;in vec3 aTint;out vec2 vUV;out vec3 vTint;out float vSeed;uniform float uFlip,uLevel;
 void main(){vUV=uv;vTint=aTint;vSeed=fract(aAt.x*3.7+aAt.z*5.3);
   vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);
-  vec3 p=aAt+right*position.x*aSize.x+vec3(0.,1.,0.)*position.y*aSize.y;p.y*=uFlip;
+  vec3 p=aAt+right*position.x*aSize.x+vec3(0.,1.,0.)*position.y*aSize.y;if(uFlip<0.)p.y=2.*uLevel-p.y;
   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`;
 export const flameFragment=head+`
 uniform sampler2D uNoise;uniform float uTime;in vec2 vUV;in vec3 vTint;in float vSeed;out vec4 result;
@@ -331,6 +401,12 @@ void main(){
 export const moteFragment=head+`in vec3 vTint;out vec4 result;void main(){vec2 q=gl_PointCoord*2.-1.;result=vec4(vTint*pow(max(1.-dot(q,q),0.),1.6),1.);}`;
 export const markFragment=head+`in vec2 vUV;in float vStrength;out vec4 result;
 void main(){vec2 q=abs(vUV*2.-1.);float m=max(q.x,q.y);float corner=step(.80,m)*step(m,.94)*step(.46,min(q.x,q.y));result=vec4(vec3(1.9,1.5,.75)*corner*vStrength,1.);}`;
+
+export const printFragment=head+`uniform sampler2D uSolid;in vec2 vUV,vGround;in float vStrength;out vec4 result;
+float foot(vec2 q){return smoothstep(1.,.55,length((q-vec2(.10,0.))/vec2(.30,.22)))+smoothstep(1.,.5,length((q+vec2(.34,0.))/vec2(.13,.17)));}
+void main(){vec2 q=vUV*2.-1.;float a=foot(q-vec2(.42,.42))+foot(q-vec2(-.42,-.42));result=vec4(vec3(.20,.195,.155),min(a,1.)*vStrength*texture(uSolid,vGround).r);}`;
+export const ringFragment=head+`in vec2 vUV;in float vStrength;out vec4 result;
+void main(){float d=length(vUV*2.-1.);result=vec4(vec3(.42,1.25,1.55)*smoothstep(.10,.02,abs(d-.86))*vStrength,1.);}`;
 
 export const screenVertex=`out vec2 vUV;void main(){vUV=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}`;
 export const brightFragment=head+`uniform sampler2D uMap;uniform vec2 uTexel;in vec2 vUV;out vec4 result;

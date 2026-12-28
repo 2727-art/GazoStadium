@@ -1,4 +1,4 @@
-import {maxStrikes,repeatMs,strikeInterval} from './battle-effects.mjs?v=quest-altar-1';
+import {maxStrikes,repeatMs,strikeInterval} from './battle-effects.mjs?v=quest-cavern-1';
 
 const files={
   select:new URL('./assets/sfx/select.wav',import.meta.url),

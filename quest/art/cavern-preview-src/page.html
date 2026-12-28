@@ -36,7 +36,8 @@ canvas{display:block;width:100%;height:100%;touch-action:manipulation;cursor:cro
 #meter{margin:2px 0 0;text-align:center;color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}
 @media(max-width:1000px){#stage[data-view=both][data-device=pc]{grid-template-columns:minmax(0,820px)}}
 @media(max-width:830px){
-  header{padding:10px 12px;gap:8px}h1{width:100%}#forms button{padding:7px 9px;font-size:13px}main{padding:10px 8px 24px}
+  #forms{display:grid;grid-template-columns:repeat(4,1fr);width:100%}#forms button:nth-child(4n+1){border-left:0}#forms button:nth-child(n+5){border-top:1px solid #44515a}
+  header{padding:10px 12px;gap:8px}h1{width:100%}#forms button{padding:7px 4px;font-size:13px}main{padding:10px 8px 24px}
   #stage[data-device]{grid-template-columns:minmax(0,1fr)!important}
   #stage[data-device=phone] figure{width:auto;padding:0;border:0;background:none}#stage[data-device=phone] .frame{width:auto}
 }

@@ -1,8 +1,8 @@
 // Read the same six slots as the town. Only the weapon and shield are
 // selectable on board. Gear bonuses for a cast are still decided on the server.
-import {GEAR_CATALOG,GEAR_SLOTS,equippedPower,gearAbilities} from './gear-catalog.mjs?v=quest-altar-1';
-import {displayGear,gearIcon} from './forge.mjs?v=quest-altar-1';
-import {maxHp} from './dungeon-battle.mjs?v=quest-altar-1';
+import {GEAR_CATALOG,GEAR_SLOTS,equippedPower,gearAbilities} from './gear-catalog.mjs?v=quest-cavern-1';
+import {displayGear,gearIcon} from './forge.mjs?v=quest-cavern-1';
+import {maxHp} from './dungeon-battle.mjs?v=quest-cavern-1';
 export {GEAR_CATALOG as catalog,displayGear};
 
 function loadout(q,pair) {

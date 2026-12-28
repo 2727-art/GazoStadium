@@ -1,18 +1,18 @@
 import {formatAnjuPay} from '../anju-pay-format.mjs';
 import {gradeAt,MAX_GRADE} from './grades.mjs?v=grades-v1';
 import {isHpInPeril} from './health-state.mjs';
-import {adventureProgress,maxHp,canUseQuestItem,herbRecovery,canRecall,getFishingWater} from './game-core.mjs?v=quest-altar-1';
+import {adventureProgress,maxHp,canUseQuestItem,herbRecovery,canRecall,getFishingWater} from './game-core.mjs?v=quest-cavern-1';
 import {renderBagAccessories} from './accessory-ui.mjs?v=leviathan-v1';
-import {createForge,displayGear,renderBagGear} from './forge.mjs?v=quest-altar-1';
-import {createFishing,fishLabel} from './fishing.mjs?v=quest-altar-1';
+import {createForge,displayGear,renderBagGear} from './forge.mjs?v=quest-cavern-1';
+import {createFishing,fishLabel} from './fishing.mjs?v=quest-cavern-1';
 import {lakeSaleNotice} from './town-lake-market.mjs';
-import {createGuild} from './guild.mjs?v=quest-altar-1';
+import {createGuild} from './guild.mjs?v=quest-cavern-1';
 import {RODS,BAITS,BAIT_PACK,UPGRADES} from './tackle.mjs?v=angler-v1';
 import {createTownShrines} from './town-shrines.mjs?v=komorebi-shrines-v1';
 import {requestActionView} from './action-reply.mjs?v=wardrobe-v1';
 import {createShopOrders} from './shop-orders.mjs?v=dungeon-walk-events-v1';
 import {createFacilityCache,confirmedFacilityView} from './facility-cache.mjs?v=facility-refresh-v1';
-import {GEAR_CATALOG} from './gear-catalog.mjs?v=quest-altar-1';
+import {GEAR_CATALOG} from './gear-catalog.mjs?v=quest-cavern-1';
 
 const $=id=>document.getElementById(id);
 const items={
@@ -83,7 +83,7 @@ export function createQuestShop({game,assets,openDialog,legacyInfo,onSnapshot,on
     void refresh(true);
     try {
       if(!dressingRoom) {
-        const {createWardrobe}=await import('./wardrobe-ui.mjs?v=quest-altar-1');
+        const {createWardrobe}=await import('./wardrobe-ui.mjs?v=quest-cavern-1');
         dressingRoom??=createWardrobe({game,assets,trade:send});
       }
       if(wardrobeDialog.open) {

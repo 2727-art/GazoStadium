@@ -1,15 +1,15 @@
-import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, activeStatueTargets, getFishingWater, isWalkable, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=quest-altar-1';
-import {GEAR_CATALOG,GEAR_SLOTS} from './gear-catalog.mjs?v=quest-altar-1';
-import {WardrobeActor} from './wardrobe-actors.mjs?v=quest-altar-1';
-import {buildGround, drawGoldenWater, drawWaterGlints} from './terrain.mjs?v=quest-altar-1';
-import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=quest-altar-1';
+import {COLS, ROWS, TILE, TOWN_OBJECTS, TOWN_TARGETS, activeStatueTargets, getFishingWater, isWalkable, normalizeAvatar,visibleDungeonChest} from './game-core.mjs?v=quest-cavern-1';
+import {GEAR_CATALOG,GEAR_SLOTS} from './gear-catalog.mjs?v=quest-cavern-1';
+import {WardrobeActor} from './wardrobe-actors.mjs?v=quest-cavern-1';
+import {buildGround, drawGoldenWater, drawWaterGlints} from './terrain.mjs?v=quest-cavern-1';
+import {drawCaveEmbers,drawCaveForeground,paintCaveSprite} from './dungeon-scenery.mjs?v=quest-cavern-1';
 import {makeTownLight} from './town-light.mjs?v=campfire-v1';
 import {makeTownShadowLayer,drawTownActorShadow} from './town-shadows.mjs?v=guild-v1';
-import {receivePeerWalk,samplePeerWalk,samplePeerCompanion} from './peer-walk.mjs?v=quest-altar-1';
+import {receivePeerWalk,samplePeerWalk,samplePeerCompanion} from './peer-walk.mjs?v=quest-cavern-1';
 import {companionFrame,companionStep,localCompanionTrail} from './companion-trail.mjs?v=rare-cave-v1';
 import {townLight} from './town-time.mjs?v=town-seasons-v1';
-import {loadScenery,townGround,paintDusk,occlude,footShadow,townAtmosphere} from './komorebi.mjs?v=quest-altar-1';
-import {goldenRipple,drawHearth,drawBronze,stadiumExit,drawStadiumExit} from './town-landmarks.mjs?v=quest-altar-1';
+import {loadScenery,townGround,paintDusk,occlude,footShadow,townAtmosphere} from './komorebi.mjs?v=quest-cavern-1';
+import {goldenRipple,drawHearth,drawBronze,stadiumExit,drawStadiumExit} from './town-landmarks.mjs?v=quest-cavern-1';
 import {getStamp} from '../stamps.js';
 
 const mapWidth = COLS * TILE;
@@ -239,6 +239,18 @@ export function paintPortrait(canvas, images, shield, avatar, weapon='wood', out
   });
 }
 
+// Where the traveler stands inside a canvas. Below the soles both sheets keep
+// empty rows, or wisps that run along the ground.
+function avatarBox(canvas,styled) {
+  const [cw,ch,soles]=styled?[48,52,46]:[36,40,38];
+  const fit=Math.min(canvas.width/cw,canvas.height/ch);
+  const scale=fit>=1?Math.floor(fit):fit;
+  const w=Math.round(cw*scale), h=Math.round(ch*scale);
+  const x=Math.floor((canvas.width-w)/2), y=Math.floor((canvas.height-h)/2);
+  return {x,y,w,h,soles:y+Math.round(soles*scale)};
+}
+export const avatarSoles=(canvas,outfit)=>avatarBox(canvas,Boolean(wardrobeLook(outfit))).soles;
+
 export function paintAvatarPreview(canvas, images, outfit={}) {
   const {grade=0, avatar='hero', shield=null, weapon=null, shieldLevel=0, weaponLevel=0, facing='down', frame=0}=outfit;
   paintWithLayers(canvas,waiting=>{
@@ -246,11 +258,7 @@ export function paintAvatarPreview(canvas, images, outfit={}) {
     c.clearRect(0,0,canvas.width,canvas.height);
     c.imageSmoothingEnabled=false;
     const appearance=adventurerAppearance(images,avatar,shield,actorRow[facing]??0,grade,waiting,outfit);
-    const [cw,ch]=appearance.style?[48,52]:[36,40];
-    const fit=Math.min(canvas.width/cw,canvas.height/ch);
-    const scale=fit>=1?Math.floor(fit):fit;
-    const w=Math.round(cw*scale), h=Math.round(ch*scale);
-    const x=Math.floor((canvas.width-w)/2), y=Math.floor((canvas.height-h)/2);
+    const {x,y,w,h}=avatarBox(canvas,appearance.style);
     const pose=Number.isInteger(frame) && frame>=0 && frame<=2?frame:0;
     drawAdventurer(c,images,appearance,weapon,pose,x,y,w,h,shieldLevel,weaponLevel,waiting);
   });

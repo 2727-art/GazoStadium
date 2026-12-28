@@ -1,4 +1,4 @@
-import {monsterDropChance} from './game-core.mjs?v=quest-altar-1';
+import {monsterDropChance} from './game-core.mjs?v=quest-cavern-1';
 
 const $=id=>document.getElementById(id);
 const number=value=>value.toLocaleString('ja-JP');

@@ -1,10 +1,10 @@
-// node quest/art/cavern-native/check-sight.mjs [phone|pc] [rooms|cave|nest|chasm]
+// node quest/art/cavern-native/check-sight.mjs [phone|pc] [rooms|cave|nest|chasm|lake|funnel|hollow|temple]
 // Stand on every walkable tile of several floors with the follow camera and
 // cast rays to the traveler's feet, waist and head. Rock must not hide them.
 import {readFileSync} from 'node:fs';
 import {COLS,ROWS,createGame} from '../../game-core.mjs';
-import {makeLayout} from '../../cavern/layouts.mjs';
-import {buildLand} from '../../cavern/land.mjs';
+import {makeLayout} from '../cavern-preview-src/layouts.mjs';
+import {buildLand,sampler} from '../../cavern/land.mjs';
 const PITCH=50*Math.PI/180,FOV=27*Math.PI/180;
 // Sculpted props join the terrain so boulders and dripstone count as well.
 const file=readFileSync(new URL('../../assets/cavern/models.bin',import.meta.url)),models=new Map();
@@ -14,9 +14,10 @@ for(let at=8,left=file.readUInt32LE(4);left--;) {
   for(let i=0;i<ni;i++,at+=2)q.push(file.readUInt16LE(at));at=(at+3)&~3;models.set(name,{v,q});
 }
 function withProps(land) {
-  const position=[...land.rock.position],index=[...land.rock.index];
+  const position=[],index=[];
+  for(const mesh of [land.rock,...land.faces]){const base=position.length/3;for(const v of mesh.position)position.push(v);for(const k of mesh.index)index.push(base+k);}
   for(const p of land.props) {
-    if(/stair|brazier|crystal/.test(p.name))continue;
+    if(/stair|brazier|crystal|column|stump/.test(p.name))continue;
     const base=position.length/3,{v,q}=models.get(p.name),c=Math.cos(p.turn),s=Math.sin(p.turn);
     for(const [x,y,z] of v)position.push(p.x+(x*c+z*s)*p.scale,p.y+y*p.scale*p.stretch,p.z+(z*c-x*s)*p.scale);
     for(const k of q)index.push(base+k);
@@ -42,15 +43,15 @@ const [span,aspect]=process.argv[2]==='phone'?[9.5,1.36]:[15,1.5];
 let tiles=0;const hidden={feet:0,waist:0,head:0},worst=[];
 for(const [seed,floor] of [[4,5],[77,5],[12,3],[901,8],[33,6],[5021,14]]) {
   const game=createGame({seed});game.floor=floor;game.dungeon=makeLayout(process.argv[3]||'rooms',seed,floor);
-  const rock=withProps(buildLand(game));
+  const land=buildLand(game),rock=withProps(land),rise=land.base?sampler(land.base):()=>0;
   for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++) {
     if(game.dungeon.grid[y][x]==='wall')continue;
     // The clamped follow camera: 15 tiles at 3:2 on a PC, 9.5 at 1.36 on a phone.
     const distance=span/2/(Math.tan(FOV/2)*aspect),fx=x+.5,fz=y+.86,deep=span/aspect/Math.sin(PITCH)/2;
     const rx=COLS/2-span/2+.6,rz=Math.max(0,ROWS/2-deep+.1),clip=(v,a,b)=>Math.min(b,Math.max(a,v));
     const cx=COLS/2+clip(fx-COLS/2,-rx,rx),cz=ROWS/2+clip(fz-.55-ROWS/2,-rz-.9,rz);
-    const eye=[cx,Math.sin(PITCH)*distance,cz+Math.cos(PITCH)*distance];tiles++;
-    for(const [part,h] of [['feet',.06],['waist',.75],['head',1.6]])if(blocked(rock,eye,[fx,h,fz])){hidden[part]++;if(part!=='feet')worst.push([seed,x,y,part]);}
+    const ground=rise(fx,fz),eye=[cx,ground*.85+Math.sin(PITCH)*distance,cz+Math.cos(PITCH)*distance];tiles++;
+    for(const [part,h] of [['feet',.06],['waist',.75],['head',1.6]])if(blocked(rock,eye,[fx,ground+h,fz])){hidden[part]++;if(part!=='feet')worst.push([seed,x,y,part]);}
   }
 }
 console.log(process.argv[3]||'rooms',process.argv[2]||'pc','tiles',tiles,'hidden',JSON.stringify(hidden),worst.slice(0,8).join(' / '));

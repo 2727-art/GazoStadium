@@ -13,7 +13,8 @@ const origin="http://127.0.0.1:"+port;
 const replaceSdk=code=>code.replace(/https:\/\/www\.gstatic\.com\/firebasejs\/[\d.]+\//g,"/sdk/");
 const extension={".html":"text/html",".js":"text/javascript",".mjs":"text/javascript",".css":"text/css",
   ".png":"image/png",".webp":"image/webp",".jpg":"image/jpeg",".svg":"image/svg+xml",".woff2":"font/woff2",
-  ".json":"application/json",".txt":"text/plain",".mp3":"audio/mpeg",".ogg":"audio/ogg",".wav":"audio/wav"};
+  ".json":"application/json",".txt":"text/plain",".mp3":"audio/mpeg",".ogg":"audio/ogg",".wav":"audio/wav",
+  ".bin":"application/octet-stream"};
 async function build({integrated=false}={}){
   const tmp=path.join(root,"tmp");
   await fs.mkdir(tmp,{recursive:true});
@@ -38,6 +39,7 @@ async function build({integrated=false}={}){
   const town=path.join(root,"quest");
   await files(town,quest,name=>name==="index.html"||/\.(mjs|css)$/.test(name));
   await fs.cp(path.join(town,"assets"),path.join(quest,"assets"),{recursive:true});
+  await fs.cp(path.join(town,"cavern"),path.join(quest,"cavern"),{recursive:true});
   if(integrated){
     // The trial must show the same gear rules and settlement messages as
     // the integrated lake. Keep standalone audio/sky previews independent.

@@ -1,4 +1,4 @@
-import {GEAR_CATALOG,GEAR_SLOTS} from './gear-catalog.mjs?v=quest-altar-1';
+import {GEAR_CATALOG,GEAR_SLOTS} from './gear-catalog.mjs?v=quest-cavern-1';
 
 export function equippedLook(loadout,wardrobe={}) {
   const worn={},levels={},skins={},art={};

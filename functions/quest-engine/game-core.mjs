@@ -1,12 +1,12 @@
-import {GEAR_CATALOG,GEAR_SLOTS,LOOT_GEARS,WARDROBE_GEARS,gearDropRates,equippedPower,loadoutEffects,rollGearAbilities} from './gear-catalog.mjs?v=quest-altar-1';
-import {MAX_HP,MONSTERS,adventureProgress,baseMaxHp,battleTurn,combatStats,createEncounter,herbRecovery,maxAdventureXp,maxHp} from './dungeon-battle.mjs?v=quest-altar-1';
+import {GEAR_CATALOG,GEAR_SLOTS,LOOT_GEARS,WARDROBE_GEARS,gearDropRates,equippedPower,loadoutEffects,rollGearAbilities} from './gear-catalog.mjs?v=quest-cavern-1';
+import {MAX_HP,MONSTERS,adventureProgress,baseMaxHp,battleTurn,combatStats,createEncounter,herbRecovery,maxAdventureXp,maxHp} from './dungeon-battle.mjs?v=quest-cavern-1';
 import {RARE_MONSTERS} from './rare-monsters.mjs?v=rare-cave-v1';
 import {gradeAt} from './grades.mjs?v=grades-v1';
+import {COLS,ROWS,TERRAIN,formAt,makePlan} from './floor-plans.mjs?v=quest-cavern-1';
 export {MAX_HP,MONSTERS,RARE_MONSTERS,adventureProgress,combatStats,herbRecovery,maxAdventureXp,maxHp};
-export {LEVIATHAN,createLeviathanBattle,leviathanTurn} from './dungeon-battle.mjs?v=quest-altar-1';
+export {LEVIATHAN,createLeviathanBattle,leviathanTurn} from './dungeon-battle.mjs?v=quest-cavern-1';
 
-export const COLS = 24;
-export const ROWS = 16;
+export {COLS,ROWS,TERRAIN};
 export const TILE = 32;
 
 const DELTAS = {
@@ -305,6 +305,20 @@ export function monsterDropChance(lootRank=0,gold=false) {
   return Math.min(1,(20+lootRank)/(250+lootRank)*(gold?1.5:1));
 }
 
+function chestAppears(seed,floor,preserveChest=false,chestBonus=0,entryFloor=1) {
+  const chance=chestSpawnChance(floor,entryFloor);
+  return chance>0 && (preserveChest || numberGenerator(seed^0x6a09e667,floor)(100)<chance+chestBonus);
+}
+
+// Expeditions that started before the natural forms carry no terrain number.
+// They keep the plain rooms until they return, on the same seed and position.
+export function generateFloor(seed,floor,terrain=0,...chestRules) {
+  const plan=terrain===TERRAIN?makePlan(formAt(seed,floor),seed,floor):null;
+  if(!plan)return generateDungeon(seed,floor,...chestRules);
+  // Empty floors keep the same terrain, and the tile stays ordinary floor.
+  return chestAppears(seed,floor,...chestRules)?plan:{...plan,chest:null};
+}
+
 export function generateDungeon(seed, floor, preserveChest=false, chestBonus=0, entryFloor=1) {
   const random = numberGenerator(seed, floor);
   const grid = Array.from({ length: ROWS }, () => Array(COLS).fill('wall'));
@@ -352,10 +366,8 @@ export function generateDungeon(seed, floor, preserveChest=false, chestBonus=0, 
   carvePassages(grid, up, random);
   const alcoves=carveAlcoves(grid,up,down,random);
   const niche=carveChestNiche(grid,up,down,alcoves,random);
-  const chestRoll=numberGenerator(seed^0x6a09e667,floor)(100);
-  const chance=chestSpawnChance(floor,entryFloor);
   let chest=null;
-  if(chance>0 && (preserveChest || chestRoll<chance+chestBonus)) {
+  if(chestAppears(seed,floor,preserveChest,chestBonus,entryFloor)) {
     chest=niche;
     if(!chest) {
       // If no new niche fits, use a leaf of the walkable BFS tree. The other
@@ -619,7 +631,7 @@ function loadFloor(game,chestBonus=loadoutEffects(game.gearLoadout).chestChance)
   game.chestBonus=chestBonus;
   const opened=game.lootedSources.has(game.floor+':chest');
   const preserveChest=opened || game.legacyChestFloor===game.floor;
-  game.dungeon=generateDungeon(game.seed,game.floor,preserveChest,chestBonus,game.entryFloor);
+  game.dungeon=generateFloor(game.seed,game.floor,game.terrain,preserveChest,chestBonus,game.entryFloor);
   // An independent draw preserves the existing cave, chest and encounter rolls.
   const roll=numberGenerator(game.seed^0x3c6ef372,game.floor)(1000);
   game.dungeon.goldenRemaining=game.goldenVictories && roll<10*goldenSwarmChance(game.floor)
@@ -632,6 +644,7 @@ export function serializeExpedition(game) {
   if(game.zone!=='dungeon')return null;
   return {seed:game.seed,floor:game.floor,hp:game.hp,xp:game.xp,player:{...game.player},
     ...(game.xpRemainder?{xpRemainder:game.xpRemainder}:{}),
+    ...(game.terrain?{terrain:game.terrain}:{}),
     entryFloor:game.entryFloor,legacyChestFloor:game.legacyChestFloor,battle:game.battle?{...game.battle}:null,encounterSerial:game.encounterSerial,
     stepsToEncounter:game.stepsToEncounter,endureUsed:game.endureUsed,looted:[...game.lootedSources],
     ...(game.goldenVictories && {goldenVictories:{...game.goldenVictories}}),
@@ -654,6 +667,8 @@ export function restoreExpedition(game,snapshot) {
   game.player={...snapshot.player};game.path.length=0;
   game.xp=adventureProgress(snapshot.xp??game.xp,game.grade).xp;
   game.xpRemainder=snapshot.xpRemainder ?? 0;
+  game.terrain=snapshot.terrain??0;
+  if(game.terrain!==0 && game.terrain!==TERRAIN)throw new Error('探索の記録を読み込めません。');
   game.entryFloor=snapshot.entryFloor??1;
   // Before probabilistic chests, players could already see their current
   // floor's coffer. Honor it through reloads and revisits of this expedition.
@@ -678,14 +693,14 @@ export function restoreExpedition(game,snapshot) {
   return game;
 }
 
-export function beginExpedition(game,seed,startFloor=1) {
+export function beginExpedition(game,seed,startFloor=1,terrain=0) {
   if(game.zone!=='town')return null;
   if(!Number.isSafeInteger(startFloor) || startFloor<1)return null;
   game.seed=seed>>>0;
-  return perform(game,'gate',startFloor);
+  return perform(game,'gate',startFloor,terrain);
 }
 
-function perform(game, id, startFloor=1) {
+function perform(game, id, startFloor=1, terrain=0) {
   if(game.zone==='town' && game.statues?.length) {
     const statue=activeStatueTargets(game).find(site=>site.id===id);
     if(statue){
@@ -716,6 +731,7 @@ function perform(game, id, startFloor=1) {
   const ascending = id === 'up';
   game.floor = entering ? startFloor : game.floor + (ascending ? -1 : 1);
   if(entering) {
+    game.terrain=terrain;
     game.entryFloor=startFloor;game.legacyChestFloor=0;game.encounterSerial=0;game.endureUsed=false;game.battle=null;
     game.goldenVictories={};
     game.phoenixUsed=false;

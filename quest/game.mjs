@@ -1,25 +1,26 @@
-import {createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest,activeStatueTargets} from './game-core.mjs?v=quest-altar-1';
-import {createBattle,lootText,restoredCompanionNotice} from './battle.mjs?v=quest-altar-1';
-import {GEAR_SLOTS} from './gear-catalog.mjs?v=quest-altar-1';
-import {equippedLook,legacyHand} from './wardrobe-look.mjs?v=quest-altar-1';
-import {createDungeonSfx} from './dungeon-sfx.mjs?v=quest-altar-1';
+import {TERRAIN,createGame,maxHp,setGearLoadout,restoreExpedition,resumeFishingShore,getInteraction,interact,step,tickPath,TOWN_TARGETS,walkTo,walkToLandmark,visibleDungeonChest,activeStatueTargets} from './game-core.mjs?v=quest-cavern-1';
+import {createBattle,lootText,restoredCompanionNotice} from './battle.mjs?v=quest-cavern-1';
+import {GEAR_SLOTS} from './gear-catalog.mjs?v=quest-cavern-1';
+import {equippedLook,legacyHand} from './wardrobe-look.mjs?v=quest-cavern-1';
+import {createDungeonSfx} from './dungeon-sfx.mjs?v=quest-cavern-1';
 import {createRiverSfx} from './river-sfx.mjs?v=river-sfx-v1';
-import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=quest-altar-1';
-import {drawStair} from './dungeon-scenery.mjs?v=quest-altar-1';
+import {loadImages, loadTownSeasonImages, makeField, paintAvatarPreview, paintPortrait} from './field.mjs?v=quest-cavern-1';
+import {withCavern} from './cavern/stage.mjs?v=quest-cavern-1';
+import {drawStair} from './dungeon-scenery.mjs?v=quest-cavern-1';
 import {townNow,townLightAt,townPeriodAt,townSeasonAt} from './town-time.mjs?v=town-seasons-v1';
 import {getRiverEvent} from './river-event.mjs';
 import {paintGlyph} from './glyphs.mjs?v=quest-music-v1';
 import {createBgmLibrary} from './bgm-cache.mjs';
 import {createDungeonMusic} from './dungeon-music.mjs?v=goddess-v1';
 import {QUEST_MUSIC_TRACKS} from './quest-music-tracks.mjs?v=goddess-v1';
-import {createTownLobby} from './town-lobby.mjs?v=angler-save-v2';
-import {createQuestShop} from './quest-shop.mjs?v=angler-save-v2';
-import {createDungeonWalk} from './dungeon-walk.mjs?v=quest-altar-1';
-import {displayGear,visualGear} from './forge.mjs?v=quest-altar-1';
-import {installTownNotices} from './noticeboard.mjs?v=quest-altar-1';
-import {createGoddessRift} from './goddess-rift.mjs?v=quest-altar-1';
-import {installGoddessUI} from './goddess-ui.mjs?v=quest-altar-1';
-import {createGoddessStore} from './goddess-network.mjs?v=quest-altar-1';
+import {createTownLobby} from './town-lobby.mjs?v=quest-cavern-1';
+import {createQuestShop} from './quest-shop.mjs?v=quest-cavern-1';
+import {createDungeonWalk} from './dungeon-walk.mjs?v=quest-cavern-1';
+import {displayGear,visualGear} from './forge.mjs?v=quest-cavern-1';
+import {installTownNotices} from './noticeboard.mjs?v=quest-cavern-1';
+import {createGoddessRift} from './goddess-rift.mjs?v=quest-cavern-1';
+import {installGoddessUI} from './goddess-ui.mjs?v=quest-cavern-1';
+import {createGoddessStore} from './goddess-network.mjs?v=quest-cavern-1';
 
 const $ = id => document.getElementById(id);
 const canvas = $('field');
@@ -527,7 +528,7 @@ function runStep(direction,time) {
   } else dungeonWalk.add(next,time,!direction && game.path.at(-1)==='interact');
 }
 function enterAt(floor) {
-  if(!commerce.send({action:'startRun',floor}))return;
+  if(!commerce.send({action:'startRun',floor,terrain:TERRAIN}))return;
   selectDungeonCommand();
   if($('entry-dialog').open)$('entry-dialog').close();
   message('装備を確認して洞窟へ向かっている。');
@@ -560,7 +561,7 @@ function beginWalk(key,direction) {
 }
 function drawLoop(time) {
   loopId=requestAnimationFrame(drawLoop);
-  if(time-lastFrame<24) return;
+  if(time-lastFrame<field.interval(dialogOpen())) return;
   lastFrame=time;
   if(characterDialog.open && gradeAppearance.open) {
     const frame=reducedMotion.matches?0:previewStrides[Math.floor(time/200)%previewStrides.length];
@@ -813,12 +814,12 @@ try {
   }
   if(enableHarbor){
     try {
-      const {createHarbor}=await import('./harbor.mjs?v=angler-save-v2');
+      const {createHarbor}=await import('./harbor.mjs?v=quest-cavern-1');
       dock=createHarbor({game,openDialog,message,stopWalking,chime,updateAction,renderPlaces});
       for(const id of ['harbor-dialog','meeting','my-tabby-dialog'])$(id).addEventListener('close',afterDialogClose);
     } catch(error){console.warn('船着き場の読み込みに失敗しました。',error);}
   }
-  field=makeField(canvas,assets,{landmark:rift,dock});updateJournal();
+  field=withCavern(canvas,makeField(canvas,assets,{landmark:rift,dock}),assets,{enabled:!classic});updateJournal();
   lobby=createTownLobby({game,message,openDialog,stopWalking,onChange:updateAction,
     away:()=>Boolean(dock && commerce?.current()?.fishing?.lake?.away),seat:id=>dock?.seat(id),
     onSafetyChange:()=>commerce?.refreshShrines(),
