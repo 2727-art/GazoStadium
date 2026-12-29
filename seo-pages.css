@@ -16,6 +16,26 @@ a:hover{color:#ffc2e0}
 .sp-cta{display:inline-block;margin:24px 0 8px;padding:12px 26px;border-radius:999px;background:#ff6fb1;color:#1a0b14;font-weight:800;text-decoration:none}
 .sp-cta:hover{background:#ff8cc4;color:#1a0b14}
 .sp-note{background:#140f1a;border:1px solid #2a2033;border-radius:10px;padding:12px 16px;font-size:14px}
+.sp-jumps{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:15px}
+.sp-main h2[id]{scroll-margin-top:16px;text-wrap:balance}
+.sp-table{width:100%;table-layout:fixed;border:1px solid #38283f;border-spacing:0;border-radius:10px;overflow:hidden;background:#100c15;font-size:15px;line-height:1.65;text-align:left}
+.sp-table th,.sp-table td{padding:11px 14px;text-align:left;text-wrap:balance;overflow-wrap:anywhere}
+.sp-table th:first-child{width:22%}
+.sp-table td span{display:inline-block}
+.sp-table thead{background:#231525;color:#ffd0e8}
+.sp-table tbody th{color:#fff}
+.sp-table tbody tr:nth-child(even){background:#17111e}
+.sp-table tbody :is(th,td){border-top:1px solid #302339}
+.sp-table tr>*+*{border-left:1px solid #302339}
+.sp-scores th:first-child{width:27%}
+.sp-scores tbody tr:last-child th{color:#ff8cc4}
+@media(max-width:520px){
+  .sp-table{font-size:14px}
+  .sp-table th,.sp-table td{padding:9px 5px}
+  .sp-table th:first-child{width:26%}
+  .sp-scores th:first-child{width:32%}
+  .sp-scores th:last-child{width:31%}
+}
 .sp-footer{border-top:1px solid #2a2033;padding:22px 20px;text-align:center;font-size:13px;color:#a79fb5}
 dt{font-weight:700;margin-top:22px;color:#fff}
 dd{margin:6px 0 0}
