@@ -550,11 +550,11 @@
           <p class="vl-lead">DMじゃ物足りない貼り合いに。<em>女の子になり切れる吹き出し</em>で、刺さり具合を点で返す。</p>
         </div>
         <div class="vl-hero-stage" data-landing-hero>
-          <div class="vl-hero-thread" role="img" aria-label="やりとりの例。小悪魔の口調の相手が画像に「ねぇ、これ好きでしょ？♡」と添えて貼り、こちらが90点で返す。相手のひとことには口紅のリアクションが付き、相手が次の返事を入力している。">
+          <div class="vl-hero-thread" role="img" aria-label="戦略型1on1の採点例。小悪魔の口調の相手が画像に「ねぇ、これ好きでしょ？♡」と添えて貼り、こちらが90点で返す。相手のひとことには口紅のリアクションが付き、相手が次の返事を入力している。">
             <div class="vl-dm-head" aria-hidden="true">
               <span class="vl-dm-avatar">シ<span class="vl-dm-badge">${personaMark("koakuma")}</span></span>
               <span class="vl-dm-who"><b>シオン</b><small>${personaMark("koakuma")}小悪魔で貼り合い中</small></span>
-              <span class="vl-dm-lock">P2P</span>
+              <span class="vl-example-mode">戦略型の例</span><span class="vl-dm-lock">P2P</span>
             </div>
             <div class="ha-msg is-theirs" aria-hidden="true"><div class="ha-msg-body">
               <img class="ha-photo" src="assets/landing/hero-example.d9a004076802.png" width="360" height="270" alt="" decoding="async" />
@@ -581,7 +581,7 @@
             <li><i class="is-bolt" aria-hidden="true"></i>登録なしですぐ</li>
             <li><i class="is-spark" aria-hidden="true"></i>なりきり口調6種</li>
           </ul>
-          <p class="vl-rule">5〜8枚の画像で、理性30を削り合う。最大5ラウンド。</p>
+          <p class="vl-rule">画像を1枚ずつ貼り合い、1〜10点で採点。<br />画像5〜8枚・最大5ラウンド <a href="/how-to-play/">貼り合いのルールを見る</a></p>
         </div>
       </div>
       <section class="vl-meibamen" aria-labelledby="meibamenTitle">

@@ -118,6 +118,32 @@ test("trust chips and the memorable scene teaser state only what the game guaran
   assert.match(actions, /<em>#貼り合いスタジアム<\/em>/);
 });
 
+test("the initial and returning homepage both link directly to the rules near the play button", () => {
+  for (const html of [index, renderLanding({})]) {
+    const actions = between(html, '<div class="hero-actions">', '<section class="vl-meibamen"');
+    assert.match(actions, /id="onlineButton"[\s\S]*<a href="\/how-to-play\/">貼り合いのルールを見る<\/a>/);
+    assert.match(actions, /1〜10点/);
+    assert.match(html, /戦略型の例/);
+  }
+  assert.match(between(index, 'id="about"', '</section>'), /href="\/how-to-play\/"/);
+});
+
+test("the rules guide exposes consistent titles, description and canonical breadcrumb without JavaScript", () => {
+  const guide = read("how-to-play/index.html");
+  const url = "https://hariaistadium.com/how-to-play/";
+  const title = guide.match(/<title>([^<]+)<\/title>/)[1];
+  const heading = guide.match(/<h1>([^<]+)<\/h1>/)[1];
+  const description = guide.match(/<meta name="description" content="([^"]+)"/)[1];
+  const breadcrumb = JSON.parse(guide.match(/<script type="application\/ld\+json">([\s\S]+?)<\/script>/)[1]);
+  assert.ok(title.startsWith(heading) && heading.includes("貼り合いのルール"));
+  assert.ok(guide.includes(`property="og:title" content="${title}"`));
+  assert.ok(guide.includes(`property="og:description" content="${description}"`));
+  assert.ok(guide.includes(`rel="canonical" href="${url}"`));
+  assert.equal(breadcrumb.itemListElement.at(-1).item, url);
+  assert.equal(breadcrumb.itemListElement.at(-1).name, heading);
+  assert.doesNotMatch(guide, /noindex/i);
+});
+
 test("phones put the entrance before the sample, while PC keeps the sample in the right column", () => {
   const hero = between(velvet, "/* スマホは見出し→入口→見本の順。", ".vl-copy {");
   assert.match(hero, /grid-template-areas: "copy" "actions" "stage";/);

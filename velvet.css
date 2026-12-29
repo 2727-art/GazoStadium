@@ -905,6 +905,17 @@ a:focus-visible,
   font-weight: 700;
 }
 
+.vl-example-mode {
+  color: var(--vs-mist);
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 350px) {
+  .vl-dm-head { gap: 6px; }
+  .vl-dm-who small { font-size: 0.65rem; }
+}
+
 .vl-dm-lock {
   display: inline-flex;
   flex: none;
@@ -1279,8 +1290,20 @@ a:focus-visible,
   margin: 0;
   color: var(--vs-mist);
   font-size: 0.76rem;
+  line-height: 1.65;
   text-align: center;
 }
+
+.vl-rule a {
+  display: inline-block;
+  padding: 4px 6px;
+  color: var(--vs-rose-soft);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.vl-rule a:hover { color: var(--vs-pearl); }
 
 /* 遊ぶ前の安心と手軽さ。入口のすぐ下に置く。 */
 .vl-trust {
