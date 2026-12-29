@@ -4,6 +4,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const assert = require("node:assert/strict");
+const { transferPage } = require("../../scripts/prepare-legacy-hosting.cjs");
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const root = path.resolve(__dirname, "../..");
 const output = path.join(root, ".firebase/account-migration");
@@ -22,9 +23,11 @@ const types = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": 
       if (url.hostname === "www.gstatic.com") return route.continue();
       if (!hosts.includes(url.hostname)) return route.abort();
       const relative = decodeURIComponent(url.pathname).replace(/^\//, "") + (url.pathname.endsWith("/") ? "index.html" : "");
-      const file = path.resolve(root, relative);
+      const recovery = relative === "account-transfer.html";
+      const file = path.resolve(root, recovery ? "index.html" : relative);
       if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return route.fulfill({ status: 404, body: "Not found" });
       let body = fs.readFileSync(file);
+      if (recovery) body = Buffer.from(transferPage(body.toString("utf8")));
       if (["/firebase-services.js", "/firebase-session-services.mjs", "/firebase-app-check.js"].includes(url.pathname)) {
         // Preview is normally localhost-only. Enable it only in these intercepted
         // responses so hostname-specific banners can be tested without a backend.
@@ -36,13 +39,13 @@ const types = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": 
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
     for (const host of hosts.slice(0, 3)) {
-      await page.goto(`https://${host}/?marketPreview=1`);
+      await page.goto(`https://${host}/account-transfer.html?marketPreview=1`);
       await page.waitForSelector(".domain-move");
       assert.match(await page.locator(".domain-move").innerText(), /ログイン状態は自動では引き継がれません/);
       assert.equal(new URL(page.url()).hostname, host);
     }
-    checks.push("all legacy origins show guidance without automatically redirecting");
-    await page.goto(`https://${hosts[0]}/?marketPreview=1`);
+    checks.push("all legacy transfer pages show guidance on the original origin");
+    await page.goto(`https://${hosts[0]}/account-transfer.html?marketPreview=1`);
     await page.locator("[data-domain-wallet]").waitFor();
     await page.waitForFunction(() => !document.querySelector("[data-domain-wallet]")?.disabled);
     await page.locator(".domain-move").screenshot({ path: path.join(output, "banner-mobile.png"), animations: "disabled" });
@@ -59,38 +62,35 @@ const types = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": 
     await page.locator(".domain-move").screenshot({ path: path.join(output, "banner-desktop.png"), animations: "disabled" });
     await page.click(".domain-move-close");
     await page.reload();
-    assert.equal(await page.locator(".domain-move").count(), 0);
+    assert.equal(await page.locator(".domain-move").isVisible(), false);
     checks.push("closing the notice persists only for the current tab session");
     await page.goto("https://hariaistadium.com/?marketPreview=1");
     await page.waitForSelector(".screen.hero");
-    assert.equal(await page.locator(".domain-move--primary").isVisible(), true);
-    assert.match(await page.locator(".domain-move--primary").innerText(), /以前から遊んでいる方へ/);
-    assert.match(await page.locator(".domain-move--primary").innerText(), /サイトデータやCookieを削除せず/);
+    assert.equal(await page.locator(".domain-move").count(), 0);
     assert.equal(await page.locator("[data-domain-wallet]").count(), 0);
-    await page.locator(".domain-move--primary").screenshot({ path: path.join(output, "primary-banner-desktop.png"), animations: "disabled" });
+    const guide = page.locator('.seo-about a[href="/account-guide/"]');
+    assert.ok(await guide.isVisible());
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.locator(".domain-move--primary").screenshot({ path: path.join(output, "primary-banner-mobile.png"), animations: "disabled" });
-    assert.ok(await page.locator(".domain-move--primary").evaluate(e => e.getBoundingClientRect().left >= 0 && e.getBoundingClientRect().right <= innerWidth));
+    assert.equal(await page.locator(".domain-move").count(), 0);
+    assert.ok(await guide.isVisible());
     await page.evaluate(() => localStorage.setItem("hariai-auth-session-v1", JSON.stringify({ uid: "qa-preserved-account" })));
-    await page.click(".domain-move-cta");
+    await guide.click();
     assert.equal(new URL(page.url()).pathname, "/account-guide/");
     assert.equal(await page.locator(".domain-move").count(), 0);
     await page.goto("https://hariaistadium.com/?marketPreview=1");
-    await page.waitForSelector(".domain-move--primary");
-    await page.click(".domain-move-close");
-    await page.reload();
+    await page.waitForSelector(".screen.hero");
     assert.equal(await page.locator(".domain-move").count(), 0);
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("hariai-auth-session-v1")).uid), "qa-preserved-account");
-    checks.push("primary homepage banner links to the existing guide; closing survives reload without touching the saved identity");
-    await page.evaluate(() => sessionStorage.removeItem("hariai-domain-returning-closed-v1"));
+    checks.push("the homepage has no banner and retains the recovery link and saved identity");
     await page.goto("https://hariaistadium.com/?marketPreview=1&account=1");
     await page.waitForSelector(".account-wallet");
-    assert.equal(await page.locator(".domain-move--primary").isVisible(), false);
+    assert.equal(await page.locator(".domain-move").count(), 0);
     assert.equal(new URL(page.url()).searchParams.has("account"), false);
     checks.push("primary banner stays hidden in the wallet and explicit wallet links still open correctly");
     await page.click("#accountBackHome");
-    await page.waitForSelector(".domain-move--primary");
-    checks.push("primary banner returns when the player goes back to the homepage");
+    await page.waitForSelector(".screen.hero");
+    assert.equal(await page.locator(".domain-move").count(), 0);
+    checks.push("returning from the wallet keeps the homepage banner-free");
     await page.goto("https://hariaistadium.com/account-guide/");
     assert.match(await page.locator("main").innerText(), /サイトデータやCookieは削除しない/);
     assert.equal(await page.locator('a[href="https://hariaistadium.com/?account=1"]').count(), 1);

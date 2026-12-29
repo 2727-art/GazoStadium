@@ -20,6 +20,24 @@ test("legacy root and guide URLs keep their path and query on the new origin", a
   }
 });
 
+test("Shino entries use the new origin, while its scripts remain static assets", async () => {
+  const config = JSON.parse(fs.readFileSync(path.join(root, "wrangler.jsonc"), "utf8").replace(/^\/\/.*$/gm, ""));
+  const { default: handler } = await worker();
+  const env = { ASSETS: { fetch: () => new Response("asset") } };
+  for (const entry of ["/shino", "/shino/", "/shino/index", "/shino/index.html"]) {
+    assert.ok(config.assets.run_worker_first.includes(entry));
+    const url = entry + "?utm_source=bookmark";
+    const old = await handler.fetch(new Request("https://gazostadium.anjugames.workers.dev" + url), env);
+    assert.equal(old.status, 301);
+    assert.equal(old.headers.get("location"), "https://hariaistadium.com" + url);
+    const current = await handler.fetch(new Request("https://hariaistadium.com" + url), env);
+    assert.equal(await current.text(), "asset");
+  }
+  assert.ok(!config.assets.run_worker_first.includes("/shino/*"));
+  const asset = await handler.fetch(new Request("https://gazostadium.anjugames.workers.dev/shino/integration.js"), env);
+  assert.equal(await asset.text(), "asset");
+});
+
 test("wallet entry stays on the old origin, including index aliases and query ordering", () => {
   for (const host of LEGACY_HOSTS) for (const p of ["/", "/index", "/index.html"]) {
     const r = redirectFor(new URL(`https://${host}${p}?utm_source=guide&account=1`));

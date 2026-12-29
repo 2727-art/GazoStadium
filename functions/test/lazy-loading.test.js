@@ -14,7 +14,7 @@ function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve
 test('initial document excludes game and retired requests, and every lazy import has one canonical URL', () => {
  const index=read('index.html');
  const initial=[...index.matchAll(/<script\b[^>]*src="([^"]+)"/g)].map(m=>m[1].split('?')[0]);
- assert.deepEqual(initial,['domain-move.js','audio.js','feature-loader.js','app.js','landing-hero.mjs']);
+ assert.deepEqual(initial,['audio.js','feature-loader.js','app.js','landing-hero.mjs']);
  assert.ok(index.includes('<main id="app" tabindex="-1"><section class="screen hero vl-landing">'));
  const seen=new Map();const visited=new Set();
  function walk(raw,base='https://test.example/'){

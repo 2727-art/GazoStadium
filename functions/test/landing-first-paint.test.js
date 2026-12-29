@@ -87,10 +87,19 @@ test('background tabs wait until visible; browsers without idle callbacks still 
 });
 
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-const bootstrap = html.match(/<script data-domain-bootstrap>([\s\S]*?)<\/script>/)[1];
-test('the head chooses the host before either banner is rendered, including blocked storage', () => {
-  for (const [host, kind] of [['hariaistadium.com', 'primary'], ['gazostadium.web.app', 'legacy'],
-    ['gazostadium.firebaseapp.com', 'legacy'], ['gazostadium.anjugames.workers.dev', 'legacy'], ['localhost', 'hidden']]) {
+const { transferPage } = require('../../scripts/prepare-legacy-hosting.cjs');
+const recovery = transferPage(html);
+const bootstrap = recovery.match(/<script data-domain-bootstrap>([\s\S]*?)<\/script>/)[1];
+test('the public homepage keeps a guide link without a banner or its requests', () => {
+  assert.doesNotMatch(html, /domain-move|domainMoveNotice|data-domain-bootstrap|以前から遊んでいる方へ|noindex/i);
+  assert.match(html, /href="\/account-guide\/">旧URLからの引き継ぎ<\/a>/);
+  assert.match(recovery, /<meta name="robots" content="noindex,follow"/);
+  assert.match(recovery, /id="domainMoveNotice"/);
+  assert.match(recovery, /data-domain-wallet/);
+});
+test('only old origins enable guidance in the recovery page, even with blocked storage', () => {
+  for (const [host, kind] of [['hariaistadium.com', undefined], ['gazostadium.web.app', 'legacy'],
+    ['gazostadium.firebaseapp.com', 'legacy'], ['gazostadium.anjugames.workers.dev', 'legacy'], ['localhost', undefined]]) {
     const dataset = {};
     vm.runInNewContext(bootstrap, { location: { hostname: host }, document: { documentElement: { dataset } },
       sessionStorage: { getItem() { throw new Error('blocked'); } } });
@@ -98,27 +107,25 @@ test('the head chooses the host before either banner is rendered, including bloc
   }
 });
 
-for (const kind of ['primary', 'legacy']) {
-  test(`${kind} banner keeps its static text, preserves dismissal and opens the existing wallet`, () => {
-    const events = new Map(), saved = [], walletEvents = new Map(); let closed = false, opened = false;
-    const wallet = { disabled: true, addEventListener: (name, callback) => walletEvents.set(name, callback) };
-    const bar = { setAttribute() {}, set innerHTML(_) { throw new Error('must not replace painted text'); },
-      remove() { closed = true; }, querySelector: selector => selector === '[data-domain-wallet]' ? wallet
-        : { addEventListener: (name, callback) => events.set(name, callback) } };
-    const window = { addEventListener: (name, callback) => events.set(name, callback) };
-    const dataset = { domainHost: kind };
-    const storage = { getItem: () => null, setItem: (...args) => saved.push(args) };
-    vm.runInNewContext(fs.readFileSync(path.join(root, 'domain-move.js'), 'utf8'), {
-      window, document: { documentElement: { dataset }, getElementById: () => bar }, sessionStorage: storage });
-    assert.equal(wallet.disabled, true);
-    window.HariaiApp = { openAccount() { opened = true; } };
-    events.get('hariai-app-ready')(); assert.equal(wallet.disabled, false);
-    walletEvents.get('click')(); assert.equal(opened, true);
-    events.get('click')(); assert.equal(closed, true);
-    assert.deepEqual(saved, [[kind === 'primary' ? 'hariai-domain-returning-closed-v1' : 'hariai-domain-move-closed-v2', '1']]);
-    const after = {};
-    vm.runInNewContext(bootstrap, { location: { hostname: kind === 'primary' ? 'hariaistadium.com' : 'gazostadium.web.app' },
-      document: { documentElement: { dataset: after } }, sessionStorage: { getItem: key => key === saved[0][0] ? '1' : null } });
-    assert.equal(after.domainNotice, 'hidden');
-  });
-}
+test('legacy notice keeps its static text, preserves dismissal and opens the existing wallet', () => {
+  const events = new Map(), saved = [], walletEvents = new Map(); let closed = false, opened = false;
+  const wallet = { disabled: true, addEventListener: (name, callback) => walletEvents.set(name, callback) };
+  const bar = { set innerHTML(_) { throw new Error('must not replace painted text'); },
+    remove() { closed = true; }, querySelector: selector => selector === '[data-domain-wallet]' ? wallet
+      : { addEventListener: (name, callback) => events.set(name, callback) } };
+  const window = { addEventListener: (name, callback) => events.set(name, callback) };
+  const dataset = { domainHost: 'legacy' };
+  const storage = { setItem: (...args) => saved.push(args) };
+  vm.runInNewContext(fs.readFileSync(path.join(root, 'domain-move.js'), 'utf8'), {
+    window, document: { documentElement: { dataset }, getElementById: () => bar }, sessionStorage: storage });
+  assert.equal(wallet.disabled, true);
+  window.HariaiApp = { openAccount() { opened = true; } };
+  events.get('hariai-app-ready')(); assert.equal(wallet.disabled, false);
+  walletEvents.get('click')(); assert.equal(opened, true);
+  events.get('click')(); assert.equal(closed, true);
+  assert.deepEqual(saved, [['hariai-domain-move-closed-v2', '1']]);
+  const after = {};
+  vm.runInNewContext(bootstrap, { location: { hostname: 'gazostadium.web.app' },
+    document: { documentElement: { dataset: after } }, sessionStorage: { getItem: key => key === saved[0][0] ? '1' : null } });
+  assert.equal(after.domainNotice, 'hidden');
+});
