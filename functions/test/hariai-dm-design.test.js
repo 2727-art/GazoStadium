@@ -34,7 +34,7 @@ test("the landing opens with a DM example and lists the open tables with live co
   const landing = sourceBetween(app, "function renderLanding()", "function renderLandingScreen()");
   assert.match(landing, /貼って、刺して、<br \/>点で返す。/);
   assert.doesNotMatch(landing, /vl-curtain|vl-spotlight|vl-fan|Tonight's Stage/, "the stage curtains and card fan are gone");
-  assert.match(landing, /role="img" aria-label="やりとりの例。/);
+  assert.match(landing, /role="img" aria-label="戦略型1on1の採点例。/);
   assert.match(landing, /id="onlineButton"/);
   assert.match(landing, /id="soloBoardButton"/);
   assert.match(app, /querySelector\("#soloBoardButton"\)\?\.addEventListener\("click", startOnlineBattle\)/);
