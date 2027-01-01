@@ -90,7 +90,8 @@ function syncFortune(now,view) {
   if(previous?.day===festival?.day && previous?.rank===festival?.rank)return;
   newYearUI.sync(festival);
   if(previous && previous.day!==festival?.day && $('message-source').textContent==='新春のご利益') {
-    message(festival?'日付が変わりました。広場で今日のおみくじを引けます。':'新春の催しが終わり、広場に噴水が戻りました。');
+    if(festival)message('日付が変わりました。広場で今日のおみくじを引けます。','新春のご利益');
+    else message('新春の催しが終わり、広場に噴水が戻りました。');
   }
   paintTownPeriod();
   if(field && game.zone==='town')renderPlaces();
@@ -512,8 +513,9 @@ function act(event,previous,time) {
         if(event.registered?.length)text+=' 装備室に新しい外見を'+event.registered.length+'点登録した。';
       }
       if(event.reason==='exhausted')text+=' HP1で街に戻った。';
-      if(game.hp<maxHp(game))text+=festival?' 広場の鏡餅でHPを全回復しよう。':' 北の宿屋で休むか、道具袋で回復しよう。';
-      message(text);
+      const injured=game.hp<maxHp(game);
+      if(injured)text+=festival?' 広場の鏡餅でHPを全回復しよう。':' 北の宿屋で休むか、道具袋で回復しよう。';
+      message(text,injured && festival?'新春のご利益':'旅の手帳');
     } else {
       if(!record.cave) {record.cave=true;persist();}
       let notice='地下'+game.floor+'階にたどり着いた。';
@@ -899,7 +901,7 @@ try {
   if(lobby.returned)message('こもれびの街に戻ってきた。','街の冒険者');
   else if(lobby.returnedFromRanch)message('お貢ぎ牧場から街に戻った。','牧場の入口');
   else if(lobby.returnedFromStadium)message('橋のたもとに戻った。今日の三戦証明を達成したら、ギルドで補給品を受け取ろう。','スタジアムからの帰り道');
-  else if(festival)message('あけましておめでとう！ 広場の鏡餅でおみくじを引こう。1月7日まで。','新春のご利益');
+  else if(festival)message('あけましておめでとう！ 広場の鏡餅で毎日おみくじ、何度でもHP全回復。1月7日まで。','新春のご利益');
   else if(record.forge) message('北東の道具屋で旅支度ができる。洞窟の入口は東だ。');
   void commerce.refresh().finally(()=>{syncMusicScene();lobby.syncZone();void notices.connectCounts();});
   new ResizeObserver(()=>field.resize()).observe(canvas);
