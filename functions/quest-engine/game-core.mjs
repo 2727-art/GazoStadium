@@ -1,5 +1,5 @@
 import {GEAR_CATALOG,GEAR_SLOTS,LOOT_GEARS,WARDROBE_GEARS,gearDropRates,equippedPower,loadoutEffects,rollGearAbilities} from './gear-catalog.mjs?v=quest-cavern-1';
-import {MAX_HP,MONSTERS,adventureProgress,baseMaxHp,battleTurn,combatStats,createEncounter,herbRecovery,maxAdventureXp,maxHp} from './dungeon-battle.mjs?v=quest-cavern-1';
+import {MAX_HP,MONSTERS,adventureProgress,baseMaxHp,battleTurn,combatStats,createEncounter,herbRecovery,maxAdventureXp,maxHp,newYearGrants} from './dungeon-battle.mjs?v=quest-cavern-1';
 import {RARE_MONSTERS} from './rare-monsters.mjs?v=rare-cave-v1';
 import {gradeAt} from './grades.mjs?v=grades-v1';
 import {COLS,ROWS,TERRAIN,formAt,makePlan} from './floor-plans.mjs?v=quest-cavern-1';
@@ -300,14 +300,14 @@ export function goldenSwarmChance(floor) {
   return floor%10===9?4*percent:percent;
 }
 
-export function monsterDropChance(lootRank=0,gold=false) {
+export function monsterDropChance(lootRank=0,gold=false,newYearRank=null) {
   // Baseline odds of 8:92. Each rank adds 5% of the original winning weight.
-  return Math.min(1,(20+lootRank)/(250+lootRank)*(gold?1.5:1));
+  return Math.min(1,(20+lootRank)/(250+lootRank)*(gold?1.5:1)*(newYearGrants(newYearRank,'loot')?1.5:1));
 }
 
 function chestAppears(seed,floor,preserveChest=false,chestBonus=0,entryFloor=1) {
   const chance=chestSpawnChance(floor,entryFloor);
-  return chance>0 && (preserveChest || numberGenerator(seed^0x6a09e667,floor)(100)<chance+chestBonus);
+  return chance>0 && (preserveChest || numberGenerator(seed^0x6a09e667,floor)(100)<Math.min(100,chance+chestBonus));
 }
 
 // Expeditions that started before the natural forms carry no terrain number.
@@ -599,7 +599,8 @@ function playBattleTurn(game,action,mealHp=0) {
   const golden=game.battle.golden;
   const event=battleTurn(game,action,roll,mealHp,assistRoll);
   if(event?.type==='return')returnToTown(game,true);
-  else if(event?.outcome==='victory' && !RARE_MONSTERS[event.kind] && roll(0x100000000)/0x100000000<monsterDropChance(game.blessings?.loot,game.gearLoadout?.arms?.gearId==='arms-gold')) {
+  else if(event?.outcome==='victory' && !RARE_MONSTERS[event.kind] &&
+    roll(0x100000000)/0x100000000<monsterDropChance(game.blessings?.loot,game.gearLoadout?.arms?.gearId==='arms-gold',game.newYearRank)) {
     // A new encounter always has a unique serial, even when walking back to a
     // previously cleared floor. Only chests need a persistent claimed set.
     event.loot=gearDrop(game.seed,game.floor,'battle-'+game.encounterSerial);
@@ -625,7 +626,7 @@ export function useBattleMeal(game,healHp) {
   return playBattleTurn(game,'meal',healHp);
 }
 
-function loadFloor(game,chestBonus=loadoutEffects(game.gearLoadout).chestChance) {
+function loadFloor(game,chestBonus=loadoutEffects(game.gearLoadout).chestChance+(newYearGrants(game.newYearRank,'treasure')?15:0)) {
   // Freeze the chest roll at entry. A mid-floor equipment swap or reload must
   // not create or remove a solid tile under the adventurer.
   game.chestBonus=chestBonus;

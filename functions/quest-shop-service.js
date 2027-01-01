@@ -23,6 +23,7 @@ const {STORAGE_ACTIONS,storageView}=require("./quest-guild-storage");
 const {BLESSING_ACTIONS}=require("./quest-blessings");
 const {readRankRewards,readRankClaim,stageRankClaims}=require("./quest-marks");
 const {activeShrinePrayer,applyWorship}=require("./quest-shrine");
+const {newYearView}=require("./quest-new-year");
 const {DOLLMASTER_ACHIEVEMENT_ID}=require("./achievement-code");
 const ARMORY_CUTOVER = Date.parse("2026-11-29T12:40:00Z");
 const JOURNAL_PAGE_SIZE = 400;
@@ -30,7 +31,7 @@ const ACTIVITY_ACTIONS=new Set(["startRun","runTurn","castLine","reelLine","land
 const LAKE_WITHOUT_PAY=new Set(["castLake","reelLake","buyLakeBait","moveLakeFish","feedCat","equipRod","upgradeRod"]);
 // These operations neither change Pay nor use its balance to decide eligibility.
 // Guild views include the zero-balance starter grant, even after a free guild action.
-const WALLET_INDEPENDENT_ACTIONS=new Set([...ACTIVITY_ACTIONS,"state","fishJournal","relics","pullRelic","worship","recruitCompanion",
+const WALLET_INDEPENDENT_ACTIONS=new Set([...ACTIVITY_ACTIONS,"state","fishJournal","relics","pullRelic","worship","newYear","recruitCompanion",
   "use","eatMeal","cookFish","cookFishBatch","setFishReserved","setFishingTarget","equipGear","unequipShield","unequipGear",...WARDROBE_ACTIONS,
   "equipAccessory","unequipAccessory","reserveGear","discardGear",...NAMELESS_ACTIONS]);
 
@@ -206,11 +207,12 @@ function createQuestShopService({
     const rankPageRequest=order.action==="rankRewards";
     const markAction=BLESSING_ACTIONS.has(order.action) || order.action==="exchangeTackle";
     const shrineRequest=order.action==="shrines" || order.action==="worship";
+    const newYearRequest=order.action==="newYear";
     const companionAction=COMPANION_ACTIONS.has(order.action);
     const promotion=order.action==="promote";
     const namelessAction=NAMELESS_ACTIONS.has(order.action);
     const bossAction=order.action==="leviathanAction";
-    if ((namelessAction || relicRequest || rankPageRequest || markAction || shrineRequest || companionAction || promotion || bossAction || WARDROBE_ACTIONS.has(order.action) || order.action==="claimProofSupplies" || data.expectedUid !== undefined) && data.expectedUid !== uid) {
+    if ((namelessAction || relicRequest || rankPageRequest || markAction || shrineRequest || newYearRequest || companionAction || promotion || bossAction || WARDROBE_ACTIONS.has(order.action) || order.action==="claimProofSupplies" || data.expectedUid !== undefined) && data.expectedUid !== uid) {
       throw new HttpsError("failed-precondition", "アカウントが切り替わりました。お店を開き直してください。");
     }
     const walletDoc=walletRef(uid);
@@ -243,6 +245,7 @@ function createQuestShopService({
     const recruitRoll=(order.command?.type==="battle" || order.action==="use")?randomInt(100):undefined;
     // The rank must be independent of the successful recruitment roll and stable across retries.
     const rankRoll=recruitRoll!==undefined?randomInt(100):undefined;
+    const newYearRoll=newYearRequest?randomInt(100):undefined;
     const canLand=order.action==="landFish" || order.action==="reelLine";
     const bossTicket=canLand||order.action==="reelLake"?randomInt(12000):undefined;
     // Re-use each draw when Firestore retries this turn's transaction.
@@ -265,6 +268,8 @@ function createQuestShopService({
         v2 && (stateRequest||extended) && tx.get(firestore.doc(release.controlPath)),
       ]);
       const raw=questSnapshot.data() || {};
+      if(newYearRequest)requireState(order.day===newYearView(null,receivedAt)?.day && order.day===newYearView(null,Date.now())?.day,
+        "日本時間の日付が変わったか、お正月の催しが終了しました。");
       const migrated=saves.hasMigrationFields(raw.fishing);
       // Shared equipment commands are lake writes only when the player is afloat.
       const aboardGear=raw.fishing?.lake?.away&&["equipGear","unequipShield","unequipGear"].includes(order.action);
@@ -344,6 +349,7 @@ function createQuestShopService({
       state.namelessShards=seals?.namelessShards ?? raw.namelessShards ?? 0;
       if(seals && stateRequest)state.sequence++;
       state.shrinePrayer=raw.shrinePrayer;
+      state.newYear=raw.newYear ?? null;
       state.marks=raw.marks ?? 0;
       const rankPage=rankPageRequest?await readRankRewards(tx,firestore,questDoc,uid,order.cursor):null;
       state.guildDaily=raw.guildDaily;
@@ -366,7 +372,7 @@ function createQuestShopService({
       // saveTurn updates the loaded run and appends finds in place.
       const previousRun=compact && order.runId && state.run?structuredClone(state.run):null;
       const previousSupport=compact?activeCompanion(state.companions,"support"):null;
-      if(!prior && realtime && (order.action==="departLake" || order.action==="leviathanAction" && order.command==="challenge")) {
+      if(!prior && realtime && (newYearRequest || order.action==="departLake" || order.action==="leviathanAction" && order.command==="challenge")) {
         const duels=realtime.ref("questTown/duels");
         const id=(await duels.child("players/"+uid).get()).val();
         if(id) {
@@ -375,7 +381,7 @@ function createQuestShopService({
             throw new HttpsError("failed-precondition","貼り合いの対戦準備に入っています。");
         }
       }
-      const finishExpired=(stateRequest || guildRequest || order.action==="startRun") && expireCast(state.fishing,receivedAt);
+      const finishExpired=(stateRequest || guildRequest || (newYearRequest && !prior) || order.action==="startRun") && expireCast(state.fishing,receivedAt);
       let event=null, balanceChanged=false;
       if (prior) {
         if (prior.fingerprint ? prior.fingerprint!==signature : !engine.matchesLegacy(prior,order)) {
@@ -411,7 +417,7 @@ function createQuestShopService({
           result={event:{type:"rankMarks",amount,awardIds:order.awardIds}};
         } else {
           result=engine.apply(state,order,{requestId:data.requestId,seed,balance:wallet?.balance,receivedAt,now:Date.now(),
-            relicUnlocked,proofProgress,recruitRoll,rankRoll,bossTicket,...(bossAction?{battleRoll:replayableBattleRoll(bossDraws)}:{})});
+            relicUnlocked,proofProgress,recruitRoll,rankRoll,newYearRoll,bossTicket,...(bossAction?{battleRoll:replayableBattleRoll(bossDraws)}:{})});
         }
         recordDailyActivity(state,order,result,receivedAt);
         event=result.event;
@@ -473,6 +479,7 @@ function createQuestShopService({
         if (!prior && markAction)fields.marks=state.marks;
         if (!prior && order.action==="upgradeBlessing")fields.blessings=state.blessings;
         if (!prior && order.action==="worship")fields.shrinePrayer=state.shrinePrayer;
+        if (!prior && newYearRequest && event.drawn)fields.newYear=state.newYear;
         // The first successful load of an inline warehouse moves it atomically.
         // Subsequent transfers update both documents in the same payment transaction.
         if(moveStorage || (!prior && storageAction)) {
@@ -567,7 +574,7 @@ function createQuestShopService({
         !run && !view.goddessActive && !view.leviathan?.encounter && !view.fishing.cast && view.fishing.journalReady &&
         Number.isSafeInteger(data.stateAsOf) && data.stateAsOf>0 && data.stateAsOf<=receivedAt &&
         Boolean(view.facilityRevision) && view.facilityRevision===data.facilityRevision;
-      return {view:compact?activityReply(view,order,raw,gearChanged,previousRun,previousSupport):view,inDungeon:Boolean(run),balanceChanged,sameFacilityState,repairGoddess:Boolean(raw.goddess?.active && !raid) ||
+      return {view:compact?activityReply(view,order,raw,gearChanged,previousRun,previousSupport):view,newYear:state.newYear,inDungeon:Boolean(run),balanceChanged,sameFacilityState,repairGoddess:Boolean(raw.goddess?.active && !raid) ||
         (realtime && raw.goddess?.zoneSequence>(raw.goddessZonePublished || 0))};
     }
 
@@ -596,6 +603,8 @@ function createQuestShopService({
       return {stateUnchanged:true,ownerUid:uid,sequence:result.view.sequence,balance:result.view.balance,facilityRevision:result.view.facilityRevision,serverNow};
     }
     result.view.fishing.serverNow=serverNow;
+    const newYear=newYearView(result.newYear,serverNow);
+    if(newYear)result.view.newYear=newYear;
     return result.view;
   }
   async function interruptForDuel(uids,{id,acceptedAt}) {

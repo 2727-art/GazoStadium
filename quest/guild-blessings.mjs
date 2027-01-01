@@ -1,4 +1,5 @@
 import {monsterDropChance} from './game-core.mjs?v=quest-cavern-1';
+import {townNow} from './town-time.mjs?v=town-seasons-v1';
 
 const $=id=>document.getElementById(id);
 const number=value=>value.toLocaleString('ja-JP');
@@ -11,8 +12,8 @@ const blessings={
   loot:{name:'戦利品の加護',stat:'通常装備の当選オッズ',step:5},
 };
 
-function dropRate(rank,gold) {
-  const percent=monsterDropChance(rank,gold)*100;
+function dropRate(rank,gold,fortune) {
+  const percent=monsterDropChance(rank,gold,fortune)*100;
   if(percent===100)return '100%';
   if(percent>99.99)return '99.99%超';
   return (rank?'約':'')+percent.toLocaleString('ja-JP',{maximumFractionDigits:2})+'%';
@@ -143,7 +144,10 @@ export function createGuildBlessings({trade,redraw,readRankPage}) {
     $('guild-blessing-title').textContent=def.name+'　'+levelLabel(current)+' → '+levelLabel(next);
     $('guild-blessing-effect').textContent=def.stat+'　＋'+number(current*def.step)+'% → ＋'+number(next*def.step)+'%';
     const gold=snapshot.gear?.some(g=>g.id===snapshot.equipped?.arms && g.gearId==='arms-gold');
-    $('guild-blessing-detail').textContent=selected==='loot'?'魔物討伐時の装備ドロップ率　'+dropRate(current,gold)+' → '+dropRate(next,gold)+(gold?'（黄金の籠手込み）':''):def.detail;
+    const fortune=snapshot.newYear?.expiresAt>townNow()?snapshot.newYear.rank:null;
+    const bonuses=[gold && '黄金の籠手',['loot','super'].includes(fortune) && '福招き'].filter(Boolean);
+    $('guild-blessing-detail').textContent=selected==='loot'?'魔物討伐時の装備ドロップ率　'+dropRate(current,gold,fortune)+' → '+dropRate(next,gold,fortune)
+      +(bonuses.length?'（'+bonuses.join('・')+'込み）':''):def.detail;
     $('guild-blessing-shortage').hidden=account.balance>=cost;
     if(account.balance<cost)$('guild-blessing-shortage').textContent='あと'+number(cost-account.balance)+'枚で'+(current?'強化':'解放')+'できます。';
     const review=$('guild-blessing-review');

@@ -3,6 +3,8 @@
 const {randomBytes} = require("node:crypto");
 const {FieldValue} = require("firebase-admin/firestore");
 const {createGoddessFight,playGoddessTurn} = require("./quest-engine/goddess-combat.mjs");
+const {combatStats,newYearGrants}=require("./quest-engine/dungeon-battle.mjs");
+const {newYearView}=require("./quest-new-year");
 const {expireCast} = require("./quest-fishing");
 const {cleanName,updateQuestZone} = require("./quest-civic");
 const {goddessCalendar,stageGoddessStart,stageGoddessResult,readGoddessRanking,
@@ -88,14 +90,25 @@ function createGoddessService({firestore,realtime,HttpsError,getRules,now=Date.n
         if(raw.fishing?.cast && !expireCast({...raw.fishing},time))fail("failed-precondition","釣りを終えてから挑戦してください。");
         await assertNoDuel(uid,raw.goddessDuel,time);
         const state=rules.load(raw,false,undefined,time);
+        state.newYear=newYearView(raw.newYear,time);
         const game=rules.townGame(state,seed);
         const combat=createGoddessFight(game,seed,calendar.weekStart);
         created={id,playerId:uid,name:cleanName(raw.questDisplayName),mode:"ranked",status:"active",
           day:calendar.day,weekStart:calendar.weekStart,startedAt:time,expiresAt:time+ATTEMPT_MS,
           revision:0,finishedAt:null,score:0,combat};
+        // A ten-minute raid can cross midnight. Keep the unboosted values
+        // from the same frozen equipment roll for turns after the reset.
+        if(newYearGrants(game.newYearRank,"power")) {
+          const {attack,defense}=combatStats({...game,hp:0,newYearRank:null});
+          created.beforeNewYear={attack,defense};
+        }
         history.active=created;changed=true;
       } else if(turn && history.active && history.active.id===data.encounterId && history.active.revision===data.revision) {
         const attempt=history.active;
+        if(attempt.beforeNewYear && attempt.day!==calendar.day) {
+          Object.assign(attempt.combat.loadout,attempt.beforeNewYear);
+          delete attempt.beforeNewYear;
+        }
         const combat=playGoddessTurn(attempt.combat,data.command);
         if(combat===attempt.combat)fail("failed-precondition","この手番では選べない行動です。");
         const next={...attempt,combat,score:combat.score,status:combat.status,revision:attempt.revision+1};

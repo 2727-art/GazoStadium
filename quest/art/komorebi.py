@@ -4,6 +4,7 @@ blender -b --factory-startup --python-exit-code 1 -P quest/art/komorebi.py
 Pass -- --preview for a draft render in tmp/diorama. Requires Node for the map.
 Add --season spring, --season autumn or --season winter after the -- separator
 to bake the variants. The summer build owns the shared depth pass and .blend.
+--new-year renders an independent winter preview with its own depth map.
 """
 import json
 import argparse
@@ -27,10 +28,15 @@ from grove import build_grove
 args=argparse.ArgumentParser()
 args.add_argument('--season',choices=('spring','summer','autumn','winter'),default='summer')
 SEASON=args.parse_known_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])[0].season
+NEW_YEAR='--new-year' in sys.argv
+if NEW_YEAR:
+    SEASON='winter'
 PREFIX='' if SEASON=='summer' else SEASON+'-'
-TEMP = HERE.parents[1] / "tmp" / "diorama" / SEASON
+TEMP = HERE.parents[1] / "tmp" / "diorama" / ('new-year' if NEW_YEAR else SEASON)
 PREVIEW = "--preview" in sys.argv
 OUT = TEMP if PREVIEW else HERE.parent / "assets" / "komorebi"
+if NEW_YEAR and not PREVIEW:
+    OUT=OUT/'new-year'
 for directory in (TEMP, OUT):
     directory.mkdir(exist_ok=True, parents=True)
 rng = random.Random(120914)
@@ -647,6 +653,10 @@ def lighting(period):
     for o,power in evening:
         o.data.energy=power*(1 if night else (.12 if dawn else 0))
     glass.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value=5 if night else (.98 if dawn else .42)
+    if NEW_YEAR:
+        for name,day,lit in [('Vermilion paper',.56,3.2),('Mulberry paper',.47,3.6)]:
+            paper=bpy.data.materials[name].node_tree.nodes['Principled BSDF']
+            paper.inputs['Emission Strength'].default_value=lit if night else day*(1.27 if dawn else 1)
     scene.view_settings.exposure=.18 if night else 0
 
 def index_output():
@@ -684,6 +694,11 @@ def build():
         index_output()
     elif SEASON=='winter':
         snow_on_roofs()
+        if NEW_YEAR:
+            from types import SimpleNamespace
+            from newyear import decorate
+            decorate(SimpleNamespace(**globals()))
+            index_output()
     else:
         windfall()
     for screen in bpy.data.screens:
@@ -786,7 +801,7 @@ def finish(period):
     result.save_render(str(TEMP/('finished-'+period+'.png')),scene=scene)
     bpy.data.images.remove(result)
 
-if SEASON=='summer':
+if SEASON=='summer' or NEW_YEAR:
     depth_map()
 for period in (['day'] if PREVIEW else ['day','night','morning']):
     finish(period)

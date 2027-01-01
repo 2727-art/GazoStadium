@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>こもれびの街のお正月 ｜ 貼り合いクエスト</title>
+<style>/* css */</style>
+</head>
+<body>
+<svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<defs>
+  <g id="plum">
+    <g fill="currentColor" stroke="none">
+      <circle cy="-11" r="8.1"/><circle cy="-11" r="8.1" transform="rotate(72)"/>
+      <circle cy="-11" r="8.1" transform="rotate(144)"/><circle cy="-11" r="8.1" transform="rotate(216)"/>
+      <circle cy="-11" r="8.1" transform="rotate(288)"/>
+    </g>
+    <g fill="#faebba" stroke="#faebba" stroke-width=".85">
+      <path d="M0 -10V0L9.5 -3M-9.5 -3L0 0L6 8M0 0L-6 8" fill="none"/>
+      <circle r="3"/><circle cy="-10" r="1.35"/><circle cx="-9.5" cy="-3" r="1.35"/>
+      <circle cx="9.5" cy="-3" r="1.35"/><circle cx="-6" cy="8" r="1.35"/><circle cx="6" cy="8" r="1.35"/>
+    </g>
+  </g>
+  <g id="sprig">
+    <g fill="none" stroke="#c39855">
+      <path d="M-8 170 Q49 138 66 96L115 49 152 31 M20 148L34 92 29 68 M64 102L109 86 152 86 M89 75L97 34 120 4" stroke-width="2.1"/>
+      <path d="M21 150L81 140 126 106 157 98 M35 91L60 61M116 49L142 48 168 55 M108 87L127 69M81 139L148 132" />
+    </g>
+    <use href="#plum" transform="translate(31 104) rotate(19) scale(.85)" color="#bc3f35"/>
+    <use href="#plum" transform="translate(58 62) rotate(-30) scale(.39)" color="#c99d58"/>
+    <use href="#plum" transform="translate(66 103) rotate(24) scale(.44)" color="#dfab5c"/>
+    <use href="#plum" transform="translate(104 62) rotate(-14) scale(1.04)" color="#af312c"/>
+    <use href="#plum" transform="translate(133 38) rotate(24) scale(.59)" color="#d7ab61"/>
+    <use href="#plum" transform="translate(122 88) rotate(8) scale(.66)" color="#ca5041"/>
+    <use href="#plum" transform="translate(91 134) rotate(14) scale(.71)" color="#982824"/>
+    <g fill="#d68d48"><circle cx="28" cy="67" r="4"/><circle cx="95" cy="37" r="4.8"/>
+      <circle cx="154" cy="30" r="3"/><circle cx="153" cy="86" r="3.5"/><circle cx="139" cy="132" r="3"/></g>
+  </g>
+  <path id="rays" d="M12 2v2m10 8h-2M2 12h2m1-7 1.6 1.6M19 5l-1.6 1.6"/>
+  <g id="gate"><path d="M2 4q10 2 20 0M4 6.4q8 1 16 0M3 10h18M8 7 6.5 21m9.5-14 1.5 14M12 7v3M5 21h3m8 0h3"/></g>
+</defs>
+</svg>
+<div id="decoration" aria-hidden="true">
+  <svg viewBox="0 0 184 180"><use href="#sprig"/></svg>
+  <svg viewBox="0 0 184 180"><use href="#sprig"/></svg>
+</div>
+<main>
+  <header>
+    <div class="brand">
+      <svg viewBox="-26 -26 52 52" aria-hidden="true">
+        <circle fill="#aa2927" r="25" stroke="#e3b05d" stroke-width="1.2"/>
+        <circle fill="none" r="22.6" stroke="#ffe9a3" stroke-width=".65"/>
+        <use href="#plum" color="#e16343"/>
+      </svg>
+      <div><p>貼り合いクエスト</p><h1>こもれびの街</h1></div>
+      <span class="seal" id="seal">迎春</span>
+    </div>
+    <div class="switches">
+      <nav class="season" aria-label="街の装い">
+        <button data-look="new" aria-pressed="true">お正月</button>
+        <button data-look="normal" aria-pressed="false">いつもの冬</button>
+      </nav>
+      <nav class="period" aria-label="時間帯">
+        <button data-period="morning" aria-pressed="false"><svg viewBox="0 0 24 24"><use href="#rays"/><path d="M6.5 15a5.5 5.5 0 0 1 11 0M2 16h20M6 20h12"/></svg>朝</button>
+        <button data-period="day" aria-pressed="true"><svg viewBox="0 0 24 24"><use href="#rays"/><circle cx="12" cy="12" r="5"/><path d="M12 20v2m7-3-1.6-1.6M5 19l1.6-1.6"/></svg>昼</button>
+        <button data-period="dusk" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 14h20M5 18h14M8 21h8M6 14a6 6 0 0 1 12 0M12 3v2M4 6l2 2M20 6l-2 2"/></svg>夕</button>
+        <button data-period="night" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M10 3a9.2 9.2 0 1 0 11 11.1A8.4 8.4 0 0 1 10 3ZM18 3v5m-2.5-2.5h5"/></svg>夜</button>
+      </nav>
+    </div>
+  </header>
+  <figure>
+    <canvas id="field" tabindex="0" width="768" height="512" aria-label="こもれびの街。地面をタップ、または矢印キーで移動。"></canvas>
+    <div id="loading">街に雪が降りはじめました…</div>
+    <i></i><i></i><i></i><i></i>
+  </figure>
+  <footer>
+    <div class="actions">
+      <button id="zoom"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6" /><path id="plus" d="M10 7v6"/></svg><span>拡大</span></button>
+      <button id="bridge"><svg viewBox="0 0 24 24"><use href="#gate"/></svg><span>鳥居へ</span></button>
+      <button id="fortune"><svg viewBox="0 0 24 24"><path d="m5 8 11-2 3 14-11 2ZM7 3l1 4m3-5v5m4-4-.5 3M8 10l6.5-1.2m-5 10 7-1.3"/><path d="m11 14 1.2-2 2 1.4-1.3 2.2z"/></svg><span>おみくじ</span></button>
+    </div>
+    <p id="info" role="status">行きたい場所をタップするか、矢印キーで歩けます。</p>
+  </footer>
+</main>
+<dialog aria-labelledby="ticket-title">
+  <div class="ticket">
+    <h2 id="ticket-title">こもれびの街　初みくじ</h2>
+    <div class="rank"><svg viewBox="-20 -20 40 40"><use href="#plum"/></svg><strong id="rank"></strong><svg viewBox="-20 -20 40 40"><use href="#plum"/></svg></div>
+    <p id="wish"></p>
+    <small>試作のおみくじです。記録や報酬はありません。</small>
+    <form method="dialog"><button autofocus>街に戻る</button></form>
+  </div>
+</dialog>
+<script type="module">/* bundle */</script>
+</body>
+</html>

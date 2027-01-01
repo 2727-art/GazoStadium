@@ -21,6 +21,8 @@ import {installTownNotices} from './noticeboard.mjs?v=quest-cavern-1';
 import {createGoddessRift} from './goddess-rift.mjs?v=quest-cavern-1';
 import {installGoddessUI} from './goddess-ui.mjs?v=quest-cavern-1';
 import {createGoddessStore} from './goddess-network.mjs?v=quest-cavern-1';
+import {createNewYearUI} from './new-year-ui.mjs?v=ny27-1';
+import {newYearDay,todayFortune} from './new-year.mjs?v=ny27-1';
 
 const $ = id => document.getElementById(id);
 const canvas = $('field');
@@ -77,6 +79,41 @@ const music=createDungeonMusic({library:bgmLibrary,onStatus(status){
 }});
 const battleDialog=$('battle-dialog');
 let lobby, commerce;
+const newYearUI=createNewYearUI({openDialog});
+let festival=todayFortune(townNow()),fortuneDay=newYearDay(townNow());
+newYearUI.sync(festival);
+function syncFortune(now,view) {
+  const previous=festival;
+  fortuneDay=newYearDay(now);
+  festival=todayFortune(now,view?.newYear);
+  game.newYearRank=festival?.rank ?? null;
+  if(previous?.day===festival?.day && previous?.rank===festival?.rank)return;
+  newYearUI.sync(festival);
+  if(previous && previous.day!==festival?.day && $('message-source').textContent==='新春のご利益') {
+    message(festival?'日付が変わりました。広場で今日のおみくじを引けます。':'新春の催しが終わり、広場に噴水が戻りました。');
+  }
+  paintTownPeriod();
+  if(field && game.zone==='town')renderPlaces();
+  updateAction();
+}
+function checkNewYear(now=townNow()) {
+  if(fortuneDay===newYearDay(now))return;
+  syncFortune(now,commerce?.current());
+  commerce?.render();
+}
+async function visitOffering() {
+  stopWalking();
+  const day=festival?.day;
+  const pending=commerce.syncing();
+  if(pending)await pending;
+  checkNewYear();
+  if(!festival || festival.day!==day || game.zone!=='town' || dialogOpen())return;
+  if(!commerce.send({action:'newYear',day})){
+    message('街との通信を確認して、もう一度鏡餅を調べてください。','新春のご利益');
+    return;
+  }
+  message(festival.rank?'鏡餅に手を合わせた。':'今日のおみくじを引いています…','新春のご利益');
+}
 let sealRings=0,sealWeek=null;
 function rememberSeal(view) {
   if(view?.community){sealRings=view.community.rings;sealWeek=view.weekStart;}
@@ -229,6 +266,7 @@ function updateJournal() {
 }
 function currentInteraction(){
   const action=getInteraction(game);
+  if(festival && action?.id==='fountain')return {...action,label:festival.rank?'鏡餅で全回復':'おみくじを引く'};
   return action?.id==='fishing'?action:dock?.interaction(game)??action;
 }
 function updateAction() {
@@ -243,7 +281,7 @@ function updateAction() {
 }
 function paintTownPeriod() {
   periodLabel.hidden=displayedTownPeriod===null;
-  periodLabel.textContent=displayedTownPeriod ? seasonNames[displayedTownSeason]+'・'+periodNames[displayedTownPeriod] : '';
+  periodLabel.textContent=displayedTownPeriod ? (festival?'正月':seasonNames[displayedTownSeason])+'・'+periodNames[displayedTownPeriod] : '';
 }
 function visibleRiverEvent() {
   return game.zone==='town' ? getRiverEvent(commerce?.fishingNow() ?? Date.now()) : null;
@@ -306,6 +344,7 @@ function renderPlaces() {
   canvas.setAttribute('aria-label',$('location').textContent+'のフィールド。矢印キーで移動、Enterで調べる。案内板からも移動できます。');
   $('waypoint-title').textContent=town?'街の案内板':'洞窟の案内板';
   const places=town?[
+    ...(festival?[{id:'fountain',name:'新春の鏡餅',detail:festival.rank?'何度でもHP全回復':'1日1回のおみくじ・HP全回復',glyph:'crest'}]:[]),
     {id:'forge',name:'鍛冶屋',detail:'装備の強化・売買',icon:'town/smithy'},
     {id:'inn',name:'広場の宿屋',detail:'泊まってHPを全回復',icon:'town/cottage'},
     {id:'shop',name:'道具屋',detail:'旅の道具・釣り餌・魚の買取',icon:'town/item-shop'},
@@ -453,8 +492,12 @@ function act(event,previous,time) {
     message((event.item==='highHerb'?'上薬草':'薬草')+'でHPが'+event.amount+'回復した。','道具袋');
     chime([440,587]);commerce.renderHealth();
   } else if(event.type==='fountain') {
-    message('澄んだ水が石の縁をこぼれている。東の小道は洞窟へ続いている。','広場の噴水');
-    chime([523,659]);navigating=false;
+    checkNewYear();
+    if(festival)void visitOffering();
+    else {
+      message('澄んだ水が石の縁をこぼれている。東の小道は洞窟へ続いている。','広場の噴水');
+      chime([523,659]);navigating=false;
+    }
   } else {
     motion=null;goal=null;navigating=false;clearInput();transitionAt=time;
     if(event.type==='return') {
@@ -469,7 +512,7 @@ function act(event,previous,time) {
         if(event.registered?.length)text+=' 装備室に新しい外見を'+event.registered.length+'点登録した。';
       }
       if(event.reason==='exhausted')text+=' HP1で街に戻った。';
-      if(game.hp<maxHp(game))text+=' 北の宿屋で休むか、道具袋で回復しよう。';
+      if(game.hp<maxHp(game))text+=festival?' 広場の鏡餅でHPを全回復しよう。':' 北の宿屋で休むか、道具袋で回復しよう。';
       message(text);
     } else {
       if(!record.cave) {record.cave=true;persist();}
@@ -563,6 +606,7 @@ function drawLoop(time) {
   loopId=requestAnimationFrame(drawLoop);
   if(time-lastFrame<field.interval(dialogOpen())) return;
   lastFrame=time;
+  checkNewYear();
   if(characterDialog.open && gradeAppearance.open) {
     const frame=reducedMotion.matches?0:previewStrides[Math.floor(time/200)%previewStrides.length];
     if(frame!==lastPreviewFrame)drawGradePreviews(frame);
@@ -574,7 +618,7 @@ function drawLoop(time) {
   }
   const p=motion?Math.min(1,(time-motion.start)/duration):1;
   const view={
-    townPeriod:syncTownPeriod(),townLight:displayedTownLight,townSeason:displayedTownSeason,
+    townPeriod:syncTownPeriod(),townLight:displayedTownLight,townSeason:displayedTownSeason,newYear:Boolean(festival),
     fishing:fishingDialog.open,riverEvent:visibleRiverEvent(),
     x:motion?motion.x+(game.player.x-motion.x)*p:game.player.x,
     y:motion?motion.y+(game.player.y-motion.y)*p:game.player.y,
@@ -664,6 +708,7 @@ function adoptJourney(view,prior,command) {
   game.activeCompanion=view.activeCompanion ?? null;
   game.supportCompanion=view.supportCompanion ?? null;
   game.blessings=view.blessings ?? {};
+  syncFortune(townNow(),view);
   game.xpRemainder=view.adventure?.xpRemainder ?? 0;
   setGearLoadout(game,loadout);
   game.wardrobe=view.wardrobe;
@@ -690,6 +735,13 @@ function adoptJourney(view,prior,command) {
   battle.receive(view,bossEvent || event,command);
   if(bossEvent?.outcome==='released')message('リヴァイアサンをリリースした。','川辺');
   if(bossEvent?.outcome==='lost')message('リヴァイアサンに敗れ、HP1で街の川辺に戻った。','川辺');
+  if(command?.action==='newYear' && festival && game.zone==='town' && festival.day===command.day) {
+    const result=view.event;
+    if(result?.type==='newYear' && result.day===festival.day && result.rank===festival.rank) {
+      newYearUI.show(result);
+      message(result.amount?'鏡餅の光に包まれ、HPが全回復した！':'鏡餅のご利益で、HPは満タンです。','新春のご利益');
+    } else message('今日のおみくじとHPの記録を確認しました。','新春のご利益');
+  }
   syncMusicScene();
   armoryOwner=view.ownerUid;legacyShield=false;
   const time=performance.now();
@@ -755,7 +807,8 @@ canvas.addEventListener('click',e=>{
   const target=field.toTile(e.clientX,e.clientY);
   if(dock && target===dock.target){document.querySelector('[data-place="harbor"]')?.click();return;}
   if(game.zone==='dungeon' && commerce.locked())return;
-  goal=walkTo(game,target.x,target.y)?target:null;
+  const offering=festival && game.zone==='town' && target===TOWN_TARGETS.fountain;
+  goal=(offering?walkToLandmark(game,'fountain'):walkTo(game,target.x,target.y))?target:null;
   navigating=Boolean(goal && game.path.length);
   if(!goal) {
     const chest=visibleDungeonChest(game);
@@ -791,17 +844,18 @@ window.addEventListener('pagehide',event=>{
   if(!event.persisted)bgmLibrary.dispose();
   commerce?.flushWalk();
 });
-window.addEventListener('pageshow',()=>music.setVisible(!document.hidden));
+window.addEventListener('pageshow',()=>{checkNewYear();music.setVisible(!document.hidden);});
 document.addEventListener('visibilitychange',()=>{
   music.setVisible(!document.hidden);
   clearInput();
   if(document.hidden) {dungeonSfx.stop();commerce?.flushWalk();cancelAnimationFrame(loopId);loopId=0;}
-  else if(field && !loopId) loopId=requestAnimationFrame(drawLoop);
+  else if(field && !loopId) {checkNewYear();loopId=requestAnimationFrame(drawLoop);}
 });
 try {
   const arrivalSeason=townSeasonAt();
   const classic=new URLSearchParams(location.search).get('graphics')==='pixel';
   assets=await loadImages('summer',{classic,initialPeriod:townPeriodAt(),initialSeason:arrivalSeason});
+  if(festival)void assets.village?.request(townPeriodAt(),'new-year');
   try {
     await loadTownSeasonImages(assets,arrivalSeason);
     displayedTownSeason=arrivalSeason;
@@ -845,10 +899,11 @@ try {
   if(lobby.returned)message('こもれびの街に戻ってきた。','街の冒険者');
   else if(lobby.returnedFromRanch)message('お貢ぎ牧場から街に戻った。','牧場の入口');
   else if(lobby.returnedFromStadium)message('橋のたもとに戻った。今日の三戦証明を達成したら、ギルドで補給品を受け取ろう。','スタジアムからの帰り道');
+  else if(festival)message('あけましておめでとう！ 広場の鏡餅でおみくじを引こう。1月7日まで。','新春のご利益');
   else if(record.forge) message('北東の道具屋で旅支度ができる。洞窟の入口は東だ。');
   void commerce.refresh().finally(()=>{syncMusicScene();lobby.syncZone();void notices.connectCounts();});
   new ResizeObserver(()=>field.resize()).observe(canvas);
-  field.draw(game,{...game.player,townPeriod:syncTownPeriod(),townLight:displayedTownLight,townSeason:displayedTownSeason,riverEvent:visibleRiverEvent(),frame:0,goal:null,flash:0},performance.now());
+  field.draw(game,{...game.player,townPeriod:syncTownPeriod(),townLight:displayedTownLight,townSeason:displayedTownSeason,newYear:Boolean(festival),riverEvent:visibleRiverEvent(),frame:0,goal:null,flash:0},performance.now());
   $('loading').hidden=true;
   if(!document.hidden) loopId=requestAnimationFrame(drawLoop);
 } catch(error) {

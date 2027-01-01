@@ -98,18 +98,21 @@ export function maxHp(game,shield=loadoutEffects(game.gearLoadout)) {
   const equipped=base+shield.maxHp+Math.floor(base*shield.maxHpPercent/100);
   return equipped+Math.floor(equipped*3*(game.blessings?.vitality ?? 0)/200);
 }
+// The caller resolves the active daily draw. It is never saved in a run.
+export const newYearGrants=(rank,bonus)=>rank==='super' || rank===bonus;
+const newYearPower=game=>newYearGrants(game.newYearRank,'power')?1.1:1;
 function attackPower(game,effects) {
   const gear=game.gearLoadout?.weapon;
   const blade=gear?equippedPower(gear):game.weapon==='iron'?4:game.weapon==='wood'?2:0;
   const equipped=blade+baseStats(adventureProgress(game.xp,game.grade).level,game.grade).attack+effects.attack;
   const power=equipped*(100+(game.blessings?.attack ?? 0))/100;
-  return effects.gold?Math.floor(power*.9):power;
+  return (effects.gold?Math.floor(power*.9):power)*newYearPower(game);
 }
 function defensePower(game,effects) {
   const gear=game.gearLoadout?.shield;
   const armor=gear?equippedPower(gear):(game.shield==='iron'?1:0)+(game.shieldLevels?.[game.shield] || 0);
   const equipped=armor+baseStats(adventureProgress(game.xp,game.grade).level,game.grade).defense+effects.defense;
-  return equipped*(100+(game.blessings?.defense ?? 0))/100;
+  return equipped*(100+(game.blessings?.defense ?? 0))/100*newYearPower(game);
 }
 export function combatStats(game) {
   const effects=loadoutEffects(game.gearLoadout);
@@ -488,7 +491,8 @@ function victory(game,event,boss,effects) {
 function awardDungeonExperience(game,event,multiplier) {
   const before=adventureProgress(game.xp,game.grade);
   const earned=victoryExperience(game.floor,before.level,game.grade)*multiplier;
-  const bonusPercent=2*(game.blessings?.adventure ?? 0)+(game.challengeGrace?5:0);
+  const bonusPercent=2*(game.blessings?.adventure ?? 0)+(game.challengeGrace?5:0)
+    +(newYearGrants(game.newYearRank,'great')?30:0);
   const bonus=earned*bonusPercent+(game.xpRemainder ?? 0);
   const cap=maxAdventureXp(game.grade);
   game.xp=Math.min(cap,before.xp+earned+Math.floor(bonus/100));

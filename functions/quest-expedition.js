@@ -7,6 +7,7 @@ const {FISHING_ACTIONS,baitPrices,parseFishing,applyFishing,cookingTiers} = requ
 const {DAILY_ACTIONS,parseDaily,applyDaily}=require("./quest-guild-daily");
 const {BLESSING_ACTIONS,parseRankPage,parseBlessingOrder,applyUpgrade,loadBlessingRanks}=require("./quest-blessings");
 const {activeShrinePrayer,parseWorship}=require("./quest-shrine");
+const {newYearView,applyNewYear}=require("./quest-new-year");
 const {STORAGE_ACTIONS,loadStorage,applyStorage} = require("./quest-guild-storage");
 const {ACCESSORIES,ACCESSORY_SLOTS}=require("./quest-engine/accessories.mjs");
 const {MAX_GRADE}=require("./quest-engine/grades.mjs");
@@ -119,7 +120,10 @@ function createQuestRules(core, catalog, HttpsError) {
       order.item=data.item;
     } else if (DAILY_ACTIONS.has(action))parseDaily(order,data,invalid);
     else if (FISHING_ACTIONS.has(action)) parseFishing(order,data,invalid,core.getFishingWater);
-    else if (action==="restInn") {
+    else if (action==="newYear") {
+      if(typeof data.day!=="string" || !/^\d{4}-\d{2}-\d{2}$/.test(data.day))invalid();
+      order.day=data.day;
+    } else if (action==="restInn") {
       if (!Number.isSafeInteger(data.expectedCost) || data.expectedCost<0 || data.expectedCost>prices.inn) invalid();
       order.expectedCost=data.expectedCost;
     }
@@ -372,6 +376,7 @@ function createQuestRules(core, catalog, HttpsError) {
   }
   function activeGame(state) {
     const game=core.createGame({grade:state.adventure.grade,blessings:state.blessings});
+    game.newYearRank=state.newYear?.rank ?? null;
     game.equippedAccessories=state.equippedAccessories ?? [];
     core.restoreExpedition(game,{...state.run.snapshot,xp:state.adventure.xp,xpRemainder:state.adventure.xpRemainder});
     game.activeCompanion=activeCompanion(state.companions);
@@ -381,6 +386,7 @@ function createQuestRules(core, catalog, HttpsError) {
   }
   function townGame(state,seed) {
     const game=core.createGame({seed,grade:state.adventure.grade,xp:state.adventure.xp,xpRemainder:state.adventure.xpRemainder,blessings:state.blessings});
+    game.newYearRank=state.newYear?.rank ?? null;
     game.activeCompanion=activeCompanion(state.companions);
     game.supportCompanion=activeCompanion(state.companions,"support");
     game.equippedAccessories=state.equippedAccessories ?? [];
@@ -457,8 +463,15 @@ function createQuestRules(core, catalog, HttpsError) {
   function apply(state,order,context) {
     const {requestId,seed,balance}=context;
     const {action}=order;
+    // Never restore an expired rank from a saved expedition. Check it again
+    // for every action, including a transaction retried after midnight.
+    if(action!=="newYear" && state.newYear) {
+      const current=newYearView(state.newYear,context.now ?? context.receivedAt);
+      state.newYear=current?.rank && current.day===state.newYear.day?current:null;
+    }
     if(action==="leviathanAction")return applyLeviathan(state,order,context,{core,catalog,townGame,wipe,requireState});
     requireState(!state.leviathan?.encounter,"川でリヴァイアサンに挑むか、リリースしてから利用してください。");
+    if(action==="newYear")return applyNewYear(state,order,context,townMaxHp(state),requireState);
     if(WARDROBE_ACTIONS.has(action))return wardrobeOps.apply(state,order);
     if(NAMELESS_ACTIONS.has(action)) {
       const result=applyNameless(state,order,storageSummary(state),requireState);

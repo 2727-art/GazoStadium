@@ -8,6 +8,7 @@
   <meta name="description" content="貼り合いクエストでは、街でほかの冒険者に1対1の対戦を申し込んだり、洞窟を探索して装備を集めたりできます。川釣りや冒険者の着せ替えも楽しめます。">
   <link rel="canonical" href="https://hariaistadium.com/quest/">
   <link rel="stylesheet" href="./quest.css?v=quest-cavern-1">
+  <link rel="stylesheet" href="./new-year.css?v=ny27-1">
   <link rel="stylesheet" href="./river.css?v=town-pool-1">
   <link rel="stylesheet" href="./wardrobe.css?v=wardrobe-v1">
   <link rel="stylesheet" href="./guild-tackle.css?v=angler-v1">
@@ -754,10 +755,15 @@
   <script type="importmap">
   {
     "imports": {
+      "./game-core.mjs?v=quest-cavern-1": "./game-core.mjs?v=ny27-1",
+      "./dungeon-battle.mjs?v=quest-cavern-1": "./dungeon-battle.mjs?v=ny27-1",
+      "./field.mjs?v=quest-cavern-1": "./field.mjs?v=ny27-1",
+      "./guild-blessings.mjs?v=quest-cavern-1": "./guild-blessings.mjs?v=ny27-1",
+      "./komorebi.mjs?v=quest-cavern-1": "./komorebi.mjs?v=ny27-1",
       "./river-event.mjs": "./river-event.mjs?v=quest-golden-events-v1",
-      "./game-core.mjs?v=rare-cave-v1": "./game-core.mjs?v=quest-cavern-1",
-      "./game-core.mjs?v=goddess-v1": "./game-core.mjs?v=quest-cavern-1",
-      "./game-core.mjs?v=wardrobe-v1": "./game-core.mjs?v=quest-cavern-1",
+      "./game-core.mjs?v=rare-cave-v1": "./game-core.mjs?v=ny27-1",
+      "./game-core.mjs?v=goddess-v1": "./game-core.mjs?v=ny27-1",
+      "./game-core.mjs?v=wardrobe-v1": "./game-core.mjs?v=ny27-1",
       "./battle.mjs?v=shield-counter-v1": "./battle.mjs?v=quest-cavern-1",
       "./guild.mjs?v=rare-cave-v1": "./guild.mjs?v=quest-cavern-1",
       "./guild.mjs?v=wardrobe-v1": "./guild.mjs?v=quest-cavern-1",
@@ -771,11 +777,11 @@
       "./companion-trail.mjs?v=rare-cave-v1": "./companion-trail.mjs?v=quest-ranks-v1",
       "./companions.mjs?v=rare-cave-v1": "./companions.mjs?v=quest-ranks-v1",
       "./companions.mjs?v=duo-v1": "./companions.mjs?v=quest-ranks-v1",
-      "./dungeon-battle.mjs?v=rare-cave-v1": "./dungeon-battle.mjs?v=quest-cavern-1",
-      "./dungeon-battle.mjs?v=shield-counter-v1": "./dungeon-battle.mjs?v=quest-cavern-1",
-      "./dungeon-battle.mjs?v=companion-duo-v1": "./dungeon-battle.mjs?v=quest-cavern-1",
+      "./dungeon-battle.mjs?v=rare-cave-v1": "./dungeon-battle.mjs?v=ny27-1",
+      "./dungeon-battle.mjs?v=shield-counter-v1": "./dungeon-battle.mjs?v=ny27-1",
+      "./dungeon-battle.mjs?v=companion-duo-v1": "./dungeon-battle.mjs?v=ny27-1",
       "./dungeon-walk.mjs?v=dungeon-walk-events-v1": "./dungeon-walk.mjs?v=quest-cavern-1",
-      "./field.mjs?v=quest-facilities-v1": "./field.mjs?v=quest-cavern-1",
+      "./field.mjs?v=quest-facilities-v1": "./field.mjs?v=ny27-1",
       "./town-time.mjs?v=town-seasons-v1": "./town-time.mjs?v=angler-save-v2",
       "./terrain.mjs?v=rare-cave-v1": "./terrain.mjs?v=quest-cavern-1",
       "./goddess-combat.mjs": "./goddess-combat.mjs?v=quest-cavern-1",
@@ -792,7 +798,7 @@
       "./shop-network.mjs?v=quest-cavern-1": "./shop-network.mjs?v=angler-save-v2",
       "./battle-effects.mjs?v=rare-cave-v1": "./battle-effects.mjs?v=quest-cavern-1",
       "./dungeon-sfx.mjs?v=rare-cave-v1": "./dungeon-sfx.mjs?v=quest-cavern-1",
-      "./guild-blessings.mjs?v=rare-cave-v1": "./guild-blessings.mjs?v=quest-cavern-1",
+      "./guild-blessings.mjs?v=rare-cave-v1": "./guild-blessings.mjs?v=ny27-1",
       "./action-reply.mjs?v=facility-refresh-v1": "./action-reply.mjs?v=wardrobe-v1",
       "./fishing.mjs?v=wallet-reads-v1": "./fishing.mjs?v=quest-cavern-1",
       "./river-fishing.mjs?v=angler-v1": "./river-fishing.mjs?v=quest-cavern-1",
@@ -808,16 +814,16 @@
       "./gear-catalog.mjs?v=doll-relic-v1": "./gear-catalog.mjs?v=quest-cavern-1",
       "./gear-abilities.mjs?v=doll-relic-v1": "./gear-abilities.mjs?v=wardrobe-v1",
       "./forge.mjs?v=leviathan-v1": "./forge.mjs?v=quest-cavern-1",
-      "./field.mjs?v=quest-diorama-v1": "./field.mjs?v=quest-cavern-1",
-      "./game-core.mjs?v=checkpoint-chests-v1": "./game-core.mjs?v=quest-cavern-1",
+      "./field.mjs?v=quest-diorama-v1": "./field.mjs?v=ny27-1",
+      "./game-core.mjs?v=checkpoint-chests-v1": "./game-core.mjs?v=ny27-1",
       "./battle.mjs?v=wardrobe-v1": "./battle.mjs?v=quest-cavern-1",
-      "./field.mjs?v=wardrobe-v1": "./field.mjs?v=quest-cavern-1",
-      "./dungeon-battle.mjs?v=wardrobe-v1": "./dungeon-battle.mjs?v=quest-cavern-1",
+      "./field.mjs?v=wardrobe-v1": "./field.mjs?v=ny27-1",
+      "./dungeon-battle.mjs?v=wardrobe-v1": "./dungeon-battle.mjs?v=ny27-1",
       "./companion-skills.mjs?v=companion-duo-v1": "./companion-skills.mjs?v=quest-ranks-v2",
       "./monster-effects.mjs?v=rare-cave-v1": "./monster-effects.mjs?v=quest-ranks-v1"
     }
   }
   </script>
-  <script type="module" src="./game.mjs?v=quest-cavern-1"></script>
+  <script type="module" src="./game.mjs?v=ny27-1"></script>
 </body>
 </html>

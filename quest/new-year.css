@@ -1,0 +1,94 @@
+/* A narrow slip of washi over the town. The invitation strip stays interactive. */
+#new-year-status {
+  display:flex;align-items:center;gap:7px;width:100%;min-height:44px;margin-top:9px;
+  background:linear-gradient(115deg,#49232c,#272532);border:1px solid #a67a50;
+  border-radius:4px;padding:7px 8px;text-align:left;color:#ffedc3;font-size:12px;line-height:1.45;
+}
+#new-year-status:hover {border-color:#ffcd84}
+#new-year-status svg {flex:none;width:22px;color:var(--ny-light)}
+#new-year-status small {display:block;color:#ffebd5;font-size:11px}
+#new-year-status span:last-child {margin-left:auto;font-size:19px}
+#new-year-heal {
+  position:fixed;left:50%;top:max(8vh,32px);transform:translateX(-50%);z-index:4;
+  width:max-content;max-width:92vw;padding:12px 18px;text-align:center;
+  color:#ffefbe;font-size:14px;font-weight:bold;background:linear-gradient(#6a301b,#381e1c);
+  border:1px solid #ffda7b;border-radius:6px;pointer-events:none;box-shadow:0 0 25px #ffc75b99;
+}
+#new-year-dialog {
+  --ny-font:"Yu Mincho","Hiragino Mincho ProN",serif;
+  padding:6px;width:min(388px,93vw);max-height:92dvh;
+  background:#fbe3af;color:#4e2d1c;border:2px solid #b3833f;
+  box-shadow:0 0 0 3px #4c211b,0 0 30px color-mix(in srgb,var(--ny-light),transparent 45%);
+  scrollbar-width:thin;scrollbar-color:#b78940 #fff0d1;
+}
+#new-year-dialog::backdrop {background:#081225b8;backdrop-filter:blur(2px)}
+#new-year-dialog[data-draw]::backdrop {
+  background:radial-gradient(ellipse 52% 66%,var(--ny-light),transparent 74%),#070f23bd;
+}
+#new-year-dialog[data-draw=super]::backdrop {
+  background:linear-gradient(90deg,transparent 18%,#ec426a73,#ffad527a,#ffe97480,#7affc878,#75ddff70,#b78bfa8a,transparent 82%),
+    radial-gradient(ellipse 50% 70%,#fff6a3,#ffa63d44 60%,transparent),#080f22d6;
+}
+#new-year-dialog .dialog-notices {color:var(--cream)}
+.ny-sheet {
+  background:radial-gradient(ellipse at top,#fffdf5 15%,#fff4d8 70%,#fae3b4);
+  border:1px solid #bd904a;outline:1px solid #d4a8588c;outline-offset:-5px;
+  text-align:center;padding:22px clamp(13px,5vw,24px) 17px;position:relative;z-index:1;
+}
+#ny-heading {margin:0;font:bold 15px/1.5 var(--ny-font);letter-spacing:.12em;color:#792f1b}
+.ny-mark {display:grid;place-items:center;margin:6px auto}
+.ny-mark i {
+  width:128px;height:34px;position:relative;overflow:hidden;
+  background:repeating-conic-gradient(from 5deg at 50% 100%,#e7b659 0deg 2deg,transparent 3deg 13deg);
+  mask-image:radial-gradient(ellipse at 50% bottom,#000 48%,transparent 73%);
+}
+.ny-mark i:before {content:"";position:absolute;left:calc(50% - 21px);top:12px;width:42px;height:42px;border-radius:50%;background:linear-gradient(#e7492e,#ffa032);box-shadow:0 0 0 5px #fff8e4}
+.ny-boat {width:100%;max-width:290px}
+.ny-rank {display:flex;justify-content:center;align-items:center;gap:16px;color:var(--ny-ink)}
+.ny-rank svg {width:21px;flex:none}
+.ny-rank strong {font:bold clamp(42px,13vw,55px)/1.28 var(--ny-font);letter-spacing:.12em;padding-left:.12em}
+.ny-sheet h3 {margin:3px auto 12px;letter-spacing:.2em;padding-left:.2em;color:var(--ny-ink);font:bold 18px/1.45 var(--ny-font)}
+.ny-effect {border-block:1px solid #bd883e8c;padding:11px 0;font-weight:700;font-size:15px;line-height:1.55}
+.ny-effect ul {list-style:none;padding:0;margin:7px auto 0;display:grid;gap:2px;font-size:13px;font-weight:500}
+.ny-sheet p {font-size:12px;line-height:1.6;margin:8px 0 0}
+.ny-sheet .ny-heal {color:#246148;font-size:14px;font-weight:bold}
+.ny-sheet details {text-align:left;font-size:12px;line-height:1.6}
+.ny-sheet summary {color:#893719;cursor:pointer;font-size:13px;line-height:1.5;padding:11px 0;text-align:center;font-weight:bold}
+.ny-sheet details ul {margin:0;padding:0;list-style:none}
+.ny-sheet details li {display:grid;grid-template-columns:3.2em 2.6em 1fr;gap:4px;padding:5px 0;border-bottom:1px dotted #a0744c80}
+.ny-sheet details p:last-child {margin-bottom:12px;color:#923320;font-weight:bold;text-align:center}
+.ny-sheet form button {border:1px solid #792b1b;background:linear-gradient(#ba3a26,#932418);color:#fff3cd;min-height:42px;width:82%;font-size:14px;font-weight:bold;border-radius:4px;box-shadow:inset 0 0 0 2px #e1aa674d}
+.ny-sheet .close {position:absolute;top:4px;right:4px;width:36px;height:36px;color:#9a3a20;background:none;border:none}
+.ny-sheet button:hover {filter:brightness(1.13)}
+.ny-sheet :focus-visible {outline:2px solid #895521}
+@media(max-width:700px) {
+  #new-year-status {padding:6px 5px;gap:4px;font-size:11px}
+  #new-year-status svg {display:none}
+  #new-year-status small {font-size:10px}
+}
+@media(max-height:670px) {
+  .ny-sheet {padding-block:12px}
+  .ny-sheet h3 {margin-bottom:6px}
+  .ny-rank strong {font-size:38px}
+  .ny-boat {width:80%}
+  .ny-effect {padding:6px 0}
+  .ny-effect ul {gap:0;margin-top:3px}
+}
+.ny-shower {position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.ny-shower i {position:absolute;top:-26px;width:15px;color:#df5442;animation:ny-fall 3s ease-in both}
+.ny-shower i:nth-child(3n) {width:20px;color:#f69283}
+.ny-shower i:nth-child(4n) {color:#ffce57}
+[data-draw=super] .ny-shower i {width:8px;height:14px;background:linear-gradient(120deg,#f3a311,#fffed3,#ffc43a)}
+@media(prefers-reduced-motion:no-preference) {
+  #new-year-dialog[data-draw]::backdrop {animation:ny-light 1.2s ease-out}
+  #new-year-dialog[data-draw] .ny-sheet {animation:ny-open .45s ease-out}
+  #new-year-heal {animation:ny-heal 2.7s ease-out both}
+}
+@keyframes ny-fall {
+  from {transform:translateX(-10px) rotate(0);opacity:0}
+  12%,78% {opacity:.94}
+  to {transform:translate(20px,110vh) rotate(540deg);opacity:0}
+}
+@keyframes ny-light {from {opacity:.45} 27% {filter:brightness(1.65)} to {opacity:1}}
+@keyframes ny-open {from {opacity:0;transform:translateY(15px) scale(.89)}}
+@keyframes ny-heal {from {opacity:0;transform:translate(-50%,14px)} 15%,80% {opacity:1} to {opacity:0}}

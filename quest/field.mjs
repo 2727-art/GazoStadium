@@ -11,6 +11,7 @@ import {townLight} from './town-time.mjs?v=town-seasons-v1';
 import {loadScenery,townGround,paintDusk,occlude,footShadow,townAtmosphere} from './komorebi.mjs?v=quest-cavern-1';
 import {goldenRipple,drawHearth,drawBronze,stadiumExit,drawStadiumExit} from './town-landmarks.mjs?v=quest-cavern-1';
 import {getStamp} from '../stamps.js';
+import {mochi,drawPixelOffering} from './new-year.mjs?v=ny27-1';
 
 const mapWidth = COLS * TILE;
 const mapHeight = ROWS * TILE;
@@ -484,8 +485,9 @@ function fallingLeaf(c,tree,season,time) {
   c.fillRect(x+(wave>0?1:0),y-1,2,1);
 }
 
-export function makeField(canvas, images, {landmark,dock}={}) {
+export function makeField(canvas, images, {landmark,dock,plaza,frameWidth}={}) {
   const c = canvas.getContext('2d', {alpha:false});
+  let activePlaza=plaza,festive=false;
   const town = makeTownScenery().sort((a,b)=>a.y-b.y);
   const residents=town.filter(o=>o.kind==='smith' || o.relic || o.kind==='campfire');
   const townLights=new Map();
@@ -549,7 +551,7 @@ export function makeField(canvas, images, {landmark,dock}={}) {
   function resize() {
     const rect = canvas.getBoundingClientRect();
     if(!rect.width || !rect.height) return;
-    viewWidth = rect.width < 570 ? Math.min(540,Math.max(330,Math.round(rect.width*1.10))) : mapWidth;
+    viewWidth = frameWidth?.(rect.width) ?? (rect.width < 570 ? Math.min(540,Math.max(330,Math.round(rect.width*1.10))) : mapWidth);
     if(dock?.zoom())viewWidth=Math.max(238,Math.round(viewWidth*.44));
     viewHeight = Math.min(mapHeight,Math.round(viewWidth*rect.height/rect.width));
     const nextDensity=dock?.zoom()?3:images.village && (window.devicePixelRatio>1 || rect.width>viewWidth) ? 2 : 1;
@@ -578,6 +580,7 @@ export function makeField(canvas, images, {landmark,dock}={}) {
     if(currentZone==='town') {
       if(dock?.hit(x,y))return dock.target;
       if(landmark?.contains(x,y,backdrop && images.village.sanctuary))return landmark.target;
+      if(activePlaza?.contains(x,y))return TOWN_TARGETS.fountain;
       if(backdrop && stadiumExit(x,y))return TOWN_TARGETS.stadium;
       for(const item of statues) {
         const sprite=images[item.kind],px=Math.abs(x-item.x);
@@ -618,15 +621,29 @@ export function makeField(canvas, images, {landmark,dock}={}) {
     const requestedSeason=view.townSeason || 'summer';
     const village=images.village;
     const next=requested && (view.townLight ?? townLight(requested));
-    const image=next && village?.view(next.from,requestedSeason);
-    const overlayImage=next && next.from!==next.to ? village?.view(next.to,requestedSeason) : null;
+    const holiday=Boolean(requested && view.newYear);
+    activePlaza=holiday?mochi:plaza;
+    // Keep the regular winter plate ready for midnight, including in an open tab.
+    // Never blend across depth maps while the other time of day is downloading.
+    let decorated=false;
+    if(holiday && village) {
+      for(const phase of next.from===next.to?[next.from]:[next.from,next.to]) {
+        if(village.view(phase,'new-year')===undefined)village.request(phase,'new-year');
+        if(village.view(phase,'winter')===undefined)village.request(phase,'winter');
+      }
+      decorated=Boolean(village.view(next.from,'new-year') && village.view(next.to,'new-year'));
+    }
+    const variant=decorated?'new-year':requestedSeason;
+    const image=next && village?.view(next.from,variant);
+    const overlayImage=next && next.from!==next.to ? village?.view(next.to,variant) : null;
     const waiting=requested && village && (image===undefined || overlayImage===undefined);
     if(waiting){
       if(image===undefined)village.request(next.from,requestedSeason);
       if(overlayImage===undefined)village.request(next.to,requestedSeason);
     }
     // Use the same blended plate for the ground and the depth occlusion pass.
-    if(!waiting || !backdrop) {
+    if(!waiting || !backdrop || festive!==decorated) {
+      festive=decorated;
       period=requested;
       season=requestedSeason;
       light=next;
@@ -635,7 +652,8 @@ export function makeField(canvas, images, {landmark,dock}={}) {
     }
     const showDock=dock?.visible();
     if(showDock && currentZone!==game.zone)resize();
-    const key=backdrop ? ['town',season,light.from,light.to,density,Math.round(light.blend*255),Math.round(light.warmth*255),Boolean(overlay)].join('/')
+    const depths=festive?village.festiveDepth:village?.depths;
+    const key=backdrop ? ['town',season,festive,light.from,light.to,density,Math.round(light.blend*255),Math.round(light.warmth*255),Boolean(overlay)].join('/')
       : game.zone+'/'+game.floor+'/'+game.seed+'/'+season;
     currentZone=game.zone;
     if(currentZone==='town' && statueSource!==game.statues) {
@@ -661,7 +679,8 @@ export function makeField(canvas, images, {landmark,dock}={}) {
     if(backdrop)c.drawImage(ground,0,0,mapWidth,mapHeight);
     else c.drawImage(ground,0,0);
     if(backdrop) {
-      if(!reduceMotion)townAtmosphere(c,time,period,season);
+      if(holiday && !festive)drawPixelOffering(c,368,266);
+      if(!reduceMotion)townAtmosphere(c,time,period,season,activePlaza);
       drawStadiumExit(c,reduceMotion?0:time);
     } else if (!reduceMotion) {
       if(game.zone==='town') drawWaterGlints(c,game,time/1000);
@@ -785,7 +804,7 @@ export function makeField(canvas, images, {landmark,dock}={}) {
           drawCaveForeground(c,ground,px,py,32);
         } else {
           paint(c);
-          if(backdrop)occlude(c,ground,village.depths,item);
+          if(backdrop)occlude(c,ground,depths,item);
         }
         continue;
       }
@@ -803,7 +822,7 @@ export function makeField(canvas, images, {landmark,dock}={}) {
         const {peer,look,frame}=item;
         drawAdventurer(c,images,look,item.fishing?null:peer.weapon,frame,px-(look.style?24:21),py-46,look.style?48:42,look.style?52:46,
           peer.shieldLevel,peer.weaponLevel);
-        if(backdrop)occlude(c,ground,village.depths,item);
+        if(backdrop)occlude(c,ground,depths,item);
         if(item.fishing)drawRod(c,px,py,peer,time,reduceMotion);
         const text=Array.from(peer.name);const label=text.length>8?text.slice(0,7).join('')+'…':peer.name;
         c.font='bold 10px "BIZ UDGothic","Yu Gothic",sans-serif';
@@ -835,6 +854,10 @@ export function makeField(canvas, images, {landmark,dock}={}) {
           c.fillStyle='#d4bf95';c.fillRect(px-8,py,3,1);
           continue;
         }
+        if(holiday && item.kind==='fountain') {
+          drawPixelOffering(c,item.x,Math.round(item.y));
+          continue;
+        }
         scenery(c,images[scenerySpriteName(images,item,season)],item);
         if(!reduceMotion && item.kind==='tree' && (season==='spring' || season==='autumn'))fallingLeaf(c,item,season,time);
         continue;
@@ -848,7 +871,7 @@ export function makeField(canvas, images, {landmark,dock}={}) {
         drawCaveForeground(c,ground,x,y,heroLook.style?48:44);
       } else {
         paintHero(c);
-        if(backdrop)occlude(c,ground,village.depths,item);
+        if(backdrop)occlude(c,ground,depths,item);
       }
       if(game.zone==='town' && view.fishing)drawRod(c,x,y,game.player,time,reduceMotion);
       if(!view.walking) indicator(()=>{

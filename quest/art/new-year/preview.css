@@ -1,0 +1,90 @@
+*{box-sizing:border-box}
+:root{color-scheme:dark;--gold:#f0cf86;--edge:#a5824b;--ink:#101a2d;--mincho:"Yu Mincho","Hiragino Mincho ProN","BIZ UDMincho",serif}
+body{margin:0;min-height:100svh;background:radial-gradient(ellipse at 47% 34%,#283c55 0%,#10233b 58%,#081424 100%);color:#fff3dc;font:500 14px/1.55 "Yu Gothic","Hiragino Kaku Gothic ProN",Meiryo,sans-serif;display:grid;place-items:center}
+.defs{position:absolute;width:0;height:0}
+#decoration{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:-1}
+#decoration:before{content:"";position:absolute;inset:0;opacity:.23;
+background-image:radial-gradient(circle at 50% 100%,transparent 27%,#e8c68a6e 28% 29%,transparent 30% 39%,#e8c68a82 40% 41%,transparent 42% 51%,#e8c68a8c 52% 53%,transparent 54% 63%,#e8c68a78 64% 65%,transparent 66%);
+background-size:64px 32px;mask-image:linear-gradient(33deg,#000,transparent 37%,transparent 63%,#000)}
+#decoration svg{width:clamp(135px,18vw,350px);position:absolute;opacity:.76}
+#decoration svg:first-child{left:-1vw;top:-2.4vw;transform:scaleY(-1)}
+#decoration svg:last-child{right:-1vw;bottom:-2.4vw;transform:scaleX(-1)}
+main{width:min(94vw,1340px,max(740px,calc((100svh - 176px) * 1.5)));margin:20px auto}
+h1,p,figure,h2{margin:0}
+header,footer,.brand,.switches,nav,.actions,button,.rank{display:flex;align-items:center}
+header,footer{justify-content:space-between;gap:14px}
+header{margin:0 0 15px}
+.brand{gap:13px;white-space:nowrap;text-shadow:0 2px 7px #080d1a}
+.brand svg{width:51px;filter:drop-shadow(0 2px 5px #0a0c1366)}
+.brand p{color:var(--gold);font-size:11px;letter-spacing:.26em;font-weight:700;line-height:1.6}
+h1{font:bold 28px/1.28 var(--mincho);letter-spacing:.08em}
+.seal{writing-mode:vertical-rl;text-align:center;border:1px solid #f18b69;padding:4px 2px 2px;color:#ffd1a3;background:#9c2925;box-shadow:inset 0 0 0 1px #65221b;font:bold 14px/1.05 var(--mincho);letter-spacing:.13em;transform:rotate(5deg)}
+.switches{gap:14px}
+nav{background:#0c1729dd;box-shadow:0 2px 3px #0b101e4f;border:1px solid #99805899;border-radius:7px;gap:2px;padding:3px}
+button{border:0;background:none;color:#e5e3dc;cursor:pointer;letter-spacing:.04em;line-height:1.2;font-family:inherit;font-size:14px;font-weight:700;min-height:37px;justify-content:center;gap:7px;padding:6px 14px;border-radius:4px;white-space:nowrap;touch-action:manipulation}
+button svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+button:hover{background:#304563}
+button:focus-visible,canvas:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+button[aria-pressed=true]{background:linear-gradient(160deg,#ffe7aa,#dcaf68);color:#291d18;box-shadow:0 1px 5px #0005,inset 0 1px #ffedc9}
+[data-look=new][aria-pressed=true],#fortune,dialog button{background:linear-gradient(#c44431,#9e291f);color:#fff0ce;box-shadow:inset 0 0 0 1px #edb7679e,inset 0 0 0 3px #ad3527}
+figure{padding:5px;border:1px solid var(--edge);background:#101a29;box-shadow:0 14px 42px #0005,0 0 0 1px #162138;position:relative}
+canvas{width:100%;height:auto;aspect-ratio:3/2;display:block;touch-action:manipulation;cursor:pointer}
+#loading{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;color:var(--gold);background:#0d1a2c}
+[hidden],#loading[hidden]{display:none}
+figure i{position:absolute;width:24px;height:24px;border-color:#edca82;border-style:solid;border-width:2px 0 0 2px;pointer-events:none}
+figure i:after{content:"";position:absolute;width:6px;height:6px;transform:rotate(45deg);left:-4px;top:-4px;background:#efce8e}
+figure i:nth-of-type(1){left:-1px;top:-1px}
+figure i:nth-of-type(2){right:-1px;top:-1px;transform:rotate(90deg)}
+figure i:nth-of-type(3){bottom:-1px;right:-1px;transform:rotate(180deg)}
+figure i:nth-of-type(4){bottom:-1px;left:-1px;transform:rotate(270deg)}
+footer{margin-top:15px}
+#info{font-size:13px;line-height:1.7;color:#e0e5e9;text-shadow:0 2px 3px #000a}
+.actions{gap:9px;order:2}
+.actions button{color:var(--gold);min-height:42px;background-color:#122339;border:1px solid #bc996479;min-width:94px}
+.actions #fortune{min-width:125px}
+.actions button:hover,dialog button:hover{filter:brightness(1.19)}
+dialog{background:linear-gradient(145deg,#fffcf1,#f6e6bf);padding:6px;width:min(88vw,344px);text-align:center;border:2px solid #ab7735;color:#492d20;box-shadow:0 15px 70px #020910cc}
+dialog::backdrop{background:#081024aa;backdrop-filter:blur(3px)}
+.ticket{padding:27px 15px 20px;border:1px solid #bb7f45}
+h2{color:#893726;letter-spacing:.13em;font:bold 17px/1.5 var(--mincho)}
+.rank{justify-content:center;gap:18px;margin:16px 0;border-block:1px solid #b3784399;padding:15px 0;color:#b62d24}
+.rank svg{width:22px;color:#d09542}
+#rank{font:bold 52px/1.3 var(--mincho);letter-spacing:.13em;padding-left:.13em}
+#wish{font:bold 17px/1.9 var(--mincho);white-space:pre-line}
+small{display:block;font-size:11px;color:#755036;margin:15px auto}
+dialog button{margin:auto;width:80%;min-height:43px}
+@media(prefers-reduced-motion:no-preference){dialog[open]{animation:unroll .28s ease-out}@keyframes unroll{from{opacity:.1;transform:translateY(14px) scale(.95)}}}
+@media(max-aspect-ratio: 3/2){#decoration svg{opacity:.23}}
+@media(max-width:920px){
+ .brand{gap:8px}.brand svg{width:45px}h1{font-size:23px}
+ button{padding-inline:10px;gap:5px}.switches{gap:8px}
+}
+@media(max-width:770px){
+ main{width:min(94vw,625px);margin:16px auto}
+ header,footer{flex-direction:column}.brand{gap:12px}
+ .brand p{text-align:center}h1{font-size:25px}
+ .switches{width:100%;justify-content:center}
+ nav,.actions{flex:1 0 auto}nav button,.actions button{flex:auto}
+ footer{gap:10px}#info{text-align:center;min-height:3.4em}
+ .actions{order:0;width:100%}.actions button{min-width:0;min-height:45px}
+ .actions #fortune{min-width:0}
+ .period{flex:1.5 0 auto}
+ #decoration svg{opacity:.32}
+}
+@media(max-width:569px){
+ figure{padding:3px;width:100%}
+ main{margin:12px auto}
+ .brand svg{width:42px}
+ .switches{gap:6px}button{padding-inline:7px;min-height:39px;font-size:13px}
+ .period button{flex-direction:column;gap:2px;font-size:12px;line-height:1.1;padding-block:3px}
+ .period button svg{width:17px;height:17px}
+ nav{padding:2px;gap:1px}
+ canvas[data-follow=true]{aspect-ratio:auto;height:clamp(78vw,calc(100svh - 282px),124vw);max-height:470px}
+ header{gap:10px;margin-bottom:11px}
+ .actions{gap:6px}
+ footer{margin-top:12px}
+}
+@media(max-width:380px){
+ button{padding-inline:5px}.switches{gap:4px}
+ .actions button{gap:4px}#info{font-size:12px}
+}

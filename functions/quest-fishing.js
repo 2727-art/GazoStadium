@@ -11,6 +11,7 @@ const {makeFight,simulateFight,MAX_INPUTS}=require("./quest-engine/river-fight.m
 const {RODS,BAITS,rodStats}=require("./quest-engine/tackle.mjs");
 const {tackleView,parseExchange,checkBaitLevel,applyExchange}=require("./quest-tackle");
 const {activeShrinePrayer}=require("./quest-shrine");
+const {newYearView}=require("./quest-new-year");
 const {rollAccessory,campfireBatchLimit,GRILL_CHARM_BATCH_LIMIT}=require("./quest-engine/accessories.mjs");
 const {addAccessory}=require("./quest-accessory-inventory");
 const FISHING_ACTIONS = new Set(["exchangeTackle","setFishingTarget","buyBait","castLine","reelLine","landFish","sellFish","sellFishBatch","setFishReserved","cookFish","cookFishBatch","eatMeal","eatFish"]);
@@ -599,7 +600,9 @@ function applyFishing(state,order,{requestId,receivedAt,now,roll=randomInt,bossT
   if(golden)fish.golden=true;
   const baseXp=golden?(worn.includes("dragon-jewel")?10:5):1;
   const boost=(worn.includes("fisher-band")?20:0)+(worn.includes("ocean-band")?50:0);
-  const earnedHundredths=baseXp*(100+boost+2*(state.blessings?.fishing ?? 0)+(harvest?5:0));
+  const fortune=newYearView(state.newYear,now??receivedAt)?.rank;
+  const newYearBonus=fortune==="fish" || fortune==="super" ? 50 : 0;
+  const earnedHundredths=baseXp*(100+boost+2*(state.blessings?.fishing ?? 0)+(harvest?5:0)+newYearBonus);
   creditRiverCatch(f,earnedHundredths);
   // A blessed catch starts the next cycle. Keep an unused charge at the cap
   // when both are ready, and never consume it on a miss, refund or timeout.

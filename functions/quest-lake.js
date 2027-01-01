@@ -2,6 +2,7 @@
 
 const {randomInt}=require("node:crypto");
 const {creditLakeCatch,progressView}=require("./quest-fishing-progress");
+const {newYearView}=require("./quest-new-year");
 const {species,regions,validLakeSpecies,catLevel,catForm,choose,reward,legacyReward,feedPoints,value}=require("./quest-lake-species");
 const sky=require("./quest-lake-sky");
 const {supportFor,rods,landed}=require("./quest-lake-fight");
@@ -260,7 +261,17 @@ function reelLake(state,order,{receivedAt,now,roll=randomInt,bossTicket},require
     loot.dragonOffer=true;
   }
   const rate=c.rewardVersion===2?reward:legacyReward;
-  const exp=creditLakeCatch(f,rate(t.id,lengthMm));
+  let xp=rate(t.id,lengthMm);
+  const fortune=newYearView(state.newYear,now??receivedAt)?.rank;
+  if(fortune==="fish" || fortune==="super"){
+    // Lake XP is integral. Carry the half point between odd rewards without
+    // modifying the original river ledger, catch count or cat experience.
+    const halves=xp+(lake.newYearHalfXp===true?1:0);
+    if(halves%2)lake.newYearHalfXp=true;
+    else delete lake.newYearHalfXp;
+    xp=Math.min(100,xp+Math.floor(halves/2));
+  }
+  const exp=creditLakeCatch(f,xp);
   delete lake.cast;
   f.journal[t.speciesId]={...old,species:t.id,count,maxLengthMm:Math.max(old?.maxLengthMm??0,lengthMm)};
   if(gearId)state.gear.push({id:"angler-"+id,gearId,level:0});

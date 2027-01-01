@@ -17,11 +17,21 @@ export async function loadScenery(initialPeriod,resolveAsset,initialSeason='summ
   }
   const village={request,view:(period,season)=>village[sceneName(period,season)]};
   const pending=new Map();
+  let festiveDepth;
   function request(period,season='summer') {
     if(period==='dusk')return Promise.all([request('day',season),request('night',season)]);
     const key=sceneName(period,season);
     if(!pending.has(key)) {
-      const task=load('komorebi/'+key+'.webp').then(async image=>{
+      const festive=season==='new-year';
+      if(festive)festiveDepth??=load('komorebi/new-year/depth.png').then(decodeDepth);
+      const name=festive?'new-year/winter-'+period:key;
+      const task=load('komorebi/'+name+'.webp').then(async image=>{
+        if(festive) {
+          // Never display a plate using the other village's occlusion mask.
+          village.festiveDepth=await festiveDepth;
+          village[key]=village.festiveDepth ? image : null;
+          return;
+        }
         if(!image && season!=='summer') {
           await request(period);
           image=village[period];
@@ -39,7 +49,13 @@ export async function loadScenery(initialPeriod,resolveAsset,initialSeason='summ
     ...(initialPeriod ? [initialPeriod] : ['morning','day','night']).map(period=>request(period,initialSeason)),
   ]);
   const result={limestone};
-  if(depth?.width!==width || depth.height!==height)return result;
+  village.depths=decodeDepth(depth);
+  if(village.depths)result.village=village;
+  return result;
+}
+
+function decodeDepth(depth) {
+  if(depth?.width!==width || depth.height!==height)return null;
   const buffer=document.createElement('canvas');
   buffer.width=width;buffer.height=height;
   const c=buffer.getContext('2d');
@@ -47,9 +63,7 @@ export async function loadScenery(initialPeriod,resolveAsset,initialSeason='summ
   const pixels=c.getImageData(0,0,width,height).data;
   const depths=new Uint16Array(width*height);
   for(let i=0;i<depths.length;i++)depths[i]=pixels[i*4]*2;
-  village.depths=depths;
-  result.village=village;
-  return result;
+  return depths;
 }
 
 // Resample once per light change at the actual backing resolution. Keep the
@@ -139,7 +153,7 @@ const ripples=[[12,320],[32,336],[48,340],[57,351],[69,363],[83,372],[95,383],
   [115,395],[126,407],[141,412],[209,420],[211,439],[227,446],[234,458],
   [253,454],[263,472],[276,486],[287,477],[297,493],[313,501]];
 
-export function townAtmosphere(c,time,period,season='summer') {
+export function townAtmosphere(c,time,period,season='summer',plaza) {
   const t=time/1000,night=period==='night';
   c.save();
   c.globalCompositeOperation='lighter';
@@ -171,12 +185,15 @@ export function townAtmosphere(c,time,period,season='summer') {
   for(let i=0;i<8;i++) {
     const phase=(t*1.26+i/8)%1;
     c.globalAlpha=Math.sin(Math.PI*phase)*.72;
-    c.fillStyle='#b9faff';
-    c.fillRect(368+Math.sin(i*11)*phase*15,223+phase**2*23,1.4,2.2);
+    if(!plaza) {
+      c.fillStyle='#b9faff';
+      c.fillRect(368+Math.sin(i*11)*phase*15,223+phase**2*23,1.4,2.2);
+    }
     c.fillStyle='#ff9d37';
     c.fillRect(213+Math.cos(i*19)*6+phase*3,213-phase*13,1.5,1.5);
   }
   c.restore();
+  plaza?.draw(c,time,period);
   c.save();
   for(let i=0;i<5;i++) {
     const p=(time/3600+i/5)%1;
