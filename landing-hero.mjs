@@ -2,6 +2,7 @@
 // 見本は app.js の renderLanding が描き、この部品は描かれた後に動きだけを付ける。通信は行わない。
 import { ROLEPLAY_VOICE_SETS } from "./finish-roleplay.mjs?v=finish-reply-v2-girl-voice-v1";
 import { getRiverEvent } from "./quest/river-event.mjs?v=quest-golden-events-v1";
+import { newYearDay } from "./quest/new-year.mjs?v=ny27-1";
 
 export const HERO_SCORE = 90;
 export const HERO_DEFAULT_PERSONA = "tsuyotsuyo";
@@ -122,6 +123,38 @@ export function applyHeroLive(root = document) {
   live.dataset.heroLive = heroLiveState(getLobbyStats()?.solo);
 }
 
+// 街と同じ開催期間だけ表示する。釣り場の予告と重なっても両方から街へ行ける。
+export function updateQuestNewYearNotice(root, now) {
+  const notice = root.querySelector(".vl-new-year-notice");
+  if (!newYearDay(now)) {
+    notice?.remove();
+    return false;
+  }
+  if (notice) return true;
+  const hero = root.querySelector(".vl-landing > .vl-hero");
+  if (!hero) return false;
+  hero.insertAdjacentHTML("beforebegin", `
+    <a class="vl-new-year-notice" href="./quest/">
+      <svg aria-hidden="true" width="64" height="60" viewBox="0 0 64 60">
+        <path fill="#edb658" d="M32 48 2 25Q32-6 62 25Z"/>
+        <path fill="#ffdc93" d="M32 48 9 19l8-4zm0 0L27 12h10zm0 0 15-33 8 4z"/>
+        <path fill="#217261" d="M33 49Q5 50 3 32q23-1 30 17M31 49q28 1 30-17-23-1-30 17"/>
+        <path fill="#cf392c" stroke="#ffd388" d="M13 46h38v11H13z"/>
+        <path fill="#fff3da" stroke="#efc99b" d="M12 40c0-19 40-19 40 0 0 8-40 8-40 0Z"/>
+        <path fill="#fffaf0" stroke="#efc99b" d="M18 24c0-14 28-14 28 0 0 7-28 7-28 0Z"/>
+        <circle cx="32" cy="10" r="6.5" fill="#ff8d22"/>
+        <path fill="#76b251" d="M32 6Q35-2 45 2q-3 7-13 4Z"/>
+        <path stroke="#ad211f" stroke-width="2" fill="none" d="M9 46h46M32 46q-10-13-12-6t12 6q10-13 12-6t-12 6l-6 7m6-7 6 7"/>
+        <circle cx="32" cy="46" r="3" fill="#ffd275"/>
+      </svg>
+      <span class="vl-new-year-heading"><span>お知らせ</span>1月7日まで</span>
+      <strong>貼り合いクエスト<wbr> お正月イベント</strong>
+      <span class="vl-new-year-detail">広場の鏡餅で1日1回おみくじ。<wbr>運勢ごとのご利益つき！<wbr>HPは何度でも全回復。</span>
+      <span class="vl-new-year-go"><span>街へ行く</span><b aria-hidden="true">›</b></span>
+    </a>`);
+  return true;
+}
+
 export function updateQuestRiverNotice(root, now) {
   const tile = root.querySelector(".vl-tile-quest");
   const label = tile?.querySelector("small");
@@ -151,20 +184,22 @@ export function bindLandingHero(root = document) {
 }
 
 if (typeof window !== "undefined" && typeof document !== "undefined") {
-  let riverTimer;
-  const refreshRiverNotice = () => {
-    window.clearTimeout(riverTimer);
+  let questTimer;
+  const refreshQuestNotices = () => {
+    window.clearTimeout(questTimer);
     if (document.hidden) return;
     const now = window.HariaiLobby?.serverNow?.() ?? Date.now();
-    if (updateQuestRiverNotice(document, now)) {
-      riverTimer = window.setTimeout(refreshRiverNotice, 60_000 - now % 60_000);
+    const newYear = updateQuestNewYearNotice(document, now);
+    if (updateQuestRiverNotice(document, now) || newYear) {
+      // The minute boundary also covers the event's exact JST midnight cutoff.
+      questTimer = window.setTimeout(refreshQuestNotices, 60_000 - now % 60_000);
     }
   };
-  window.addEventListener("hariai-landing-rendered", refreshRiverNotice);
-  window.addEventListener("hariai-lobby-stats-updated", refreshRiverNotice);
-  window.addEventListener("pageshow", refreshRiverNotice);
-  document.addEventListener("visibilitychange", refreshRiverNotice);
-  refreshRiverNotice();
+  window.addEventListener("hariai-landing-rendered", refreshQuestNotices);
+  window.addEventListener("hariai-lobby-stats-updated", refreshQuestNotices);
+  window.addEventListener("pageshow", refreshQuestNotices);
+  document.addEventListener("visibilitychange", refreshQuestNotices);
+  refreshQuestNotices();
   window.addEventListener("hariai-landing-rendered", () => bindLandingHero());
   window.addEventListener("hariai-lobby-stats-updated", () => applyHeroLive());
   // app.js が先にトップを描いていた場合に備えて、読み込んだ時点でも結び付ける。

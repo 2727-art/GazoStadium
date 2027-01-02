@@ -746,6 +746,77 @@ a:focus-visible,
   margin: 0;
 }
 
+.vl-new-year-notice {
+  width: min(880px, 100%);
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: auto auto 1fr auto;
+  grid-template-areas: "art title date go" "art detail detail go";
+  align-items: center;
+  gap: 3px 16px;
+  padding: 9px 22px 9px 16px;
+  color: var(--vs-gold-hi);
+  text-decoration: none;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  border: 1px solid #ad7045;
+  border-radius: 14px;
+  background:
+    radial-gradient(circle at 4% 100%, #cb471b55, transparent 23%),
+    linear-gradient(110deg, #68172b, #481326 48%, #2d1221);
+}
+
+.vl-new-year-notice:is(:hover, :focus-visible) { border-color: var(--vs-gold-hi); }
+.vl-new-year-notice:focus-visible { outline: 2px solid var(--vs-gold); outline-offset: 3px; }
+.vl-new-year-notice svg { grid-area: art; }
+.vl-new-year-notice strong { grid-area: title; font-size: 1.08rem; font-weight: 900; }
+.vl-new-year-heading {
+  grid-area: date;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #ffdc98;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.vl-new-year-heading span {
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: #ffdc98;
+  color: #631225;
+}
+.vl-new-year-detail { grid-area: detail; font-size: 0.87rem; color: #fff0e7; }
+.vl-new-year-go {
+  grid-area: go;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #ffdc98;
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+.vl-new-year-go b { font: 1.8rem/1 sans-serif; }
+
+@media (max-width: 680px) {
+  .vl-new-year-notice {
+    grid-template-columns: auto 1fr auto;
+    grid-template-areas: "art date go" "art title go" "detail detail detail";
+    gap: 3px 8px;
+    padding: 10px 12px;
+  }
+  .vl-new-year-notice svg { width: 44px; height: auto; }
+  .vl-new-year-notice strong { font-size: clamp(0.8rem, 3.8vw, 1rem); }
+  .vl-new-year-heading { font-size: 0.7rem; }
+  .vl-new-year-detail { font-size: 0.76rem; }
+  .vl-new-year-go span { display: none; }
+}
+
+@media (max-width: 355px) {
+  .vl-new-year-notice { padding: 9px; column-gap: 5px; }
+  .vl-new-year-notice svg { width: 35px; }
+}
+
 /* スマホは見出し→入口→見本の順。入口のボタンを最初の画面に入れ、見本はスクロールで見せる。 */
 .vl-hero {
   display: grid;
